@@ -105,7 +105,7 @@ export function AdminMobileMenu({
       </div>
 
       <SideMenu
-        className={css.menu}
+        variant="inverse"
         items={items}
         activePath={pathname}
         ariaLabel="Mobile admin navigation"

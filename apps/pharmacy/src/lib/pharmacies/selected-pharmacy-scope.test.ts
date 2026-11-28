@@ -61,6 +61,8 @@ test('legacy operational routes retain explicit pharmacy selection in the query'
     '/pharmacy/dashboard',
     `/pharmacy/dashboard/pharmacy-id-${A}`,
     '/pharmacy/product-requests',
+    '/pharmacy/settings/positions',
+    `/pharmacy/settings/activity/pharmacy-id-${A}`,
   ]) {
     assert.equal(isLegacyOperationalPharmacyPath(path), false);
     assert.equal(isOperationalPharmacyPath(path), false);

@@ -23,4 +23,26 @@ test('cabinet sidebar supports accessible nested groups in expanded and collapse
   assert.match(source, /useOutsidePointerDown/);
   assert.match(source, /event\.key !== 'Escape'/);
   assert.match(source, /groupButtonRefs\.current\.get\(index\)\?\.focus\(\)/);
+
+  const mobileSource = await readFile(
+    new URL('../SideMenu/SideMenu.tsx', import.meta.url),
+    'utf8'
+  );
+
+  const mobileStyles = await readFile(
+    new URL('../SideMenu/SideMenu.module.css', import.meta.url),
+    'utf8'
+  );
+
+  assert.match(mobileSource, /variant === 'inverse' && css\.inverse/);
+  assert.match(mobileSource, /aria-expanded=\{expanded\}/);
+  assert.match(mobileSource, /aria-disabled="true"/);
+  assert.match(mobileSource, /hidden=\{!expanded\}/);
+
+  assert.match(
+    mobileStyles,
+    /\.inverse :is\(a, button, span\[aria-disabled='true'\]\)/
+  );
+
+  assert.match(mobileStyles, /\.inverse :is\(a, button\):focus-visible/);
 });

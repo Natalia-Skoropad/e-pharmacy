@@ -42,6 +42,7 @@ export type SideMenuProps = {
   ariaLabel: string;
   className?: string;
   showChevron?: boolean;
+  variant?: 'default' | 'inverse';
   onNavigate?: () => void;
 
   isActive?: (
@@ -61,6 +62,7 @@ function SideMenu({
   ariaLabel,
   className,
   showChevron = true,
+  variant = 'default',
   onNavigate,
   isActive,
   renderLink,
@@ -119,15 +121,24 @@ function SideMenu({
   };
 
   return (
-    <nav className={clsx(css.menu, className)} aria-label={ariaLabel}>
+    <nav
+      className={clsx(
+        css.menu,
+        variant === 'inverse' && css.inverse,
+        className
+      )}
+      aria-label={ariaLabel}
+    >
       <ul className={css.list}>
         {items.map((item, index) => {
           if (isNavigationGroup(item)) {
             const active = isActive
               ? item.children.some(resolveLinkActive)
               : isNavigationItemActive(item, activePath);
+
             const expanded =
               !item.disabled && groupDisclosure.isExpanded(index, active);
+
             const childrenId = `${idPrefix}-group-${index}`;
 
             return (
@@ -173,6 +184,7 @@ function SideMenu({
                 >
                   {item.children.map((child) => {
                     const childActive = resolveLinkActive(child);
+
                     const childClassName = clsx(
                       css.link,
                       css.childLink,

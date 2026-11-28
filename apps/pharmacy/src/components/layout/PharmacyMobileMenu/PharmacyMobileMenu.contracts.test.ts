@@ -11,6 +11,7 @@ test('mobile menu closes through explicit navigation actions and pathname lifecy
   );
 
   assert.match(source, /shouldCloseMobileMenuForPathnameChange/);
+  assert.match(source, /variant="inverse"/);
   assert.match(source, /onNavigate=\{onClose\}/);
   assert.match(source, /onClick=\{onClose\}/);
   assert.match(source, /onLogout\(onClose\)/);

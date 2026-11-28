@@ -26,6 +26,22 @@ test('base and new routes derive breadcrumbs from canonical route families', () 
     { label: 'Dashboard' },
   ]);
 
+  for (const [segment, label] of [
+    ['positions/position-pharmacist/per-page-50', 'Positions'],
+    [`activity/pharmacy-id-${ENTITY_ID}`, 'Activity history'],
+    ['employees', 'Employees'],
+  ]) {
+    assert.deepEqual(
+      getPharmacyBreadcrumbsByPathname(`/pharmacy/settings/${segment}`),
+      [{ label: 'Settings' }, { label }]
+    );
+  }
+
+  assert.deepEqual(
+    getPharmacyBreadcrumbsByPathname('/pharmacy/settings/unknown'),
+    [{ label: 'Settings' }]
+  );
+
   assert.deepEqual(getPharmacyBreadcrumbsByPathname('/pharmacy/profile'), [
     { label: 'Pharmacy profile' },
   ]);

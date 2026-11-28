@@ -159,7 +159,7 @@ export function PharmacyMobileMenu({
       </div>
 
       <SideMenu
-        className={css.menu}
+        variant="inverse"
         items={PHARMACY_NAVIGATION}
         activePath={pathname}
         ariaLabel="Mobile pharmacy navigation"

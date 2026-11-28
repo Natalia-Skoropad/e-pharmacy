@@ -13,7 +13,12 @@ import {
 
 test('keeps pharmacy navigation unique and tied to existing route constants', () => {
   const labels = PHARMACY_NAVIGATION.map((item) => item.label);
-  const hrefs = PHARMACY_NAVIGATION.map((item) => item.href);
+
+  const links = PHARMACY_NAVIGATION.flatMap((item) =>
+    item.type === 'group' ? [...item.children] : [item]
+  );
+
+  const hrefs = links.map((item) => item.href);
 
   assert.equal(labels.length > 0, true);
   assert.equal(new Set(labels).size, labels.length);
@@ -27,10 +32,27 @@ test('keeps pharmacy navigation unique and tied to existing route constants', ()
     PHARMACY_ROUTES.ALL_PRODUCTS,
     PHARMACY_ROUTES.PRODUCT_REQUESTS,
     PHARMACY_ROUTES.PHARMACIES,
+    PHARMACY_ROUTES.SETTINGS_EMPLOYEES,
+    PHARMACY_ROUTES.SETTINGS_POSITIONS,
+    PHARMACY_ROUTES.SETTINGS_ACTIVITY,
   ]);
 
+  const settings = PHARMACY_NAVIGATION.at(-1);
+
+  assert.equal(settings?.type, 'group');
+  assert.equal(settings?.label, 'Settings');
+
+  if (settings?.type !== 'group') throw new Error('Missing Settings group');
+
+  assert.deepEqual(
+    settings.children.map(({ label }) => label),
+    ['Employees', 'Positions', 'Activity history']
+  );
+
+  assert.ok(settings.children.every((item) => item.disabled));
+
   assert.equal(
-    PHARMACY_NAVIGATION.some((item) => item.href === PHARMACY_ROUTES.PROFILE),
+    links.some((item) => item.href === PHARMACY_ROUTES.PROFILE),
     false
   );
 });
@@ -40,20 +62,45 @@ test('keeps pharmacy navigation unique and tied to existing route constants', ()
 test('top bar presentation derives section identity from pathname instead of display labels', () => {
   const entityId = '507f1f77bcf86cd799439011';
 
+  const orders = getPharmacyNavigationItemByPathname(
+    `/pharmacy/orders/${entityId}`
+  );
+
   assert.equal(
-    getPharmacyNavigationItemByPathname(`/pharmacy/orders/${entityId}`)?.href,
+    orders?.type === 'group' ? null : orders?.href,
     PHARMACY_ROUTES.ORDERS
   );
 
-  assert.equal(
-    getPharmacyNavigationItemByPathname('/pharmacy/products/status-active')
-      ?.href,
-    PHARMACY_ROUTES.PRODUCTS
+  const products = getPharmacyNavigationItemByPathname(
+    '/pharmacy/products/status-active'
   );
 
   assert.equal(
-    getPharmacyNavigationItemByPathname(PHARMACY_ROUTES.PROFILE)?.href,
+    products?.type === 'group' ? null : products?.href,
+    PHARMACY_ROUTES.PRODUCTS
+  );
+
+  const profile = getPharmacyNavigationItemByPathname(PHARMACY_ROUTES.PROFILE);
+
+  assert.equal(
+    profile?.type === 'group' ? null : profile?.href,
     PHARMACY_ROUTES.PROFILE
+  );
+
+  for (const path of [
+    PHARMACY_ROUTES.SETTINGS_POSITIONS,
+    `${PHARMACY_ROUTES.SETTINGS_POSITIONS}/per-page-50`,
+    `${PHARMACY_ROUTES.SETTINGS_ACTIVITY}/pharmacy-id-${entityId}`,
+  ]) {
+    const group = getPharmacyNavigationItemByPathname(path);
+
+    assert.equal(group?.type, 'group');
+    assert.equal(group?.label, 'Settings');
+  }
+
+  assert.equal(
+    getPharmacyNavigationItemByPathname('/pharmacy/settings/positions-other'),
+    null
   );
 });
 

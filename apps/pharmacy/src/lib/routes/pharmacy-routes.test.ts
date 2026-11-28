@@ -42,6 +42,10 @@ test('exposes app-local pharmacy routes', () => {
     PRODUCT_REQUEST_NEW: '/pharmacy/product-requests/new',
     PHARMACIES: '/pharmacy/pharmacies',
     PROFILE: '/pharmacy/profile',
+    SETTINGS: '/pharmacy/settings',
+    SETTINGS_EMPLOYEES: '/pharmacy/settings/employees',
+    SETTINGS_POSITIONS: '/pharmacy/settings/positions',
+    SETTINGS_ACTIVITY: '/pharmacy/settings/activity',
   });
 });
 
@@ -81,6 +85,20 @@ test('matches canonical route families without re-parsing section names in layou
       basePath: PHARMACY_ROUTES.PRODUCT_REQUESTS,
       segments: [ENTITY_IDS.request],
     }
+  );
+
+  for (const path of [
+    '/pharmacy/settings',
+    '/pharmacy/settings/positions/position-pharmacist/per-page-50',
+    '/pharmacy/settings/activity/pharmacy-id-507f1f77bcf86cd799439011',
+  ]) {
+    assert.equal(matchPharmacyRoute(path).family, 'settings');
+    assert.equal(matchPharmacyRoute(path).basePath, PHARMACY_ROUTES.SETTINGS);
+  }
+
+  assert.equal(
+    matchPharmacyRoute('/pharmacy/settings-other').family,
+    'unknown'
   );
 
   assert.deepEqual(matchPharmacyRoute('/pharmacy/unknown'), {

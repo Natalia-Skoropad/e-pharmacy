@@ -11,6 +11,7 @@ import {
   Building2,
   PackageSearch,
   ShoppingBag,
+  Settings,
   Users,
 } from 'lucide-react';
 
@@ -22,13 +23,27 @@ const ICON_SIZE = 18;
 
 //===================================================================
 
-export type PharmacyNavigationItem = Readonly<{
+// App-local metadata stays independent of the UI layer. The shared cabinet
+// components consume its structural link/group contract.
+export type PharmacyNavigationLinkItem = Readonly<{
+  type?: 'link';
   label: string;
   href: string;
   icon?: ReactNode;
   exact?: boolean;
   disabled?: boolean;
 }>;
+
+//===================================================================
+
+export type PharmacyNavigationItem =
+  | PharmacyNavigationLinkItem
+  | Readonly<{
+      type: 'group';
+      label: string;
+      icon?: ReactNode;
+      children: readonly PharmacyNavigationLinkItem[];
+    }>;
 
 //===================================================================
 
@@ -77,11 +92,35 @@ export const PHARMACY_NAVIGATION: readonly PharmacyNavigationItem[] = [
     href: PHARMACY_ROUTES.PHARMACIES,
     icon: createNavigationIcon(Building2),
   },
+  {
+    type: 'group',
+    label: 'Settings',
+    icon: createNavigationIcon(Settings),
+
+    children: [
+      {
+        label: 'Employees',
+        href: PHARMACY_ROUTES.SETTINGS_EMPLOYEES,
+        disabled: true,
+      },
+      // Enable each route only once its protected API and real page are ready.
+      {
+        label: 'Positions',
+        href: PHARMACY_ROUTES.SETTINGS_POSITIONS,
+        disabled: true,
+      },
+      {
+        label: 'Activity history',
+        href: PHARMACY_ROUTES.SETTINGS_ACTIVITY,
+        disabled: true,
+      },
+    ],
+  },
 ];
 
 //===================================================================
 
-const PHARMACY_PROFILE_PRESENTATION: PharmacyNavigationItem = {
+const PHARMACY_PROFILE_PRESENTATION: PharmacyNavigationLinkItem = {
   label: 'Pharmacy profile',
   href: PHARMACY_ROUTES.PROFILE,
   icon: createNavigationIcon(ClipboardList),
@@ -101,6 +140,14 @@ export function getPharmacyNavigationItemByPathname(
   if (!route.basePath) return null;
 
   return (
-    PHARMACY_NAVIGATION.find((item) => item.href === route.basePath) ?? null
+    PHARMACY_NAVIGATION.find((item) =>
+      item.type === 'group'
+        ? route.family === 'settings' &&
+          item.children.some(
+            (child) =>
+              child.href === `${route.basePath}/${route.segments[0] ?? ''}`
+          )
+        : item.href === route.basePath
+    ) ?? null
   );
 }

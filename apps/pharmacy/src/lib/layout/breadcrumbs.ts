@@ -227,6 +227,22 @@ export function getPharmacyBreadcrumbsByPathname(
     return getDashboardBreadcrumbs();
   }
 
+  if (route.family === 'settings') {
+    const section = route.segments[0];
+
+    const labels = {
+      employees: 'Employees',
+      positions: 'Positions',
+      activity: 'Activity history',
+    } as const;
+
+    const label = Object.hasOwn(labels, section ?? '')
+      ? labels[section as keyof typeof labels]
+      : undefined;
+
+    return label ? [{ label: 'Settings' }, { label }] : [{ label: 'Settings' }];
+  }
+
   if (route.family === 'profile') {
     return getProfileBreadcrumbs(route.segments[0]);
   }

@@ -19,6 +19,10 @@ export const PHARMACY_ROUTES = {
   PRODUCT_REQUEST_NEW: `${PHARMACY_ROOT}/product-requests/new`,
   PHARMACIES: `${PHARMACY_ROOT}/pharmacies`,
   PROFILE: `${PHARMACY_ROOT}/profile`,
+  SETTINGS: `${PHARMACY_ROOT}/settings`,
+  SETTINGS_EMPLOYEES: `${PHARMACY_ROOT}/settings/employees`,
+  SETTINGS_POSITIONS: `${PHARMACY_ROOT}/settings/positions`,
+  SETTINGS_ACTIVITY: `${PHARMACY_ROOT}/settings/activity`,
 } as const;
 
 //===================================================================
@@ -32,6 +36,7 @@ export type PharmacyRouteFamily =
   | 'all-products'
   | 'product-requests'
   | 'pharmacies'
+  | 'settings'
   | 'unknown';
 
 //===================================================================
@@ -46,6 +51,7 @@ export type PharmacyRouteMatch = Readonly<{
 
 const PHARMACY_ROUTE_FAMILIES = [
   { family: 'pharmacies', basePath: PHARMACY_ROUTES.PHARMACIES },
+  { family: 'settings', basePath: PHARMACY_ROUTES.SETTINGS },
   { family: 'orders', basePath: PHARMACY_ROUTES.ORDERS },
   { family: 'clients', basePath: PHARMACY_ROUTES.CLIENTS },
   { family: 'products', basePath: PHARMACY_ROUTES.PRODUCTS },
