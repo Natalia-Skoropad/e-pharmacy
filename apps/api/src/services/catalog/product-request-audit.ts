@@ -81,6 +81,7 @@ export function productRequestChangedFields(
 
 export async function auditProductRequestMutation(input: {
   actorUserId: string;
+  ownerId: string;
   entityId: string;
   entityLabel: string;
   action: AdminAuditAction;
@@ -96,6 +97,8 @@ export async function auditProductRequestMutation(input: {
 
   await appendAdminAuditLog({
     ...input,
+    scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER,
+    scopeEntityId: input.ownerId,
     section: ADMIN_AUDIT_SECTIONS.PRODUCT_REQUESTS,
     entityType: ADMIN_AUDIT_ENTITY_TYPES.PRODUCT_REQUEST,
     changedFields,

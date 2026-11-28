@@ -18,6 +18,12 @@ import { hashPassword } from '../../../utils/auth/password';
 import { listAdminAuditActorsService } from './admin-audit-actors.service';
 import { listAdminAuditLogsService } from './admin-audit-read.service';
 
+import {
+  getOwnerAuditLogService,
+  listOwnerAuditActorsService,
+  listOwnerAuditLogsService,
+} from '../../owners/owner-audit-read.service';
+
 import { updateUserProfileService } from '../../auth/auth-profile.service';
 
 //===============================================================
@@ -221,6 +227,182 @@ test(
       } finally {
         await mongoose.disconnect();
       }
+    }
+  }
+);
+
+//===============================================================
+
+test(
+  'owner activity list, details and actors share tenant and visibility constraints',
+  { skip: shouldSkip },
+
+  async (context) => {
+    context.after(() => mongoose.disconnect());
+
+    await mongoose.connect(getTestMongoUri());
+    const ownerId = new Types.ObjectId();
+    const foreignId = new Types.ObjectId();
+    const adminId = new Types.ObjectId();
+    const deletedPharmacyId = new Types.ObjectId();
+    const deletedRequestId = new Types.ObjectId();
+    const ownLogId = new Types.ObjectId();
+    const foreignLogId = new Types.ObjectId();
+    const privateLogId = new Types.ObjectId();
+    const requestLogId = new Types.ObjectId();
+    const legacyLogId = new Types.ObjectId();
+    const currentPharmacyId = new Types.ObjectId();
+
+    try {
+      for (const id of [ownerId, foreignId, adminId]) {
+        await User.create({
+          _id: id,
+          name: 'Audit Fixture',
+          ...uniqueIdentity('owner-activity'),
+          password: await hashPassword(TEST_PASSWORD),
+          role: id.equals(adminId) ? 'admin' : 'pharmacy',
+          status: 'active',
+        });
+      }
+
+      await Pharmacy.create({
+        _id: currentPharmacyId,
+        ownerId,
+        managerUserIds: [foreignId],
+        documents: [],
+        name: 'Owner activity pharmacy',
+        status: 'new',
+      });
+
+      const common = {
+        actorUserId: adminId,
+        actorNameSnapshot: 'Audit Admin',
+        scopeEntityType: 'pharmacyOwner',
+        scopeEntityId: String(ownerId),
+        entityType: 'pharmacy',
+        entityId: String(deletedPharmacyId),
+        entityLabelSnapshot: 'Deleted pharmacy',
+        action: 'pharmacy.deleted',
+        section: 'pharmacies',
+        before: { exists: true, 'payment.iban': 'hidden' },
+        after: { exists: false },
+        changedFields: ['exists', 'payment.iban'],
+        requestId: String(new Types.ObjectId()),
+      };
+
+      await AdminAuditLog.create([
+        { ...common, _id: ownLogId },
+        { ...common, _id: foreignLogId, scopeEntityId: String(foreignId) },
+        {
+          ...common,
+          _id: privateLogId,
+          entityType: 'pharmacyOwnerComment',
+          action: 'pharmacyOwner.comment.created',
+          section: 'pharmacyOwners',
+          actorUserId: foreignId,
+        },
+        {
+          ...common,
+          _id: requestLogId,
+          entityType: 'productRequest',
+          entityId: String(deletedRequestId),
+          action: 'productRequest.deleted',
+          section: 'productRequests',
+        },
+        {
+          ...common,
+          _id: legacyLogId,
+          scopeEntityType: undefined,
+          scopeEntityId: undefined,
+          entityId: String(currentPharmacyId),
+          action: 'pharmacy.created',
+          before: {},
+          after: { exists: true, status: 'new' },
+          changedFields: ['exists', 'status'],
+        },
+      ]);
+
+      const query = { page: 1, perPage: 20 } as const;
+      const result = await listOwnerAuditLogsService(String(ownerId), query);
+
+      assert.equal(result.total, 3);
+
+      assert.deepEqual(
+        new Set(result.items.map((item) => item.id)),
+        new Set([String(ownLogId), String(requestLogId), String(legacyLogId)])
+      );
+
+      const pharmacyActivity = await listOwnerAuditLogsService(
+        String(ownerId),
+        { ...query, pharmacyId: String(currentPharmacyId) }
+      );
+
+      assert.equal(pharmacyActivity.total, 1);
+      assert.equal(pharmacyActivity.items[0]?.id, String(legacyLogId));
+      assert.deepEqual(pharmacyActivity.availableSections, ['pharmacies']);
+
+      await assert.rejects(
+        () =>
+          listOwnerAuditLogsService(String(foreignId), {
+            ...query,
+            pharmacyId: String(currentPharmacyId),
+          }),
+        { status: 404 }
+      );
+
+      await assert.rejects(
+        () =>
+          getOwnerAuditLogService(String(foreignId), String(legacyLogId), {}),
+        { status: 404 }
+      );
+
+      const details = await getOwnerAuditLogService(
+        String(ownerId),
+        String(ownLogId),
+        {}
+      );
+
+      assert.deepEqual(details.changedFields, ['exists']);
+      assert.equal(details.before['payment.iban'], undefined);
+
+      for (const id of [foreignLogId, privateLogId]) {
+        await assert.rejects(
+          () => getOwnerAuditLogService(String(ownerId), String(id), {}),
+          { status: 404 }
+        );
+      }
+
+      const scoped = await listOwnerAuditLogsService(String(ownerId), {
+        ...query,
+        productRequestId: String(deletedRequestId),
+      });
+
+      assert.equal(scoped.total, 1);
+
+      const foreign = await listOwnerAuditLogsService(String(foreignId), query);
+
+      assert.equal(foreign.total, 1);
+      assert.equal(foreign.items[0]?.id, String(foreignLogId));
+
+      const actors = await listOwnerAuditActorsService(String(ownerId), {});
+
+      assert.deepEqual(
+        actors.items.map((actor) => actor.id),
+        [String(adminId)]
+      );
+
+      assert.equal('email' in actors.items[0], false);
+
+      await assert.rejects(
+        () =>
+          listOwnerAuditLogsService(String(ownerId), {
+            ...query,
+            pharmacyId: String(new Types.ObjectId()),
+          }),
+        { status: 404 }
+      );
+    } finally {
+      await cleanup([ownerId, foreignId, adminId]);
     }
   }
 );

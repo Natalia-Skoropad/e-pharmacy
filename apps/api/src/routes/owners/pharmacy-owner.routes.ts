@@ -11,6 +11,12 @@ import {
 } from '../../controllers/owners/pharmacy-owner-document.controller';
 
 import {
+  getMyOwnerAuditLog,
+  listMyOwnerAuditActors,
+  listMyOwnerAuditLogs,
+} from '../../controllers/owners/owner-audit.controller';
+
+import {
   createMyPharmacyUserPrivateNote,
   deleteMyPharmacyUserPrivateNote,
   listMyPharmacyUserPrivateNotes,
@@ -31,6 +37,12 @@ import {
   pharmacyUserPrivateNotesQuerySchema,
 } from '../../schemas/pharmacies/pharmacy-user-private-note.schema';
 
+import {
+  ownerAuditListQuerySchema,
+  ownerAuditLogParamsSchema,
+  ownerAuditScopeQuerySchema,
+} from '../../schemas/owners/owner-audit.schema';
+
 import { ctrlWrapper } from '../../utils/http/ctrlWrapper';
 
 //===============================================================
@@ -40,6 +52,33 @@ export const pharmacyOwnerRoutes = Router();
 //===============================================================
 
 pharmacyOwnerRoutes.use(authenticate, authorizeRoles(USER_ROLES.PHARMACY));
+
+//===============================================================
+
+pharmacyOwnerRoutes.get(
+  '/me/activity',
+  validate({ query: ownerAuditListQuerySchema }),
+  ctrlWrapper(listMyOwnerAuditLogs)
+);
+
+//===============================================================
+
+pharmacyOwnerRoutes.get(
+  '/me/activity/actors',
+  validate({ query: ownerAuditScopeQuerySchema }),
+  ctrlWrapper(listMyOwnerAuditActors)
+);
+
+//===============================================================
+
+pharmacyOwnerRoutes.get(
+  '/me/activity/:auditLogId',
+  validate({
+    params: ownerAuditLogParamsSchema,
+    query: ownerAuditScopeQuerySchema,
+  }),
+  ctrlWrapper(getMyOwnerAuditLog)
+);
 
 //===============================================================
 

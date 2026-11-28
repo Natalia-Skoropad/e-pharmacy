@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import type { LeanAuditLog } from './admin-audit-projection';
+
+import {
+  buildOwnerAuditScopeFilter,
+  buildOwnerAuditVisibilityFilter,
+  ownerAuditSectionsForActions,
+  redactOwnerAuditLog,
+} from '../../owners/owner-audit-policy';
+
 import { normalizeAdminAuditSnapshot } from './admin-audit-normalization';
 
 //===============================================================
@@ -80,5 +89,94 @@ test('admin audit snapshots reject object and binary-shaped values at runtime', 
         'Snapshot'
       ),
     /unsafe array value|unsafe value/i
+  );
+});
+
+//===============================================================
+
+// Stage 14.18.284: owner-facing reads are an explicit, separate projection.
+test('owner audit policy excludes Admin-only events and requires typed tenant scope', () => {
+  const visibility = JSON.stringify(buildOwnerAuditVisibilityFilter());
+
+  for (const action of [
+    'pharmacy.comment.created',
+    'pharmacyOwner.comment.created',
+    'productRequest.comment.created',
+    'admin.platformOwner.granted',
+    'position.created',
+  ]) {
+    assert.equal(visibility.includes(`"${action}"`), false, action);
+  }
+
+  assert.match(visibility, /productRequest.status.changed/);
+
+  assert.deepEqual(
+    buildOwnerAuditScopeFilter('owner', ['pharmacy'], ['request']),
+    {
+      $or: [
+        { scopeEntityType: 'pharmacyOwner', scopeEntityId: 'owner' },
+        {
+          $and: [
+            { scopeEntityType: { $ne: 'pharmacyOwner' } },
+            {
+              $or: [
+                { entityType: 'pharmacy', entityId: { $in: ['pharmacy'] } },
+                { entityType: 'pharmacyOwner', entityId: 'owner' },
+                {
+                  entityType: 'productRequest',
+                  entityId: { $in: ['request'] },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }
+  );
+
+  assert.deepEqual(
+    ownerAuditSectionsForActions([
+      'pharmacy.created',
+      'productRequest.deleted',
+    ]),
+    ['pharmacies', 'productRequests']
+  );
+});
+
+//===============================================================
+
+test('owner audit projection omits confidential fields, nested snapshots and Admin contact fallback', () => {
+  const log = {
+    entityType: 'pharmacy',
+    action: 'pharmacy.profile.updated',
+    actorUserId: 'admin',
+    actorNameSnapshot: 'private@example.com',
+
+    before: {
+      name: 'Before',
+      'payment.iban': 'secret',
+      description: { nested: 'secret' },
+    },
+
+    after: {
+      name: 'After',
+      'payment.iban': 'secret',
+      token: 'secret',
+      description: 'data:image/png;base64,secret',
+    },
+
+    changedFields: ['name', 'payment.iban', 'description', 'token'],
+  } as unknown as LeanAuditLog;
+
+  const safe = redactOwnerAuditLog(log, 'owner');
+
+  assert.deepEqual(safe.before, { name: 'Before' });
+  assert.deepEqual(safe.after, { name: 'After' });
+  assert.deepEqual(safe.changedFields, ['name']);
+  assert.equal(safe.actorNameSnapshot, 'Account');
+  assert.equal(log.before['payment.iban'], 'secret');
+
+  assert.throws(() =>
+    redactOwnerAuditLog({ ...log, action: 'pharmacy.comment.created' }, 'owner')
   );
 });

@@ -1,0 +1,71 @@
+import { z } from 'zod';
+
+import { adminAuditListQuerySchema } from '../admin/audit/admin-audit.schema';
+import { mongoIdSchema } from '../shared/index';
+
+//===============================================================
+
+const fields = adminAuditListQuerySchema.shape;
+
+//===============================================================
+
+export const ownerAuditScopeQuerySchema = z
+  .object({
+    pharmacyId: mongoIdSchema.optional(),
+    productRequestId: mongoIdSchema.optional(),
+  })
+
+  .strict()
+
+  .refine((query) => !(query.pharmacyId && query.productRequestId), {
+    message: 'Select only one activity scope.',
+  });
+
+//===============================================================
+
+export const ownerAuditListQuerySchema = z
+  .object({
+    pharmacyId: mongoIdSchema.optional(),
+    productRequestId: mongoIdSchema.optional(),
+    page: fields.page,
+    perPage: fields.perPage,
+    dateFrom: fields.dateFrom,
+    dateTo: fields.dateTo,
+    action: fields.action,
+    changeType: fields.changeType,
+    section: fields.section,
+    actorUserId: fields.actorUserId,
+    actorType: fields.actorType,
+    requestId: fields.requestId,
+  })
+
+  .strict()
+
+  .superRefine((query, context) => {
+    if (query.pharmacyId && query.productRequestId) {
+      context.addIssue({
+        code: 'custom',
+        path: ['pharmacyId'],
+        message: 'Select only one activity scope.',
+      });
+    }
+
+    if (query.dateFrom && query.dateTo && query.dateFrom > query.dateTo) {
+      context.addIssue({
+        code: 'custom',
+        path: ['dateTo'],
+        message: 'dateTo must not be earlier than dateFrom.',
+      });
+    }
+  });
+
+//===============================================================
+
+export const ownerAuditLogParamsSchema = z
+  .object({ auditLogId: mongoIdSchema })
+  .strict();
+
+//===============================================================
+
+export type OwnerAuditScopeQuery = z.infer<typeof ownerAuditScopeQuerySchema>;
+export type OwnerAuditListQuery = z.infer<typeof ownerAuditListQuerySchema>;

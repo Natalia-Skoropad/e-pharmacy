@@ -154,6 +154,7 @@ export async function createProductRequestService(
 
         await auditProductRequestMutation({
           actorUserId: userId,
+          ownerId: String(scope.ownerId),
           entityId: String(requestId),
           entityLabel: created.name,
           action: ADMIN_AUDIT_ACTIONS.PRODUCT_REQUEST_CREATED,
@@ -309,6 +310,7 @@ export async function updateProductRequestService(
 
         await auditProductRequestMutation({
           actorUserId: userId,
+          ownerId: String(scope.ownerId),
           entityId: String(editableRequest._id),
           entityLabel: editableRequest.name,
           action: ADMIN_AUDIT_ACTIONS.PRODUCT_REQUEST_UPDATED,
@@ -445,6 +447,7 @@ export async function deleteProductRequestService(
 
       await auditProductRequestMutation({
         actorUserId: userId,
+        ownerId: String(scope.ownerId),
         entityId: String(request._id),
         entityLabel: request.name,
         action: ADMIN_AUDIT_ACTIONS.PRODUCT_REQUEST_DELETED,
@@ -572,6 +575,7 @@ export async function submitProductRequestService(
 
       await auditProductRequestMutation({
         actorUserId: userId,
+        ownerId: String(scope.ownerId),
         entityId: String(request._id),
         entityLabel: request.name,
         action: ADMIN_AUDIT_ACTIONS.PRODUCT_REQUEST_STATUS_CHANGED,
@@ -672,6 +676,7 @@ export async function cancelProductRequestService(
 
       await auditProductRequestMutation({
         actorUserId: userId,
+        ownerId: String(scope.ownerId),
         entityId: String(request._id),
         entityLabel: request.name,
         action: ADMIN_AUDIT_ACTIONS.PRODUCT_REQUEST_STATUS_CHANGED,

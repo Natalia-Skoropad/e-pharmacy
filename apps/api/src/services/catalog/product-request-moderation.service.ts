@@ -11,8 +11,10 @@ import { PRODUCT_REQUEST_ERROR_CODES } from '../../constants/catalog/product-req
 
 import { ProductRequest } from '../../models/catalog/productRequest.model';
 import { Product } from '../../models/catalog/product.model';
+import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 
 import type { ProductRequestModerationInput } from '../../schemas/catalog/product-request.schema';
+
 import type { ProductCategoryReferenceDto } from '../../types/catalog/product-category';
 import type { ProductRequestStatus } from '../../types/catalog/product-request';
 
@@ -366,7 +368,25 @@ export async function moderateProductRequestByAdminService(
         const productChanged = previousProductId !== nextProductId;
         const categoryChanged = previousCategoryId !== nextCategoryId;
 
+        // Resolve the persisted tenant inside the same moderation transaction.
+        const legacyPharmacy =
+          !request.ownerId && request.pharmacyId
+            ? await Pharmacy.findById(request.pharmacyId)
+                .select('ownerId')
+                .session(session)
+                .lean<{ ownerId: Types.ObjectId } | null>()
+            : null;
+
+        const auditOwnerId = request.ownerId ?? legacyPharmacy?.ownerId;
+
         await appendAdminAuditLog({
+          ...(auditOwnerId
+            ? {
+                scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER,
+                scopeEntityId: String(auditOwnerId),
+              }
+            : {}),
+
           actorUserId: adminUserId,
           action: ADMIN_AUDIT_ACTIONS.PRODUCT_REQUEST_STATUS_CHANGED,
           section: ADMIN_AUDIT_SECTIONS.PRODUCT_REQUESTS,

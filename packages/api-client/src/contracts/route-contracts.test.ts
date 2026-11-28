@@ -121,6 +121,21 @@ test('uses resource-oriented backend route builders', () => {
     `/pharmacy-owners/me/documents/${id}`
   );
 
+  assert.equal(
+    apiRoutes.pharmacyOwners.myActivity,
+    '/pharmacy-owners/me/activity'
+  );
+
+  assert.equal(
+    apiRoutes.pharmacyOwners.myActivityActors,
+    '/pharmacy-owners/me/activity/actors'
+  );
+
+  assert.equal(
+    apiRoutes.pharmacyOwners.myActivityDetails(id),
+    `/pharmacy-owners/me/activity/${id}`
+  );
+
   assert.equal(apiRoutes.admin.audit.list, '/admin/audit');
   assert.equal(apiRoutes.admin.audit.details(id), `/admin/audit/${id}`);
 

@@ -1,0 +1,329 @@
+import { Types } from 'mongoose';
+
+import { USER_ROLES, USER_STATUSES } from '../../constants/auth/auth';
+import { HTTP_STATUS } from '../../constants/http/httpStatus';
+
+import {
+  normalizeStoredAdminAuditAction,
+  type AdminAuditAction,
+} from '../../constants/admin/audit/admin-audit';
+
+import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
+import { User } from '../../models/accounts/user.model';
+import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
+import { ProductRequest } from '../../models/catalog/productRequest.model';
+
+import type {
+  OwnerAuditListQuery,
+  OwnerAuditScopeQuery,
+} from '../../schemas/owners/owner-audit.schema';
+
+import { httpError } from '../../utils/http/httpError';
+
+import {
+  buildPharmacyAuditScopeFilter,
+  endOfUtcDay,
+  startOfUtcDay,
+} from '../admin/audit/admin-audit-filters';
+
+import {
+  serializeAuditDetails,
+  serializeAuditListItem,
+  type LeanAuditLog,
+} from '../admin/audit/admin-audit-projection';
+
+import { resolveProductRequestAuditCategoryNames } from '../admin/audit/admin-audit-product-request-category';
+
+import {
+  buildOwnerAuditScopeFilter,
+  buildOwnerAuditVisibilityFilter,
+  buildOwnerAuditSectionFilter,
+  ownerAuditSectionsForActions,
+  redactOwnerAuditLog,
+} from './owner-audit-policy';
+
+//===================================================================
+
+const statusActions = [
+  'productRequest.created',
+  'productRequest.status.changed',
+  'pharmacy.created',
+  'pharmacy.status.changed',
+  'pharmacy.moderation.submitted',
+  'pharmacy.corrections.requested',
+  'pharmacy.reactivation.requested',
+  'pharmacy.reactivation.reviewed',
+  'pharmacy.reactivation.rejected',
+  'pharmacy.reactivation.withdrawn',
+  'pharmacy.verification.withdrawn',
+  'pharmacy.moderation.withdrawn',
+  'pharmacyOwner.status.changed',
+];
+
+//===================================================================
+
+async function authorizedScope(userId: string, query: OwnerAuditScopeQuery) {
+  if (!Types.ObjectId.isValid(userId))
+    throw httpError(
+      HTTP_STATUS.FORBIDDEN,
+      'Owner activity access is forbidden.'
+    );
+
+  const ownerId = new Types.ObjectId(userId);
+
+  const user = await User.findOne({
+    _id: ownerId,
+    role: USER_ROLES.PHARMACY,
+    status: { $in: [USER_STATUSES.NEW, USER_STATUSES.ACTIVE] },
+  })
+    .select('_id')
+    .lean();
+
+  if (!user)
+    throw httpError(
+      HTTP_STATUS.FORBIDDEN,
+      'Owner activity access is forbidden.'
+    );
+
+  // Never expand manager memberships into the owner scope.
+  const pharmacies = await Pharmacy.find({ ownerId })
+    .select('_id')
+    .lean<Array<{ _id: Types.ObjectId }>>();
+
+  const pharmacyIds = pharmacies.map((pharmacy) => String(pharmacy._id));
+
+  if (
+    query.pharmacyId &&
+    !pharmacyIds.includes(query.pharmacyId.toLowerCase())
+  ) {
+    throw httpError(HTTP_STATUS.NOT_FOUND, 'Pharmacy was not found.');
+  }
+
+  const requests = query.pharmacyId
+    ? []
+    : await ProductRequest.find({
+        ...(query.productRequestId
+          ? { _id: new Types.ObjectId(query.productRequestId) }
+          : {}),
+
+        $or: [
+          { ownerId },
+          {
+            ownerId: { $exists: false },
+            pharmacyId: { $in: pharmacies.map((pharmacy) => pharmacy._id) },
+          },
+        ],
+      })
+        .select('_id')
+        .lean<Array<{ _id: Types.ObjectId }>>();
+
+  const filters: Record<string, unknown>[] = [
+    buildOwnerAuditVisibilityFilter(),
+
+    buildOwnerAuditScopeFilter(
+      String(ownerId),
+      pharmacyIds,
+      requests.map((request) => String(request._id))
+    ),
+  ];
+
+  if (query.pharmacyId)
+    filters.push(
+      { entityType: 'pharmacy' },
+      buildPharmacyAuditScopeFilter(query.pharmacyId)
+    );
+
+  if (query.productRequestId)
+    filters.push({
+      entityType: 'productRequest',
+      entityId: query.productRequestId.toLowerCase(),
+    });
+
+  return { $and: filters };
+}
+
+//===================================================================
+
+async function scopedActors(scope: Record<string, unknown>, ownerId: string) {
+  const actors = await AdminAuditLog.aggregate<{
+    _id: Types.ObjectId;
+    name: string;
+  }>([
+    { $match: scope },
+    { $sort: { createdAt: -1, _id: -1 } },
+    { $group: { _id: '$actorUserId', name: { $first: '$actorNameSnapshot' } } },
+  ]);
+
+  const users = await User.find({
+    _id: { $in: actors.map((actor) => actor._id) },
+  })
+    .select('_id role status')
+    .lean<Array<{ _id: Types.ObjectId; role: string; status: string }>>();
+
+  const userMap = new Map(users.map((user) => [String(user._id), user]));
+
+  return actors
+    .map((actor) => {
+      const id = String(actor._id);
+      const user = userMap.get(id);
+
+      const actorType =
+        id === ownerId
+          ? 'pharmacyOwner'
+          : user?.role === USER_ROLES.ADMIN
+            ? 'employee'
+            : user?.role === USER_ROLES.PHARMACY
+              ? 'pharmacyEmployee'
+              : null;
+
+      const name =
+        typeof actor.name === 'string' && actor.name.trim()
+          ? actor.name
+          : 'Account';
+
+      return {
+        id,
+        name: id !== ownerId && name.includes('@') ? 'Account' : name,
+        actorType,
+        status: user?.status ?? null,
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+}
+
+//===================================================================
+
+export async function listOwnerAuditActorsService(
+  userId: string,
+  query: OwnerAuditScopeQuery
+) {
+  const scope = await authorizedScope(userId, query);
+
+  return { items: await scopedActors(scope, userId.toLowerCase()) };
+}
+
+//===================================================================
+
+export async function listOwnerAuditLogsService(
+  userId: string,
+  query: OwnerAuditListQuery
+) {
+  const scope = await authorizedScope(userId, query);
+  const filters: Record<string, unknown>[] = [scope];
+
+  if (query.action) filters.push({ action: query.action });
+
+  if (query.changeType)
+    filters.push({
+      action:
+        query.changeType === 'status'
+          ? { $in: statusActions }
+          : { $nin: statusActions },
+    });
+
+  if (query.section) filters.push(buildOwnerAuditSectionFilter(query.section));
+
+  if (query.actorUserId)
+    filters.push({ actorUserId: new Types.ObjectId(query.actorUserId) });
+
+  if (query.actorType) {
+    const actors = await scopedActors(scope, userId.toLowerCase());
+
+    filters.push({
+      actorUserId: {
+        $in: actors
+          .filter((actor) => actor.actorType === query.actorType)
+          .map((actor) => new Types.ObjectId(actor.id)),
+      },
+    });
+  }
+
+  if (query.requestId) filters.push({ requestId: query.requestId });
+
+  if (query.dateFrom || query.dateTo)
+    filters.push({
+      createdAt: {
+        ...(query.dateFrom ? { $gte: startOfUtcDay(query.dateFrom) } : {}),
+        ...(query.dateTo ? { $lte: endOfUtcDay(query.dateTo) } : {}),
+      },
+    });
+
+  const filter = { $and: filters };
+
+  const [total, logs, earliest, actions] = await Promise.all([
+    AdminAuditLog.countDocuments(filter),
+
+    AdminAuditLog.find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((query.page - 1) * query.perPage)
+      .limit(query.perPage)
+      .lean<LeanAuditLog[]>(),
+
+    AdminAuditLog.findOne(scope)
+      .sort({ createdAt: 1, _id: 1 })
+      .select('createdAt')
+      .lean<{ createdAt: Date } | null>(),
+
+    AdminAuditLog.distinct('action', scope),
+  ]);
+
+  return {
+    items: logs.map((log) =>
+      serializeAuditListItem(redactOwnerAuditLog(log, userId.toLowerCase()))
+    ),
+
+    total,
+    page: query.page,
+    perPage: query.perPage,
+    totalPages: Math.ceil(total / query.perPage),
+    earliestCreatedAt: earliest?.createdAt.toISOString().slice(0, 10) ?? null,
+
+    availableActions: actions
+      .map(normalizeStoredAdminAuditAction)
+      .filter(
+        (action: AdminAuditAction | null): action is AdminAuditAction =>
+          action !== null
+      ),
+
+    availableSections: ownerAuditSectionsForActions(actions),
+  };
+}
+
+//===================================================================
+
+export async function getOwnerAuditLogService(
+  userId: string,
+  auditLogId: string,
+  query: OwnerAuditScopeQuery
+) {
+  if (!Types.ObjectId.isValid(auditLogId))
+    throw httpError(HTTP_STATUS.NOT_FOUND, 'Audit record was not found.');
+
+  const scope = await authorizedScope(userId, query);
+
+  const log = await AdminAuditLog.findOne({
+    $and: [scope, { _id: new Types.ObjectId(auditLogId) }],
+  }).lean<LeanAuditLog | null>();
+
+  if (!log)
+    throw httpError(HTTP_STATUS.NOT_FOUND, 'Audit record was not found.');
+
+  const details = serializeAuditDetails(
+    redactOwnerAuditLog(log, userId.toLowerCase())
+  );
+
+  if (
+    details.entityType === 'productRequest' &&
+    details.changedFields.some(
+      (field) => field === 'categoryId' || field === 'categoryMode'
+    )
+  ) {
+    await resolveProductRequestAuditCategoryNames(
+      details.before,
+      details.after,
+      { legacyRead: true }
+    );
+  }
+
+  return details;
+}
