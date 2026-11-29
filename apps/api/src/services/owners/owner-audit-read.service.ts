@@ -163,30 +163,42 @@ async function scopedActors(scope: Record<string, unknown>, ownerId: string) {
   const userMap = new Map(users.map((user) => [String(user._id), user]));
 
   return actors
-    .map((actor) => {
+    .flatMap((actor) => {
       const id = String(actor._id);
       const user = userMap.get(id);
 
+      // Deleted/unknown users remain visible through the immutable list snapshot.
+      // Never invent a role or status to satisfy the actor DTO.
+      if (
+        !user ||
+        (user.role !== USER_ROLES.ADMIN && user.role !== USER_ROLES.PHARMACY) ||
+        ![USER_STATUSES.NEW, USER_STATUSES.ACTIVE, USER_STATUSES.BLOCKED].some(
+          (status) => status === user.status
+        )
+      )
+        return [];
+
       const actorType =
-        id === ownerId
-          ? 'pharmacyOwner'
-          : user?.role === USER_ROLES.ADMIN
-            ? 'employee'
-            : user?.role === USER_ROLES.PHARMACY
-              ? 'pharmacyEmployee'
-              : null;
+        user.role === USER_ROLES.ADMIN
+          ? 'employee'
+          : id === ownerId
+            ? 'pharmacyOwner'
+            : 'pharmacyEmployee';
 
       const name =
         typeof actor.name === 'string' && actor.name.trim()
           ? actor.name
           : 'Account';
 
-      return {
-        id,
-        name: id !== ownerId && name.includes('@') ? 'Account' : name,
-        actorType,
-        status: user?.status ?? null,
-      };
+      return [
+        {
+          id,
+          name: id !== ownerId && name.includes('@') ? 'Account' : name,
+          role: user.role,
+          actorType,
+          status: user.status,
+        },
+      ];
     })
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }

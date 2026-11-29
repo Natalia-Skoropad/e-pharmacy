@@ -51,7 +51,7 @@ test('keeps pharmacy navigation unique and tied to existing route constants', ()
 
   assert.deepEqual(
     settings.children.map((item) => Boolean(item.disabled)),
-    [true, false, true]
+    [true, false, false]
   );
 
   assert.equal(

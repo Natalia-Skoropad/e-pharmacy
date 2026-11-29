@@ -43,7 +43,7 @@ test('pharmacy audit has two change types, server pagination and URLs', () => {
   assert.match(service, /countDocuments\(filter\)/);
 
   assert.match(
-    file('apps/admin/src/lib/audit/admin-activity-url.ts'),
+    file('packages/validation/src/audit/activity-url.ts'),
     /change-group-/
   );
 });

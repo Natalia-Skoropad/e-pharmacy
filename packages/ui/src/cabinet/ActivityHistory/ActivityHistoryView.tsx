@@ -148,6 +148,7 @@ type ActivityHistoryViewProps = Readonly<{
   listError: string | null;
   actors: readonly AdminAuditActor[];
   areActorsLoading: boolean;
+  actorError?: string | null;
   activeFiltersCount: number;
   availableActions?: readonly AdminAuditAction[];
   availableSections?: readonly AdminAuditSection[];
@@ -198,6 +199,7 @@ export function ActivityHistoryView({
   listError,
   actors,
   areActorsLoading,
+  actorError,
   activeFiltersCount,
   availableActions,
   availableSections,
@@ -483,6 +485,16 @@ export function ActivityHistoryView({
       ) : null}
 
       <section className={css.card} aria-labelledby="activity-search-title">
+        {actorError ? (
+          <ProfileResourceState
+            variant="error"
+            title="Activity authors are unavailable"
+            description={actorError}
+            sideActionOnDesktop
+            retryLabel="Try again"
+            onRetry={retryList}
+          />
+        ) : null}
         <h2 className={css.visuallyHidden} id="activity-search-title">
           Activity history search
         </h2>
@@ -501,8 +513,12 @@ export function ActivityHistoryView({
                 items={[
                   {
                     title: 'Search fields',
+
                     description:
-                      'Search by employee name, ID, email, or phone number.',
+                      cabinetLabel === 'Pharmacy'
+                        ? 'Search by pharmacy employee name or ID.'
+                        : 'Search by employee name, ID, email, or phone number.',
+
                     icon: <Search size={17} aria-hidden="true" />,
                   },
                 ]}
@@ -510,7 +526,11 @@ export function ActivityHistoryView({
             }
             value={filters.employeeUserId}
             options={employeeOptions}
-            placeholder="Name, ID, email, or phone"
+            placeholder={
+              cabinetLabel === 'Pharmacy'
+                ? 'Name or ID'
+                : 'Name, ID, email, or phone'
+            }
             emptyMessage="No employees found"
             isActive={Boolean(filters.employeeUserId)}
             isLoading={areActorsLoading}

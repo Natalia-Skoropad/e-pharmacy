@@ -69,6 +69,7 @@ function getActionSection(action: AdminAuditAction): AdminAuditSection {
   if (action.startsWith('pharmacy.')) return 'pharmacies';
   if (action.startsWith('productCategory.')) return 'categories';
   if (action.startsWith('position.')) return 'positions';
+  if (action.startsWith('client.comment.')) return 'clients';
   if (action.startsWith('productRequest.')) return 'productRequests';
 
   return 'employees';

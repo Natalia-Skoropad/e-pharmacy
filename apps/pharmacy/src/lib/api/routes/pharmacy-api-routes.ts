@@ -99,6 +99,12 @@ export const pharmacyApiRoutes = {
   },
 
   pharmacyOwners: {
+    myActivity: '/api/pharmacy-owners/me/activity',
+    myActivityActors: '/api/pharmacy-owners/me/activity/actors',
+
+    myActivityDetails: (auditLogId: string) =>
+      `/api/pharmacy-owners/me/activity/${segment(auditLogId)}`,
+
     myPositions: '/api/pharmacy-owners/me/positions',
 
     myPosition: (positionId: string) =>

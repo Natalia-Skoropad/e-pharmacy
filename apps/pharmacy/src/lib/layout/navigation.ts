@@ -111,7 +111,6 @@ export const PHARMACY_NAVIGATION: readonly PharmacyNavigationItem[] = [
       {
         label: 'Activity history',
         href: PHARMACY_ROUTES.SETTINGS_ACTIVITY,
-        disabled: true,
       },
     ],
   },

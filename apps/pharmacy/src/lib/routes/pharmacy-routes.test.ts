@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { type AdminAuditListItem } from '@e-pharmacy/validation/audit';
+
+import {
+  buildOwnerActivityUrl,
+  parseOwnerActivityUrl,
+  DEFAULT_OWNER_ACTIVITY_URL_STATE,
+} from '../activity/owner-activity-url';
+
+import { ownerActivityNavigation } from '../activity/owner-activity-navigation';
+
 import * as pharmacyRoutes from './pharmacy-routes';
 
 //===================================================================
@@ -179,5 +189,112 @@ test('new order URL is explicitly bound to the chosen pharmacy', () => {
   assert.equal(
     getPharmacyNewOrderPath(ENTITY_IDS.request),
     `/pharmacy/orders/new/pharmacy-id-${ENTITY_IDS.request}`
+  );
+});
+
+//===================================================================
+
+// Owner activity retains only supported URL filters and never accepts an owner ID.
+test('owner activity filters round-trip without exposing an owner selector', () => {
+  const state = {
+    ...DEFAULT_OWNER_ACTIVITY_URL_STATE,
+    pharmacyId: ENTITY_IDS.request,
+    section: 'pharmacies' as const,
+    changeType: 'status' as const,
+    dateFrom: '2026-11-01',
+    dateTo: '2026-11-28',
+    actorType: 'employee' as const,
+    page: 2,
+    perPage: 50 as const,
+  };
+
+  const path = buildOwnerActivityUrl(state);
+
+  assert.equal(
+    path,
+    `/pharmacy/settings/activity/pharmacy-id-${ENTITY_IDS.request}/date-from-2026-11-01/date-to-2026-11-28/change-group-status/changed-by-employee/section-pharmacies/page-2/per-page-50`
+  );
+
+  assert.deepEqual(parseOwnerActivityUrl(path.split('/').slice(4)), state);
+
+  assert.equal(
+    buildOwnerActivityUrl(DEFAULT_OWNER_ACTIVITY_URL_STATE),
+    PHARMACY_ROUTES.SETTINGS_ACTIVITY
+  );
+
+  assert.deepEqual(
+    parseOwnerActivityUrl([
+      'pharmacy-id-invalid',
+      `owner-id-${ENTITY_IDS.client}`,
+      'page-0',
+    ]),
+
+    DEFAULT_OWNER_ACTIVITY_URL_STATE
+  );
+
+  assert.equal(
+    buildOwnerActivityUrl({
+      ...DEFAULT_OWNER_ACTIVITY_URL_STATE,
+      ownerUserId: ENTITY_IDS.client,
+    }),
+    PHARMACY_ROUTES.SETTINGS_ACTIVITY
+  );
+});
+
+//===================================================================
+
+test('owner activity links stay within the Pharmacy cabinet and preserve deleted snapshots', () => {
+  const item: AdminAuditListItem = {
+    id: ENTITY_IDS.order,
+    actorUserId: ENTITY_IDS.client,
+    actorNameSnapshot: 'Owner',
+    action: 'pharmacy.created',
+    section: 'pharmacies',
+    entityType: 'pharmacy',
+    entityId: ENTITY_IDS.request,
+    entityLabelSnapshot: 'Example pharmacy',
+    changedFields: [],
+    requestId: 'request',
+    createdAt: '2026-11-28T12:00:00Z',
+  };
+
+  assert.equal(
+    ownerActivityNavigation.pageLocation(item)?.href,
+    getOwnedPharmacyPath(ENTITY_IDS.request)
+  );
+
+  assert.equal(
+    ownerActivityNavigation.pageLocation({
+      ...item,
+      action: 'pharmacy.deleted',
+    })?.href,
+    undefined
+  );
+
+  assert.equal(
+    ownerActivityNavigation.pageLocation({
+      ...item,
+      entityType: 'position',
+      section: 'positions',
+    })?.href,
+
+    PHARMACY_ROUTES.SETTINGS_POSITIONS
+  );
+
+  assert.equal(
+    ownerActivityNavigation.sectionLocation({
+      ...item,
+      section: 'pharmacyOwners',
+    }).label,
+    'Profile'
+  );
+
+  assert.equal(
+    ownerActivityNavigation.sectionLocation({
+      ...item,
+      section: 'pharmacyOwners',
+    }).href,
+
+    PHARMACY_ROUTES.PROFILE
   );
 });

@@ -44,7 +44,8 @@ type OwnedPharmacySearchProps = Readonly<{
     | 'orders'
     | 'dashboard'
     | 'clients'
-    | 'client-sales';
+    | 'client-sales'
+    | 'activity';
 
   isOptionsLoading?: boolean;
 }>;
@@ -102,7 +103,7 @@ export function OwnedPharmacySearch({
   const [query, setQuery] = useState('');
   const debouncedQuery = useDebouncedValue(query.trim(), 250);
 
-  const scope = ['dashboard', 'clients', 'client-sales'].includes(
+  const scope = ['dashboard', 'clients', 'client-sales', 'activity'].includes(
     statisticsContext
   )
     ? ('owner' as const)
@@ -310,17 +311,22 @@ export function OwnedPharmacySearch({
             ...(explainStatistics
               ? [
                   {
-                    title: 'Statistics scope',
+                    title:
+                      statisticsContext === 'activity'
+                        ? 'Activity scope'
+                        : 'Statistics scope',
                     description:
-                      statisticsContext === 'dashboard'
-                        ? 'All pharmacies shows owner-wide orders, sales, clients, stock, catalog and request statistics. Select a pharmacy to see only its orders, sales, clients and own products.'
-                        : statisticsContext === 'clients'
-                          ? 'All pharmacies shows clients who ordered from any of your pharmacies. Select a pharmacy to see its clients and statistics.'
-                          : statisticsContext === 'client-sales'
-                            ? 'Select a pharmacy to view this client’s successful sales in that pharmacy, or all pharmacies combined.'
-                            : statisticsContext === 'orders'
-                              ? 'All pharmacies combines the orders and order statistics from every pharmacy you own. Select a pharmacy to see only its orders and statistics.'
-                              : 'All pharmacies combines the stock, reservations and products of every pharmacy you own. Select a specific pharmacy to see statistics and inventory for that pharmacy only.',
+                      statisticsContext === 'activity'
+                        ? 'All pharmacies shows permitted account-wide activity. Select a pharmacy to see its own activity only.'
+                        : statisticsContext === 'dashboard'
+                          ? 'All pharmacies shows owner-wide orders, sales, clients, stock, catalog and request statistics. Select a pharmacy to see only its orders, sales, clients and own products.'
+                          : statisticsContext === 'clients'
+                            ? 'All pharmacies shows clients who ordered from any of your pharmacies. Select a pharmacy to see its clients and statistics.'
+                            : statisticsContext === 'client-sales'
+                              ? 'Select a pharmacy to view this client’s successful sales in that pharmacy, or all pharmacies combined.'
+                              : statisticsContext === 'orders'
+                                ? 'All pharmacies combines the orders and order statistics from every pharmacy you own. Select a pharmacy to see only its orders and statistics.'
+                                : 'All pharmacies combines the stock, reservations and products of every pharmacy you own. Select a specific pharmacy to see statistics and inventory for that pharmacy only.',
                     icon: <Building2 size={17} aria-hidden="true" />,
                   },
                 ]

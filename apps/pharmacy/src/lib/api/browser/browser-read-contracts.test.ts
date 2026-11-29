@@ -12,6 +12,7 @@ const READ_ADAPTERS = [
   'product-requests.api.ts',
   'pharmacy.api.ts',
   'pharmacy-notes.api.ts',
+  'owner-audit.api.ts',
 ] as const;
 
 //===================================================================
@@ -50,4 +51,43 @@ test('aggregate statistics helpers cannot widen browser transport options', () =
     assert.match(source, /BrowserReadRequestOptions/);
     assert.doesNotMatch(source, /JsonResponseRequestOptions/);
   }
+});
+
+//===================================================================
+
+test('owner activity uses only owner BFF routes and scopes every details request', () => {
+  const source = readFileSync(
+    join(process.cwd(), 'src/lib/api/browser/owner-audit.api.ts'),
+    'utf8'
+  );
+
+  const view = readFileSync(
+    join(
+      process.cwd(),
+      'src/components/settings/ActivitySettings/ActivitySettings.tsx'
+    ),
+    'utf8'
+  );
+
+  assert.match(
+    source,
+    /appendQueryParams\(pharmacyApiRoutes\.pharmacyOwners\.myActivityDetails\(id\), scope\)/
+  );
+
+  assert.match(
+    source,
+    /parseAdminAuditDetailsResponse\(\{ auditLog: value \}\)/
+  );
+
+  assert.doesNotMatch(source, /ADMIN_API_ROUTES|adminApiRoutes|ownerUserId/);
+  assert.match(view, /showOwnerSearch=\{false\}/);
+  assert.match(view, /statisticsContext="activity"/);
+
+  assert.match(
+    view,
+    /getOwnerAuditDetails\(selectedAuditId, scope, \{ signal \}\)/
+  );
+
+  assert.match(view, /result\?\.key === key/);
+  assert.match(view, /controller\.abort\(\)/);
 });

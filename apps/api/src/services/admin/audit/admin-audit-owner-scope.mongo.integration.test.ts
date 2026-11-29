@@ -402,6 +402,10 @@ test(
       );
 
       assert.equal('email' in actors.items[0], false);
+      assert.equal(actors.items[0]?.role, 'admin');
+      assert.equal(actors.items[0]?.actorType, 'employee');
+      assert.equal('phone' in actors.items[0], false);
+      assert.equal('pictureUrl' in actors.items[0], false);
 
       await assert.rejects(
         () =>

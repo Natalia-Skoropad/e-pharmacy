@@ -81,7 +81,7 @@ test('dashboard uses owner-wide data, narrows by explicit pharmacy and hides own
 
   assert.match(
     selector,
-    /\['dashboard', 'clients', 'client-sales'\]\.includes\(\s*statisticsContext\s*\)/
+    /\['dashboard', 'clients', 'client-sales', 'activity'\]\.includes\(\s*statisticsContext\s*\)/
   );
 });
 

@@ -1,0 +1,52 @@
+import {
+  buildActivityUrl,
+  parseActivityUrl,
+  DEFAULT_ACTIVITY_URL_STATE,
+  type ActivityUrlState,
+} from '@e-pharmacy/validation/audit';
+
+import { isValidObjectId } from '@e-pharmacy/validation/url';
+
+import { PHARMACY_ROUTES } from '@/lib/routes';
+
+//===================================================================
+
+export type OwnerActivityUrlState = ActivityUrlState &
+  Readonly<{ pharmacyId: string }>;
+
+//===================================================================
+
+export const DEFAULT_OWNER_ACTIVITY_URL_STATE: OwnerActivityUrlState = {
+  ...DEFAULT_ACTIVITY_URL_STATE,
+  pharmacyId: '',
+};
+
+//===================================================================
+
+export function parseOwnerActivityUrl(
+  segments: readonly string[] = []
+): OwnerActivityUrlState {
+  const filters = parseActivityUrl(segments);
+
+  let pharmacyId = '';
+
+  for (const segment of segments) {
+    if (segment.startsWith('pharmacy-id-')) {
+      const id = segment.slice('pharmacy-id-'.length);
+
+      if (isValidObjectId(id)) pharmacyId = id.toLowerCase();
+    }
+  }
+
+  return { ...filters, ownerUserId: '', pharmacyId };
+}
+
+//===================================================================
+
+export function buildOwnerActivityUrl(state: OwnerActivityUrlState): string {
+  const basePath = isValidObjectId(state.pharmacyId)
+    ? `${PHARMACY_ROUTES.SETTINGS_ACTIVITY}/pharmacy-id-${state.pharmacyId.toLowerCase()}`
+    : PHARMACY_ROUTES.SETTINGS_ACTIVITY;
+
+  return buildActivityUrl({ ...state, ownerUserId: '' }, basePath);
+}
