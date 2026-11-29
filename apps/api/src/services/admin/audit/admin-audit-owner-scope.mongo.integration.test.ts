@@ -11,12 +11,16 @@ import {
 
 import { AdminAuditLog } from '../../../models/audit/adminAuditLog.model';
 import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
+import { PharmacyPosition } from '../../../models/settings/pharmacy-position.model';
+import { Position } from '../../../models/settings/position.model';
 import { User } from '../../../models/accounts/user.model';
 
-import { hashPassword } from '../../../utils/auth/password';
-
-import { listAdminAuditActorsService } from './admin-audit-actors.service';
-import { listAdminAuditLogsService } from './admin-audit-read.service';
+import {
+  createOwnerPositionService,
+  updateOwnerPositionService,
+  deleteOwnerPositionService,
+  listOwnerPositionsService,
+} from '../../owners/owner-position.service';
 
 import {
   getOwnerAuditLogService,
@@ -24,7 +28,12 @@ import {
   listOwnerAuditLogsService,
 } from '../../owners/owner-audit-read.service';
 
+import { hashPassword } from '../../../utils/auth/password';
 import { updateUserProfileService } from '../../auth/auth-profile.service';
+
+import { appendAdminAuditLog } from './admin-audit-write.service';
+import { listAdminAuditActorsService } from './admin-audit-actors.service';
+import { listAdminAuditLogsService } from './admin-audit-read.service';
 
 //===============================================================
 
@@ -241,6 +250,7 @@ test(
     context.after(() => mongoose.disconnect());
 
     await mongoose.connect(getTestMongoUri());
+
     const ownerId = new Types.ObjectId();
     const foreignId = new Types.ObjectId();
     const adminId = new Types.ObjectId();
@@ -402,6 +412,253 @@ test(
         { status: 404 }
       );
     } finally {
+      await cleanup([ownerId, foreignId, adminId]);
+    }
+  }
+);
+
+//===============================================================
+
+// Stage 14.18.285: real Mongo uniqueness, transactions, and audit visibility.
+test(
+  'owner positions are isolated, audited atomically and independent of pharmacies and Admin positions',
+  { skip: shouldSkip },
+
+  async (context) => {
+    context.after(() => mongoose.disconnect());
+
+    await mongoose.connect(getTestMongoUri());
+
+    const ownerId = new Types.ObjectId();
+    const foreignId = new Types.ObjectId();
+    const adminId = new Types.ObjectId();
+    const globalPositionId = new Types.ObjectId();
+    const key = () => String(new Types.ObjectId());
+    const owner = String(ownerId);
+    const foreign = String(foreignId);
+    const query = { page: 1, perPage: 20 } as const;
+
+    // Unique per run, letters only, valid under the actual name contract.
+    const name = `Pharmacist ${owner.slice(-12).replace(/[0-9]/g, (digit) => String.fromCharCode(97 + Number(digit)))}`;
+
+    try {
+      await Promise.all([
+        PharmacyPosition.init(),
+        Position.init(),
+        AdminAuditLog.init(),
+      ]);
+
+      for (const id of [ownerId, foreignId, adminId]) {
+        await User.create({
+          _id: id,
+          name: 'Positions Fixture',
+          ...uniqueIdentity('owner-positions'),
+          password: await hashPassword(TEST_PASSWORD),
+          role: id.equals(adminId) ? 'admin' : 'pharmacy',
+          status: id.equals(ownerId) ? 'new' : 'active',
+        });
+      }
+
+      await Position.create({
+        _id: globalPositionId,
+        name,
+        createdBy: adminId,
+        updatedBy: adminId,
+      });
+
+      await appendAdminAuditLog({
+        actorUserId: String(adminId),
+        action: 'position.created',
+        section: 'positions',
+        entityType: 'position',
+        entityId: String(globalPositionId),
+        entityLabel: name,
+        before: { exists: false },
+        after: { exists: true, name },
+        changedFields: ['exists', 'name'],
+        requestId: key(),
+      });
+
+      // An audit failure rolls back the newly inserted position.
+      await assert.rejects(() =>
+        createOwnerPositionService(owner, { name: 'Rollback Manager' }, '')
+      );
+
+      assert.equal(
+        await PharmacyPosition.countDocuments({ ownerUserId: ownerId }),
+        0
+      );
+
+      const first = await createOwnerPositionService(owner, { name }, key());
+      const other = await createOwnerPositionService(foreign, { name }, key());
+
+      assert.notEqual(first.id, other.id);
+      assert.deepEqual(first.usage, { employeesCount: 0, total: 0 });
+
+      const attempts = await Promise.allSettled([
+        createOwnerPositionService(owner, { name: 'Senior Pharmacist' }, key()),
+
+        createOwnerPositionService(
+          owner,
+          { name: 'Senior  PHARMACIST' },
+          key()
+        ),
+      ]);
+
+      assert.equal(
+        attempts.filter((item) => item.status === 'fulfilled').length,
+        1
+      );
+
+      const rejected = attempts.find((item) => item.status === 'rejected');
+
+      assert.equal(rejected?.reason.status, 409);
+
+      await assert.rejects(
+        () =>
+          createOwnerPositionService(
+            owner,
+            { name: name.toUpperCase() },
+            key()
+          ),
+        { status: 409 }
+      );
+
+      assert.equal((await listOwnerPositionsService(owner, query)).total, 2);
+      assert.equal((await listOwnerPositionsService(foreign, query)).total, 1);
+
+      const filtered = await listOwnerPositionsService(owner, {
+        ...query,
+        keyword: name,
+        createdFrom: '2000-01-01',
+        createdTo: '2099-12-31',
+      });
+
+      assert.deepEqual(
+        filtered.items.map((item) => item.id),
+        [first.id]
+      );
+
+      assert.ok(filtered.earliestCreatedAt);
+
+      assert.equal(
+        (await listOwnerPositionsService(owner, { ...query, perPage: 1 })).items
+          .length,
+        1
+      );
+
+      for (const id of [other.id, String(globalPositionId)]) {
+        await assert.rejects(
+          () =>
+            updateOwnerPositionService(owner, id, { name: 'Manager' }, key()),
+          { status: 404 }
+        );
+
+        await assert.rejects(
+          () => deleteOwnerPositionService(owner, id, key()),
+          { status: 404 }
+        );
+      }
+
+      await assert.rejects(
+        () =>
+          updateOwnerPositionService(
+            owner,
+            first.id,
+            { name: 'Senior Pharmacist' },
+            key()
+          ),
+        { status: 409 }
+      );
+
+      await updateOwnerPositionService(
+        owner,
+        first.id,
+        { name: 'Manager' },
+        key()
+      );
+
+      await updateOwnerPositionService(
+        owner,
+        first.id,
+        { name: 'Manager' },
+        key()
+      );
+
+      await deleteOwnerPositionService(owner, first.id, key());
+
+      const audit = await listOwnerAuditLogsService(owner, {
+        ...query,
+        section: 'positions',
+      });
+
+      assert.equal(audit.total, 4);
+
+      const firstLogs = audit.items.filter((log) => log.entityId === first.id);
+
+      assert.equal(firstLogs.length, 3);
+
+      assert.deepEqual(
+        new Set(firstLogs.map((log) => log.action)),
+        new Set(['position.created', 'position.updated', 'position.deleted'])
+      );
+
+      assert.ok(firstLogs.every((log) => log.scopeEntityId === owner));
+
+      const deleted = firstLogs.find(
+        (log) => log.action === 'position.deleted'
+      );
+
+      assert.ok(deleted);
+
+      const detail = await getOwnerAuditLogService(owner, deleted.id, {});
+
+      assert.equal(detail.before.name, 'Manager');
+      assert.equal(detail.after.exists, false);
+
+      await assert.rejects(
+        () => getOwnerAuditLogService(foreign, deleted.id, {}),
+        { status: 404 }
+      );
+
+      assert.equal(
+        (
+          await listOwnerAuditLogsService(foreign, {
+            ...query,
+            section: 'positions',
+          })
+        ).total,
+        1
+      );
+
+      assert.ok(await Position.exists({ _id: globalPositionId }));
+
+      assert.ok(
+        await PharmacyPosition.exists({ _id: other.id, ownerUserId: foreignId })
+      );
+
+      await assert.rejects(
+        () => listOwnerPositionsService(String(adminId), query),
+        { status: 403 }
+      );
+
+      await User.updateOne({ _id: ownerId }, { $set: { status: 'blocked' } });
+
+      await assert.rejects(() => listOwnerPositionsService(owner, query), {
+        status: 403,
+      });
+
+      await assert.rejects(
+        () =>
+          createOwnerPositionService(owner, { name: 'Blocked Manager' }, key()),
+        { status: 403 }
+      );
+    } finally {
+      await PharmacyPosition.deleteMany({
+        ownerUserId: { $in: [ownerId, foreignId] },
+      });
+
+      await Position.deleteOne({ _id: globalPositionId });
       await cleanup([ownerId, foreignId, adminId]);
     }
   }

@@ -3,12 +3,11 @@ import { Router } from 'express';
 import { USER_ROLES } from '../../constants/auth/auth';
 
 import {
-  deleteMyPharmacyOwnerDocument,
-  downloadMyPharmacyOwnerDocument,
-  listMyPharmacyOwnerDocuments,
-  uploadMyPharmacyOwnerDocument,
-  replaceMyPharmacyOwnerDocument,
-} from '../../controllers/owners/pharmacy-owner-document.controller';
+  createMyPosition,
+  deleteMyPosition,
+  listMyPositions,
+  updateMyPosition,
+} from '../../controllers/owners/owner-position.controller';
 
 import {
   getMyOwnerAuditLog,
@@ -17,14 +16,31 @@ import {
 } from '../../controllers/owners/owner-audit.controller';
 
 import {
+  deleteMyPharmacyOwnerDocument,
+  downloadMyPharmacyOwnerDocument,
+  listMyPharmacyOwnerDocuments,
+  uploadMyPharmacyOwnerDocument,
+  replaceMyPharmacyOwnerDocument,
+} from '../../controllers/owners/pharmacy-owner-document.controller';
+
+import {
   createMyPharmacyUserPrivateNote,
   deleteMyPharmacyUserPrivateNote,
   listMyPharmacyUserPrivateNotes,
 } from '../../controllers/owners/pharmacy-user-private-note.controller';
 
-import { authenticate } from '../../middlewares/auth/auth.middleware';
-import { authorizeRoles } from '../../middlewares/auth/role.middleware';
-import { validate } from '../../middlewares/http/validate.middleware';
+import {
+  adminPositionParamsSchema,
+  adminSettingsDictionaryListQuerySchema,
+  createAdminSettingsDictionaryItemSchema,
+  updateAdminSettingsDictionaryItemSchema,
+} from '../../schemas/admin/settings/admin-settings.schema';
+
+import {
+  ownerAuditListQuerySchema,
+  ownerAuditLogParamsSchema,
+  ownerAuditScopeQuerySchema,
+} from '../../schemas/owners/owner-audit.schema';
 
 import {
   pharmacyOwnerDocumentParamsSchema,
@@ -37,11 +53,9 @@ import {
   pharmacyUserPrivateNotesQuerySchema,
 } from '../../schemas/pharmacies/pharmacy-user-private-note.schema';
 
-import {
-  ownerAuditListQuerySchema,
-  ownerAuditLogParamsSchema,
-  ownerAuditScopeQuerySchema,
-} from '../../schemas/owners/owner-audit.schema';
+import { authenticate } from '../../middlewares/auth/auth.middleware';
+import { authorizeRoles } from '../../middlewares/auth/role.middleware';
+import { validate } from '../../middlewares/http/validate.middleware';
 
 import { ctrlWrapper } from '../../utils/http/ctrlWrapper';
 
@@ -52,6 +66,43 @@ export const pharmacyOwnerRoutes = Router();
 //===============================================================
 
 pharmacyOwnerRoutes.use(authenticate, authorizeRoles(USER_ROLES.PHARMACY));
+
+//===============================================================
+
+pharmacyOwnerRoutes.get(
+  '/me/positions',
+  validate({ query: adminSettingsDictionaryListQuerySchema }),
+  ctrlWrapper(listMyPositions)
+);
+
+//===============================================================
+
+pharmacyOwnerRoutes.post(
+  '/me/positions',
+  validate({ body: createAdminSettingsDictionaryItemSchema }),
+  ctrlWrapper(createMyPosition)
+);
+
+//===============================================================
+
+pharmacyOwnerRoutes.patch(
+  '/me/positions/:positionId',
+
+  validate({
+    params: adminPositionParamsSchema,
+    body: updateAdminSettingsDictionaryItemSchema,
+  }),
+
+  ctrlWrapper(updateMyPosition)
+);
+
+//===============================================================
+
+pharmacyOwnerRoutes.delete(
+  '/me/positions/:positionId',
+  validate({ params: adminPositionParamsSchema }),
+  ctrlWrapper(deleteMyPosition)
+);
 
 //===============================================================
 
@@ -73,10 +124,12 @@ pharmacyOwnerRoutes.get(
 
 pharmacyOwnerRoutes.get(
   '/me/activity/:auditLogId',
+
   validate({
     params: ownerAuditLogParamsSchema,
     query: ownerAuditScopeQuerySchema,
   }),
+
   ctrlWrapper(getMyOwnerAuditLog)
 );
 

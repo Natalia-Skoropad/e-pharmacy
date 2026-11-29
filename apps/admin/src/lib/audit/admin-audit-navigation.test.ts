@@ -77,7 +77,13 @@ test('positions and product categories do not invent entity detail URLs', () => 
     ['categories', 'productCategory'],
   ] as const) {
     assert.equal(
-      getAdminAuditPageLocation({ ...baseAudit, section, entityType }),
+      getAdminAuditPageLocation({
+        ...baseAudit,
+        section,
+        entityType,
+        scopeEntityType: undefined,
+        scopeEntityId: undefined,
+      }),
       null
     );
   }
@@ -107,4 +113,35 @@ test('product request audit links resolve the parent request, including deleted 
     assert.equal(location?.entityId, requestId);
     assert.equal(location?.href, `/admin/product-requests/${requestId}`);
   }
+});
+
+//===================================================================
+
+// Stage 14.18.285: a pharmacy position must not link to the global Admin dictionary.
+test('owner position audit navigates to the owning account rather than Admin Positions', () => {
+  const audit = {
+    ...baseAudit,
+    section: 'positions' as const,
+    entityType: 'position' as const,
+  };
+
+  assert.deepEqual(getAdminAuditLocation(audit), {
+    section: 'positions',
+    label: 'Pharmacy positions',
+    href: '/admin/pharmacy-owners',
+  });
+
+  assert.equal(
+    getAdminAuditPageLocation(audit)?.href,
+    `/admin/pharmacy-owners/${baseAudit.scopeEntityId}`
+  );
+
+  const global = {
+    ...audit,
+    scopeEntityType: undefined,
+    scopeEntityId: undefined,
+  };
+
+  assert.equal(getAdminAuditLocation(global).href, '/admin/settings/positions');
+  assert.equal(getAdminAuditPageLocation(global), null);
 });

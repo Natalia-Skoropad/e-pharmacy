@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import type { LeanAuditLog } from './admin-audit-projection';
+import { normalizeAdminAuditSnapshot } from './admin-audit-normalization';
 
 import {
   buildOwnerAuditScopeFilter,
@@ -9,8 +10,6 @@ import {
   ownerAuditSectionsForActions,
   redactOwnerAuditLog,
 } from '../../owners/owner-audit-policy';
-
-import { normalizeAdminAuditSnapshot } from './admin-audit-normalization';
 
 //===============================================================
 
@@ -103,12 +102,17 @@ test('owner audit policy excludes Admin-only events and requires typed tenant sc
     'pharmacyOwner.comment.created',
     'productRequest.comment.created',
     'admin.platformOwner.granted',
-    'position.created',
   ]) {
     assert.equal(visibility.includes(`"${action}"`), false, action);
   }
 
   assert.match(visibility, /productRequest.status.changed/);
+
+  assert.ok(
+    JSON.stringify(buildOwnerAuditVisibilityFilter()).includes(
+      '"entityType":"position","action":{"$in":["position.created","position.updated","position.deleted"]},"scopeEntityType":"pharmacyOwner","scopeEntityId":{"$exists":true}'
+    )
+  );
 
   assert.deepEqual(
     buildOwnerAuditScopeFilter('owner', ['pharmacy'], ['request']),
@@ -179,4 +183,39 @@ test('owner audit projection omits confidential fields, nested snapshots and Adm
   assert.throws(() =>
     redactOwnerAuditLog({ ...log, action: 'pharmacy.comment.created' }, 'owner')
   );
+});
+
+//===============================================================
+
+test('owner position logs require immutable matching owner scope and expose only name and existence', () => {
+  const log = {
+    entityType: 'position',
+    action: 'position.updated',
+    actorUserId: 'owner',
+    actorNameSnapshot: 'Owner',
+    before: { name: 'Manager' },
+    after: { name: 'Pharmacist', token: 'hidden' },
+    changedFields: ['name', 'token'],
+  } as unknown as LeanAuditLog;
+
+  assert.throws(() => redactOwnerAuditLog(log, 'owner'));
+
+  assert.throws(() =>
+    redactOwnerAuditLog(
+      { ...log, scopeEntityType: 'pharmacyOwner', scopeEntityId: 'foreign' },
+      'owner'
+    )
+  );
+
+  const safe = redactOwnerAuditLog(
+    { ...log, scopeEntityType: 'pharmacyOwner', scopeEntityId: 'owner' },
+    'owner'
+  );
+
+  assert.deepEqual(safe.changedFields, ['name']);
+  assert.deepEqual(safe.after, { name: 'Pharmacist' });
+
+  assert.deepEqual(ownerAuditSectionsForActions(['position.created']), [
+    'positions',
+  ]);
 });

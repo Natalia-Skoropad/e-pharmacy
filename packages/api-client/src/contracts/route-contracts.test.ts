@@ -122,6 +122,21 @@ test('uses resource-oriented backend route builders', () => {
   );
 
   assert.equal(
+    apiRoutes.pharmacyOwners.myPositions,
+    '/pharmacy-owners/me/positions'
+  );
+
+  assert.equal(
+    apiRoutes.pharmacyOwners.myPosition(id),
+    `/pharmacy-owners/me/positions/${id}`
+  );
+
+  assert.throws(
+    () => apiRoutes.pharmacyOwners.myPosition('a/b'),
+    InvalidRouteSegmentError
+  );
+
+  assert.equal(
     apiRoutes.pharmacyOwners.myActivity,
     '/pharmacy-owners/me/activity'
   );

@@ -120,3 +120,32 @@ test('settings list dates accept real inclusive boundaries and reject invalid ra
     /earlier than or equal/i
   );
 });
+
+//===============================================================
+
+test('shared dictionary schemas reject client-supplied ownership and pharmacy scope', () => {
+  for (const field of [
+    'ownerUserId',
+    'ownerId',
+    'pharmacyId',
+    'createdBy',
+    'updatedBy',
+    'normalizedName',
+    'permissions',
+  ]) {
+    assert.throws(() =>
+      createAdminSettingsDictionaryItemSchema.parse({
+        name: 'Manager',
+        [field]: 'untrusted',
+      })
+    );
+
+    assert.throws(() =>
+      adminSettingsDictionaryListQuerySchema.parse({
+        page: '1',
+        perPage: '20',
+        [field]: 'untrusted',
+      })
+    );
+  }
+});

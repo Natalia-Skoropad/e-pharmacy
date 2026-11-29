@@ -1,10 +1,16 @@
 import type { AdminAuditValue } from '../../types/admin/audit/admin-audit';
 import type { LeanAuditLog } from '../admin/audit/admin-audit-projection';
 
-//===================================================================
+//===============================================================
 
 // Explicit action/entity pairs. New Admin events are private by default.
 const policies = [
+  {
+    entityType: 'position',
+    section: 'positions',
+    actions: ['position.created', 'position.updated', 'position.deleted'],
+    fields: ['exists', 'name'],
+  },
   {
     entityType: 'pharmacy',
     section: 'pharmacies',
@@ -138,19 +144,24 @@ const policies = [
   },
 ] as const;
 
-//===================================================================
+//===============================================================
 
 export function buildOwnerAuditVisibilityFilter(): Record<string, unknown> {
   return {
     $or: policies.map((policy) => ({
       entityType: policy.entityType,
       action: { $in: [...policy.actions] },
+
+      ...(policy.entityType === 'position'
+        ? { scopeEntityType: 'pharmacyOwner', scopeEntityId: { $exists: true } }
+        : {}),
+
       $or: [{ section: policy.section }, { section: { $exists: false } }],
     })),
   };
 }
 
-//===================================================================
+//===============================================================
 
 export function buildOwnerAuditSectionFilter(
   section: string
@@ -171,7 +182,7 @@ export function buildOwnerAuditSectionFilter(
   };
 }
 
-//===================================================================
+//===============================================================
 
 export function ownerAuditSectionsForActions(actions: readonly string[]) {
   return [
@@ -185,7 +196,7 @@ export function ownerAuditSectionsForActions(actions: readonly string[]) {
   ];
 }
 
-//===================================================================
+//===============================================================
 
 // Only use legacy joins when there is no conflicting immutable owner scope.
 // An actor ID alone is never evidence of ownership.
@@ -216,7 +227,7 @@ export function buildOwnerAuditScopeFilter(
   };
 }
 
-//===================================================================
+//===============================================================
 
 function safeValue(value: unknown): value is AdminAuditValue {
   const safeString = (text: string) =>
@@ -234,7 +245,7 @@ function safeValue(value: unknown): value is AdminAuditValue {
   );
 }
 
-//===================================================================
+//===============================================================
 
 /** Never serialize the Admin DTO wholesale. Unknown fields and nested legacy
  * objects are omitted, including payment identifiers and private comments. */
@@ -248,7 +259,14 @@ export function redactOwnerAuditLog(
       (entry.actions as readonly string[]).includes(log.action)
   );
 
-  if (!policy) throw new TypeError('Audit event is not visible to the owner.');
+  if (
+    !policy ||
+    (log.entityType === 'position' &&
+      (log.scopeEntityType !== 'pharmacyOwner' ||
+        log.scopeEntityId !== ownerId))
+  ) {
+    throw new TypeError('Audit event is not visible to the owner.');
+  }
 
   const fields = new Set<string>(policy.fields);
 
@@ -269,7 +287,6 @@ export function redactOwnerAuditLog(
 
   return {
     ...log,
-
     section: policy.section,
 
     actorNameSnapshot:

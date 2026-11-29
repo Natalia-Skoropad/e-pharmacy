@@ -132,3 +132,71 @@ test('Settings date filters include complete UTC calendar-day boundaries', () =>
   assert.match(source, /\$gte:\s*startOfUtcDay/);
   assert.match(source, /\$lte:\s*endOfUtcDay/);
 });
+
+//===============================================================
+
+test('owner dictionary reuses settings contracts and transactions without accepting a pharmacy or owner filter', () => {
+  const owner = readFileSync(
+    resolve(process.cwd(), 'src/services/owners/owner-position.service.ts'),
+    'utf8'
+  );
+
+  const routes = readFileSync(
+    resolve(process.cwd(), 'src/routes/owners/pharmacy-owner.routes.ts'),
+    'utf8'
+  );
+
+  assert.match(
+    owner,
+    /const filter: Record<string, unknown> = \{ ownerUserId \}/
+  );
+
+  assert.match(owner, /PharmacyPosition\.findOne\(\{ ownerUserId \}\)/);
+
+  assert.equal(
+    (
+      owner.match(
+        /PharmacyPosition\.findOne\(\{ _id: positionIdOrNotFound\(positionId\), ownerUserId \}\)/g
+      ) ?? []
+    ).length,
+    2
+  );
+
+  assert.match(
+    owner,
+    /PharmacyPosition\.deleteOne\(\{ _id: position\._id, ownerUserId \}\)/
+  );
+
+  assert.match(owner, /await PharmacyPosition\.init\(\)/);
+  assert.match(owner, /session\.withTransaction/);
+
+  assert.equal(
+    (owner.match(/scopeEntityId: String\(ownerUserId\)/g) ?? []).length,
+    3
+  );
+
+  assert.equal((owner.match(/await appendAdminAuditLog\(/g) ?? []).length, 3);
+  assert.match(owner, /buildCreatedAtFilter\(query\)/);
+  assert.match(owner, /isMongoDuplicateKeyError/);
+  assert.match(routes, /authorizeRoles\(USER_ROLES\.PHARMACY\)/);
+
+  assert.match(
+    routes,
+    /get\('\/me\/positions', validate\(\{ query: adminSettingsDictionaryListQuerySchema/
+  );
+
+  assert.match(
+    routes,
+    /post\('\/me\/positions', validate\(\{ body: createAdminSettingsDictionaryItemSchema/
+  );
+
+  assert.match(
+    routes,
+    /patch\('\/me\/positions\/:positionId', validate\(\{ params: adminPositionParamsSchema, body: updateAdminSettingsDictionaryItemSchema/
+  );
+
+  assert.match(
+    routes,
+    /delete\('\/me\/positions\/:positionId', validate\(\{ params: adminPositionParamsSchema/
+  );
+});

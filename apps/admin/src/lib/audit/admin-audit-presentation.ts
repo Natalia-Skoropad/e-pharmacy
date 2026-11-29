@@ -278,9 +278,29 @@ export function getAdminAuditSectionLabel(section: AdminAuditSection): string {
 //===================================================================
 
 export function getAdminAuditLocation(
-  item: Pick<AdminAuditListItem, 'section'>
+  item: Pick<AdminAuditListItem, 'section'> &
+    Partial<
+      Pick<
+        AdminAuditListItem,
+        'entityType' | 'scopeEntityType' | 'scopeEntityId'
+      >
+    >
 ): AdminAuditLocation {
   const section = item.section === 'profile' ? 'employees' : item.section;
+
+  // Owner dictionaries are not the global Admin Positions registry.
+  if (
+    section === 'positions' &&
+    item.entityType === 'position' &&
+    item.scopeEntityType === 'pharmacyOwner' &&
+    item.scopeEntityId
+  ) {
+    return {
+      section,
+      label: 'Pharmacy positions',
+      href: ADMIN_ROUTES.PHARMACY_OWNERS,
+    };
+  }
 
   return {
     section,
@@ -318,6 +338,20 @@ export function getAdminAuditPageLocation(
   // Detail routes for pharmacies and requests must use their own entity ID,
   // not a parent owner/employee ID from the audit scope.
   const id = item.entityId;
+
+  if (
+    section === 'positions' &&
+    item.entityType === 'position' &&
+    item.scopeEntityType === 'pharmacyOwner' &&
+    item.scopeEntityId
+  ) {
+    return {
+      section: 'pharmacyOwners',
+      entityId: item.scopeEntityId,
+      label: 'Pharmacy owner',
+      href: `${ADMIN_ROUTES.PHARMACY_OWNERS}/${encodeURIComponent(item.scopeEntityId)}`,
+    };
+  }
 
   if (section === 'pharmacies' && item.entityType === 'pharmacy') {
     return {

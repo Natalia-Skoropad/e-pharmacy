@@ -191,6 +191,11 @@ export const backendRoutes = {
   },
 
   pharmacyOwners: {
+    myPositions: '/pharmacy-owners/me/positions',
+
+    myPosition: (positionId: EntityId) =>
+      `/pharmacy-owners/me/positions/${segment(positionId)}`,
+
     myActivity: '/pharmacy-owners/me/activity',
     myActivityActors: '/pharmacy-owners/me/activity/actors',
 
