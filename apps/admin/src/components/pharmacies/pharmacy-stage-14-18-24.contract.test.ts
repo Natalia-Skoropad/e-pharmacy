@@ -74,7 +74,9 @@ test('14.18.24: Admin data breadcrumbs use the same detail/subtab hierarchy', ()
 //===================================================================
 
 test('14.18.24: delete audit presentation changes only the deleted pharmacy record row', () => {
-  const modal = read('../activity/AuditDetailsModal.tsx');
+  const modal = read(
+    '../../../../../packages/ui/src/cabinet/ActivityHistory/AuditDetailsModal.tsx'
+  );
 
   assert.match(
     modal,

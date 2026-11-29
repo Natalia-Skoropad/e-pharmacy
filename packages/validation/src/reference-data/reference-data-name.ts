@@ -1,3 +1,7 @@
+import { normalizeLatinTextInput } from '../shared/sanitizers';
+
+//===================================================================
+
 export const REFERENCE_DATA_NAME_MAX_LENGTH = 100;
 
 /** ASCII Latin letters and spaces only, with an uppercase first character. */
@@ -10,6 +14,13 @@ export const REFERENCE_DATA_NAME_MESSAGES = {
   maxLength: `Name must be at most ${REFERENCE_DATA_NAME_MAX_LENGTH} characters`,
   format: 'Use Latin letters and spaces, starting with an uppercase letter',
 } as const;
+
+//===================================================================
+
+/** Normalize a controlled name input while preserving spaces between words. */
+export function normalizeReferenceDataNameInput(value: string): string {
+  return normalizeLatinTextInput(value, /[^A-Za-z ]/g);
+}
 
 //===================================================================
 

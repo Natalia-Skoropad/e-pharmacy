@@ -11,8 +11,17 @@ const source = (filename: string) =>
 
 test('activity list and filters use the same section and change names', async () => {
   const [history, filters] = await Promise.all([
-    source('./ActivityHistory.tsx'),
-    source('./ActivityFiltersDrawer.tsx'),
+    Promise.all([
+      source('./ActivityHistory.tsx'),
+
+      source(
+        '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityHistoryView.tsx'
+      ),
+    ]).then((sources) => sources.join('\n')),
+
+    source(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityFiltersDrawer.tsx'
+    ),
   ]);
 
   assert.match(history, /parts=\{\['Changed', 'type'\]\}/);
@@ -40,22 +49,42 @@ test('activity list and filters use the same section and change names', async ()
 
 test('audit modal separates section and page and has accessible change values', async () => {
   const [modal, presentation, styles] = await Promise.all([
-    source('./AuditDetailsModal.tsx'),
+    source(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/AuditDetailsModal.tsx'
+    ),
+
     source('../../lib/audit/admin-audit-presentation.ts'),
-    source('./ActivityHistory.module.css'),
+
+    source(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityHistory.module.css'
+    ),
   ]);
 
   assert.match(modal, /Link to section/);
   assert.match(modal, /Link to page/);
-  assert.match(modal, /<ActivitySectionLink item=\{details\} \/>/);
+
+  assert.match(
+    modal,
+    /<ActivitySectionLink item=\{details\} navigation=\{navigation\} \/>/
+  );
+
   assert.match(modal, /<ActivityPageLink/);
   assert.match(modal, /getAdminAuditChangedFieldLabel/);
-  assert.match(await source('./AuditChangeValue.tsx'), /getAuditColorSwatch/);
+
+  assert.match(
+    await source(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/AuditChangeValue.tsx'
+    ),
+    /getAuditColorSwatch/
+  );
+
   assert.match(modal, /<StatusBadge/);
   assert.match(modal, /Reason \/ description/);
   assert.match(presentation, /getAdminAuditPageLocation/);
 
-  const sectionLink = await source('./ActivitySectionLink.tsx');
+  const sectionLink = await source(
+    '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivitySectionLink.tsx'
+  );
 
   assert.match(sectionLink, /className=\{css\.actorIdentityNameLink\}/);
 
@@ -69,8 +98,13 @@ test('audit modal separates section and page and has accessible change values', 
   assert.doesNotMatch(styles, /\.sectionLink:hover \.sectionLinkLabel/);
 
   const [value, longText] = await Promise.all([
-    source('./AuditChangeValue.tsx'),
-    source('./AuditLongText.tsx'),
+    source(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/AuditChangeValue.tsx'
+    ),
+
+    source(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/AuditLongText.tsx'
+    ),
   ]);
 
   assert.match(
@@ -99,8 +133,13 @@ test('audit modal separates section and page and has accessible change values', 
 //===================================================================
 
 test('audit photo previews use an explicit historical before URL and shimmer while loading', async () => {
-  const modal = await source('./AuditDetailsModal.tsx');
-  const value = await source('./AuditChangeValue.tsx');
+  const modal = await source(
+    '../../../../../packages/ui/src/cabinet/ActivityHistory/AuditDetailsModal.tsx'
+  );
+
+  const value = await source(
+    '../../../../../packages/ui/src/cabinet/ActivityHistory/AuditChangeValue.tsx'
+  );
 
   assert.match(value, /field === 'photoFingerprint' \? \(\s*photoUrl \?/);
   assert.match(value, /<ResponsivePhoto/);
@@ -117,8 +156,13 @@ test('audit photo previews use an explicit historical before URL and shimmer whi
 
 test('product request audit uses one four-column table with the pharmacy layout without changing other entities', async () => {
   const [modal, grouped] = await Promise.all([
-    source('./AuditDetailsModal.tsx'),
-    source('./ProductRequestAuditChanges.tsx'),
+    source(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/AuditDetailsModal.tsx'
+    ),
+
+    source(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/ProductRequestAuditChanges.tsx'
+    ),
   ]);
 
   assert.match(
@@ -150,8 +194,18 @@ test('product request audit uses one four-column table with the pharmacy layout 
 
 test('change color help escapes the table and scrolls; request page link uses the parent preview', async () => {
   const [history, link, api] = await Promise.all([
-    source('./ActivityHistory.tsx'),
-    source('./ActivitySectionLink.tsx'),
+    Promise.all([
+      source('./ActivityHistory.tsx'),
+
+      source(
+        '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityHistoryView.tsx'
+      ),
+    ]).then((sources) => sources.join('\n')),
+
+    source(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivitySectionLink.tsx'
+    ),
+
     source('../../lib/api/browser/admin-product-requests.api.ts'),
   ]);
 

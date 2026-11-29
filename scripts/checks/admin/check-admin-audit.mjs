@@ -88,19 +88,33 @@ const requiredFiles = [
     'services',
     'admin/settings/admin-settings-position-mutation.service.ts',
   ],
-  ['apps', 'admin', 'src', 'lib', 'audit', 'admin-audit.ts'],
+  ['packages', 'validation', 'src', 'audit', 'admin-audit.ts'],
   ['apps', 'admin', 'src', 'lib', 'api', 'browser', 'admin-audit.api.ts'],
   ['apps', 'admin', 'src', 'components', 'activity', 'ActivityHistory.tsx'],
-  ['apps', 'admin', 'src', 'components', 'activity', 'ActivitySectionLink.tsx'],
   [
-    'apps',
-    'admin',
+    'packages',
+    'ui',
     'src',
-    'components',
-    'activity',
+    'cabinet',
+    'ActivityHistory',
+    'ActivitySectionLink.tsx',
+  ],
+  [
+    'packages',
+    'ui',
+    'src',
+    'cabinet',
+    'ActivityHistory',
     'ActivityActorIdentity.tsx',
   ],
-  ['apps', 'admin', 'src', 'components', 'activity', 'AuditDetailsModal.tsx'],
+  [
+    'packages',
+    'ui',
+    'src',
+    'cabinet',
+    'ActivityHistory',
+    'AuditDetailsModal.tsx',
+  ],
   [
     'apps',
     'admin',
@@ -370,15 +384,14 @@ const browserApi = await read(
 );
 
 const adminAuditParser = await read(
-  'apps',
-  'admin',
+  'packages',
+  'validation',
   'src',
-  'lib',
   'audit',
   'admin-audit.ts'
 );
 
-const activityHistory = await read(
+const activityController = await read(
   'apps',
   'admin',
   'src',
@@ -387,30 +400,42 @@ const activityHistory = await read(
   'ActivityHistory.tsx'
 );
 
+const activityHistory =
+  activityController +
+  '\n' +
+  (await read(
+    'packages',
+    'ui',
+    'src',
+    'cabinet',
+    'ActivityHistory',
+    'ActivityHistoryView.tsx'
+  ));
+
 const activitySectionLinks = await read(
-  'apps',
-  'admin',
+  'packages',
+  'ui',
   'src',
-  'components',
-  'activity',
+  'cabinet',
+  'ActivityHistory',
   'ActivitySectionLink.tsx'
 );
 
 const activityActorIdentity = await read(
-  'apps',
-  'admin',
+  'packages',
+  'ui',
   'src',
-  'components',
-  'activity',
+  'cabinet',
+  'ActivityHistory',
   'ActivityActorIdentity.tsx'
 );
 
 const auditDetailsModal = await read(
-  'apps',
-  'admin',
+  'packages',
+  'ui',
   'src',
-  'components',
-  'activity',
+  'cabinet',
+  'ActivityHistory',
   'AuditDetailsModal.tsx'
 );
 
@@ -435,11 +460,11 @@ const pharmacyOwnerDetailsPage = await read(
 );
 
 const activityFilters = await read(
-  'apps',
-  'admin',
+  'packages',
+  'ui',
   'src',
-  'components',
-  'activity',
+  'cabinet',
+  'ActivityHistory',
   'ActivityFiltersDrawer.tsx'
 );
 
@@ -465,7 +490,6 @@ const apiClientRoutes = await read(
 //===================================================================
 
 assert.match(permissions, /audit:\s*\['view'\]/);
-
 assert.match(auditConstants, /ADMIN_AUDIT_SECTIONS/);
 assert.match(model, /section:\s*\{/);
 assert.match(auditWrite, /section,/);
@@ -524,20 +548,17 @@ assert.match(
 
 assert.doesNotMatch(routes, /\.(?:post|patch|put|delete)\(\s*['"]\/audit/);
 assert.doesNotMatch(routes, /post\(\s*['"]\/pharmacies['"]/);
-
 assert.match(auditNormalization, /SENSITIVE_AUDIT_KEY_PATTERN/);
 assert.match(auditNormalization, /picture\|pictureurl/);
 assert.match(auditWrite, /AdminAuditLog\.create/);
 assert.match(auditWrite, /actorNameSnapshot/);
 assert.match(auditWrite, /requestId/);
-
 assert.match(pharmacyService, /appendAdminAuditLog/);
 assert.match(productRequestService, /appendAdminAuditLog/);
 assert.match(ownerService, /appendAdminAuditLog/);
 assert.match(profileService, /appendAdminAuditLog/);
 assert.match(adminDocumentService, /appendAdminAuditLog/);
 assert.doesNotMatch(privateNoteService, /appendAdminAuditLog|AdminAuditLog/);
-
 assert.match(adminSettingsService, /appendAdminAuditLog/);
 
 assert.equal(
@@ -607,7 +628,6 @@ assert.match(
 assert.match(auditConstants, /EMPLOYEE:\s*'employee'/);
 assert.match(auditConstants, /PHARMACY_OWNER:\s*'pharmacyOwner'/);
 assert.match(auditConstants, /PHARMACY_EMPLOYEE:\s*'pharmacyEmployee'/);
-
 assert.match(model, /scopeEntityType:\s*\{/);
 assert.match(model, /scopeEntityId:\s*\{/);
 
@@ -749,14 +769,13 @@ assert.match(activityHistory, /<ActivityActorIdentity/);
 
 // Keep the shared audit table and its links aligned across the global history
 // and the pharmacy-owner detail view. Icons/photos are intentionally NOT links.
-assert.match(activityHistory, /<ActivitySectionLink item=\{item\} \/>/);
-assert.match(activityHistory, /scopeEntityType:\s*'pharmacyOwner'/);
-
 assert.match(
   activityHistory,
-  /scopeEntityId:\s*scopeOwnerId\s*\|\|\s*filters\.ownerUserId/
+  /<ActivitySectionLink item=\{item\} navigation=\{navigation\} \/>/
 );
 
+assert.match(activityHistory, /scopeEntityType:\s*'pharmacyOwner'/);
+assert.match(activityHistory, /scopeEntityId:\s*scopeOwnerId/);
 assert.match(activityHistory, /buildAdminActivityUrl/);
 
 const sectionColumn = activityHistory.match(
@@ -778,7 +797,7 @@ assert.ok(
 );
 
 assert.match(activityHistory, /\.slice\(0,\s*3\)/);
-assert.match(activityHistory, /item\.changedFields\.length\s*-\s*3/);
+assert.match(activityHistory, /changedFields\.length\s*-\s*3/);
 
 const activityTableWidth = activityHistory.match(
   /<DataTable[\s\S]*?\bminWidth=\{(\d+)\}/
@@ -814,18 +833,18 @@ for (const component of [sectionLinkComponent, pageLinkComponent]) {
 
 assert.match(
   sectionLinkComponent,
-  /<span className=\{css\.sectionIcon\} aria-hidden="true">[\s\S]*?<\/span>\s*<TextActionButton/
+  /<span className=\{css\.sectionIcon\} aria-hidden="true">[\s\S]*?<\/span>\s*\{location\.href \? \(\s*<TextActionButton/
 );
 
 assert.match(
   pageLinkComponent,
-  /<TableImagePreview[\s\S]*?\/>[\s\S]*?\)\}\s*<TextActionButton/
+  /<TableImagePreview[\s\S]*?\/>[\s\S]*?\)\}\s*\{location\.href \? \(\s*<TextActionButton/
 );
 
 assert.match(auditDetailsModal, /Link to section[\s\S]*?<ActivitySectionLink/);
 assert.match(auditDetailsModal, /Link to page[\s\S]*?<ActivityPageLink/);
 assert.doesNotMatch(activityHistory, /Reason:\s*\{item\.reason\}/);
-assert.match(activityActorIdentity, /getAdminAuditActorHref/);
+assert.match(activityActorIdentity, /navigation\.actorHref\(actor\)/);
 
 assert.match(
   activityActorIdentity,
@@ -855,7 +874,6 @@ assert.match(activityFilters, /pharmacyEmployee:\s*'Pharmacy employee'/);
 assert.match(adminAuditParser, /scopeEntityType/);
 assert.match(adminAuditParser, /scopeEntityId/);
 assert.match(adminAuditParser, /actorType/);
-
 assert.match(pharmacyService, /session\.withTransaction/);
 assert.match(productRequestService, /session\.withTransaction/);
 assert.match(ownerService, /session\.withTransaction/);
@@ -888,12 +906,10 @@ const adminDocumentAuditSnapshot = adminDocumentService.match(
 
 assert.ok(adminDocumentAuditSnapshot);
 assert.doesNotMatch(adminDocumentAuditSnapshot, /content|dataUrl|sha256/i);
-
 assert.match(navigation, /Activity history/);
 assert.match(navigation, /ADMIN_PERMISSIONS\.audit\.view/);
 assert.match(activityPage, /AdminPermissionGate/);
 assert.match(activityPage, /ADMIN_PERMISSIONS\.audit\.view/);
-
 assert.match(browserApi, /ADMIN_API_ROUTES\.audit/);
 assert.doesNotMatch(browserApi, /https?:\/\//);
 assert.match(bffList, /createPrivateProxyRoute/);

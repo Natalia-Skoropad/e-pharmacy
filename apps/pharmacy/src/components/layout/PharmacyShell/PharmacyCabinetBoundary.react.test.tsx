@@ -245,3 +245,48 @@ test('dashboard and filtered dashboard render without a selected pharmacy summar
     );
   }
 });
+
+//===================================================================
+
+test('owner settings render their own resources without a selected pharmacy summary', () => {
+  for (const pathname of [
+    '/pharmacy/settings/positions',
+    '/pharmacy/settings/positions/position-pharmacist/per-page-50',
+    '/pharmacy/settings/activity',
+    '/pharmacy/settings/employees',
+  ]) {
+    for (const state of [
+      { isLoading: true, error: null },
+      { isLoading: false, error: new Error('PHARMACY_SELECTION_REQUIRED') },
+      { isLoading: false, error: null },
+    ]) {
+      assert.equal(
+        PharmacyCabinetBoundaryRuntime({
+          profile: null,
+          ...state,
+          pathname,
+          onRetry: () => undefined,
+          children: 'settings-content',
+        }),
+
+        'settings-content',
+        `${pathname} must not depend on the selected pharmacy summary`
+      );
+    }
+  }
+
+  assert.equal(
+    requireElement(
+      PharmacyCabinetBoundaryRuntime({
+        profile: null,
+        isLoading: false,
+        error: new Error('PHARMACY_SELECTION_REQUIRED'),
+        pathname: '/pharmacy/settings-other',
+        onRetry: () => undefined,
+        children: 'unrelated-content',
+      })
+    ).type,
+
+    ErrorPage
+  );
+});

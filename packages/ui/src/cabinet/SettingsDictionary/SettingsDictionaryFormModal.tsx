@@ -34,6 +34,7 @@ type SettingsDictionaryFormModalProps<TItem extends SettingsDictionaryItem> =
     defaultColor?: string;
     currentColor?: string;
     nameDisabled?: boolean;
+    normalizeNameInput?: (value: string) => string;
     isSubmitting: boolean;
     submitError?: string | null;
     onSubmit: (values: SettingsDictionaryFormValues) => Promise<void>;
@@ -60,6 +61,7 @@ export function SettingsDictionaryFormModal<
   defaultColor,
   currentColor,
   nameDisabled = false,
+  normalizeNameInput,
   isSubmitting,
   submitError,
   onSubmit,
@@ -200,7 +202,11 @@ export function SettingsDictionaryFormModal<
               }
               error={nameError}
               isTouched={isNameTouched}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => {
+                const value = event.target.value;
+
+                setName(normalizeNameInput ? normalizeNameInput(value) : value);
+              }}
             />
 
             {defaultColor ? (

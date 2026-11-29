@@ -131,12 +131,10 @@ test('admin disabled moderation options have their own information controls', ()
 //===================================================================
 
 test('corrections audit receives verification tone and review-state badges', () => {
-  const presentation = read(
-    'apps/admin/src/lib/audit/admin-audit-presentation.ts'
-  );
+  const presentation = read('packages/validation/src/audit/presentation.ts');
 
   const details = read(
-    'apps/admin/src/components/activity/AuditDetailsModal.tsx'
+    'packages/ui/src/cabinet/ActivityHistory/AuditDetailsModal.tsx'
   );
 
   assert.match(presentation, /pharmacy\.corrections\.requested/);

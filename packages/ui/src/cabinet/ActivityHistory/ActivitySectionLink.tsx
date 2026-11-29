@@ -12,19 +12,16 @@ import {
   Users,
 } from 'lucide-react';
 
-import { formatInitials } from '@e-pharmacy/ui/data-display';
-import { TableImagePreview } from '@e-pharmacy/ui/media';
-import { TextActionButton } from '@e-pharmacy/ui/primitives';
-
 import type {
   AdminAuditListItem,
   AdminAuditSection,
-} from '@/lib/audit/admin-audit';
+} from '@e-pharmacy/validation/audit';
 
-import {
-  getAdminAuditLocation,
-  getAdminAuditPageLocation,
-} from '@/lib/audit/admin-audit-presentation';
+import { formatInitials } from '../../data-display';
+import { TableImagePreview } from '../../media';
+import { TextActionButton } from '../../primitives';
+
+import type { AuditNavigation } from './activity-navigation';
 
 import css from './ActivityHistory.module.css';
 
@@ -67,34 +64,33 @@ function SectionIcon({ section }: Readonly<{ section: AdminAuditSection }>) {
 //===================================================================
 
 type ActivitySectionLinkProps = Readonly<{
-  item: Pick<
-    AdminAuditListItem,
-    | 'actorUserId'
-    | 'entityId'
-    | 'entityLabelSnapshot'
-    | 'entityType'
-    | 'section'
-    | 'scopeEntityType'
-    | 'scopeEntityId'
-  >;
+  item: AdminAuditListItem;
+  navigation: AuditNavigation;
 }>;
 
 //===================================================================
 
-export function ActivitySectionLink({ item }: ActivitySectionLinkProps) {
-  const location = getAdminAuditLocation(item);
+export function ActivitySectionLink({
+  item,
+  navigation,
+}: ActivitySectionLinkProps) {
+  const location = navigation.sectionLocation(item);
 
   return (
     <span className={css.sectionLink}>
       <span className={css.sectionIcon} aria-hidden="true">
         <SectionIcon section={location.section} />
       </span>
-      <TextActionButton
-        className={css.actorIdentityNameLink}
-        href={location.href}
-      >
-        {location.label}
-      </TextActionButton>
+      {location.href ? (
+        <TextActionButton
+          className={css.actorIdentityNameLink}
+          href={location.href}
+        >
+          {location.label}
+        </TextActionButton>
+      ) : (
+        <span>{location.label}</span>
+      )}
     </span>
   );
 }
@@ -103,12 +99,15 @@ export function ActivitySectionLink({ item }: ActivitySectionLinkProps) {
 
 export function ActivityPageLink({
   item,
+  navigation,
   photoUrl,
   pageName,
 }: ActivitySectionLinkProps &
   Readonly<{ photoUrl?: string; pageName?: string }>) {
-  const location = getAdminAuditPageLocation(item);
+  const location = navigation.pageLocation(item);
+
   if (!location) return <span className={css.pageLinkEmpty}>—</span>;
+
   return (
     <span className={css.sectionLink}>
       {location.section === 'pharmacies' ||
@@ -126,12 +125,16 @@ export function ActivityPageLink({
           <SectionIcon section={location.section} />
         </span>
       )}
-      <TextActionButton
-        className={css.actorIdentityNameLink}
-        href={location.href}
-      >
-        {pageName ?? location.label}
-      </TextActionButton>
+      {location.href ? (
+        <TextActionButton
+          className={css.actorIdentityNameLink}
+          href={location.href}
+        >
+          {pageName ?? location.label}
+        </TextActionButton>
+      ) : (
+        <span>{pageName ?? location.label}</span>
+      )}
     </span>
   );
 }

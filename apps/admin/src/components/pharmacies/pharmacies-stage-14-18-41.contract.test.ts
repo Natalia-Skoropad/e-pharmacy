@@ -22,7 +22,9 @@ test('Admin Block pharmacy shows Needs changes for verification and moderation',
 //===================================================================
 
 test('Admin audit does not show the same blocking reason twice', async () => {
-  const modal = await read('../activity/AuditDetailsModal.tsx');
+  const modal = await read(
+    '../../../../../packages/ui/src/cabinet/ActivityHistory/AuditDetailsModal.tsx'
+  );
 
   assert.match(modal, /field === 'statusReason'/);
 

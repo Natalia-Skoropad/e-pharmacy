@@ -5,6 +5,7 @@ import {
   UsersRound,
 } from 'lucide-react';
 
+import { normalizeReferenceDataNameInput } from '@e-pharmacy/validation/reference-data';
 import type { PositionListItem } from '@e-pharmacy/types/reference-data';
 
 import type {
@@ -65,6 +66,7 @@ export function createPositionsConfig(
     ],
 
     searchPlaceholder: 'Search positions',
+    normalizeNameInput: normalizeReferenceDataNameInput,
     appliedToColumnTitle: 'Applied to',
     renderUsage: renderPositionUsage,
 

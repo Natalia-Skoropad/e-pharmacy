@@ -27,6 +27,7 @@ import {
   isOwnerOrdersListPath,
   isOwnerOrderDetailPath,
   isOwnerClientDetailPath,
+  isOwnerSettingsPath,
   isLegacyOperationalPharmacyPath,
   isOperationalPharmacyPath,
   readExplicitPharmacySelection,
@@ -38,6 +39,7 @@ import {
 //===================================================================
 
 const STORAGE_KEY = 'e-pharmacy:selected-pharmacy:';
+const OPTIONS_PAGE_SIZE = 20;
 
 //===================================================================
 
@@ -129,22 +131,39 @@ export function PharmacySelectionProvider({
         });
 
         // Labels are optional: they must not delay membership authorization.
-        void getOwnedPharmacyOptions(
-          { limit: 50 },
-          { signal: controller.signal }
-        )
-          .then((result) => {
+        // The registry accepts at most 20 options per page. Keep the verified
+        // membership allow-list independent of this best-effort lookup.
+        void (async () => {
+          const maxPages = Math.min(
+            10_000,
+            Math.ceil(memberships.length / OPTIONS_PAGE_SIZE)
+          );
+
+          const options: OwnedPharmacyOption[] = [];
+
+          for (let page = 1; page <= maxPages; page += 1) {
             if (controller.signal.aborted) return;
+
+            const result = await getOwnedPharmacyOptions(
+              { limit: OPTIONS_PAGE_SIZE, page },
+              { signal: controller.signal }
+            );
+
+            if (controller.signal.aborted) return;
+
+            options.push(...result.items);
 
             setSnapshot((current) =>
               current?.identity === identity
-                ? { ...current, options: result.items }
+                ? { ...current, options: [...options] }
                 : current
             );
-          })
-          .catch(() => {
-            // A safe ID fallback remains available when names cannot load.
-          });
+
+            if (!result.hasMore) break;
+          }
+        })().catch(() => {
+          // Keep loaded labels and use safe ID fallbacks for missing names.
+        });
       })
       .catch(() => {
         if (!controller.signal.aborted) {
@@ -199,6 +218,7 @@ export function PharmacySelectionProvider({
       !/^\/pharmacy\/dashboard(?:\/|$)/.test(pathname) &&
       !pathname.startsWith('/pharmacy/all-products') &&
       !pathname.startsWith('/pharmacy/product-requests') &&
+      !isOwnerSettingsPath(pathname) &&
       !isOwnerOrdersListPath(pathname) &&
       !isOwnerOrderDetailPath(pathname) &&
       !isOwnerClientsListPath(pathname) &&
@@ -213,6 +233,7 @@ export function PharmacySelectionProvider({
     query.delete('pharmacyId');
 
     const tail = query.toString();
+
     router.replace(`${pathname}${tail ? `?${tail}` : ''}`, { scroll: false });
   }, [pathname, router, search]);
 

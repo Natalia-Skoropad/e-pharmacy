@@ -19,6 +19,7 @@ import {
   isOwnerOrdersListPath,
   isOwnerOrderDetailPath,
   isOwnerProductDetailPath,
+  isOwnerSettingsPath,
 } from '@/lib/pharmacies/selected-pharmacy-scope';
 
 import { usePharmacyProfile } from '@/providers/PharmacyProfileProvider';
@@ -66,7 +67,8 @@ export function PharmacyCabinetBoundaryRuntime({
         isOwnerClientsListPath(pathname) ||
         isOwnerClientDetailPath(pathname) ||
         isOwnerProductsListPath(pathname) ||
-        isOwnerProductDetailPath(pathname))) ||
+        isOwnerProductDetailPath(pathname) ||
+        isOwnerSettingsPath(pathname))) ||
     pathname === PHARMACY_ROUTES.DASHBOARD ||
     pathname?.startsWith(`${PHARMACY_ROUTES.DASHBOARD}/`) ||
     pathname === PHARMACY_ROUTES.PRODUCT_REQUESTS ||

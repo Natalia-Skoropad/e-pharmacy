@@ -72,7 +72,7 @@ test('owner lifecycle API preserves both review states and status context', () =
 
 test('Admin audit details renders one business status transition with Needs changes', () => {
   const source = read(
-    'apps/admin/src/components/activity/AuditDetailsModal.tsx'
+    'packages/ui/src/cabinet/ActivityHistory/AuditDetailsModal.tsx'
   );
 
   assert.match(source, /field === 'reviewState' && item\.beforeStatus/);

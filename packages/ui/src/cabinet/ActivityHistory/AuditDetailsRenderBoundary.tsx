@@ -2,8 +2,8 @@
 
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 
-import { ModalBase, ModalRoot } from '@e-pharmacy/ui/overlays';
-import { Button } from '@e-pharmacy/ui/primitives';
+import { ModalBase, ModalRoot } from '../../overlays';
+import { Button } from '../../primitives';
 
 import css from './ActivityHistory.module.css';
 
@@ -19,7 +19,7 @@ type State = Readonly<{ hasError: boolean }>;
 
 //===================================================================
 
-/** A malformed historical snapshot must not crash all of Admin Activity. */
+/** A malformed historical snapshot must not crash all of Activity history. */
 export class AuditDetailsRenderBoundary extends Component<Props, State> {
   state: State = { hasError: false };
 
@@ -32,7 +32,7 @@ export class AuditDetailsRenderBoundary extends Component<Props, State> {
     // and protected user data must not be written into the browser log.
     if (process.env.NODE_ENV !== 'production') {
       console.error(
-        'Admin audit details could not be rendered',
+        'Audit details could not be rendered',
         error,
         info.componentStack
       );

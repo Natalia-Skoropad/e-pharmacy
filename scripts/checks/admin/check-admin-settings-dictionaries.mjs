@@ -132,8 +132,12 @@ const [
     'settings-dictionary.ts'
   ),
 
-  read('apps', 'admin', 'src', 'lib', 'audit', 'admin-audit.ts'),
-  read('apps', 'admin', 'src', 'lib', 'audit', 'admin-audit-presentation.ts'),
+  read('packages', 'validation', 'src', 'audit', 'admin-audit.ts'),
+
+  Promise.all([
+    read('apps', 'admin', 'src', 'lib', 'audit', 'admin-audit-presentation.ts'),
+    read('packages', 'validation', 'src', 'audit', 'presentation.ts'),
+  ]).then((sources) => sources.join('\n')),
 ]);
 
 //===================================================================

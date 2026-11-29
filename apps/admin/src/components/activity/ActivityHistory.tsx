@@ -3,46 +3,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-import {
-  CirclePlus,
-  Eye,
-  History,
-  ListFilter,
-  Palette,
-  PencilLine,
-  RefreshCw,
-  ScanSearch,
-  Search,
-  ShieldCheck,
-  Trash2,
-  UsersRound,
-  UserCog,
-} from 'lucide-react';
-
 import { isApiError } from '@e-pharmacy/api-client/transport';
+import { type RowsPerPageValue } from '@e-pharmacy/ui/forms';
 
 import {
-  CountLabel,
-  DataTable,
-  formatInitials,
-  TableDateTime,
-  TableHeaderTitle,
-  type DataTableColumn,
-} from '@e-pharmacy/ui/data-display';
-
-import {
-  RowsPerPageSelect,
-  SearchableSelect,
-  type RowsPerPageValue,
-  type SearchableSelectOption,
-} from '@e-pharmacy/ui/forms';
-
-import { PageHeader } from '@e-pharmacy/ui/layout';
-import { TableImagePreview } from '@e-pharmacy/ui/media';
-import { PaginationView } from '@e-pharmacy/ui/navigation';
-import { InfoTooltip } from '@e-pharmacy/ui/overlays';
-import { Button, FiltersButton } from '@e-pharmacy/ui/primitives';
-import { ProfileResourceState } from '@e-pharmacy/ui/profile';
+  ActivityHistoryView,
+  DEFAULT_ACTIVITY_HISTORY_FILTERS,
+  type ActivityHistoryFilters,
+  type AuditNavigation,
+} from '@e-pharmacy/ui/cabinet';
 
 import {
   getAdminAuditActors,
@@ -64,6 +33,7 @@ import {
   getAdminPharmacyActivity,
   getAdminPharmacyActivityActors,
   getAdminPharmacyActivityDetail,
+  getAdminPharmacyComments,
 } from '@/lib/api/browser/admin-pharmacy-detail.api';
 
 import {
@@ -74,13 +44,10 @@ import {
 } from '@/lib/audit/admin-audit';
 
 import {
-  getAdminAuditDisplayType,
-  getAdminAuditChangeTone,
+  getAdminAuditPageLocation,
+  getAdminAuditLocation,
+  getAdminAuditActorHref,
 } from '@/lib/audit/admin-audit-presentation';
-
-import { getAdminAuditPageLocation } from '@/lib/audit/admin-audit-presentation';
-import { getAdminAuditFieldLabel } from '@/lib/audit/admin-audit-fields';
-import { getProductRequestAuditFieldLabels } from '@/lib/audit/product-request-audit-presentation';
 
 import {
   buildAdminActivityUrl,
@@ -93,18 +60,26 @@ import { getProductRequestImageSrc } from '@/lib/product-requests/product-reques
 
 import { ADMIN_ROUTES } from '@/lib/routes';
 
-import {
-  ActivityFiltersDrawer,
-  DEFAULT_ACTIVITY_HISTORY_FILTERS,
-  type ActivityHistoryFilters,
-} from './ActivityFiltersDrawer';
+//===================================================================
 
-import { AuditDetailsModal } from './AuditDetailsModal';
-import { AuditDetailsRenderBoundary } from './AuditDetailsRenderBoundary';
-import { ActivityActorIdentity } from './ActivityActorIdentity';
-import { ActivitySectionLink } from './ActivitySectionLink';
+const navigation: AuditNavigation = {
+  actorHref: getAdminAuditActorHref,
+  sectionLocation: getAdminAuditLocation,
+  pageLocation: getAdminAuditPageLocation,
+};
 
-import css from './ActivityHistory.module.css';
+//===================================================================
+
+// Only the authorized Admin adapter may fetch private legacy comments.
+async function loadLegacyComment(
+  pharmacyId: string,
+  entityId: string,
+  signal: AbortSignal
+) {
+  const { comments } = await getAdminPharmacyComments(pharmacyId, { signal });
+
+  return comments.find((item) => item.id === entityId)?.text;
+}
 
 //===================================================================
 
@@ -134,81 +109,6 @@ function getErrorMessage(error: unknown): string {
   }
 
   return 'Activity history could not be loaded. Please try again.';
-}
-
-//===================================================================
-
-function getChangeToneClassName(
-  tone: ReturnType<typeof getAdminAuditChangeTone>
-): string {
-  if (tone === 'success') return css.changeSuccess;
-  if (tone === 'danger') return css.changeDanger;
-  if (tone === 'mustard') return css.changeMustard;
-  if (tone === 'pending') return css.changePending;
-  if (tone === 'warning') return css.changeWarning;
-  if (tone === 'neutral') return css.changeNeutral;
-
-  return css.changeInfo;
-}
-
-//===================================================================
-
-function createEmployeeOptions(
-  actors: readonly AdminAuditActor[]
-): Array<SearchableSelectOption<string>> {
-  return [
-    { value: '', label: 'All employees' },
-    ...actors
-      .filter((actor) => actor.actorType === 'employee')
-
-      .map((actor) => ({
-        value: actor.id,
-        label: actor.name,
-
-        leading: (
-          <TableImagePreview
-            src={actor.pictureUrl}
-            alt={`${actor.name} photo`}
-            fallback={formatInitials(actor.name, 'A')}
-            size={30}
-          />
-        ),
-
-        searchText: [actor.id, actor.email, actor.phone]
-          .filter(Boolean)
-          .join(' '),
-      })),
-  ];
-}
-
-//===================================================================
-
-function createOwnerOptions(
-  actors: readonly AdminAuditActor[]
-): Array<SearchableSelectOption<string>> {
-  return [
-    { value: '', label: 'All pharmacy owners' },
-    ...actors
-      .filter((actor) => actor.actorType === 'pharmacyOwner')
-
-      .map((actor) => ({
-        value: actor.id,
-        label: actor.name,
-
-        leading: (
-          <TableImagePreview
-            src={actor.pictureUrl}
-            alt={`${actor.name} photo`}
-            fallback={formatInitials(actor.name, 'O')}
-            size={30}
-          />
-        ),
-
-        searchText: [actor.id, actor.email, actor.phone]
-          .filter(Boolean)
-          .join(' '),
-      })),
-  ];
 }
 
 //===================================================================
@@ -247,11 +147,8 @@ export function ActivityHistory({
   const [isLoading, setIsLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
   const [reloadVersion, setReloadVersion] = useState(0);
-  const [isFiltersOpen, setIsFiltersOpen] = useState(false);
-
   const [actors, setActors] = useState<readonly AdminAuditActor[]>([]);
   const [areActorsLoading, setAreActorsLoading] = useState(true);
-
   const [selectedAuditId, setSelectedAuditId] = useState<string | null>(null);
   const [details, setDetails] = useState<AdminAuditDetails | null>(null);
   const [isDetailsLoading, setIsDetailsLoading] = useState(false);
@@ -409,13 +306,11 @@ export function ActivityHistory({
         setData(response);
         setListError(null);
       })
-
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
 
         setListError(getErrorMessage(error));
       })
-
       .finally(() => {
         if (!controller.signal.aborted) setIsLoading(false);
       });
@@ -452,7 +347,6 @@ export function ActivityHistory({
       .then((response) => {
         if (!controller.signal.aborted) setDetails(response.auditLog);
       })
-
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
 
@@ -472,7 +366,6 @@ export function ActivityHistory({
 
         setDetailsError(getErrorMessage(error));
       })
-
       .finally(() => {
         if (!controller.signal.aborted) setIsDetailsLoading(false);
       });
@@ -570,21 +463,6 @@ export function ActivityHistory({
     [actors]
   );
 
-  const employeeOptions = useMemo(
-    () => createEmployeeOptions(actors),
-    [actors]
-  );
-
-  const ownerOptions = useMemo(
-    () =>
-      createOwnerOptions(
-        scopeOwnerId
-          ? actors.filter((actor) => actor.id === scopeOwnerId)
-          : actors
-      ),
-    [actors, scopeOwnerId]
-  );
-
   const pageLocation = details ? getAdminAuditPageLocation(details) : null;
 
   const matchingOwnerPreview =
@@ -615,8 +493,6 @@ export function ActivityHistory({
     filters.ownerUserId,
   ].filter(Boolean).length;
 
-  const hasFilters = activeFiltersCount > 0;
-
   const openDetails = useCallback((auditLogId: string) => {
     setDetails(null);
     setOwnerPagePreview(null);
@@ -642,185 +518,6 @@ export function ActivityHistory({
     setIsDetailsLoading(true);
     setDetailsReloadVersion((value) => value + 1);
   };
-
-  const columns = useMemo<
-    Array<DataTableColumn<AdminAuditListResponse['items'][number]>>
-  >(
-    () => [
-      {
-        key: 'createdAt',
-        title: <TableHeaderTitle parts={['Date /', 'time']} />,
-        render: (item) => <TableDateTime value={item.createdAt} />,
-      },
-      {
-        key: 'photo',
-        title: <TableHeaderTitle parts={['Profile', 'photo']} />,
-        render: (item) => {
-          const actor = actorById.get(item.actorUserId);
-
-          return (
-            <TableImagePreview
-              src={actor?.pictureUrl}
-              alt={`${item.actorNameSnapshot} photo`}
-              fallback={formatInitials(item.actorNameSnapshot, 'A')}
-            />
-          );
-        },
-      },
-      {
-        key: 'actor',
-        title: <TableHeaderTitle parts={['Changed', 'by']} />,
-        render: (item) => {
-          const actor = actorById.get(item.actorUserId);
-
-          return (
-            <ActivityActorIdentity
-              actor={actor}
-              actorNameSnapshot={item.actorNameSnapshot}
-            />
-          );
-        },
-      },
-      {
-        key: 'entity',
-        title: 'Entity',
-        render: (item) => (
-          <span className={css.breakableEntity}>
-            {item.entityLabelSnapshot}
-          </span>
-        ),
-      },
-      {
-        key: 'action',
-        width: '15%',
-        title: (
-          <span className={css.changeHeader}>
-            <TableHeaderTitle parts={['Changed', 'type']} />
-            <InfoTooltip
-              label="Change color help"
-              title="Change colors"
-              icon={<Palette size={20} aria-hidden="true" />}
-              escapeOverflow
-              preferTopLayer
-              scrollable
-              items={[
-                {
-                  title: 'Added',
-                  description:
-                    'Green marks newly created records and other successful additions.',
-                  icon: (
-                    <CirclePlus
-                      className={css.legendSuccess}
-                      size={17}
-                      aria-hidden="true"
-                    />
-                  ),
-                },
-                {
-                  title: 'Updated',
-                  description:
-                    'Yellow marks edits and replacements to existing records.',
-                  icon: (
-                    <PencilLine
-                      className={css.legendPending}
-                      size={17}
-                      aria-hidden="true"
-                    />
-                  ),
-                },
-                {
-                  title: 'Deleted',
-                  description: 'Red marks deleted or revoked records.',
-                  icon: (
-                    <Trash2
-                      className={css.legendDanger}
-                      size={17}
-                      aria-hidden="true"
-                    />
-                  ),
-                },
-                {
-                  title: 'Status changes',
-                  description:
-                    'Status changes use the color of the new status, so the result is visible at a glance.',
-                  icon: <RefreshCw size={17} aria-hidden="true" />,
-                },
-              ]}
-            />
-          </span>
-        ),
-
-        render: (item) => {
-          const tone = getAdminAuditChangeTone(item);
-          const toneClassName = getChangeToneClassName(tone);
-
-          return (
-            <span className={css.changeCell}>
-              <strong className={`${css.changeAction} ${toneClassName}`}>
-                {getAdminAuditDisplayType(item.action)}
-              </strong>
-            </span>
-          );
-        },
-      },
-      {
-        key: 'location',
-        width: '19%',
-        title: <TableHeaderTitle parts={['Section', 'name']} />,
-        render: (item) => {
-          return <ActivitySectionLink item={item} />;
-        },
-      },
-      {
-        key: 'fields',
-        title: <TableHeaderTitle parts={['Changed', 'fields']} />,
-
-        render: (item) => {
-          const changedFields =
-            item.entityType === 'productRequest'
-              ? getProductRequestAuditFieldLabels(item)
-              : item.changedFields
-                  .filter(
-                    (field) =>
-                      item.entityType !== 'pharmacy' ||
-                      (field !== 'revision' && field !== 'editedSections')
-                  )
-                  .map(getAdminAuditFieldLabel);
-
-          return (
-            <span className={css.changedFields}>
-              <span className={css.changedFieldsPreview}>
-                {changedFields.slice(0, 3).join(', ') || '—'}
-              </span>
-
-              {changedFields.length > 3 ? (
-                <span className={css.moreFields}>
-                  +{changedFields.length - 3} more changes
-                </span>
-              ) : null}
-            </span>
-          );
-        },
-      },
-      {
-        key: 'details',
-        title: 'Actions',
-        render: (item) => (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className={css.detailsButton}
-            iconLeft={<Eye size={16} aria-hidden="true" />}
-            onClick={() => openDetails(item.id)}
-          >
-            Details
-          </Button>
-        ),
-      },
-    ],
-    [actorById, openDetails]
-  );
 
   const beginListRefresh = () => {
     setIsLoading(true);
@@ -880,265 +577,66 @@ export function ActivityHistory({
 
   const resetFilters = () => updateFilters(DEFAULT_ACTIVITY_HISTORY_FILTERS);
 
-  const Container =
-    scopeOwnerId || scopePharmacyId || scopeRequestId ? 'section' : 'main';
-
   return (
-    <Container className={css.page} aria-label="Activity history">
-      {!scopeOwnerId && !scopePharmacyId && !scopeRequestId ? (
-        <section
-          className={css.card}
-          aria-labelledby="activity-history-page-title"
-        >
-          <PageHeader
-            title={
-              <span className={css.titleWithHelp}>
-                Activity history
-                <InfoTooltip
-                  label="About Activity history"
-                  title="Activity history"
-                  icon={<History size={20} aria-hidden="true" />}
-                  items={[
-                    {
-                      title: 'Immutable audit trail',
-                      description:
-                        'Critical Admin Cabinet changes are recorded as immutable history entries, so the original record remains available for review even when related data changes later.',
-                      icon: <ShieldCheck size={17} aria-hidden="true" />,
-                    },
-                    {
-                      title: 'What each record shows',
-                      description:
-                        'See who made the change, what was affected, where it happened, which fields changed, and the request trace. Open Details to compare the saved before and after values.',
-                      icon: <ScanSearch size={17} aria-hidden="true" />,
-                    },
-                    {
-                      title: 'Find the records you need',
-                      description:
-                        'Search separately by employee or pharmacy owner, then narrow the history by actor type, date, change type, or Admin Cabinet section.',
-                      icon: <ListFilter size={17} aria-hidden="true" />,
-                    },
-                  ]}
-                />
-              </span>
-            }
-            titleId="activity-history-page-title"
-            icon={<History size={23} aria-hidden="true" />}
-          />
-        </section>
-      ) : null}
-
-      <section className={css.card} aria-labelledby="activity-search-title">
-        <h2 className={css.visuallyHidden} id="activity-search-title">
-          Activity history search
-        </h2>
-
-        <div className={css.searchGrid}>
-          <SearchableSelect
-            id="activity-employee-search"
-            label="Search by employee"
-            labelAccessory={
-              <InfoTooltip
-                label="Employee search help"
-                title="Employee search"
-                icon={<UsersRound size={20} aria-hidden="true" />}
-                items={[
-                  {
-                    title: 'Search fields',
-                    description:
-                      'Search by employee name, ID, email, or phone number.',
-                    icon: <Search size={17} aria-hidden="true" />,
-                  },
-                ]}
-              />
-            }
-            value={filters.employeeUserId}
-            options={employeeOptions}
-            placeholder="Name, ID, email, or phone"
-            emptyMessage="No employees found"
-            isActive={Boolean(filters.employeeUserId)}
-            isLoading={areActorsLoading}
-            onChange={updateEmployee}
-          />
-
-          <SearchableSelect
-            id="activity-owner-search"
-            label="Search by pharmacy owner"
-            labelAccessory={
-              <InfoTooltip
-                label="Pharmacy owner search help"
-                title="Pharmacy owner search"
-                icon={<UserCog size={20} aria-hidden="true" />}
-                items={[
-                  {
-                    title: 'Search fields',
-                    description:
-                      'Search by pharmacy owner name, ID, email, or phone number.',
-                    icon: <Search size={17} aria-hidden="true" />,
-                  },
-                ]}
-              />
-            }
-            value={filters.ownerUserId}
-            options={ownerOptions}
-            placeholder="Name, ID, email, or phone"
-            emptyMessage="No pharmacy owners found"
-            isActive={Boolean(filters.ownerUserId)}
-            isLoading={areActorsLoading}
-            onChange={updateOwner}
-          />
-
-          <div className={css.searchAction}>
-            <FiltersButton
-              activeCount={activeFiltersCount}
-              controlsId="activity-history-filters-panel"
-              isExpanded={isFiltersOpen}
-              onClick={() => setIsFiltersOpen(true)}
-              className={css.filterButton}
-            />
-          </div>
-        </div>
-      </section>
-
-      <section className={css.card} aria-label="Activity history table">
-        <div className={css.toolbar}>
-          <div className={css.rowsControl}>
-            <RowsPerPageSelect
-              id="activity-rows-per-page"
-              value={perPage}
-              disabled={isLoading}
-              onChange={updatePerPage}
-            />
-          </div>
-
-          {data || isLoading ? (
-            <CountLabel
-              className={css.countLabel}
-              shown={isLoading ? 0 : (data?.items.length ?? 0)}
-              total={isLoading ? 0 : (data?.total ?? 0)}
-              label="records"
-            />
-          ) : null}
-        </div>
-
-        {!data && listError ? (
-          <ProfileResourceState
-            variant="error"
-            title="Activity history is unavailable"
-            description={listError}
-            sideActionOnDesktop
-            retryLabel="Try again"
-            onRetry={retryList}
-          />
-        ) : (
-          <>
-            {listError && data ? (
-              <ProfileResourceState
-                variant="error"
-                title="Activity history could not be refreshed"
-                description={listError}
-                retryLabel="Try again"
-                sideActionOnDesktop
-                onRetry={retryList}
-              />
-            ) : null}
-
-            <DataTable
-              columns={columns}
-              items={data?.items ?? []}
-              getItemKey={(item) => item.id}
-              isLoading={isLoading}
-              minWidth={960}
-              ariaLabel={
-                scopePharmacyId
-                  ? 'Pharmacy activity history'
-                  : 'Admin activity history'
-              }
-              labels={{
-                loading: data
-                  ? 'Refreshing activity history...'
-                  : 'Loading activity history...',
-
-                empty: hasFilters
-                  ? 'No activity matches the selected filters.'
-                  : 'Activity history is empty.',
-              }}
-            />
-
-            {data ? (
-              <PaginationView
-                currentPage={data.page}
-                totalPages={data.totalPages}
-                disabled={isLoading}
-                ariaLabel="Activity history pagination"
-                onPageChange={updatePage}
-              />
-            ) : null}
-          </>
-        )}
-      </section>
-
-      {isFiltersOpen ? (
-        <ActivityFiltersDrawer
-          filters={filters}
-          pharmacyScoped={Boolean(scopePharmacyId)}
-          productRequestScoped={Boolean(scopeRequestId)}
-          hasActiveFilters={hasFilters}
-          minDate={data?.earliestCreatedAt ?? undefined}
-          availableActions={
-            scopeOwnerId ||
-            scopePharmacyId ||
-            scopeRequestId ||
-            filters.ownerUserId
-              ? data?.availableActions
-              : undefined
-          }
-          availableSections={
-            scopeOwnerId ||
-            scopePharmacyId ||
-            scopeRequestId ||
-            filters.ownerUserId
-              ? data?.availableSections
-              : undefined
-          }
-          onChange={updateFilters}
-          onClose={() => setIsFiltersOpen(false)}
-          onReset={resetFilters}
-        />
-      ) : null}
-
-      <AuditDetailsRenderBoundary
-        key={`${selectedAuditId ?? 'none'}:${detailsReloadVersion}`}
-        onClose={closeDetails}
-        onRetry={retryDetails}
-      >
-        <AuditDetailsModal
-          isOpen={selectedAuditId !== null}
-          details={details}
-          actor={details ? (actorById.get(details.actorUserId) ?? null) : null}
-          pagePhotoUrl={
-            pageLocation
-              ? (matchingRequestPreview?.pictureUrl ??
-                matchingPharmacyPreview?.pictureUrl ??
-                matchingOwnerPreview?.pictureUrl ??
-                (pageLocation.section === 'employees'
-                  ? actorById.get(pageLocation.entityId)?.pictureUrl
-                  : undefined))
-              : undefined
-          }
-          pageName={
-            matchingRequestPreview?.name ??
-            matchingPharmacyPreview?.name ??
-            matchingOwnerPreview?.name ??
-            (pageLocation?.section === 'employees'
-              ? actorById.get(pageLocation.entityId)?.name
-              : undefined)
-          }
-          isLoading={isDetailsLoading}
-          error={detailsError}
-          onClose={closeDetails}
-          onRetry={retryDetails}
-        />
-      </AuditDetailsRenderBoundary>
-    </Container>
+    <ActivityHistoryView
+      navigation={navigation}
+      cabinetLabel="Admin"
+      isScoped={Boolean(scopeOwnerId || scopePharmacyId || scopeRequestId)}
+      pharmacyScoped={Boolean(scopePharmacyId)}
+      productRequestScoped={Boolean(scopeRequestId)}
+      ownerSearchScopeId={scopeOwnerId}
+      filters={filters}
+      perPage={perPage}
+      data={data}
+      isLoading={isLoading}
+      listError={listError}
+      actors={actors}
+      areActorsLoading={areActorsLoading}
+      activeFiltersCount={activeFiltersCount}
+      availableActions={
+        scopeOwnerId || scopePharmacyId || scopeRequestId || filters.ownerUserId
+          ? data?.availableActions
+          : undefined
+      }
+      availableSections={
+        scopeOwnerId || scopePharmacyId || scopeRequestId || filters.ownerUserId
+          ? data?.availableSections
+          : undefined
+      }
+      selectedAuditId={selectedAuditId}
+      details={details}
+      detailsReloadVersion={detailsReloadVersion}
+      isDetailsLoading={isDetailsLoading}
+      detailsError={detailsError}
+      pagePhotoUrl={
+        pageLocation
+          ? (matchingRequestPreview?.pictureUrl ??
+            matchingPharmacyPreview?.pictureUrl ??
+            matchingOwnerPreview?.pictureUrl ??
+            (pageLocation.section === 'employees'
+              ? actorById.get(pageLocation.entityId)?.pictureUrl
+              : undefined))
+          : undefined
+      }
+      pageName={
+        matchingRequestPreview?.name ??
+        matchingPharmacyPreview?.name ??
+        matchingOwnerPreview?.name ??
+        (pageLocation?.section === 'employees'
+          ? actorById.get(pageLocation.entityId)?.name
+          : undefined)
+      }
+      loadLegacyComment={loadLegacyComment}
+      openDetails={openDetails}
+      closeDetails={closeDetails}
+      retryDetails={retryDetails}
+      retryList={retryList}
+      updateFilters={updateFilters}
+      updateEmployee={updateEmployee}
+      updateOwner={updateOwner}
+      updatePerPage={updatePerPage}
+      updatePage={updatePage}
+      resetFilters={resetFilters}
+    />
   );
 }

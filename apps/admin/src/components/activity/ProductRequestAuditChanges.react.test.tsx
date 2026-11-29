@@ -3,8 +3,11 @@ import test from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { AdminAuditDetails } from '@/lib/audit/admin-audit';
-import { ProductRequestAuditChanges } from './ProductRequestAuditChanges';
-import { RenderAuditValue } from './AuditChangeValue';
+
+import {
+  ProductRequestAuditChanges,
+  RenderAuditValue,
+} from '@e-pharmacy/ui/cabinet';
 
 //===================================================================
 

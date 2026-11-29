@@ -1,25 +1,25 @@
-import { DataTable, type DataTableColumn } from '@e-pharmacy/ui/data-display';
-import { StatusBadge } from '@e-pharmacy/ui/statistics';
-
 import type {
   AdminAuditDetails,
   AdminAuditValue,
-} from '@/lib/audit/admin-audit';
+} from '@e-pharmacy/validation/audit';
 
 import {
   getAdminAuditStatusPresentation,
   formatAdminAuditValue,
-} from '@/lib/audit/admin-audit-presentation';
+} from '@e-pharmacy/validation/audit';
 
 import {
   getProductRequestAuditRows,
   type ProductRequestAuditRow,
   type ProductRequestAuditCategory,
   type ProductRequestAuditStatus,
-} from '@/lib/audit/product-request-audit-presentation';
+} from '@e-pharmacy/validation/audit';
+
+import { DataTable, type DataTableColumn } from '../../data-display';
+import { StatusBadge } from '../../statistics';
 
 import { RenderAuditValue } from './AuditChangeValue';
-import { ProductRequestCategoryLabel } from '../product-requests/AdminProductRequestCategory';
+import { ProductRequestCategoryLabel } from './ProductRequestCategoryLabel';
 
 import css from './ActivityHistory.module.css';
 
@@ -95,6 +95,7 @@ const COLUMNS: readonly DataTableColumn<ProductRequestAuditRow>[] = [
     key: 'field',
     title: 'Field',
     width: '23%',
+
     render: (row) => (
       <code className={css.changeDeveloperField}>{row.developerField}</code>
     ),
@@ -103,6 +104,7 @@ const COLUMNS: readonly DataTableColumn<ProductRequestAuditRow>[] = [
     key: 'before',
     title: 'Before',
     width: '25%',
+
     render: (row) => (
       <Value
         field={row.field}
@@ -116,6 +118,7 @@ const COLUMNS: readonly DataTableColumn<ProductRequestAuditRow>[] = [
     key: 'after',
     title: 'After',
     width: '25%',
+
     render: (row) => (
       <Value
         field={row.field}

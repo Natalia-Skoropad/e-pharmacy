@@ -29,7 +29,7 @@ test('reactivation badges are present in both navigation systems', () => {
 
 test('pharmacy audit has two change types, server pagination and URLs', () => {
   const drawer = file(
-    'apps/admin/src/components/activity/ActivityFiltersDrawer.tsx'
+    'packages/ui/src/cabinet/ActivityHistory/ActivityFiltersDrawer.tsx'
   );
 
   assert.match(drawer, /Pharmacy status changed/);

@@ -10,6 +10,7 @@ import {
   isOwnerClientDetailPath,
   isOwnerProductDetailPath,
   isOperationalPharmacyPath,
+  isOwnerSettingsPath,
   readExplicitPharmacySelection,
   setAuthorizedPharmacySelection,
   getAuthorizedPharmacySelection,
@@ -451,5 +452,37 @@ test('client Statistics pharmacy and period filters are independent of current p
   assert.equal(
     isOwnerClientDetailPath(path.replace('/statistics/', '/details/')),
     false
+  );
+});
+
+//===================================================================
+
+test('owner settings ignore stale pharmacy selection queries without changing operational routes', () => {
+  for (const path of [
+    '/pharmacy/settings',
+    '/pharmacy/settings/positions',
+    '/pharmacy/settings/positions/position-pharmacist/per-page-50',
+    `/pharmacy/settings/activity/pharmacy-id-${A}`,
+  ]) {
+    assert.equal(isOwnerSettingsPath(path), true);
+    assert.equal(isOperationalPharmacyPath(path), false);
+
+    for (const query of [
+      `pharmacyId=${B}`,
+      'pharmacyId=invalid',
+      `pharmacyId=${A}&pharmacyId=${B}`,
+    ]) {
+      assert.deepEqual(readExplicitPharmacySelection(path, query), {
+        id: null,
+        invalid: false,
+      });
+    }
+  }
+
+  assert.equal(isOwnerSettingsPath('/pharmacy/settings-other'), false);
+
+  assert.deepEqual(
+    readExplicitPharmacySelection('/pharmacy/orders/new', 'pharmacyId=invalid'),
+    { id: null, invalid: true }
   );
 });

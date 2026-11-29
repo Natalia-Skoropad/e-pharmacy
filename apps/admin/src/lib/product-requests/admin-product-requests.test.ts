@@ -599,7 +599,9 @@ test('request comments and audit show a zero count while loading, without a dupl
       '../../components/pharmacies/PharmacyDetailsPageContent/PharmacyCommentsTab.tsx'
     ),
 
-    read('../../components/activity/ActivityHistory.tsx'),
+    read(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityHistoryView.tsx'
+    ),
   ]);
 
   assert.doesNotMatch(detail, /Recorded request history|legacyHistory/);
@@ -632,7 +634,9 @@ test('request activity change type requires the selected section and uses reques
     readFile(new URL(path, import.meta.url), 'utf8');
 
   const [drawer, route] = await Promise.all([
-    read('../../components/activity/ActivityFiltersDrawer.tsx'),
+    read(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityFiltersDrawer.tsx'
+    ),
 
     read(
       '../../app/admin/product-requests/[requestId]/activity/[...filters]/page.tsx'
@@ -741,7 +745,7 @@ test('request category overview and table use the same chip and approved palette
 
       readFile(
         new URL(
-          '../../components/product-requests/AdminProductRequestsList.module.css',
+          '../../../../../packages/ui/src/cabinet/ActivityHistory/ProductRequestCategoryLabel.module.css',
           import.meta.url
         ),
         'utf8'
@@ -759,9 +763,19 @@ test('request category overview and table use the same chip and approved palette
 
   assert.match(overview, /<AdminProductRequestCategory request=\{request\}/);
   assert.match(table, /<AdminProductRequestCategory request=\{request\}/);
-  assert.match(category, /if \(!name\) return <span>—<\/span>/);
-  assert.match(category, /css\.categoryIconWrap/);
-  assert.match(category, /<CategoryIcon name=\{icon\}/);
+  assert.match(category, /<ProductRequestCategoryLabel/);
+
+  const sharedCategory = await readFile(
+    new URL(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/ProductRequestCategoryLabel.tsx',
+      import.meta.url
+    ),
+    'utf8'
+  );
+
+  assert.match(sharedCategory, /if \(!name\) return <span>—<\/span>/);
+  assert.match(sharedCategory, /css\.categoryIconWrap/);
+  assert.match(sharedCategory, /<CategoryIcon name=\{icon\}/);
 
   for (const name of ['categoryCell', 'categoryText', 'categoryIconWrap']) {
     const pattern = new RegExp(`\\.${name} \\{[^}]+\\}`);
@@ -803,7 +817,10 @@ test('request moderation uses the approved responsive header and reason modal pr
       '../../components/product-requests/AdminProductRequestModerationModal.tsx'
     ),
 
-    read('../../components/activity/ProductRequestAuditChanges.tsx'),
+    read(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/ProductRequestAuditChanges.tsx'
+    ),
+
     read('../../../../../packages/ui/src/overlays/ReasonModal/ReasonModal.tsx'),
 
     read(

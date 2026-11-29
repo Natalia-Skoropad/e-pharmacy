@@ -10,7 +10,11 @@ const source = (path: string) =>
 //===================================================================
 
 test('the Admin activity table and scoped pharmacy activity are one component', () => {
-  const history = source('./ActivityHistory.tsx');
+  const history =
+    source('./ActivityHistory.tsx') +
+    source(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityHistoryView.tsx'
+    );
 
   assert.match(
     history,
@@ -26,18 +30,27 @@ test('the Admin activity table and scoped pharmacy activity are one component', 
 //===================================================================
 
 test('audit details render rich text, working hours and comment text', () => {
-  const details = source('./AuditDetailsModal.tsx');
+  const details = source(
+    '../../../../../packages/ui/src/cabinet/ActivityHistory/AuditDetailsModal.tsx'
+  );
 
   const comments = source(
     '../../../../api/src/services/admin/pharmacies/pharmacy-admin-comment.service.ts'
   );
 
-  const sharedValue = source('./AuditChangeValue.tsx');
+  const sharedValue = source(
+    '../../../../../packages/ui/src/cabinet/ActivityHistory/AuditChangeValue.tsx'
+  );
 
   assert.match(sharedValue, /<WorkingHours value=\{value\}/);
 
-  const longText = source('./AuditLongText.tsx');
-  const productChanges = source('./ProductRequestAuditChanges.tsx');
+  const longText = source(
+    '../../../../../packages/ui/src/cabinet/ActivityHistory/AuditLongText.tsx'
+  );
+
+  const productChanges = source(
+    '../../../../../packages/ui/src/cabinet/ActivityHistory/ProductRequestAuditChanges.tsx'
+  );
 
   assert.match(sharedValue, /<AuditLongText key=\{value\} value=\{value\}/);
   assert.match(details, /<RenderAuditValue/);
@@ -72,14 +85,22 @@ test('audit details render rich text, working hours and comment text', () => {
     /<Value\s+field=\{row\.field\}\s+value=\{row\.after\}/
   );
 
-  assert.match(details, /getAdminPharmacyComments\(pharmacyId/);
+  assert.match(details, /loadLegacyComment\(pharmacyId/);
+
+  assert.match(
+    source('./ActivityHistory.tsx'),
+    /getAdminPharmacyComments\(pharmacyId/
+  );
+
   assert.match(comments, /text: comment\.text/);
 });
 
 //===================================================================
 
 test('activity identity does not fabricate Historical account status', () => {
-  const identity = source('./ActivityActorIdentity.tsx');
+  const identity = source(
+    '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityActorIdentity.tsx'
+  );
 
   assert.doesNotMatch(identity, />Historical account</);
   assert.match(identity, /showStatus && actor/);

@@ -98,3 +98,49 @@ test('sidebar hides counters after a current-generation request failure', async 
   assert.match(hook, /return getVisibleOrderCounts\(/);
   assert.match(sidebar, /const orderCounts = useOrderNavigationCounts\(\)/);
 });
+
+//===================================================================
+
+test('settings bypass selected-pharmacy summary and optional labels respect bounded API paging', async () => {
+  const [boundary, provider, schema] = await Promise.all([
+    readLayoutSource('./PharmacyShell/PharmacyCabinetBoundary.tsx'),
+
+    readLayoutSource(
+      '../../providers/PharmacySelectionProvider/PharmacySelectionProvider.tsx'
+    ),
+
+    readLayoutSource(
+      '../../../../api/src/schemas/owners/owned-pharmacy-registry.schema.ts'
+    ),
+  ]);
+
+  assert.match(boundary, /isOwnerSettingsPath\(pathname\)/);
+
+  assert.ok(
+    boundary.indexOf('isOwnerSettingsPath(pathname)') <
+      boundary.indexOf('if (!profile && isLoading)')
+  );
+
+  assert.match(provider, /!isOwnerSettingsPath\(pathname\)/);
+  assert.match(provider, /const OPTIONS_PAGE_SIZE = 20;/);
+
+  assert.match(
+    schema,
+    /limit: z\.coerce\.number\(\)\.int\(\)\.min\(1\)\.max\(20\)/
+  );
+
+  assert.match(
+    provider,
+    /getOwnedPharmacyOptions\(\s*\{ limit: OPTIONS_PAGE_SIZE, page \}/
+  );
+
+  assert.match(provider, /if \(!result\.hasMore\) break;/);
+
+  assert.match(
+    provider,
+    /Math\.ceil\(memberships\.length \/ OPTIONS_PAGE_SIZE\)/
+  );
+
+  assert.match(provider, /options: \[\.\.\.options\]/);
+  assert.doesNotMatch(provider, /limit: 50/);
+});

@@ -386,6 +386,13 @@ export function getPharmacyIdFromDetailPath(pathname: string): string | null {
 
 //===================================================================
 
+/** Settings belongs to the account, never to the cabinet's selected pharmacy. */
+export function isOwnerSettingsPath(pathname: string): boolean {
+  return /^\/pharmacy\/settings(?:\/|$)/.test(pathname);
+}
+
+//===================================================================
+
 /** A malformed explicit query must not silently fall back to another pharmacy. */
 export function readExplicitPharmacySelection(
   pathname: string,
@@ -399,6 +406,7 @@ export function readExplicitPharmacySelection(
   // Ignore legacy pharmacyId queries until the provider canonicalizes the URL.
   if (
     isOwnerOrderDetailPath(pathname) ||
+    isOwnerSettingsPath(pathname) ||
     /^\/pharmacy\/dashboard(?:\/|$)/.test(pathname)
   )
     return { id: null, invalid: false };

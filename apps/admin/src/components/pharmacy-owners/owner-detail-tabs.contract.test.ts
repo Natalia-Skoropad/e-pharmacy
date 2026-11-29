@@ -95,14 +95,25 @@ test('owner activity reuses global audit UI and fetches only the selected owner 
     /actorUserId: filters\.employeeUserId \|\| filters\.ownerUserId/
   );
 
-  assert.match(history, /<ActivityFiltersDrawer/);
-  assert.match(history, /<AuditDetailsModal/);
-  assert.match(history, /<ActivityActorIdentity/);
-  assert.match(history, /<ActivitySectionLink item=\{item\} \/>/);
-  assert.match(history, /key: 'entity'/);
-  assert.match(history, /key: 'fields'/);
-  assert.match(history, /key: 'details'/);
-  assert.match(history, /key: 'location'/);
+  assert.match(history, /<ActivityHistoryView/);
+
+  const view = read(
+    '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityHistoryView.tsx'
+  );
+
+  assert.match(view, /<ActivityFiltersDrawer/);
+  assert.match(view, /<AuditDetailsModal/);
+  assert.match(view, /<ActivityActorIdentity/);
+
+  assert.match(
+    view,
+    /<ActivitySectionLink item=\{item\} navigation=\{navigation\} \/>/
+  );
+
+  assert.match(view, /key: 'entity'/);
+  assert.match(view, /key: 'fields'/);
+  assert.match(view, /key: 'details'/);
+  assert.match(view, /key: 'location'/);
 });
 
 //===================================================================

@@ -5,3 +5,4 @@ export * from './FullscreenButton';
 export * from './SideMenu';
 export * from './UserDropdown';
 export * from './SettingsDictionary';
+export * from './ActivityHistory';

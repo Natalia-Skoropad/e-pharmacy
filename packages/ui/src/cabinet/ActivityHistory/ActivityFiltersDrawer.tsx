@@ -17,26 +17,21 @@ import {
 } from 'lucide-react';
 
 import {
-  DateFilter,
-  SelectField,
-  type SelectOption,
-} from '@e-pharmacy/ui/forms';
-
-import { FilterDrawer, InfoTooltip } from '@e-pharmacy/ui/overlays';
-
-import {
   ADMIN_AUDIT_ACTIONS,
   ADMIN_AUDIT_ACTOR_TYPES,
   ADMIN_AUDIT_SECTIONS,
   type AdminAuditAction,
   type AdminAuditActorType,
   type AdminAuditSection,
-} from '@/lib/audit/admin-audit';
+} from '@e-pharmacy/validation/audit';
 
 import {
   getAdminAuditActionLabel,
   getAdminAuditSectionLabel,
-} from '@/lib/audit/admin-audit-presentation';
+} from '@e-pharmacy/validation/audit';
+
+import { DateFilter, SelectField, type SelectOption } from '../../forms';
+import { FilterDrawer, InfoTooltip } from '../../overlays';
 
 import css from './ActivityFiltersDrawer.module.css';
 
@@ -216,6 +211,9 @@ type ActivityFiltersDrawerProps = Readonly<{
   minDate?: string;
   availableActions?: readonly AdminAuditAction[];
   availableSections?: readonly AdminAuditSection[];
+  availableActorTypes?: readonly AdminAuditActorType[];
+  employeeActorType?: AdminAuditActorType;
+  sectionLabel?: (section: AdminAuditSection) => string;
   pharmacyScoped?: boolean;
   productRequestScoped?: boolean;
   onChange: (filters: ActivityHistoryFilters) => void;
@@ -231,6 +229,9 @@ export function ActivityFiltersDrawer({
   minDate,
   availableActions,
   availableSections,
+  availableActorTypes,
+  employeeActorType = 'employee',
+  sectionLabel = getAdminAuditSectionLabel,
   pharmacyScoped = false,
   productRequestScoped = false,
   onChange,
@@ -299,11 +300,8 @@ export function ActivityFiltersDrawer({
                   { value: '', label: 'All sections' },
                   ...availableSections.map((section) => ({
                     value: section,
-                    label: getAdminAuditSectionLabel(section),
-                    content: withIcon(
-                      section,
-                      getAdminAuditSectionLabel(section)
-                    ),
+                    label: sectionLabel(section),
+                    content: withIcon(section, sectionLabel(section)),
                   })),
                 ]
               : SECTION_OPTIONS
@@ -377,7 +375,14 @@ export function ActivityFiltersDrawer({
         id="admin-audit-actor-type-filter"
         label="Changed by"
         value={filters.actorType}
-        options={ACTOR_TYPE_OPTIONS}
+        options={
+          availableActorTypes
+            ? ACTOR_TYPE_OPTIONS.filter(
+                (option) =>
+                  !option.value || availableActorTypes.includes(option.value)
+              )
+            : ACTOR_TYPE_OPTIONS
+        }
         isActive={Boolean(filters.actorType)}
         onChange={(actorType) =>
           onChange({
@@ -385,7 +390,7 @@ export function ActivityFiltersDrawer({
             actorType,
 
             ...(actorType !== 'pharmacyOwner' ? { ownerUserId: '' } : {}),
-            ...(actorType !== 'employee' ? { employeeUserId: '' } : {}),
+            ...(actorType !== employeeActorType ? { employeeUserId: '' } : {}),
           })
         }
       />

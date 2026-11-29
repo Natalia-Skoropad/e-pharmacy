@@ -11,7 +11,14 @@ const read = (relativePath: string) =>
 
 test('activity history employee search excludes private address data', async () => {
   const [source, employeeDetailsSource, serviceSource] = await Promise.all([
-    read('./ActivityHistory.tsx'),
+    Promise.all([
+      read('./ActivityHistory.tsx'),
+
+      read(
+        '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityHistoryView.tsx'
+      ),
+    ]).then((sources) => sources.join('\n')),
+
     read('./ActivityEmployeeDetails/ActivityEmployeeDetails.tsx'),
 
     read(
@@ -30,7 +37,6 @@ test('activity history employee search excludes private address data', async () 
   assert.doesNotMatch(source, /phone number, or address|phone, or address/);
   assert.doesNotMatch(employeeDetailsSource, /actor\.address/);
   assert.doesNotMatch(employeeDetailsSource, /label: 'Address'/);
-
   assert.match(source, /title="Employee search"/);
   assert.match(serviceSource, /AdminAuditLog\.aggregate/);
   assert.match(serviceSource, /\$group:\s*\{\s*_id:\s*'\$actorUserId'/);
@@ -46,8 +52,17 @@ test('activity history employee search excludes private address data', async () 
 
 test('activity history has a separate pharmacy-owner search and actor-type filter', async () => {
   const [historySource, drawerSource] = await Promise.all([
-    read('./ActivityHistory.tsx'),
-    read('./ActivityFiltersDrawer.tsx'),
+    Promise.all([
+      read('./ActivityHistory.tsx'),
+
+      read(
+        '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityHistoryView.tsx'
+      ),
+    ]).then((sources) => sources.join('\n')),
+
+    read(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityFiltersDrawer.tsx'
+    ),
   ]);
 
   assert.match(historySource, /label="Search by pharmacy owner"/);
@@ -99,13 +114,16 @@ test('activity actor identity links employees and pharmacy owners to their canon
     actorDetailsSource,
     ownerPageSource,
   ] = await Promise.all([
-    read('./ActivityActorIdentity.tsx'),
+    read(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityActorIdentity.tsx'
+    ),
+
     read('../../lib/audit/admin-audit-presentation.ts'),
     read('./ActivityEmployeeDetails/ActivityEmployeeDetails.tsx'),
     read('../../app/admin/pharmacy-owners/[ownerId]/page.tsx'),
   ]);
 
-  assert.match(identitySource, /getAdminAuditActorHref/);
+  assert.match(identitySource, /navigation\.actorHref\(actor\)/);
 
   assert.match(
     identitySource,
@@ -134,8 +152,17 @@ test('activity actor identity links employees and pharmacy owners to their canon
 
 test('activity table keeps reasons out of rows while details modal preserves them', async () => {
   const [historySource, modalSource] = await Promise.all([
-    read('./ActivityHistory.tsx'),
-    read('./AuditDetailsModal.tsx'),
+    Promise.all([
+      read('./ActivityHistory.tsx'),
+
+      read(
+        '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityHistoryView.tsx'
+      ),
+    ]).then((sources) => sources.join('\n')),
+
+    read(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/AuditDetailsModal.tsx'
+    ),
   ]);
 
   assert.doesNotMatch(historySource, /Reason:\s*\{item\.reason\}/);
@@ -148,9 +175,17 @@ test('activity table keeps reasons out of rows while details modal preserves the
 
 test('audit details reuse actor identity with photo and profile link', async () => {
   const [modalSource, identitySource, styles] = await Promise.all([
-    read('./AuditDetailsModal.tsx'),
-    read('./ActivityActorIdentity.tsx'),
-    read('./ActivityHistory.module.css'),
+    read(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/AuditDetailsModal.tsx'
+    ),
+
+    read(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityActorIdentity.tsx'
+    ),
+
+    read(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityHistory.module.css'
+    ),
   ]);
 
   assert.match(
@@ -179,8 +214,17 @@ test('audit details reuse actor identity with photo and profile link', async () 
 
 test('activity date filter is bounded by the first audit log and the shared calendar handles today as the upper bound', async () => {
   const [historySource, drawerSource, serviceSource] = await Promise.all([
-    read('./ActivityHistory.tsx'),
-    read('./ActivityFiltersDrawer.tsx'),
+    Promise.all([
+      read('./ActivityHistory.tsx'),
+
+      read(
+        '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityHistoryView.tsx'
+      ),
+    ]).then((sources) => sources.join('\n')),
+
+    read(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityFiltersDrawer.tsx'
+    ),
 
     read(
       '../../../../api/src/services/admin/audit/admin-audit-read.service.ts'
@@ -198,5 +242,38 @@ test('activity date filter is bounded by the first audit log and the shared cale
   assert.match(
     serviceSource,
     /AdminAuditLog\.findOne\(scopeFilter\)[\s\S]*?sort\(\{ createdAt: 1, _id: 1 \}\)[\s\S]*?earliestCreatedAt/
+  );
+});
+
+//===================================================================
+
+test('shared activity presentation delegates navigation and legacy private reads to the cabinet adapter', async () => {
+  const [controller, view, modal, navigation] = await Promise.all([
+    read('./ActivityHistory.tsx'),
+
+    read(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityHistoryView.tsx'
+    ),
+
+    read(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/AuditDetailsModal.tsx'
+    ),
+
+    read(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/activity-navigation.ts'
+    ),
+  ]);
+
+  assert.match(controller, /<ActivityHistoryView/);
+  assert.match(controller, /loadLegacyComment=\{loadLegacyComment\}/);
+  assert.match(controller, /actorHref: getAdminAuditActorHref/);
+  assert.match(view, /showOwnerSearch/);
+  assert.match(view, /extraSearch/);
+  assert.match(modal, /!loadLegacyComment/);
+  assert.match(navigation, /pageLocation:/);
+
+  assert.doesNotMatch(
+    view + modal + navigation,
+    /@\/lib\/|\/admin\/|getAdminPharmacyComments|fetch\(/
   );
 });

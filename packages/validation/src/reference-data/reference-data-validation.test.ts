@@ -10,6 +10,7 @@ import {
   isReferenceDataNameValid,
   normalizeProductCategoryColor,
   normalizeReferenceDataName,
+  normalizeReferenceDataNameInput,
   normalizeReferenceDataNameKey,
 } from './index';
 
@@ -20,7 +21,6 @@ test('reference-data names use one shared category/position contract', () => {
   assert.equal(isReferenceDataNameValid('Medical devices'), true);
   assert.equal(isReferenceDataNameValid('Content manager'), true);
   assert.equal(isReferenceDataNameValid('CEO'), true);
-
   assert.equal(isReferenceDataNameValid('medicine'), false);
   assert.equal(isReferenceDataNameValid('Медицина'), false);
   assert.equal(isReferenceDataNameValid('Medical devices 2'), false);
@@ -30,6 +30,32 @@ test('reference-data names use one shared category/position contract', () => {
     isReferenceDataNameValid('M'.repeat(REFERENCE_DATA_NAME_MAX_LENGTH + 1)),
     false
   );
+});
+
+//===================================================================
+
+test('position name input accepts only ASCII Latin letters and spaces and capitalizes the first letter', () => {
+  const cases = [
+    ['', ''],
+    ['p', 'P'],
+    ['pharmacist', 'Pharmacist'],
+    ['senior pharmacist ', 'Senior pharmacist '],
+    ['  pharmacy manager', 'Pharmacy manager'],
+    ['CEO', 'CEO'],
+    ['uX UI Designer', 'UX UI Designer'],
+    ['Фармацевт', ''],
+    ['  аптека  pharmacist', 'Pharmacist'],
+    ['pharмаmacist123-!🙂', 'Pharmacist'],
+    ['a\tb\nc', 'Abc'],
+    ['   ', ''],
+  ] as const;
+
+  for (const [input, expected] of cases) {
+    assert.equal(normalizeReferenceDataNameInput(input), expected);
+    assert.equal(normalizeReferenceDataNameInput(expected), expected);
+
+    if (expected) assert.equal(isReferenceDataNameValid(expected), true);
+  }
 });
 
 //===================================================================

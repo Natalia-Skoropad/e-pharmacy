@@ -1,15 +1,16 @@
-import { USER_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
-import { formatInitials } from '@e-pharmacy/ui/data-display';
-import { TableImagePreview } from '@e-pharmacy/ui/media';
-import { TextActionButton } from '@e-pharmacy/ui/primitives';
-import { StatusBadge } from '@e-pharmacy/ui/statistics';
-
-import type { AdminAuditActor } from '@/lib/audit/admin-audit';
+import type { AdminAuditActor } from '@e-pharmacy/validation/audit';
 
 import {
-  getAdminAuditActorHref,
+  getAuditActorStatusPresentation,
   getAdminAuditActorTypeLabel,
-} from '@/lib/audit/admin-audit-presentation';
+} from '@e-pharmacy/validation/audit';
+
+import { formatInitials } from '../../data-display';
+import { TableImagePreview } from '../../media';
+import { TextActionButton } from '../../primitives';
+import { StatusBadge } from '../../statistics';
+
+import type { AuditNavigation } from './activity-navigation';
 
 import css from './ActivityHistory.module.css';
 
@@ -17,6 +18,7 @@ import css from './ActivityHistory.module.css';
 
 type ActivityActorIdentityProps = Readonly<{
   actor: AdminAuditActor | null | undefined;
+  navigation: AuditNavigation;
   actorNameSnapshot: string;
   showPhoto?: boolean;
   showStatus?: boolean;
@@ -28,13 +30,14 @@ type ActivityActorIdentityProps = Readonly<{
 
 export function ActivityActorIdentity({
   actor,
+  navigation,
   actorNameSnapshot,
   showPhoto = false,
   showStatus = true,
   photoSize = 34,
   statusPlacement = 'stacked',
 }: ActivityActorIdentityProps) {
-  const href = actor ? getAdminAuditActorHref(actor) : null;
+  const href = actor ? navigation.actorHref(actor) : null;
 
   const actorLabel = actor
     ? `${actorNameSnapshot} (${getAdminAuditActorTypeLabel(actor.actorType)})`
@@ -44,7 +47,7 @@ export function ActivityActorIdentity({
   // Do not invent a user status ("Historical account" was not a real status).
   const status =
     showStatus && actor ? (
-      <StatusBadge {...USER_STATUS_PRESENTATION[actor.status]} />
+      <StatusBadge {...getAuditActorStatusPresentation(actor.status)} />
     ) : null;
 
   const isInlineStatus = statusPlacement === 'inline';

@@ -243,7 +243,11 @@ test('14.17: error, conflict, A11y and mobile styles are available without proxy
     await Promise.all([
       read('./PharmacyDetailsPageContent/PharmacyDetailsPageContent.tsx'),
       read('./PharmacyDetailsPageContent/PharmacyModerationActions.tsx'),
-      read('../activity/ActivityHistory.tsx'),
+
+      read(
+        '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityHistoryView.tsx'
+      ),
+
       read('./PharmacyDetailsPageContent/PharmacyResourceTabs.module.css'),
 
       read(

@@ -235,6 +235,27 @@ const formModal = await read(
 
 assert.match(formModal, /ColorPicker/);
 assert.match(formModal, /buildReferenceDataNameError/);
+assert.match(page, /normalizeNameInput=\{config\.normalizeNameInput\}/);
+
+assert.match(
+  formModal,
+  /setName\(normalizeNameInput \? normalizeNameInput\(value\) : value\)/
+);
+
+const positionsConfig = await read(
+  'packages',
+  'ui',
+  'src',
+  'cabinet',
+  'SettingsDictionary',
+  'positions-config.tsx'
+);
+
+assert.match(
+  positionsConfig,
+  /normalizeNameInput:\s*normalizeReferenceDataNameInput/
+);
+
 assert.match(formModal, /isProductCategoryColor/);
 assert.match(formModal, /defaultColor \?/);
 
@@ -436,7 +457,7 @@ assert.match(pharmacyPage, /<PositionsSettings/);
 
 assert.match(
   pharmacyPositions,
-  /createPositionsConfig\(PHARMACY_ROUTES\.SETTINGS_POSITIONS, 'Pharmacy'/
+  /createPositionsConfig\(\s*PHARMACY_ROUTES\.SETTINGS_POSITIONS,\s*'Pharmacy'/
 );
 
 assert.match(pharmacyPositions, /from '@e-pharmacy\/ui\/cabinet'/);

@@ -99,6 +99,7 @@ export type SettingsDictionaryConfig<TItem extends SettingsDictionaryItem> =
     infoIcon?: ReactNode;
     infoItems: readonly InfoTooltipItem[];
     searchPlaceholder: string;
+    normalizeNameInput?: (value: string) => string;
     appliedToColumnTitle?: ReactNode;
     renderUsage: (item: TItem) => ReactNode;
     usageLockMessage: string;

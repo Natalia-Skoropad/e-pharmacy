@@ -129,11 +129,11 @@ test('reactivation transition services remain untouched by performance patch', (
 
 test('an isolated audit details failure cannot take down the entire history page', () => {
   const boundary = source(
-    'apps/admin/src/components/activity/AuditDetailsRenderBoundary.tsx'
+    'packages/ui/src/cabinet/ActivityHistory/AuditDetailsRenderBoundary.tsx'
   );
 
   const history = source(
-    'apps/admin/src/components/activity/ActivityHistory.tsx'
+    'packages/ui/src/cabinet/ActivityHistory/ActivityHistoryView.tsx'
   );
 
   assert.match(boundary, /getDerivedStateFromError/);

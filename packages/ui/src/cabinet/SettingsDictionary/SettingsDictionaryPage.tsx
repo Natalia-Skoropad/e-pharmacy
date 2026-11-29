@@ -737,6 +737,7 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
           item={selectedEditItem}
           contextLabel={config.title}
           singularLabel={config.singularLabel}
+          normalizeNameInput={config.normalizeNameInput}
           nameDisabled={Boolean(selectedEditItem?.usage.total)}
           defaultColor={config.color?.defaultColor}
           currentColor={

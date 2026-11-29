@@ -85,7 +85,7 @@ test('Stage 14.18.35: active Admin actions include disabled approval and full-wi
 
 test('Stage 14.18.35: reason is not repeated as identical audit feedback', () => {
   const modal = source(
-    'apps/admin/src/components/activity/AuditDetailsModal.tsx'
+    'packages/ui/src/cabinet/ActivityHistory/AuditDetailsModal.tsx'
   );
 
   assert.match(

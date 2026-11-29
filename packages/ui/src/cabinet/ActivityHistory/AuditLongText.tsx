@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 
-import { MarkdownContent } from '@e-pharmacy/ui/data-display';
-import { Button } from '@e-pharmacy/ui/primitives';
+import { MarkdownContent } from '../../data-display';
+import { Button } from '../../primitives';
 
 import css from './ActivityHistory.module.css';
 

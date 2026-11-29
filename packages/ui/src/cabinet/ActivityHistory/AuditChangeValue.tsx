@@ -1,22 +1,17 @@
 'use client';
 
-import { WorkingHours } from '@e-pharmacy/ui/data-display';
-
-import {
-  PharmacyBlockSourceBadge,
-  StatusBadge,
-} from '@e-pharmacy/ui/statistics';
-
-import { ResponsivePhoto } from '@e-pharmacy/ui/media';
-
-import type { AdminAuditValue } from '@/lib/audit/admin-audit';
+import type { AdminAuditValue } from '@e-pharmacy/validation/audit';
 
 import {
   formatAdminAuditValue,
   getAdminAuditStatusPresentation,
-} from '@/lib/audit/admin-audit-presentation';
+} from '@e-pharmacy/validation/audit';
 
-import { getAuditColorSwatch } from '@/lib/audit/admin-audit-fields';
+import { getAuditColorSwatch } from '@e-pharmacy/validation/audit';
+
+import { WorkingHours } from '../../data-display';
+import { PharmacyBlockSourceBadge, StatusBadge } from '../../statistics';
+import { ResponsivePhoto } from '../../media';
 
 import { AuditLongText } from './AuditLongText';
 

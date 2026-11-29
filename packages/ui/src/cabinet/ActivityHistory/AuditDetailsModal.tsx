@@ -14,29 +14,29 @@ import {
   UserRound,
 } from 'lucide-react';
 
-import { DataTable, type DataTableColumn } from '@e-pharmacy/ui/data-display';
-import { ModalBase, ModalRoot } from '@e-pharmacy/ui/overlays';
-import { CloseIconButton } from '@e-pharmacy/ui/primitives';
-import { StatusBadge } from '@e-pharmacy/ui/statistics';
-import { ProfileResourceState } from '@e-pharmacy/ui/profile';
-
 import type {
   AdminAuditActor,
   AdminAuditDetails,
-} from '@/lib/audit/admin-audit';
+} from '@e-pharmacy/validation/audit';
 
 import {
   getAdminAuditDisplayType,
   getAdminAuditChangeTone,
   getAdminAuditStatusPresentation,
-} from '@/lib/audit/admin-audit-presentation';
+} from '@e-pharmacy/validation/audit';
 
-import { getAdminAuditChangedFieldLabel } from '@/lib/audit/admin-audit-fields';
-import type { AdminAuditValue } from '@/lib/audit/admin-audit';
-import { getProductRequestAuditReason } from '@/lib/audit/product-request-audit-presentation';
+import { getAdminAuditChangedFieldLabel } from '@e-pharmacy/validation/audit';
+import type { AdminAuditValue } from '@e-pharmacy/validation/audit';
+import { getProductRequestAuditReason } from '@e-pharmacy/validation/audit';
 
-import { getAdminPharmacyComments } from '@/lib/api/browser/admin-pharmacy-detail.api';
+import { DataTable, type DataTableColumn } from '../../data-display';
+import { ModalBase, ModalRoot } from '../../overlays';
+import { CloseIconButton } from '../../primitives';
+import { StatusBadge } from '../../statistics';
+import { ProfileResourceState } from '../../profile';
 
+import type { AuditNavigation } from './activity-navigation';
+import { getChangeToneClassName } from './activity-change-tone';
 import { ActivityActorIdentity } from './ActivityActorIdentity';
 import { ActivityPageLink, ActivitySectionLink } from './ActivitySectionLink';
 import { AuditLongText } from './AuditLongText';
@@ -49,6 +49,14 @@ import css from './ActivityHistory.module.css';
 
 type AuditDetailsModalProps = Readonly<{
   isOpen: boolean;
+  navigation: AuditNavigation;
+
+  loadLegacyComment?: (
+    pharmacyId: string,
+    entityId: string,
+    signal: AbortSignal
+  ) => Promise<string | undefined>;
+
   details: AdminAuditDetails | null;
   actor: AdminAuditActor | null;
   pagePhotoUrl?: string;
@@ -86,6 +94,7 @@ const CHANGE_COLUMNS: readonly DataTableColumn<AuditChangeRow>[] = [
     key: 'field',
     title: 'Field',
     width: '23%',
+
     render: (item) => (
       <code className={css.changeDeveloperField}>{item.field}</code>
     ),
@@ -154,23 +163,10 @@ const CHANGE_COLUMNS: readonly DataTableColumn<AuditChangeRow>[] = [
 
 //===================================================================
 
-function getChangeToneClassName(
-  tone: ReturnType<typeof getAdminAuditChangeTone>
-): string {
-  if (tone === 'success') return css.changeSuccess;
-  if (tone === 'danger') return css.changeDanger;
-  if (tone === 'mustard') return css.changeMustard;
-  if (tone === 'pending') return css.changePending;
-  if (tone === 'warning') return css.changeWarning;
-  if (tone === 'neutral') return css.changeNeutral;
-
-  return css.changeInfo;
-}
-
-//===================================================================
-
 export function AuditDetailsModal({
   isOpen,
+  navigation,
+  loadLegacyComment,
   details,
   actor,
   pagePhotoUrl,
@@ -192,6 +188,7 @@ export function AuditDetailsModal({
 
   useEffect(() => {
     if (
+      !loadLegacyComment ||
       !isOpen ||
       !details ||
       details.action !== 'pharmacy.comment.created' ||
@@ -209,12 +206,10 @@ export function AuditDetailsModal({
 
     const controller = new AbortController();
 
-    void getAdminPharmacyComments(pharmacyId, { signal: controller.signal })
-      .then(({ comments }) => {
-        const comment = comments.find((item) => item.id === details.entityId);
-
-        if (!controller.signal.aborted && comment) {
-          setCommentText({ auditId: details.id, text: comment.text });
+    void loadLegacyComment(pharmacyId, details.entityId, controller.signal)
+      .then((text) => {
+        if (!controller.signal.aborted && text !== undefined) {
+          setCommentText({ auditId: details.id, text });
         }
       })
       .catch(() => {
@@ -222,7 +217,7 @@ export function AuditDetailsModal({
       });
 
     return () => controller.abort();
-  }, [details, isOpen]);
+  }, [details, isOpen, loadLegacyComment]);
 
   const reason =
     details?.entityType === 'productRequest'
@@ -488,6 +483,7 @@ export function AuditDetailsModal({
                 <dd>
                   <ActivityActorIdentity
                     actor={actor}
+                    navigation={navigation}
                     actorNameSnapshot={details.actorNameSnapshot}
                     showPhoto
                     photoSize={34}
@@ -524,7 +520,7 @@ export function AuditDetailsModal({
                   Link to section
                 </dt>
                 <dd>
-                  <ActivitySectionLink item={details} />
+                  <ActivitySectionLink item={details} navigation={navigation} />
                 </dd>
               </div>
               <div className={css.detailsMetaItem}>
@@ -535,6 +531,7 @@ export function AuditDetailsModal({
                 <dd>
                   <ActivityPageLink
                     item={details}
+                    navigation={navigation}
                     photoUrl={pagePhotoUrl}
                     pageName={pageName}
                   />

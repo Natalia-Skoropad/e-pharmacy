@@ -125,14 +125,14 @@ test('Admin search APIs and UI use page-based lazy loading', () => {
 
 test('Audit timeline labels creation as status, hides technical exists and uses matching change-type icons', () => {
   const drawer = source(
-    'apps/admin/src/components/activity/ActivityFiltersDrawer.tsx'
+    'packages/ui/src/cabinet/ActivityHistory/ActivityFiltersDrawer.tsx'
   );
 
   assert.match(drawer, /withIcon\('pharmacies', 'Pharmacy status changed'\)/);
   assert.match(drawer, /withIcon\('pharmacies', 'Pharmacy data changed'\)/);
 
   const details = source(
-    'apps/admin/src/components/activity/AuditDetailsModal.tsx'
+    'packages/ui/src/cabinet/ActivityHistory/AuditDetailsModal.tsx'
   );
 
   assert.match(details, /field === 'exists'/);
