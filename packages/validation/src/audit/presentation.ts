@@ -1,5 +1,6 @@
 import {
   PHARMACY_STATUS_PRESENTATION,
+  ORDER_STATUS_PRESENTATION,
   USER_STATUS_PRESENTATION,
   PRODUCT_REQUEST_STATUS_PRESENTATION,
   type StatusPresentationTone,
@@ -66,6 +67,11 @@ const ACTION_LABELS: Record<AdminAuditAction, string> = {
   'position.created': 'Position created',
   'position.updated': 'Position updated',
   'position.deleted': 'Position deleted',
+  'order.status.changed': 'Order status changed',
+  'order.product.added': 'Product added',
+  'order.product.removed': 'Product removed',
+  'order.quantity.increased': 'Quantity increased',
+  'order.quantity.decreased': 'Quantity decreased',
 };
 
 //===================================================================
@@ -104,6 +110,7 @@ const CREATE_ACTIONS: ReadonlySet<AdminAuditAction> = new Set([
   'client.comment.created',
   'productCategory.created',
   'position.created',
+  'order.product.added',
 ]);
 
 const DELETE_ACTIONS: ReadonlySet<AdminAuditAction> = new Set([
@@ -118,6 +125,8 @@ const DELETE_ACTIONS: ReadonlySet<AdminAuditAction> = new Set([
   'client.comment.deleted',
   'productCategory.deleted',
   'position.deleted',
+  'order.product.removed',
+  'order.quantity.decreased',
 ]);
 
 const UPDATE_ACTIONS: ReadonlySet<AdminAuditAction> = new Set([
@@ -138,6 +147,7 @@ const UPDATE_ACTIONS: ReadonlySet<AdminAuditAction> = new Set([
   'adminEmployee.document.replaced',
   'productCategory.updated',
   'position.updated',
+  'order.quantity.increased',
 ]);
 
 //===================================================================
@@ -156,6 +166,7 @@ const ENTITY_LABELS: Record<AdminAuditEntityType, string> = {
   adminEmployeeDocument: 'Admin document',
   productCategory: 'Product category',
   position: 'Position',
+  order: 'Order',
 };
 
 //===================================================================
@@ -260,6 +271,12 @@ function isKnownAuditStatus(value: string): value is KnownAuditStatus {
 export function getAdminAuditChangeTone(
   item: Pick<AdminAuditListItem, 'action' | 'statusAfter'>
 ): StatusPresentationTone {
+  if (item.action === 'order.status.changed' && item.statusAfter) {
+    const orderStatus = getAuditOrderStatusPresentation(item.statusAfter);
+
+    if (orderStatus) return orderStatus.tone;
+  }
+
   // A verification review-state change is still a pharmacy status event,
   // even when the main status stayed On verification. This also covers
   // historical submissions without statusBefore/statusAfter in the list DTO.
@@ -309,6 +326,17 @@ export function getAdminAuditStatusTransitionLabel(
     : item.statusAfter;
 
   return `${before} → ${after}`;
+}
+
+//===================================================================
+
+/** Order statuses overlap with other audit entities but have their own labels and tones. */
+export function getAuditOrderStatusPresentation(status: string) {
+  return Object.hasOwn(ORDER_STATUS_PRESENTATION, status)
+    ? ORDER_STATUS_PRESENTATION[
+        status as keyof typeof ORDER_STATUS_PRESENTATION
+      ]
+    : null;
 }
 
 //===================================================================

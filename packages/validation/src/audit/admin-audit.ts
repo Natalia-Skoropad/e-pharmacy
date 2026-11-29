@@ -48,6 +48,12 @@ export const ADMIN_AUDIT_ACTIONS = [
   'position.created',
   'position.updated',
   'position.deleted',
+  // Read-model actions for existing order history entries.
+  'order.status.changed',
+  'order.product.added',
+  'order.product.removed',
+  'order.quantity.increased',
+  'order.quantity.decreased',
 ] as const;
 
 //===================================================================
@@ -70,6 +76,7 @@ export const ADMIN_AUDIT_ENTITY_TYPES = [
   'adminEmployeeDocument',
   'productCategory',
   'position',
+  'order',
 ] as const;
 
 //===================================================================

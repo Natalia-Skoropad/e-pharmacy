@@ -5,9 +5,9 @@ import type { AdminAuditValue } from '@e-pharmacy/validation/audit';
 import {
   formatAdminAuditValue,
   getAdminAuditStatusPresentation,
+  getAuditOrderStatusPresentation,
+  getAuditColorSwatch,
 } from '@e-pharmacy/validation/audit';
-
-import { getAuditColorSwatch } from '@e-pharmacy/validation/audit';
 
 import { WorkingHours } from '../../data-display';
 import { PharmacyBlockSourceBadge, StatusBadge } from '../../statistics';
@@ -34,10 +34,16 @@ export function RenderAuditValue({
 }>) {
   const color = getAuditColorSwatch(value);
 
-  const status =
-    isStatus && typeof value === 'string'
-      ? getAdminAuditStatusPresentation(value)
+  const orderStatus =
+    field === 'orderStatus' && typeof value === 'string'
+      ? getAuditOrderStatusPresentation(value)
       : null;
+
+  const status =
+    orderStatus ??
+    (isStatus && typeof value === 'string'
+      ? getAdminAuditStatusPresentation(value)
+      : null);
 
   return (
     <div className={css.changeValue}>

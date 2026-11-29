@@ -1,4 +1,5 @@
 import type { AdminAuditActor } from '@e-pharmacy/validation/audit';
+import type { AuditNavigation } from '@e-pharmacy/validation/audit';
 
 import {
   getAuditActorStatusPresentation,
@@ -10,8 +11,6 @@ import { TableImagePreview } from '../../media';
 import { TextActionButton } from '../../primitives';
 import { StatusBadge } from '../../statistics';
 
-import type { AuditNavigation } from './activity-navigation';
-
 import css from './ActivityHistory.module.css';
 
 //===================================================================
@@ -21,6 +20,7 @@ type ActivityActorIdentityProps = Readonly<{
   navigation: AuditNavigation;
   actorNameSnapshot: string;
   showPhoto?: boolean;
+  currentPhotoUrl?: string;
   showStatus?: boolean;
   photoSize?: number;
   statusPlacement?: 'stacked' | 'inline';
@@ -33,6 +33,7 @@ export function ActivityActorIdentity({
   navigation,
   actorNameSnapshot,
   showPhoto = false,
+  currentPhotoUrl,
   showStatus = true,
   photoSize = 34,
   statusPlacement = 'stacked',
@@ -70,7 +71,7 @@ export function ActivityActorIdentity({
         {showPhoto ? (
           <TableImagePreview
             className={css.actorIdentityPhoto}
-            src={actor?.pictureUrl}
+            src={actor?.pictureUrl ?? currentPhotoUrl}
             alt={`${actorNameSnapshot} photo`}
             fallback={formatInitials(actorNameSnapshot, 'A')}
             size={photoSize}

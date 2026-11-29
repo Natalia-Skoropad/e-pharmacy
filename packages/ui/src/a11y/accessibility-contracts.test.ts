@@ -218,3 +218,28 @@ test('component names and physical placement describe their actual responsibilit
   assert.doesNotMatch(forms, /TextEditor|WorkingHoursInput/);
   assert.match(pharmacyWorkingHours, /parseWorkingHoursValue/);
 });
+
+//===================================================================
+
+test('shared confirmation modal wraps long names without truncating the accessible title', async () => {
+  const source = await readSource(
+    '../overlays/ConfirmationModal/ConfirmationModal.tsx'
+  );
+
+  const styles = await readSource(
+    '../overlays/ConfirmationModal/ConfirmationModal.module.css'
+  );
+
+  const dictionary = await readSource(
+    '../cabinet/SettingsDictionary/SettingsDictionaryPage.tsx'
+  );
+
+  assert.match(styles, /\.title\s*\{[^}]*overflow-wrap:\s*anywhere/);
+
+  assert.match(
+    source,
+    /<h2 className=\{css.title\} id=\{titleId\}>[\s\S]*?\{title\}/
+  );
+
+  assert.match(dictionary, /title=\{`Delete “\$\{deleteItem.name\}”\?`\}/);
+});

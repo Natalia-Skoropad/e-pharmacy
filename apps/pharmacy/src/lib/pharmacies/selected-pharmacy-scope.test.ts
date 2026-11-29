@@ -414,6 +414,7 @@ test('canonical owner order tabs never require pharmacy selection', () => {
     `${base}/payment-method`,
     `${base}/comments`,
     `${base}/history`,
+    `${base}/history/section-orders/page-2/per-page-50`,
   ]) {
     assert.equal(isOwnerOrderDetailPath(path), true, path);
     assert.equal(isLegacyOperationalPharmacyPath(path), false, path);
@@ -429,6 +430,8 @@ test('canonical owner order tabs never require pharmacy selection', () => {
   for (const path of [
     `${base}/unexpected`,
     `${base}/comments/extra`,
+    `${base}/history/pharmacy-id-${B}`,
+    `${base}/history/invalid`,
     `/pharmacy/orders/details/order-id-not-valid/comments`,
   ]) {
     assert.equal(isOwnerOrderDetailPath(path), false, path);

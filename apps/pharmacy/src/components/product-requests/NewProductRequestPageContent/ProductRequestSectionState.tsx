@@ -84,7 +84,7 @@ const sections = {
   },
 
   activity: {
-    title: 'Change history',
+    title: 'Activity history',
     description: 'Review the recorded changes to this product request.',
     icon: History,
     loadingTitle: 'Loading activity history',

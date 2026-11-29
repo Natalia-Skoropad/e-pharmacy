@@ -26,7 +26,10 @@ test('activity history employee search excludes private address data', async () 
     ),
   ]);
 
-  assert.match(source, /label="Search by employee"/);
+  assert.match(
+    source,
+    /label=\{historicalActorOptions \? ["']Search by actor["'] : ["']Search by employee["']\}/
+  );
 
   assert.match(
     source,
@@ -259,9 +262,7 @@ test('shared activity presentation delegates navigation and legacy private reads
       '../../../../../packages/ui/src/cabinet/ActivityHistory/AuditDetailsModal.tsx'
     ),
 
-    read(
-      '../../../../../packages/ui/src/cabinet/ActivityHistory/activity-navigation.ts'
-    ),
+    read('../../../../../packages/validation/src/audit/activity-navigation.ts'),
   ]);
 
   assert.match(controller, /<ActivityHistoryView/);

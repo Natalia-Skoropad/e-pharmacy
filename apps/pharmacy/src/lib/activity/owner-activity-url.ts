@@ -50,3 +50,53 @@ export function buildOwnerActivityUrl(state: OwnerActivityUrlState): string {
 
   return buildActivityUrl({ ...state, ownerUserId: '' }, basePath);
 }
+
+//===================================================================
+
+export type ScopedActivitySection = 'pharmacies' | 'productRequests' | 'orders';
+
+//===================================================================
+
+function normalizeScopedActivityState(
+  state: ActivityUrlState,
+  section: ScopedActivitySection
+): OwnerActivityUrlState {
+  const prefix =
+    section === 'pharmacies'
+      ? 'pharmacy.'
+      : section === 'productRequests'
+        ? 'productRequest.'
+        : 'order.';
+
+  return {
+    ...state,
+    pharmacyId: '',
+    ownerUserId: '',
+    section: state.section === section ? section : '',
+    action: state.action.startsWith(prefix) ? state.action : '',
+    changeType: section === 'orders' ? '' : state.changeType,
+    actorType: section === 'orders' ? '' : state.actorType,
+  };
+}
+
+//===================================================================
+
+export function parseScopedActivityUrl(
+  segments: readonly string[],
+  section: ScopedActivitySection
+): OwnerActivityUrlState {
+  return normalizeScopedActivityState(parseActivityUrl(segments), section);
+}
+
+//===================================================================
+
+export function buildScopedActivityUrl(
+  state: ActivityUrlState,
+  basePath: string,
+  section: ScopedActivitySection
+): string {
+  return buildActivityUrl(
+    normalizeScopedActivityState(state, section),
+    basePath
+  );
+}

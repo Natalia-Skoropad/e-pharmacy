@@ -71,7 +71,7 @@ test('owner activity uses only owner BFF routes and scopes every details request
 
   assert.match(
     source,
-    /appendQueryParams\(pharmacyApiRoutes\.pharmacyOwners\.myActivityDetails\(id\), scope\)/
+    /appendQueryParams\(\s*pharmacyApiRoutes\.pharmacyOwners\.myActivityDetails\(id\),\s*scope\s*,?\s*\)/
   );
 
   assert.match(
@@ -88,6 +88,10 @@ test('owner activity uses only owner BFF routes and scopes every details request
     /getOwnerAuditDetails\(selectedAuditId, scope, \{ signal \}\)/
   );
 
+  assert.match(view, /getOwnerAuditActors\(scope, \{ signal \}\)/);
+  assert.match(view, /JSON\.stringify\(\[accountId, scope\]\)/);
+  assert.match(view, /extraSearch=\{isScoped \? undefined/);
+  assert.match(view, /productRequestId \? \{ productRequestId \}/);
   assert.match(view, /result\?\.key === key/);
   assert.match(view, /controller\.abort\(\)/);
 });

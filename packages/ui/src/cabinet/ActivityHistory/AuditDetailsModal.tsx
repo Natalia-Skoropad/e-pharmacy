@@ -28,6 +28,7 @@ import {
 import { getAdminAuditChangedFieldLabel } from '@e-pharmacy/validation/audit';
 import type { AdminAuditValue } from '@e-pharmacy/validation/audit';
 import { getProductRequestAuditReason } from '@e-pharmacy/validation/audit';
+import type { AuditNavigation } from '@e-pharmacy/validation/audit';
 
 import { DataTable, type DataTableColumn } from '../../data-display';
 import { ModalBase, ModalRoot } from '../../overlays';
@@ -35,7 +36,6 @@ import { CloseIconButton } from '../../primitives';
 import { StatusBadge } from '../../statistics';
 import { ProfileResourceState } from '../../profile';
 
-import type { AuditNavigation } from './activity-navigation';
 import { getChangeToneClassName } from './activity-change-tone';
 import { ActivityActorIdentity } from './ActivityActorIdentity';
 import { ActivityPageLink, ActivitySectionLink } from './ActivitySectionLink';
@@ -59,6 +59,7 @@ type AuditDetailsModalProps = Readonly<{
 
   details: AdminAuditDetails | null;
   actor: AdminAuditActor | null;
+  currentActorPhotoUrl?: string;
   pagePhotoUrl?: string;
   pageName?: string;
   isLoading: boolean;
@@ -169,6 +170,7 @@ export function AuditDetailsModal({
   loadLegacyComment,
   details,
   actor,
+  currentActorPhotoUrl,
   pagePhotoUrl,
   pageName,
   isLoading,
@@ -485,6 +487,7 @@ export function AuditDetailsModal({
                     actor={actor}
                     navigation={navigation}
                     actorNameSnapshot={details.actorNameSnapshot}
+                    currentPhotoUrl={currentActorPhotoUrl}
                     showPhoto
                     photoSize={34}
                     statusPlacement="inline"
@@ -549,7 +552,9 @@ export function AuditDetailsModal({
                   <Fingerprint size={16} aria-hidden="true" />
                   Request ID
                 </dt>
-                <dd className={css.codeValue}>{details.requestId}</dd>
+                <dd className={css.codeValue}>
+                  {details.requestId || 'Not recorded'}
+                </dd>
               </div>
             </dl>
 

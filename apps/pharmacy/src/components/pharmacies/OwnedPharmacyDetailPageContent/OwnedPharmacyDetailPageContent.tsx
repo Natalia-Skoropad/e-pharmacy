@@ -160,7 +160,7 @@ const DESCRIPTIONS: Record<OwnedPharmacyDetailTab, string> = {
   products: 'Manage this pharmacy’s offers, stock and product availability.',
 
   activity:
-    'Review all pharmacy status changes, submitted requests and moderation decisions.',
+    'Review recorded pharmacy data changes, status changes and moderation decisions.',
 };
 
 //===================================================================

@@ -20,6 +20,7 @@ import {
   getOwnerAuditDetails,
   getOwnerAuditLogs,
   type OwnerActivityQuery,
+  type OwnerActivityScope,
 } from '@/lib/api/browser/owner-audit.api';
 
 import {
@@ -33,11 +34,17 @@ import {
   ownerActivitySectionLabel,
 } from '@/lib/activity/owner-activity-navigation';
 
-import { PHARMACY_ROUTES } from '@/lib/routes';
+import {
+  PHARMACY_ROUTES,
+  getOwnedPharmacyPath,
+  getPharmacyRequestPath,
+} from '@/lib/routes';
 
 import { getOwnedPharmacyDetail } from '@/lib/api/browser/owned-pharmacy-registry.api';
 import { getPharmacyProductRequest } from '@/lib/api/browser/product-requests.api';
 import { getProductImageSrc } from '@/lib/products/product-images';
+
+import { useScopedActivityUrl } from '@/hooks/useScopedActivityUrl';
 
 import { OwnedPharmacySearch } from '@/components/pharmacies/OwnedPharmacySearch/OwnedPharmacySearch';
 
@@ -109,7 +116,6 @@ function useActivityResource<T>(
 export function ActivitySettings() {
   const pathname = usePathname();
   const router = useRouter();
-  const { user } = useAuth();
 
   const state = useMemo(
     () =>
@@ -122,11 +128,70 @@ export function ActivitySettings() {
     [pathname]
   );
 
+  return (
+    <OwnerActivityHistory
+      state={state}
+      onNavigate={(next) =>
+        router.replace(buildOwnerActivityUrl(next), { scroll: false })
+      }
+    />
+  );
+}
+
+//===================================================================
+
+// Scoped filters use the same canonical URL format as Settings. The entity is fixed by the parent tab.
+export function ScopedOwnerActivity({
+  pharmacyId,
+  productRequestId,
+}: Readonly<
+  | { pharmacyId: string; productRequestId?: never }
+  | { pharmacyId?: never; productRequestId: string }
+>) {
+  const basePath = pharmacyId
+    ? `${getOwnedPharmacyPath(pharmacyId)}/activity`
+    : `${getPharmacyRequestPath(productRequestId!)}/activity`;
+
+  const { state, navigate } = useScopedActivityUrl(
+    basePath,
+    pharmacyId ? 'pharmacies' : 'productRequests'
+  );
+
+  return (
+    <OwnerActivityHistory
+      key={pharmacyId ?? productRequestId}
+      state={state}
+      onNavigate={navigate}
+      pharmacyId={pharmacyId}
+      productRequestId={productRequestId}
+    />
+  );
+}
+
+//===================================================================
+
+function OwnerActivityHistory({
+  state,
+  onNavigate,
+  pharmacyId,
+  productRequestId,
+}: Readonly<{
+  state: OwnerActivityUrlState;
+  onNavigate: (state: OwnerActivityUrlState) => void;
+}> &
+  OwnerActivityScope) {
+  const { user } = useAuth();
+  const isScoped = Boolean(pharmacyId || productRequestId);
   const accountId = user?.id;
 
-  const scope = useMemo(
-    () => (state.pharmacyId ? { pharmacyId: state.pharmacyId } : {}),
-    [state.pharmacyId]
+  const scope = useMemo<OwnerActivityScope>(
+    () =>
+      productRequestId
+        ? { productRequestId }
+        : pharmacyId || state.pharmacyId
+          ? { pharmacyId: pharmacyId || state.pharmacyId }
+          : {},
+    [pharmacyId, productRequestId, state.pharmacyId]
   );
 
   const [reload, setReload] = useState(0);
@@ -137,7 +202,7 @@ export function ActivitySettings() {
     key: string;
   } | null>(null);
 
-  const scopeKey = JSON.stringify([accountId, state.pharmacyId]);
+  const scopeKey = JSON.stringify([accountId, scope]);
   const selectedAuditId = selection?.key === scopeKey ? selection.id : null;
 
   const query = useMemo<OwnerActivityQuery>(
@@ -261,7 +326,7 @@ export function ActivitySettings() {
 
   const navigate = (next: OwnerActivityUrlState) => {
     setSelection(null);
-    router.replace(buildOwnerActivityUrl(next), { scroll: false });
+    onNavigate(next);
   };
 
   const updateFilters = (filters: ActivityHistoryFilters) =>
@@ -321,17 +386,22 @@ export function ActivitySettings() {
     <ActivityHistoryView
       navigation={ownerActivityNavigation}
       cabinetLabel="Pharmacy"
+      isScoped={isScoped}
+      pharmacyScoped={Boolean(pharmacyId)}
+      productRequestScoped={Boolean(productRequestId)}
       showOwnerSearch={false}
       employeeActorType="pharmacyEmployee"
       extraSearch={
-        <OwnedPharmacySearch
-          id="activity-pharmacy-search"
-          label="Select pharmacy"
-          value={state.pharmacyId}
-          onChange={updatePharmacy}
-          explainStatistics
-          statisticsContext="activity"
-        />
+        isScoped ? undefined : (
+          <OwnedPharmacySearch
+            id="activity-pharmacy-search"
+            label="Select pharmacy"
+            value={state.pharmacyId}
+            onChange={updatePharmacy}
+            explainStatistics
+            statisticsContext="activity"
+          />
+        )
       }
       filters={state}
       perPage={state.perPage}

@@ -1,20 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import type { AdminAuditDetails } from './admin-audit';
-
 import {
+  type AdminAuditDetails,
   getProductRequestAuditRows,
   getProductRequestAuditFieldLabels,
   getProductRequestAuditReason,
-} from './product-request-audit-presentation';
-
-import {
   getAdminAuditFieldLabel,
   getAdminAuditChangedFieldLabel,
   getAdminAuditFieldsSummary,
   getAuditColorSwatch,
-} from './admin-audit-fields';
+} from '@e-pharmacy/validation/audit';
 
 //===================================================================
 

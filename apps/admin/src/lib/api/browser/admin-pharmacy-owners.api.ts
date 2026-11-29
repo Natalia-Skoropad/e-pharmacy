@@ -32,7 +32,7 @@ import {
   parseAdminAuditListResponse,
   type AdminAuditQueryParams,
   type AdminAuditListResponse,
-} from '@/lib/audit/admin-audit';
+} from '@e-pharmacy/validation/audit';
 
 import {
   assertAdminPharmacyOwnerEntityId,

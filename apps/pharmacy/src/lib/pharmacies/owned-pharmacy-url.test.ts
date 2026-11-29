@@ -198,3 +198,29 @@ test('pharmacy statistics resolves canonical and legacy periods, but not another
     'invalid'
   );
 });
+
+//===================================================================
+
+test('scoped pharmacy activity accepts canonical filters but rejects scope injection', () => {
+  const result = resolveOwnedPharmaciesRoute([
+    ID,
+    'activity',
+    'change-group-status',
+    'section-pharmacies',
+    'page-2',
+  ]);
+
+  assert.equal(result.kind, 'detail');
+
+  if (result.kind === 'detail') assert.equal(result.tab, 'activity');
+
+  assert.equal(
+    resolveOwnedPharmaciesRoute([ID, 'activity', `pharmacy-id-${ID}`]).kind,
+    'invalid'
+  );
+
+  assert.equal(
+    resolveOwnedPharmaciesRoute([ID, 'activity', `owner-id-${ID}`]).kind,
+    'invalid'
+  );
+});

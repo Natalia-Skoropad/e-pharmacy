@@ -17,11 +17,11 @@ import type {
   AdminAuditSection,
 } from '@e-pharmacy/validation/audit';
 
+import type { AuditNavigation } from '@e-pharmacy/validation/audit';
+
 import { formatInitials } from '../../data-display';
 import { TableImagePreview } from '../../media';
 import { TextActionButton } from '../../primitives';
-
-import type { AuditNavigation } from './activity-navigation';
 
 import css from './ActivityHistory.module.css';
 

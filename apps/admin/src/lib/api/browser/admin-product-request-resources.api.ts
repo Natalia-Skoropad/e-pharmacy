@@ -16,7 +16,7 @@ import {
   parseAdminAuditDetailsResponse,
   parseAdminAuditListResponse,
   type AdminAuditQueryParams,
-} from '@/lib/audit/admin-audit';
+} from '@e-pharmacy/validation/audit';
 
 import { adminApiRoutes } from '@/lib/api/routes/admin-api-routes';
 

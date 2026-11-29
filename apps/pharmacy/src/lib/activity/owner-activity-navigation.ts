@@ -9,6 +9,7 @@ import { isValidObjectId } from '@e-pharmacy/validation/url';
 import {
   PHARMACY_ROUTES,
   getOwnedPharmacyPath,
+  getPharmacyOrderPath,
   getPharmacyRequestPath,
 } from '@/lib/routes';
 
@@ -29,6 +30,7 @@ const routes: Partial<Record<AdminAuditSection, string>> = {
   productRequests: PHARMACY_ROUTES.PRODUCT_REQUESTS,
   positions: PHARMACY_ROUTES.SETTINGS_POSITIONS,
   clients: PHARMACY_ROUTES.CLIENTS,
+  orders: PHARMACY_ROUTES.ORDERS,
 };
 
 //===================================================================
@@ -58,6 +60,9 @@ export const ownerActivityNavigation: AuditNavigation = {
 
     if (!isValidObjectId(entityId) || item.action.endsWith('.deleted'))
       return location;
+
+    if (entityType === 'order')
+      return { ...location, href: getPharmacyOrderPath(entityId) };
 
     if (entityType === 'pharmacy')
       return { ...location, href: getOwnedPharmacyPath(entityId) };

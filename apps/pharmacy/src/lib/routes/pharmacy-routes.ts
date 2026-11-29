@@ -211,6 +211,13 @@ export function getPharmacyOrderTabPath(
 export function getPharmacyOrderTabFromPath(
   pathname: string
 ): PharmacyOrderTab {
+  if (
+    /^\/pharmacy\/orders\/details\/order-id-[a-f0-9]{24}\/history(?:\/|$)/i.test(
+      pathname
+    )
+  )
+    return 'history';
+
   const segment = pathname.split('/').filter(Boolean).at(-1);
 
   const tab = (

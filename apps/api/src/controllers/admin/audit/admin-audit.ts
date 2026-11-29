@@ -50,6 +50,11 @@ export const ADMIN_AUDIT_ACTIONS = {
   POSITION_CREATED: 'position.created',
   POSITION_UPDATED: 'position.updated',
   POSITION_DELETED: 'position.deleted',
+  ORDER_STATUS_CHANGED: 'order.status.changed',
+  ORDER_PRODUCT_ADDED: 'order.product.added',
+  ORDER_PRODUCT_REMOVED: 'order.product.removed',
+  ORDER_QUANTITY_INCREASED: 'order.quantity.increased',
+  ORDER_QUANTITY_DECREASED: 'order.quantity.decreased',
 } as const;
 
 //===============================================================
@@ -127,6 +132,7 @@ export const ADMIN_AUDIT_ENTITY_TYPES = {
   ADMIN_EMPLOYEE_DOCUMENT: 'adminEmployeeDocument',
   PRODUCT_CATEGORY: 'productCategory',
   POSITION: 'position',
+  ORDER: 'order',
 } as const;
 
 //===============================================================

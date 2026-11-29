@@ -5,12 +5,6 @@ export {
   type ActivityHistoryFilters,
 } from './ActivityFiltersDrawer';
 
-export type {
-  AuditNavigation,
-  AuditLocation,
-  AuditPageLocation,
-} from './activity-navigation';
-
 export { ProductRequestCategoryLabel } from './ProductRequestCategoryLabel';
 export { ProductRequestAuditChanges } from './ProductRequestAuditChanges';
 export { RenderAuditValue } from './AuditChangeValue';

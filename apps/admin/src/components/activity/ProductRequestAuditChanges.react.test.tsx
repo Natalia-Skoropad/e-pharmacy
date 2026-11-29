@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import type { AdminAuditDetails } from '@/lib/audit/admin-audit';
+import type { AdminAuditDetails } from '@e-pharmacy/validation/audit';
 
 import {
   ProductRequestAuditChanges,

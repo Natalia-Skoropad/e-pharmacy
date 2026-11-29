@@ -65,6 +65,7 @@ export const DEFAULT_ACTIVITY_HISTORY_FILTERS: ActivityHistoryFilters = {
 
 // Map each recorded action to the same section represented in the Admin sidebar.
 function getActionSection(action: AdminAuditAction): AdminAuditSection {
+  if (action.startsWith('order.')) return 'orders';
   if (action.startsWith('pharmacyOwner.')) return 'pharmacyOwners';
   if (action.startsWith('pharmacy.')) return 'pharmacies';
   if (action.startsWith('productCategory.')) return 'categories';
@@ -372,29 +373,34 @@ export function ActivityFiltersDrawer({
         />
       )}
 
-      <SelectField
-        id="admin-audit-actor-type-filter"
-        label="Changed by"
-        value={filters.actorType}
-        options={
-          availableActorTypes
-            ? ACTOR_TYPE_OPTIONS.filter(
-                (option) =>
-                  !option.value || availableActorTypes.includes(option.value)
-              )
-            : ACTOR_TYPE_OPTIONS
-        }
-        isActive={Boolean(filters.actorType)}
-        onChange={(actorType) =>
-          onChange({
-            ...filters,
-            actorType,
+      {availableActorTypes?.length === 0 ? null : (
+        <SelectField
+          id="admin-audit-actor-type-filter"
+          label="Changed by"
+          value={filters.actorType}
+          options={
+            availableActorTypes
+              ? ACTOR_TYPE_OPTIONS.filter(
+                  (option) =>
+                    !option.value || availableActorTypes.includes(option.value)
+                )
+              : ACTOR_TYPE_OPTIONS
+          }
+          isActive={Boolean(filters.actorType)}
+          onChange={(actorType) =>
+            onChange({
+              ...filters,
+              actorType,
 
-            ...(actorType !== 'pharmacyOwner' ? { ownerUserId: '' } : {}),
-            ...(actorType !== employeeActorType ? { employeeUserId: '' } : {}),
-          })
-        }
-      />
+              ...(actorType !== 'pharmacyOwner' ? { ownerUserId: '' } : {}),
+
+              ...(actorType !== employeeActorType
+                ? { employeeUserId: '' }
+                : {}),
+            })
+          }
+        />
+      )}
     </FilterDrawer>
   );
 }

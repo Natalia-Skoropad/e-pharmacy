@@ -4,6 +4,17 @@ import test from 'node:test';
 import { ApiError } from '@e-pharmacy/api-client/transport';
 
 import {
+  DEFAULT_ACTIVITY_URL_STATE,
+  getAdminAuditChangeTone,
+  getAuditOrderStatusPresentation,
+} from '@e-pharmacy/validation/audit';
+
+import {
+  getOrderActivityRecords,
+  filterOrderActivityRecords,
+} from './order-activity-history';
+
+import {
   normalizePharmacyOrder,
   normalizePharmacyOrderDetails,
   normalizePharmacyOrderManagerCommentsResponse,
@@ -218,5 +229,116 @@ test('order comment parser requires the author snapshot', () => {
         totalPages: 1,
       }),
     isInvalidResponse
+  );
+});
+
+//===================================================================
+
+test('existing order history projects real actors, recorded quantity and price changes, and known status transitions', () => {
+  const raw = validOrder();
+  const actorId = raw.clientId;
+
+  const order = normalizePharmacyOrderDetails({
+    ...raw,
+    status: 'rejected',
+    rejectedByType: 'client',
+    rejectionReason: 'No longer needed',
+
+    statusHistory: [
+      ...raw.statusHistory,
+      {
+        status: 'in_progress',
+        changedBy: actorId,
+        changedAt: '2026-08-12T11:00:00.000Z',
+      },
+      {
+        status: 'rejected',
+        changedBy: actorId,
+        changedAt: '2026-08-13T12:00:00.000Z',
+      },
+    ],
+
+    activityHistory: [
+      {
+        type: 'quantity_increased',
+        occurredAt: '2026-08-12T11:30:00.000Z',
+        changedBy: actorId,
+        productId: raw.items[0]!.productId,
+        productOfferId: raw.items[0]!.productOfferId,
+        productName: 'Aspirin',
+        previousQuantity: 1,
+        quantity: 2,
+        quantityDelta: 1,
+        previousUnitPrice: 90,
+        unitPrice: 100,
+      },
+    ],
+  });
+
+  assert.ok(order, 'Expected the valid order fixture to produce order details');
+
+  const records = getOrderActivityRecords(order, (id) => `Account ${id}`);
+
+  assert.equal(records.length, 4);
+  assert.equal(records[0]?.statusBefore, 'in_progress');
+  assert.match(records[0]?.reason ?? '', /No longer needed/);
+  assert.equal(getAdminAuditChangeTone(records[0]!), 'danger');
+  assert.equal(getAdminAuditChangeTone(records[2]!), 'pending');
+
+  // The table and Before / After badges use the same order status contract.
+  for (const [status, label, tone] of [
+    ['new', 'New', 'info'],
+    ['in_progress', 'In progress', 'pending'],
+    ['successful', 'Successful', 'success'],
+    ['rejected', 'Rejected', 'danger'],
+  ] as const) {
+    assert.deepEqual(getAuditOrderStatusPresentation(status), { label, tone });
+
+    assert.equal(
+      getAdminAuditChangeTone({
+        action: 'order.status.changed',
+        statusAfter: status,
+      }),
+      tone
+    );
+  }
+
+  assert.equal(getAuditOrderStatusPresentation('active'), null);
+  assert.equal(getAuditOrderStatusPresentation('constructor'), null);
+  assert.equal(records[3]?.statusBefore, undefined);
+  assert.deepEqual(records[1]?.before, { quantity: 1, unitPrice: 90 });
+  assert.deepEqual(records[1]?.after, { quantity: 2, unitPrice: 100 });
+
+  assert.ok(
+    records.every(
+      (item) =>
+        item.requestId === '' &&
+        item.entityId === order.id &&
+        item.actorUserId === actorId
+    )
+  );
+
+  assert.equal(
+    filterOrderActivityRecords(records, {
+      ...DEFAULT_ACTIVITY_URL_STATE,
+      dateFrom: '2026-08-13',
+    }).length,
+    1
+  );
+
+  assert.equal(
+    filterOrderActivityRecords(records, {
+      ...DEFAULT_ACTIVITY_URL_STATE,
+      action: 'order.quantity.increased',
+    }).length,
+    1
+  );
+
+  assert.equal(
+    filterOrderActivityRecords(records, {
+      ...DEFAULT_ACTIVITY_URL_STATE,
+      employeeUserId: raw.pharmacyId,
+    }).length,
+    0
   );
 });

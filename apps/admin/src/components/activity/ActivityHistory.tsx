@@ -7,10 +7,17 @@ import { isApiError } from '@e-pharmacy/api-client/transport';
 import { type RowsPerPageValue } from '@e-pharmacy/ui/forms';
 
 import {
+  type AuditNavigation,
+  type AdminAuditActor,
+  type AdminAuditDetails,
+  type AdminAuditListResponse,
+  type AdminAuditQueryParams,
+} from '@e-pharmacy/validation/audit';
+
+import {
   ActivityHistoryView,
   DEFAULT_ACTIVITY_HISTORY_FILTERS,
   type ActivityHistoryFilters,
-  type AuditNavigation,
 } from '@e-pharmacy/ui/cabinet';
 
 import {
@@ -35,13 +42,6 @@ import {
   getAdminPharmacyActivityDetail,
   getAdminPharmacyComments,
 } from '@/lib/api/browser/admin-pharmacy-detail.api';
-
-import {
-  type AdminAuditActor,
-  type AdminAuditDetails,
-  type AdminAuditListResponse,
-  type AdminAuditQueryParams,
-} from '@/lib/audit/admin-audit';
 
 import {
   getAdminAuditPageLocation,

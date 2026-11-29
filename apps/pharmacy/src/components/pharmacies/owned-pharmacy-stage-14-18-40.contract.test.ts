@@ -40,11 +40,8 @@ test('moderation resubmission modal shows Needs changes before the arrow', () =>
 
 //===================================================================
 
-test('owner status overview and full activity history render review-state badges', () => {
-  for (const file of [
-    'OwnedPharmacyInformationTab.tsx',
-    'OwnedPharmacyActivityTab.tsx',
-  ]) {
+test('owner status overview renders review-state badges and activity delegates to shared audit details', () => {
+  for (const file of ['OwnedPharmacyInformationTab.tsx']) {
     const source = read(
       `apps/pharmacy/src/components/pharmacies/OwnedPharmacyDetailPageContent/${file}`
     );
@@ -53,6 +50,15 @@ test('owner status overview and full activity history render review-state badges
     assert.match(source, /nextReviewState === 'changes_requested'/);
     assert.match(source, /StatusBadge label="Needs changes" tone="neutral"/);
   }
+
+  const scoped = read(
+    'apps/pharmacy/src/components/pharmacies/OwnedPharmacyDetailPageContent/OwnedPharmacyActivityTab.tsx'
+  );
+
+  assert.match(
+    scoped,
+    /<ScopedOwnerActivity key=\{pharmacyId\} pharmacyId=\{pharmacyId\}/
+  );
 });
 
 //===================================================================

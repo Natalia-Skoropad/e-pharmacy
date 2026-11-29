@@ -1,3 +1,8 @@
+import {
+  buildScopedActivityUrl,
+  parseScopedActivityUrl,
+} from '../activity/owner-activity-url';
+
 import { isOwnProductsFilterSegment } from '../products/own-product-paths';
 
 import {
@@ -64,6 +69,20 @@ const LEGACY_OPERATION = /^\/pharmacy\/(orders|clients|products)(?:\/|$)/;
 
 /** Order details are owner-scoped: authorization is checked by order ID on the server. */
 export function isOwnerOrderDetailPath(pathname: string): boolean {
+  const history =
+    /^(\/pharmacy\/orders\/details\/order-id-[a-f0-9]{24}\/history)\/(.+)$/i.exec(
+      pathname
+    );
+
+  if (history)
+    return (
+      buildScopedActivityUrl(
+        parseScopedActivityUrl(history[2]!.split('/'), 'orders'),
+        history[1]!,
+        'orders'
+      ) === pathname
+    );
+
   return /^\/pharmacy\/orders\/(?:[a-f0-9]{24}|details\/order-id-[a-f0-9]{24}(?:\/(?:delivery-method|payment-method|comments|history))?)\/?$/i.test(
     pathname
   );

@@ -5,6 +5,8 @@ import { type AdminAuditListItem } from '@e-pharmacy/validation/audit';
 
 import {
   buildOwnerActivityUrl,
+  buildScopedActivityUrl,
+  parseScopedActivityUrl,
   parseOwnerActivityUrl,
   DEFAULT_OWNER_ACTIVITY_URL_STATE,
 } from '../activity/owner-activity-url';
@@ -296,5 +298,60 @@ test('owner activity links stay within the Pharmacy cabinet and preserve deleted
     }).href,
 
     PHARMACY_ROUTES.PROFILE
+  );
+});
+
+//===================================================================
+
+test('scoped history URL keeps fixed entity, excludes owner/pharmacy selectors, and round-trips filters', () => {
+  const orderBase = `${getPharmacyOrderPath(ENTITY_IDS.order)}/history`;
+
+  const state = parseScopedActivityUrl(
+    [
+      `owner-id-${ENTITY_IDS.client}`,
+      `pharmacy-id-${ENTITY_IDS.request}`,
+      `employee-id-${ENTITY_IDS.client}`,
+      'change-type-order-product-removed',
+      'section-orders',
+      'date-from-2026-11-01',
+      'page-2',
+      'per-page-50',
+    ],
+    'orders'
+  );
+
+  assert.equal(state.pharmacyId, '');
+  assert.equal(state.ownerUserId, '');
+  assert.equal(state.action, 'order.product.removed');
+
+  const canonical = buildScopedActivityUrl(state, orderBase, 'orders');
+
+  assert.equal(
+    pharmacyRoutes.getPharmacyOrderTabFromPath(canonical),
+    'history'
+  );
+
+  assert.deepEqual(
+    parseScopedActivityUrl(
+      canonical.slice(orderBase.length + 1).split('/'),
+      'orders'
+    ),
+    state
+  );
+
+  assert.equal(
+    parseScopedActivityUrl(
+      ['section-orders', 'change-type-order-status-changed'],
+      'pharmacies'
+    ).action,
+    ''
+  );
+
+  assert.equal(
+    parseScopedActivityUrl(
+      ['section-pharmacies', 'change-group-data'],
+      'productRequests'
+    ).section,
+    ''
   );
 });

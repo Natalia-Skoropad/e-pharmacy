@@ -5,6 +5,12 @@ import { PHARMACY_ROUTES } from '@/lib/routes';
 import { isClientsFilterSegment } from '@/lib/clients/client-paths';
 import { isOwnProductsFilterSegment } from '@/lib/products/own-product-paths';
 import { isOrdersFilterSegment } from '@/lib/orders/order-paths';
+
+import {
+  buildScopedActivityUrl,
+  parseScopedActivityUrl,
+} from '@/lib/activity/owner-activity-url';
+
 import { parseSalesChartSegments } from '@/lib/statistics/sales-chart-paths';
 
 //===================================================================
@@ -330,6 +336,12 @@ export function resolveOwnedPharmaciesRoute(
     } else if (
       tail.length > 0 &&
       !(
+        (tab === 'activity' &&
+          buildScopedActivityUrl(
+            parseScopedActivityUrl(tail, 'pharmacies'),
+            '',
+            'pharmacies'
+          ) === `/${tail.join('/')}`) ||
         (tab === 'clients' &&
           tail.every(
             (segment) =>

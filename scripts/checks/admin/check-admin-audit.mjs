@@ -750,7 +750,11 @@ assert.doesNotMatch(
   /document\.sha256|document\.content|dataUrl|base64/i
 );
 
-assert.match(activityHistory, /label="Search by employee"/);
+assert.match(
+  activityHistory,
+  /label=\{historicalActorOptions \? ["']Search by actor["'] : ["']Search by employee["']\}/
+);
+
 assert.match(activityHistory, /label="Search by pharmacy owner"/);
 
 assert.match(

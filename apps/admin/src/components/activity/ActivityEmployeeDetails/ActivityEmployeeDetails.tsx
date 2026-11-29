@@ -14,12 +14,12 @@ import {
   ProfileResourceState,
 } from '@e-pharmacy/ui/profile';
 
-import { getAdminAuditActors } from '@/lib/api/browser/admin-audit.api';
-
 import type {
   AdminAuditActor,
   AdminAuditActorType,
-} from '@/lib/audit/admin-audit';
+} from '@e-pharmacy/validation/audit';
+
+import { getAdminAuditActors } from '@/lib/api/browser/admin-audit.api';
 
 import { ADMIN_ROUTES } from '@/lib/routes';
 

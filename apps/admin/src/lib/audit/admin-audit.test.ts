@@ -5,7 +5,7 @@ import {
   parseAdminAuditActorsResponse,
   parseAdminAuditDetailsResponse,
   parseAdminAuditListResponse,
-} from './admin-audit';
+} from '@e-pharmacy/validation/audit';
 
 import {
   getAdminAuditActionLabel,

@@ -31,6 +31,8 @@ import {
   getProductRequestAuditFieldLabels,
 } from '@e-pharmacy/validation/audit';
 
+import type { AuditNavigation } from '@e-pharmacy/validation/audit';
+
 import {
   CountLabel,
   DataTable,
@@ -63,7 +65,6 @@ import { AuditDetailsModal } from './AuditDetailsModal';
 import { AuditDetailsRenderBoundary } from './AuditDetailsRenderBoundary';
 import { ActivityActorIdentity } from './ActivityActorIdentity';
 import { ActivitySectionLink } from './ActivitySectionLink';
-import type { AuditNavigation } from './activity-navigation';
 import { getChangeToneClassName } from './activity-change-tone';
 
 import css from './ActivityHistory.module.css';
@@ -139,6 +140,8 @@ type ActivityHistoryViewProps = Readonly<{
   productRequestScoped?: boolean;
   showOwnerSearch?: boolean;
   employeeActorType?: AdminAuditActorType;
+  historicalActorOptions?: readonly SearchableSelectOption<string>[];
+  historicalActorPhotos?: Readonly<Record<string, string | undefined>>;
   extraSearch?: ReactNode;
   ownerSearchScopeId?: string;
   filters: ActivityHistoryFilters;
@@ -190,6 +193,8 @@ export function ActivityHistoryView({
   productRequestScoped = false,
   showOwnerSearch = true,
   employeeActorType = 'employee',
+  historicalActorOptions,
+  historicalActorPhotos,
   extraSearch,
   ownerSearchScopeId,
   filters,
@@ -265,7 +270,9 @@ export function ActivityHistoryView({
 
           return (
             <TableImagePreview
-              src={actor?.pictureUrl}
+              src={
+                actor?.pictureUrl ?? historicalActorPhotos?.[item.actorUserId]
+              }
               alt={`${item.actorNameSnapshot} photo`}
               fallback={formatInitials(item.actorNameSnapshot, 'A')}
             />
@@ -435,7 +442,7 @@ export function ActivityHistoryView({
         ),
       },
     ],
-    [actorById, openDetails, navigation]
+    [actorById, openDetails, navigation, historicalActorPhotos]
   );
 
   const Container = isScoped ? 'section' : 'main';
@@ -504,34 +511,44 @@ export function ActivityHistoryView({
         >
           <SearchableSelect
             id="activity-employee-search"
-            label="Search by employee"
+            label={
+              historicalActorOptions ? 'Search by actor' : 'Search by employee'
+            }
             labelAccessory={
-              <InfoTooltip
-                label="Employee search help"
-                title="Employee search"
-                icon={<UsersRound size={20} aria-hidden="true" />}
-                items={[
-                  {
-                    title: 'Search fields',
+              historicalActorOptions ? undefined : (
+                <InfoTooltip
+                  label="Employee search help"
+                  title="Employee search"
+                  icon={<UsersRound size={20} aria-hidden="true" />}
+                  items={[
+                    {
+                      title: 'Search fields',
 
-                    description:
-                      cabinetLabel === 'Pharmacy'
-                        ? 'Search by pharmacy employee name or ID.'
-                        : 'Search by employee name, ID, email, or phone number.',
+                      description:
+                        cabinetLabel === 'Pharmacy'
+                          ? 'Search by pharmacy employee name or ID.'
+                          : 'Search by employee name, ID, email, or phone number.',
 
-                    icon: <Search size={17} aria-hidden="true" />,
-                  },
-                ]}
-              />
+                      icon: <Search size={17} aria-hidden="true" />,
+                    },
+                  ]}
+                />
+              )
             }
             value={filters.employeeUserId}
-            options={employeeOptions}
+            options={
+              historicalActorOptions
+                ? [...historicalActorOptions]
+                : employeeOptions
+            }
             placeholder={
               cabinetLabel === 'Pharmacy'
                 ? 'Name or ID'
                 : 'Name, ID, email, or phone'
             }
-            emptyMessage="No employees found"
+            emptyMessage={
+              historicalActorOptions ? 'No actors found' : 'No employees found'
+            }
             isActive={Boolean(filters.employeeUserId)}
             isLoading={areActorsLoading}
             onChange={updateEmployee}
@@ -686,6 +703,9 @@ export function ActivityHistoryView({
           isOpen={selectedAuditId !== null}
           details={details}
           actor={details ? (actorById.get(details.actorUserId) ?? null) : null}
+          currentActorPhotoUrl={
+            details ? historicalActorPhotos?.[details.actorUserId] : undefined
+          }
           pagePhotoUrl={pagePhotoUrl}
           pageName={pageName}
           isLoading={isDetailsLoading}

@@ -108,12 +108,7 @@ import { usePharmacyProfile } from '@/providers/PharmacyProfileProvider';
 import { OrderCancellationModal } from '@/components/orders/OrderCancellationModal';
 import { useUnsavedPharmacyNavigation } from '@/components/pharmacies/OwnedPharmacyEditor/useUnsavedPharmacyNavigation';
 
-import {
-  ManagerCommentTab,
-  HistoryTab,
-  type OrderHistoryEntry,
-} from './OrderActivityTabs';
-
+import { ManagerCommentTab, HistoryTab } from './OrderActivityTabs';
 import { NewOrderClientSearch } from './NewOrderClientSearch';
 
 import {
@@ -314,32 +309,6 @@ function getStatusModalText(status: PendingStatusChange['status']) {
 
 function getProductOffer(product: ProductDetails, pharmacyId: string) {
   return product.offers.find((offer) => offer.pharmacyId === pharmacyId);
-}
-
-//===================================================================
-
-function getOrderHistoryEntries(
-  order: PharmacyOrderDetails
-): OrderHistoryEntry[] {
-  return [
-    ...order.statusHistory.map((entry, index) => ({
-      id: `status-${entry.status}-${entry.changedAt}-${index}`,
-      occurredAt: entry.changedAt,
-      kind: 'status' as const,
-      entry,
-    })),
-
-    ...order.activityHistory.map((entry, index) => ({
-      id: `activity-${entry.type}-${entry.occurredAt}-${entry.productOfferId}-${index}`,
-      occurredAt: entry.occurredAt,
-      kind: 'activity' as const,
-      entry,
-    })),
-  ].sort(
-    (first, second) =>
-      new Date(second.occurredAt).getTime() -
-      new Date(first.occurredAt).getTime()
-  );
 }
 
 //===================================================================
@@ -819,11 +788,6 @@ function OrderDetailsPageContent({
 
     dispatchPharmacyBreadcrumbLabel(`Order ${order.orderNumber}`);
   }, [isCreateMode, order?.orderNumber]);
-
-  const historyEntries = useMemo(
-    () => (order ? getOrderHistoryEntries(order) : []),
-    [order]
-  );
 
   const orderTabs = useMemo(() => getOrderTabs(isCreateMode), [isCreateMode]);
 
@@ -2061,11 +2025,7 @@ function OrderDetailsPageContent({
                 </div>
               </section>
             ) : (
-              <HistoryTab
-                historyEntries={historyEntries}
-                rejectionReason={order.rejectionReason}
-                rejectedByType={order.rejectedByType}
-              />
+              <HistoryTab key={order.id} order={order} />
             )
           ) : null}
         </div>

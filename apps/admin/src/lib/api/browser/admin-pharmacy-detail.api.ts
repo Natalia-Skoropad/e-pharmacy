@@ -36,7 +36,7 @@ import {
   type AdminAuditActorsResponse,
   type AdminAuditListResponse,
   type AdminAuditDetailsResponse,
-} from '@/lib/audit/admin-audit';
+} from '@e-pharmacy/validation/audit';
 
 //===================================================================
 

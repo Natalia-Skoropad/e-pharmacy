@@ -1,23 +1,17 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { History } from 'lucide-react';
+
+import { useAuth } from '@e-pharmacy/auth/react';
 
 import {
-  CircleMinus,
-  CirclePlus,
-  History,
-  ShoppingCart,
-  Trash2,
-} from 'lucide-react';
+  ActivityHistoryView,
+  type ActivityHistoryFilters,
+} from '@e-pharmacy/ui/cabinet';
 
-import { ORDER_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
-import { CountLabel } from '@e-pharmacy/ui/data-display';
 import { ProfileSectionHeader } from '@e-pharmacy/ui/profile';
-import { OrderRejectionSourceBadge } from '@e-pharmacy/ui/statistics';
-import { LazyLoadButton } from '@e-pharmacy/ui/primitives';
-import { StatusBadge } from '@e-pharmacy/ui/statistics';
-import { formatDateTime } from '@e-pharmacy/utils/date';
-import { formatMoney } from '@e-pharmacy/utils/money';
+import { type ActivityUrlState } from '@e-pharmacy/validation/audit';
 
 import {
   getPharmacyOrderComments,
@@ -25,10 +19,18 @@ import {
   deletePharmacyOrderComment,
 } from '@/lib/api/browser';
 
-import type {
-  PharmacyOrderDetails,
-  PharmacyOrderActivityHistoryItem,
-} from '@/lib/orders/orders';
+import type { PharmacyOrderDetails } from '@/lib/orders/orders';
+
+import {
+  getOrderActivityRecords,
+  filterOrderActivityRecords,
+} from '@/lib/orders/order-activity-history';
+
+import { ownerActivityNavigation } from '@/lib/activity/owner-activity-navigation';
+import { DEFAULT_OWNER_ACTIVITY_URL_STATE } from '@/lib/activity/owner-activity-url';
+import { getPharmacyOrderTabPath } from '@/lib/routes';
+
+import { useScopedActivityUrl } from '@/hooks/useScopedActivityUrl';
 
 import { EntityComments } from '@/components/comments/EntityComments';
 
@@ -37,24 +39,6 @@ import css from './OrderDetailsPageContent.module.css';
 //===================================================================
 
 const COMMENTS_PER_PAGE = 10;
-const HISTORY_INITIAL_VISIBLE_COUNT = 10;
-const HISTORY_LOAD_STEP = 5;
-
-//===================================================================
-
-export type OrderHistoryEntry =
-  | Readonly<{
-      id: string;
-      occurredAt: string;
-      kind: 'status';
-      entry: PharmacyOrderDetails['statusHistory'][number];
-    }>
-  | Readonly<{
-      id: string;
-      occurredAt: string;
-      kind: 'activity';
-      entry: PharmacyOrderActivityHistoryItem;
-    }>;
 
 //===================================================================
 
@@ -104,32 +88,66 @@ export function ManagerCommentTab({
 
 //===================================================================
 
-function getOrderActivityLabel(
-  activity: PharmacyOrderActivityHistoryItem
-): string {
-  if (activity.type === 'product_added') return 'Product added';
-  if (activity.type === 'product_removed') return 'Product removed';
-  if (activity.type === 'quantity_increased') return 'Quantity increased';
-
-  return 'Quantity decreased';
-}
-
-//===================================================================
-
 export function HistoryTab({
-  historyEntries,
-  rejectionReason,
-  rejectedByType,
-}: Readonly<{
-  historyEntries: OrderHistoryEntry[];
-  rejectionReason?: string;
-  rejectedByType?: 'manager' | 'client';
-}>) {
-  const [visibleCount, setVisibleCount] = useState(
-    HISTORY_INITIAL_VISIBLE_COUNT
+  order,
+}: Readonly<{ order: PharmacyOrderDetails }>) {
+  const { user } = useAuth();
+
+  const { state, navigate } = useScopedActivityUrl(
+    getPharmacyOrderTabPath(order.id, 'history'),
+    'orders'
   );
 
-  const visibleEntries = historyEntries.slice(0, visibleCount);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  const records = useMemo(
+    () =>
+      getOrderActivityRecords(order, (id) => {
+        if (user && id === user.id)
+          return `${user.name} (current account name)`;
+        if (id === order.clientId) return `${order.client} (client)`;
+        return `Account ${id}`;
+      }),
+    [order, user]
+  );
+
+  const actorOptions = useMemo(
+    () => [
+      { value: '', label: 'All actors' },
+      ...Array.from(
+        new Map(
+          records.map((item) => [item.actorUserId, item.actorNameSnapshot])
+        ).entries()
+      ).map(([value, label]) => ({ value, label, searchText: value })),
+    ],
+    [records]
+  );
+
+  // These photos already belong to the authorized order/current session.
+  // The embedded history does not provide historical author profiles.
+  const actorPhotos = useMemo<Readonly<Record<string, string | undefined>>>(
+    () => ({
+      ...(order.clientId && order.clientPhotoUrl
+        ? { [order.clientId]: order.clientPhotoUrl }
+        : {}),
+
+      ...(user?.pictureUrl ? { [user.id]: user.pictureUrl } : {}),
+    }),
+    [order.clientId, order.clientPhotoUrl, user]
+  );
+
+  const filtered = filterOrderActivityRecords(records, state);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / state.perPage));
+  const page = Math.min(state.page, totalPages);
+  const details = records.find((item) => item.id === selectedId) ?? null;
+
+  const update = (next: ActivityUrlState) => {
+    setSelectedId(null);
+    navigate({ ...next, pharmacyId: '' });
+  };
+
+  const updateFilters = (filters: ActivityHistoryFilters) =>
+    update({ ...state, ...filters, page: 1 });
 
   return (
     <section className={css.methodCard} aria-labelledby="history-title">
@@ -137,131 +155,67 @@ export function HistoryTab({
         title="Order history"
         titleId="history-title"
         icon={<History size={22} aria-hidden="true" />}
-        description="Review status updates and product changes for this order."
-        action={
-          <CountLabel
-            className={css.tabCountLabel}
-            shown={visibleEntries.length}
-            total={historyEntries.length}
-            label="history events"
-          />
-        }
+        description="Review recorded status updates and product changes. Historical events may not include an actor name or request ID."
       />
 
-      <ol className={css.historyList}>
-        {visibleEntries.map((historyEntry) => {
-          if (historyEntry.kind === 'status') {
-            const entry = historyEntry.entry;
+      <ActivityHistoryView
+        navigation={ownerActivityNavigation}
+        cabinetLabel="Pharmacy"
+        isScoped
+        showOwnerSearch={false}
+        historicalActorOptions={actorOptions}
+        historicalActorPhotos={actorPhotos}
+        filters={state}
+        perPage={state.perPage}
+        data={{
+          items: filtered.slice(
+            (page - 1) * state.perPage,
+            page * state.perPage
+          ),
 
-            const toneClassName =
-              entry.status === 'rejected'
-                ? css.historyDanger
-                : entry.status === 'in_progress'
-                  ? css.historyWarning
-                  : entry.status === 'new'
-                    ? css.historyInfo
-                    : undefined;
-
-            return (
-              <li key={historyEntry.id} className={toneClassName}>
-                <History size={18} aria-hidden="true" />
-                <div className={css.historyContent}>
-                  <div className={css.historyTopRow}>
-                    <div className={css.historyMeta}>
-                      <strong>
-                        {ORDER_STATUS_PRESENTATION[entry.status].label}
-                      </strong>
-                      <time dateTime={entry.changedAt}>
-                        {formatDateTime(entry.changedAt) ?? '—'}
-                      </time>
-                    </div>
-
-                    <span className={css.historyStatusBadges}>
-                      <StatusBadge
-                        {...ORDER_STATUS_PRESENTATION[entry.status]}
-                      />
-                      <OrderRejectionSourceBadge
-                        status={entry.status}
-                        rejectedByType={rejectedByType}
-                      />
-                    </span>
-                  </div>
-
-                  {entry.comment ? <p>{entry.comment}</p> : null}
-                  {entry.status === 'rejected' && rejectionReason ? (
-                    <p className={css.historyRejectionReason}>
-                      <b>Rejection reason:</b> {rejectionReason}
-                    </p>
-                  ) : null}
-                </div>
-              </li>
-            );
-          }
-
-          const activity = historyEntry.entry;
-          const isIncrease = activity.quantityDelta > 0;
-
-          const priceChanged =
-            activity.previousUnitPrice !== activity.unitPrice;
-
-          const ActivityIcon =
-            activity.type === 'product_added'
-              ? ShoppingCart
-              : activity.type === 'product_removed'
-                ? Trash2
-                : isIncrease
-                  ? CirclePlus
-                  : CircleMinus;
-
-          const activityToneClassName =
-            activity.type === 'product_removed' ||
-            activity.type === 'quantity_decreased'
-              ? css.historyDanger
-              : undefined;
-
-          return (
-            <li key={historyEntry.id} className={activityToneClassName}>
-              <ActivityIcon size={18} aria-hidden="true" />
-              <div className={css.historyContent}>
-                <div className={css.historyTopRow}>
-                  <div className={css.historyMeta}>
-                    <strong>{getOrderActivityLabel(activity)}</strong>
-                    <time dateTime={activity.occurredAt}>
-                      {formatDateTime(activity.occurredAt) ?? '—'}
-                    </time>
-                  </div>
-                </div>
-                <p>
-                  <b>{activity.productName}</b>: {activity.previousQuantity} →{' '}
-                  {activity.quantity}{' '}
-                  <span
-                    className={
-                      isIncrease ? css.historyIncrease : css.historyDecrease
-                    }
-                  >
-                    ({activity.quantityDelta > 0 ? '+' : ''}
-                    {activity.quantityDelta})
-                  </span>
-                </p>
-                {priceChanged ? (
-                  <p className={css.historyPriceChange}>
-                    Unit price changed from{' '}
-                    {formatMoney(activity.previousUnitPrice) ?? '—'} to{' '}
-                    {formatMoney(activity.unitPrice) ?? '—'}.
-                  </p>
-                ) : null}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-
-      <LazyLoadButton
-        visibleCount={visibleEntries.length}
-        totalCount={historyEntries.length}
-        label="Show more history"
-        onLoadMore={() =>
-          setVisibleCount((current) => current + HISTORY_LOAD_STEP)
+          page,
+          perPage: state.perPage,
+          total: filtered.length,
+          totalPages,
+          earliestCreatedAt: records.at(-1)?.createdAt ?? null,
+        }}
+        isLoading={false}
+        listError={null}
+        actors={[]}
+        areActorsLoading={false}
+        activeFiltersCount={
+          [
+            state.dateFrom || state.dateTo,
+            state.action,
+            state.section,
+            state.employeeUserId,
+          ].filter(Boolean).length
+        }
+        availableActions={[...new Set(records.map((item) => item.action))]}
+        availableSections={['orders']}
+        availableActorTypes={[]}
+        selectedAuditId={details ? selectedId : null}
+        details={details}
+        detailsReloadVersion={0}
+        isDetailsLoading={false}
+        detailsError={null}
+        pageName={`Order ${order.orderNumber}`}
+        openDetails={setSelectedId}
+        closeDetails={() => setSelectedId(null)}
+        retryDetails={() => setSelectedId(null)}
+        retryList={() => undefined}
+        updateFilters={updateFilters}
+        updateEmployee={(employeeUserId) =>
+          update({ ...state, employeeUserId, page: 1 })
+        }
+        updateOwner={() => undefined}
+        updatePerPage={(perPage) => update({ ...state, perPage, page: 1 })}
+        updatePage={(page) => update({ ...state, page })}
+        resetFilters={() =>
+          update({
+            ...DEFAULT_OWNER_ACTIVITY_URL_STATE,
+            perPage: state.perPage,
+          })
         }
       />
     </section>

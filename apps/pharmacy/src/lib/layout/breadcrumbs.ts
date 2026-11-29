@@ -336,7 +336,7 @@ export function getPharmacyBreadcrumbsByPathname(
     }
 
     if (
-      route.segments.length === 3 &&
+      (route.segments.length === 3 || route.segments[2] === 'history') &&
       route.segments[0] === 'details' &&
       /^order-id-[a-f0-9]{24}$/i.test(route.segments[1] ?? '') &&
       Object.values(PHARMACY_ORDER_TAB_SEGMENTS).some(

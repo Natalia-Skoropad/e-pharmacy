@@ -143,3 +143,18 @@
     flex-wrap: nowrap;
   }
 }
+
+.legacyHistory {
+  min-width: 0;
+}
+
+.legacyHistory > summary {
+  cursor: pointer;
+  font-weight: var(--fw-semi-bold);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.legacyHistory[open] > summary {
+  margin-bottom: 16px;
+}

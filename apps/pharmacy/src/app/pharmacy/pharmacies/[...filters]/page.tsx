@@ -1,6 +1,11 @@
 import { notFound, redirect } from 'next/navigation';
 
 import {
+  buildScopedActivityUrl,
+  parseScopedActivityUrl,
+} from '@/lib/activity/owner-activity-url';
+
+import {
   buildClientsPath,
   parseClientsSegments,
   parseClientsPaginationSegments,
@@ -79,26 +84,32 @@ export default async function OwnedPharmaciesRoute({
         : undefined;
 
     const canonical =
-      route.tab === 'statistics' && route.salesSegments.length
-        ? buildSalesChartPath(
+      route.tab === 'activity'
+        ? buildScopedActivityUrl(
+            parseScopedActivityUrl(filters.slice(2), 'pharmacies'),
             base,
-            parseSalesChartSegments(route.salesSegments)
+            'pharmacies'
           )
-        : clientFilters && pagination
-          ? buildClientsPath(clientFilters, base, pagination)
-          : orderFilters && orderPagination
-            ? buildEmbeddedOrdersPath(
-                route.pharmacyId,
-                orderFilters,
-                orderPagination
-              )
-            : productFilters && productPagination
-              ? buildEmbeddedOwnProductsPath(
+        : route.tab === 'statistics' && route.salesSegments.length
+          ? buildSalesChartPath(
+              base,
+              parseSalesChartSegments(route.salesSegments)
+            )
+          : clientFilters && pagination
+            ? buildClientsPath(clientFilters, base, pagination)
+            : orderFilters && orderPagination
+              ? buildEmbeddedOrdersPath(
                   route.pharmacyId,
-                  productFilters,
-                  productPagination
+                  orderFilters,
+                  orderPagination
                 )
-              : base;
+              : productFilters && productPagination
+                ? buildEmbeddedOwnProductsPath(
+                    route.pharmacyId,
+                    productFilters,
+                    productPagination
+                  )
+                : base;
 
     if (`/pharmacy/pharmacies/${filters.join('/')}` !== canonical)
       redirect(canonical);
