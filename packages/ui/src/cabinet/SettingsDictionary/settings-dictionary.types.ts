@@ -1,11 +1,28 @@
 import type { ReactNode } from 'react';
 
 import type { CalendarDateString } from '@e-pharmacy/types/primitives';
-import type { RowsPerPageValue } from '@e-pharmacy/ui/forms';
-import type { InfoTooltipItem } from '@e-pharmacy/ui/overlays';
+import type { ReferenceDataListQueryParams } from '@e-pharmacy/types/reference-data';
 
-import type { AdminPermission } from '@/lib/permissions/admin-permissions';
-import type { SettingsDictionaryListQuery } from '@/lib/settings/settings-dictionary';
+import type { RowsPerPageValue } from '../../forms';
+import type { InfoTooltipItem } from '../../overlays';
+
+//===================================================================
+
+export type SettingsDictionaryAccess = Readonly<{
+  create: boolean;
+  edit: boolean;
+  delete: boolean;
+}>;
+
+//===================================================================
+
+export type SettingsDictionaryRequestErrorGuard = (
+  error: unknown
+) => error is Readonly<{
+  message: string;
+  httpStatus?: number;
+  transportCode?: string;
+}>;
 
 //===================================================================
 
@@ -46,15 +63,17 @@ export type SettingsDictionaryFormValues = Readonly<{
 export type SettingsDictionaryApi<TItem extends SettingsDictionaryItem> =
   Readonly<{
     list: (
-      query: SettingsDictionaryListQuery,
+      query: ReferenceDataListQueryParams,
       options?: Readonly<{ signal?: AbortSignal }>
     ) => Promise<SettingsDictionaryListResponse<TItem>>;
 
     create: (values: SettingsDictionaryFormValues) => Promise<unknown>;
+
     update: (
       itemId: string,
       values: SettingsDictionaryFormValues
     ) => Promise<unknown>;
+
     delete: (itemId: string) => Promise<void>;
   }>;
 
@@ -85,12 +104,7 @@ export type SettingsDictionaryConfig<TItem extends SettingsDictionaryItem> =
     usageLockMessage: string;
     emptyLabel: string;
     filteredEmptyLabel: string;
-
-    permissions: Readonly<{
-      create: AdminPermission;
-      edit: AdminPermission;
-      delete: AdminPermission;
-    }>;
+    basePath: string;
 
     messages: Readonly<{
       created: string;

@@ -3,6 +3,12 @@
 import { Boxes, LockKeyhole, Palette, Tags, Trash2 } from 'lucide-react';
 
 import type { ProductCategoryListItem } from '@e-pharmacy/types/reference-data';
+import { isApiError } from '@e-pharmacy/api-client/transport';
+
+import {
+  SettingsDictionaryPage,
+  type SettingsDictionaryConfig,
+} from '@e-pharmacy/ui/cabinet';
 
 import {
   createAdminProductCategory,
@@ -12,9 +18,9 @@ import {
 } from '@/lib/api/browser/admin-product-categories.api';
 
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
+import { canAdmin } from '@/lib/permissions/can-admin';
 
-import { SettingsDictionaryPage } from '@/components/settings/SettingsDictionary/SettingsDictionaryPage';
-import type { SettingsDictionaryConfig } from '@/components/settings/SettingsDictionary/settings-dictionary.types';
+import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
 
 //===================================================================
 
@@ -101,11 +107,7 @@ const PRODUCT_CATEGORIES_CONFIG: SettingsDictionaryConfig<ProductCategoryListIte
     filteredEmptyLabel:
       'No product categories match the current search or filters.',
 
-    permissions: {
-      create: ADMIN_PERMISSIONS.categories.create,
-      edit: ADMIN_PERMISSIONS.categories.edit,
-      delete: ADMIN_PERMISSIONS.categories.delete,
-    },
+    basePath: '/admin/settings/categories',
 
     messages: {
       created: 'Product category was created successfully.',
@@ -144,5 +146,17 @@ const PRODUCT_CATEGORIES_CONFIG: SettingsDictionaryConfig<ProductCategoryListIte
 //===================================================================
 
 export function ProductCategoriesSettings() {
-  return <SettingsDictionaryPage config={PRODUCT_CATEGORIES_CONFIG} />;
+  const { access } = useAdminAuthorization();
+
+  return (
+    <SettingsDictionaryPage
+      config={PRODUCT_CATEGORIES_CONFIG}
+      isApiError={isApiError}
+      access={{
+        create: canAdmin(access, ADMIN_PERMISSIONS.categories.create),
+        edit: canAdmin(access, ADMIN_PERMISSIONS.categories.edit),
+        delete: canAdmin(access, ADMIN_PERMISSIONS.categories.delete),
+      }}
+    />
+  );
 }

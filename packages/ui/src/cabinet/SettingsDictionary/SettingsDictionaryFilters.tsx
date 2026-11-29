@@ -1,20 +1,10 @@
 import type { CalendarDateString } from '@e-pharmacy/types/primitives';
-import { DateFilter } from '@e-pharmacy/ui/forms';
 import { isCalendarDateString } from '@e-pharmacy/validation/dates';
-import { FilterDrawer } from '@e-pharmacy/ui/overlays';
 
-//===================================================================
+import { DateFilter } from '../../forms';
+import { FilterDrawer } from '../../overlays';
 
-export type SettingsDictionaryFiltersValue = Readonly<{
-  createdFrom: CalendarDateString | '';
-  createdTo: CalendarDateString | '';
-}>;
-
-export const EMPTY_SETTINGS_DICTIONARY_FILTERS: SettingsDictionaryFiltersValue =
-  {
-    createdFrom: '',
-    createdTo: '',
-  };
+import type { SettingsDictionaryFiltersValue } from './settings-dictionary-url';
 
 //===================================================================
 

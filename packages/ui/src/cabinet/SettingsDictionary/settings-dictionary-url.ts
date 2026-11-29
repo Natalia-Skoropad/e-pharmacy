@@ -1,10 +1,22 @@
-import type { RowsPerPageValue } from '@e-pharmacy/ui/forms';
 import { isCalendarDateString } from '@e-pharmacy/validation/dates';
+import type { CalendarDateString } from '@e-pharmacy/types/primitives';
 
-import {
-  EMPTY_SETTINGS_DICTIONARY_FILTERS,
-  type SettingsDictionaryFiltersValue,
-} from './SettingsDictionaryFilters';
+import type { RowsPerPageValue } from '../../forms';
+
+//===================================================================
+
+export type SettingsDictionaryFiltersValue = Readonly<{
+  createdFrom: CalendarDateString | '';
+  createdTo: CalendarDateString | '';
+}>;
+
+//===================================================================
+
+export const EMPTY_SETTINGS_DICTIONARY_FILTERS: SettingsDictionaryFiltersValue =
+  {
+    createdFrom: '',
+    createdTo: '',
+  };
 
 //===================================================================
 

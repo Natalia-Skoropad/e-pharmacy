@@ -4,22 +4,17 @@ import { Palette, Plus, Save, Shapes, X } from 'lucide-react';
 import { useId, useRef, useState, type FormEvent } from 'react';
 
 import {
-  ColorPicker,
-  NameInput,
-  CategoryIconPicker,
-} from '@e-pharmacy/ui/forms';
-
-import { ModalBase, ModalRoot } from '@e-pharmacy/ui/overlays';
-import { Tabs } from '@e-pharmacy/ui/navigation';
-import { Button, CloseIconButton } from '@e-pharmacy/ui/primitives';
-
-import {
   PRODUCT_CATEGORY_COLOR_MESSAGE,
   REFERENCE_DATA_NAME_MAX_LENGTH,
   buildReferenceDataNameError,
   isProductCategoryColor,
   normalizeProductCategoryColor,
 } from '@e-pharmacy/validation/reference-data';
+
+import { ColorPicker, NameInput, CategoryIconPicker } from '../../forms';
+import { ModalBase, ModalRoot } from '../../overlays';
+import { Tabs } from '../../navigation';
+import { Button, CloseIconButton } from '../../primitives';
 
 import type {
   SettingsDictionaryFormValues,
@@ -72,10 +67,8 @@ export function SettingsDictionaryFormModal<
 }: SettingsDictionaryFormModalProps<TItem>) {
   const titleId = useId();
   const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
-
   const initialName = mode === 'edit' ? (item?.name ?? '') : '';
   const initialColor = currentColor ?? defaultColor ?? '';
-
   const [name, setName] = useState(initialName);
   const [activeTab, setActiveTab] = useState<'details' | 'color'>('details');
   const [color, setColor] = useState(initialColor);
@@ -131,6 +124,7 @@ export function SettingsDictionaryFormModal<
     }
 
     const normalizedName = name.trim();
+
     setLastSubmittedName(normalizedName);
 
     await onSubmit({

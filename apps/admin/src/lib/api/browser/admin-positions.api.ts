@@ -10,14 +10,14 @@ import type {
   UpdatePositionPayload,
 } from '@e-pharmacy/types/reference-data';
 
-import { adminApiRoutes as ADMIN_API_ROUTES } from '@/lib/api/routes/admin-api-routes';
-
 import {
   parsePositionListResponse,
   parsePositionMutationResponse,
   type PositionMutationResponse,
   type SettingsDictionaryListQuery,
-} from '@/lib/settings/settings-dictionary';
+} from '@e-pharmacy/validation/reference-data';
+
+import { adminApiRoutes as ADMIN_API_ROUTES } from '@/lib/api/routes/admin-api-routes';
 
 //===================================================================
 

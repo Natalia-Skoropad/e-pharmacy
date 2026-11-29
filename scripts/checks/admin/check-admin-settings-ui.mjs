@@ -76,20 +76,18 @@ const requiredFiles = [
   ],
   ['apps', 'admin', 'src', 'lib', 'api', 'browser', 'admin-positions.api.ts'],
   [
-    'apps',
-    'admin',
+    'packages',
+    'ui',
     'src',
-    'components',
-    'settings',
+    'cabinet',
     'SettingsDictionary',
     'SettingsDictionaryPage.tsx',
   ],
   [
-    'apps',
-    'admin',
+    'packages',
+    'ui',
     'src',
-    'components',
-    'settings',
+    'cabinet',
     'SettingsDictionary',
     'SettingsDictionaryFormModal.tsx',
   ],
@@ -195,11 +193,10 @@ for (const source of [productCategoriesBrowser, positionsBrowser]) {
 }
 
 const page = await read(
-  'apps',
-  'admin',
+  'packages',
+  'ui',
   'src',
-  'components',
-  'settings',
+  'cabinet',
   'SettingsDictionary',
   'SettingsDictionaryPage.tsx'
 );
@@ -220,18 +217,18 @@ for (const token of [
 
 assert.match(page, /config\.color/);
 assert.match(page, /usage\.total/);
-assert.match(page, /canAdmin/);
+assert.match(page, /create: canCreate, edit: canEdit, delete: canDelete/);
+assert.doesNotMatch(page, /canAdmin|AdminAuthorizationProvider|@\/lib\//);
 assert.match(page, /config\.pageIcon/);
 assert.match(page, /config\.infoItems/);
 assert.match(page, /config\.addLabel/);
 assert.match(page, /minWidth=\{config\.color \? 900 : 840\}/);
 
 const formModal = await read(
-  'apps',
-  'admin',
+  'packages',
+  'ui',
   'src',
-  'components',
-  'settings',
+  'cabinet',
   'SettingsDictionary',
   'SettingsDictionaryFormModal.tsx'
 );
@@ -364,16 +361,143 @@ for (const token of [
   'ADMIN_PERMISSIONS.positions.create',
   'ADMIN_PERMISSIONS.positions.edit',
   'ADMIN_PERMISSIONS.positions.delete',
-  'Add position',
-  'employeesCount',
 ]) {
   assert.match(positionsSettings, new RegExp(token.replaceAll('.', '\\.')));
 }
 
 //===================================================================
 
-assert.doesNotMatch(positionsSettings, /ColorPicker|defaultColor|color:/);
+const sharedPositions = await read(
+  'packages',
+  'ui',
+  'src',
+  'cabinet',
+  'SettingsDictionary',
+  'positions-config.tsx'
+);
+
+for (const source of [positionsSettings, categoriesSettings]) {
+  assert.match(source, /useAdminAuthorization/);
+  assert.match(source, /create: canAdmin\(access,/);
+  assert.match(source, /edit: canAdmin\(access,/);
+  assert.match(source, /delete: canAdmin\(access,/);
+}
+
+assert.match(positionsSettings, /createPositionsConfig/);
+assert.match(sharedPositions, /Add position/);
+assert.match(sharedPositions, /employeesCount/);
+assert.doesNotMatch(sharedPositions, /ColorPicker|defaultColor|color:/);
 
 //===================================================================
 
-console.log('Admin Settings CRUD pages structural checks passed.');
+const pharmacyPositions = await read(
+  'apps',
+  'pharmacy',
+  'src',
+  'components',
+  'settings',
+  'PositionsSettings',
+  'PositionsSettings.tsx'
+);
+
+const pharmacyPage = await read(
+  'apps',
+  'pharmacy',
+  'src',
+  'app',
+  'pharmacy',
+  'settings',
+  'positions',
+  '[[...filters]]',
+  'page.tsx'
+);
+
+const pharmacyBrowser = await read(
+  'apps',
+  'pharmacy',
+  'src',
+  'lib',
+  'api',
+  'browser',
+  'owner-positions.api.ts'
+);
+
+const pharmacyRoutes = await read(
+  'apps',
+  'pharmacy',
+  'src',
+  'lib',
+  'api',
+  'routes',
+  'pharmacy-api-routes.ts'
+);
+
+assert.match(pharmacyPage, /<PositionsSettings/);
+
+assert.match(
+  pharmacyPositions,
+  /createPositionsConfig\(PHARMACY_ROUTES\.SETTINGS_POSITIONS, 'Pharmacy'/
+);
+
+assert.match(pharmacyPositions, /from '@e-pharmacy\/ui\/cabinet'/);
+assert.match(pharmacyPositions, /<SettingsDictionaryPage/);
+
+for (const source of [positionsBrowser, pharmacyBrowser]) {
+  assert.match(source, /parsePositionListResponse/);
+  assert.match(source, /parsePositionMutationResponse/);
+  assert.match(source, /from '@e-pharmacy\/validation\/reference-data'/);
+}
+
+for (const token of [
+  'localApiRequest',
+  'appendQueryParams',
+  'myPositions',
+  'myPosition',
+  'responseType',
+]) {
+  assert.match(pharmacyBrowser, new RegExp(token));
+}
+
+assert.match(
+  pharmacyRoutes,
+  /myPositions: '\/api\/pharmacy-owners\/me\/positions'/
+);
+
+assert.doesNotMatch(
+  pharmacyBrowser,
+  /admin\/positions|operational-request|selectedPharmacy|pharmacyId/
+);
+
+assert.doesNotMatch(
+  pharmacyPositions,
+  /Select pharmacy|usePharmacySelection|AdminAuthorizationProvider/
+);
+
+assert.equal(
+  await exists(
+    'apps',
+    'admin',
+    'src',
+    'components',
+    'settings',
+    'SettingsDictionary',
+    'SettingsDictionaryPage.tsx'
+  ),
+  false,
+  'Remove the old duplicate Admin UI'
+);
+
+assert.equal(
+  await exists(
+    'apps',
+    'admin',
+    'src',
+    'lib',
+    'settings',
+    'settings-dictionary.ts'
+  ),
+  false,
+  'Remove the old duplicate Admin parser'
+);
+
+console.log('Admin and Pharmacy Settings CRUD pages structural checks passed.');

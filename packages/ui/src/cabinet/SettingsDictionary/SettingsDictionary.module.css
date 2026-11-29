@@ -16,7 +16,7 @@
   min-width: 0;
   display: grid;
   gap: 20px;
-  padding: 20px;
+  padding: 16px;
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
@@ -128,7 +128,8 @@
 }
 
 .formDialog {
-  width: min(560px, calc(100vw - 32px));
+  width: min(100%, calc(100vw - 20px));
+  padding-inline: 16px;
   max-height: min(820px, calc(100vh - 32px));
   overflow: auto;
 }
@@ -194,6 +195,15 @@
 }
 
 @media only screen and (min-width: 768px) {
+  .card {
+    padding: 20px;
+  }
+
+  .formDialog {
+    width: min(560px, calc(100vw - 32px));
+    padding-inline: var(--modal-dialog-padding, 24px);
+  }
+
   .searchGrid {
     grid-template-columns: minmax(0, 1fr) minmax(140px, max-content);
     align-items: end;
@@ -230,17 +240,6 @@
 
   .modalActions > * {
     width: auto;
-  }
-}
-
-@media only screen and (max-width: 640px) {
-  .card {
-    padding: 16px;
-  }
-
-  .formDialog {
-    width: min(100%, calc(100vw - 20px));
-    padding-inline: 16px;
   }
 }
 

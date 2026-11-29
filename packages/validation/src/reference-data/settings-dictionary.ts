@@ -8,15 +8,10 @@ import type {
   ReferenceDataListQueryParams,
 } from '@e-pharmacy/types/reference-data';
 
-import {
-  isProductCategoryColor,
-  isProductCategorySlug,
-} from '@e-pharmacy/validation/reference-data';
+import { isProductCategoryColor } from './product-category-color';
+import { isProductCategorySlug } from './product-category-slug';
 
-import {
-  isCalendarDateString,
-  isISODateTimeString,
-} from '@e-pharmacy/validation/dates';
+import { isCalendarDateString, isISODateTimeString } from '../dates';
 
 //===================================================================
 
@@ -187,8 +182,8 @@ function parseListEnvelope<TItem>(
   const perPage = parsePositiveInteger(value.perPage, 'perPage');
   const total = parseNonNegativeInteger(value.total, 'total');
   const totalPages = parseNonNegativeInteger(value.totalPages, 'totalPages');
-
   const expectedTotalPages = total === 0 ? 0 : Math.ceil(total / perPage);
+
   if (totalPages !== expectedTotalPages) {
     throw new TypeError('Invalid Settings pagination totals.');
   }

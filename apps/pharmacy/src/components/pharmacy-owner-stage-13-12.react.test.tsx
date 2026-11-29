@@ -7,6 +7,8 @@ import test from 'node:test';
 const read = (relativePath: string) =>
   readFileSync(new URL(relativePath, import.meta.url), 'utf8');
 
+//===================================================================
+
 const protectedRouteSource = read('./auth/PharmacyProtectedRoute.tsx');
 
 const profileSource = read(

@@ -116,16 +116,22 @@ const [
   read('apps', 'api', 'src', 'models', 'settings', 'position.model.ts'),
 
   read(
-    'apps',
-    'admin',
+    'packages',
+    'ui',
     'src',
-    'components',
-    'settings',
+    'cabinet',
     'SettingsDictionary',
     'SettingsDictionaryPage.tsx'
   ),
 
-  read('apps', 'admin', 'src', 'lib', 'settings', 'settings-dictionary.ts'),
+  read(
+    'packages',
+    'validation',
+    'src',
+    'reference-data',
+    'settings-dictionary.ts'
+  ),
+
   read('apps', 'admin', 'src', 'lib', 'audit', 'admin-audit.ts'),
   read('apps', 'admin', 'src', 'lib', 'audit', 'admin-audit-presentation.ts'),
 ]);

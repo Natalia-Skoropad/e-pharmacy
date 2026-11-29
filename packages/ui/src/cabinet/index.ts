@@ -4,3 +4,4 @@ export * from './CabinetTopBar';
 export * from './FullscreenButton';
 export * from './SideMenu';
 export * from './UserDropdown';
+export * from './SettingsDictionary';

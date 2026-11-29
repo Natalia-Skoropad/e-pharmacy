@@ -49,7 +49,10 @@ test('keeps pharmacy navigation unique and tied to existing route constants', ()
     ['Employees', 'Positions', 'Activity history']
   );
 
-  assert.ok(settings.children.every((item) => item.disabled));
+  assert.deepEqual(
+    settings.children.map((item) => Boolean(item.disabled)),
+    [true, false, true]
+  );
 
   assert.equal(
     links.some((item) => item.href === PHARMACY_ROUTES.PROFILE),

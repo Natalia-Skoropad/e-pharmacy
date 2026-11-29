@@ -4,14 +4,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { BriefcaseBusiness, Pencil, Plus, Trash2, X } from 'lucide-react';
 
-import { isApiError } from '@e-pharmacy/api-client/transport';
-
 import {
   CountLabel,
   DataTable,
   TableDateTime,
   type DataTableColumn,
-} from '@e-pharmacy/ui/data-display';
+} from '../../data-display';
 
 import {
   RowsPerPageSelect,
@@ -19,33 +17,29 @@ import {
   type SearchableSelectOption,
   CategoryIcon,
   type RowsPerPageValue,
-} from '@e-pharmacy/ui/forms';
+} from '../../forms';
 
-import { useToast } from '@e-pharmacy/ui/feedback';
-import { PageHeader } from '@e-pharmacy/ui/layout';
-import { PaginationView } from '@e-pharmacy/ui/navigation';
-import { ConfirmationModal, InfoTooltip } from '@e-pharmacy/ui/overlays';
-import { ProfileResourceState } from '@e-pharmacy/ui/profile';
-import { Button, FiltersButton } from '@e-pharmacy/ui/primitives';
+import { useToast } from '../../feedback';
+import { PageHeader } from '../../layout';
+import { PaginationView } from '../../navigation';
+import { ConfirmationModal, InfoTooltip } from '../../overlays';
+import { ProfileResourceState } from '../../profile';
+import { Button, FiltersButton } from '../../primitives';
 
-import { canAdmin } from '@/lib/permissions/can-admin';
-import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
-
-import {
-  EMPTY_SETTINGS_DICTIONARY_FILTERS,
-  SettingsDictionaryFilters,
-  type SettingsDictionaryFiltersValue,
-} from './SettingsDictionaryFilters';
-
+import { SettingsDictionaryFilters } from './SettingsDictionaryFilters';
 import { SettingsDictionaryFormModal } from './SettingsDictionaryFormModal';
 
 import {
+  EMPTY_SETTINGS_DICTIONARY_FILTERS,
+  type SettingsDictionaryFiltersValue,
   buildSettingsDictionaryUrl,
   parseSettingsDictionarySegments,
   slugForDictionaryItem,
 } from './settings-dictionary-url';
 
 import type {
+  SettingsDictionaryAccess,
+  SettingsDictionaryRequestErrorGuard,
   SettingsDictionaryConfig,
   SettingsDictionaryFormValues,
   SettingsDictionaryItem,
@@ -63,7 +57,11 @@ type FormState<TItem extends SettingsDictionaryItem> =
 
 //===================================================================
 
-function getRequestErrorMessage(error: unknown, fallback: string): string {
+function getRequestErrorMessage(
+  error: unknown,
+  fallback: string,
+  isApiError: SettingsDictionaryRequestErrorGuard
+): string {
   if (!isApiError(error)) return fallback;
 
   if (error.transportCode === 'NETWORK_ERROR') {
@@ -101,15 +99,16 @@ function getRequestErrorMessage(error: unknown, fallback: string): string {
 
 export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
   config,
-}: Readonly<{ config: SettingsDictionaryConfig<TItem> }>) {
-  const { access } = useAdminAuthorization();
+  access,
+  isApiError,
+}: Readonly<{
+  config: SettingsDictionaryConfig<TItem>;
+  access: SettingsDictionaryAccess;
+  isApiError: SettingsDictionaryRequestErrorGuard;
+}>) {
   const router = useRouter();
   const pathname = usePathname();
-
-  const basePath = config.color
-    ? '/admin/settings/categories'
-    : '/admin/settings/positions';
-
+  const basePath = config.basePath;
   const selectionPrefix = config.color ? 'category' : 'position';
 
   const url = useMemo(() => {
@@ -123,7 +122,6 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
   const { filters, selectedSlug, page, perPage } = url;
   const keyword = selectedSlug.replaceAll('-', ' ');
   const toast = useToast();
-
   const [suggestionQuery, setSuggestionQuery] = useState('');
 
   const [suggestionResult, setSuggestionResult] = useState<{
@@ -140,7 +138,6 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
   const [listError, setListError] = useState<string | null>(null);
   const [reloadVersion, setReloadVersion] = useState(0);
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
-
   const [formState, setFormState] = useState<FormState<TItem>>(null);
   const [deleteItem, setDeleteItem] = useState<TItem | null>(null);
   const [isMutating, setIsMutating] = useState(false);
@@ -155,11 +152,7 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
 
   const suggestions = currentSuggestionResult?.items;
   const isSuggestionsLoading = currentSuggestionResult === null;
-
-  const canCreate = canAdmin(access, config.permissions.create);
-  const canEdit = canAdmin(access, config.permissions.edit);
-  const canDelete = canAdmin(access, config.permissions.delete);
-
+  const { create: canCreate, edit: canEdit, delete: canDelete } = access;
   const hasDateFilters = Boolean(filters.createdFrom || filters.createdTo);
 
   const activeFiltersCount =
@@ -182,6 +175,7 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
       };
 
       const nextPath = buildSettingsDictionaryUrl(basePath, changed);
+
       if (nextPath === pathname) return;
 
       setIsLoading(true);
@@ -203,7 +197,6 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
           },
           { signal: controller.signal }
         )
-
         .then((response) => {
           if (!controller.signal.aborted) {
             setSuggestionResult({
@@ -214,7 +207,6 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
             });
           }
         })
-
         .catch(() => {
           if (!controller.signal.aborted) {
             setSuggestionResult({
@@ -262,6 +254,7 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
 
   useEffect(() => {
     const controller = new AbortController();
+
     let keepLoadingForPageCorrection = false;
 
     void config.api
@@ -276,7 +269,6 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
         },
         { signal: controller.signal }
       )
-
       .then((response) => {
         if (controller.signal.aborted) return;
 
@@ -311,11 +303,11 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
         setListError(
           getRequestErrorMessage(
             error,
-            `${config.title} could not be loaded. Please try again.`
+            `${config.title} could not be loaded. Please try again.`,
+            isApiError
           )
         );
       })
-
       .finally(() => {
         if (!controller.signal.aborted && !keepLoadingForPageCorrection) {
           setIsLoading(false);
@@ -326,6 +318,7 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
   }, [
     config.api,
     config.title,
+    isApiError,
     filters,
     keyword,
     page,
@@ -370,7 +363,8 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
     } catch (error) {
       const message = getRequestErrorMessage(
         error,
-        `${config.singularLabel} could not be saved. Please try again.`
+        `${config.singularLabel} could not be saved. Please try again.`,
+        isApiError
       );
 
       if (
@@ -401,6 +395,7 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
 
     try {
       await config.api.delete(deleteItem.id);
+
       toast.success(config.messages.deleted);
 
       const shouldMoveToPreviousPage =
@@ -418,7 +413,8 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
       toast.error(
         getRequestErrorMessage(
           error,
-          `${config.singularLabel} could not be deleted. Please try again.`
+          `${config.singularLabel} could not be deleted. Please try again.`,
+          isApiError
         )
       );
 

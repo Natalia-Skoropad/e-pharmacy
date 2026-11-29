@@ -3,9 +3,10 @@ import test from 'node:test';
 
 import {
   parsePositionListResponse,
+  parsePositionMutationResponse,
   parseProductCategoryListResponse,
   parseProductCategoryMutationResponse,
-} from './settings-dictionary';
+} from '@e-pharmacy/validation/reference-data';
 
 //===================================================================
 
@@ -124,4 +125,34 @@ test('category parser rejects malformed dynamic slugs', () => {
       category: { ...category, slug: 'Other' },
     })
   );
+});
+
+//===================================================================
+
+test('shared position mutation parser rejects invalid usage and missing fields', () => {
+  const position = {
+    id: '68ddb73fa4b91f0fc0e6d111',
+    name: 'Pharmacist',
+    createdAt: '2026-11-28T10:00:00.000Z',
+    usage: { employeesCount: 0, total: 0 },
+  };
+
+  assert.deepEqual(
+    parsePositionMutationResponse({ position }).position,
+    position
+  );
+
+  assert.throws(() =>
+    parsePositionMutationResponse({
+      position: { ...position, usage: { employeesCount: 1, total: 0 } },
+    })
+  );
+
+  assert.throws(() =>
+    parsePositionMutationResponse({
+      position: { ...position, createdAt: 'invalid' },
+    })
+  );
+
+  assert.throws(() => parsePositionMutationResponse({}));
 });
