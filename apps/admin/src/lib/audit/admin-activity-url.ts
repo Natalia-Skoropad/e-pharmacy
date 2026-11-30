@@ -13,6 +13,13 @@ export {
 
 //===================================================================
 
-export function buildAdminActivityUrl(state: ActivityUrlState): string {
-  return buildActivityUrl(state, ADMIN_ROUTES.SETTINGS_ACTIVITY);
+export function buildAdminActivityUrl(
+  state: ActivityUrlState,
+  unifiedActorSearch = false
+): string {
+  return buildActivityUrl(
+    state,
+    ADMIN_ROUTES.SETTINGS_ACTIVITY,
+    unifiedActorSearch
+  );
 }

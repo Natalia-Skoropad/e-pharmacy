@@ -90,8 +90,15 @@ test('owner activity uses only owner BFF routes and scopes every details request
 
   assert.match(view, /getOwnerAuditActors\(scope, \{ signal \}\)/);
   assert.match(view, /JSON\.stringify\(\[accountId, scope\]\)/);
-  assert.match(view, /extraSearch=\{isScoped \? undefined/);
-  assert.match(view, /productRequestId \? \{ productRequestId \}/);
+  assert.match(view, /extraSearch=\{\s*isScoped \? undefined/);
+  assert.match(view, /unifiedActorSearch/);
+
+  assert.match(
+    view,
+    /availableActorTypes=\{productRequestId \? \['pharmacyEmployee', 'employee'\] : \['pharmacyEmployee', 'employee', 'client'\]\}/
+  );
+
+  assert.match(view, /productRequestId\s*\?\s*\{ productRequestId \}/);
   assert.match(view, /result\?\.key === key/);
   assert.match(view, /controller\.abort\(\)/);
 });

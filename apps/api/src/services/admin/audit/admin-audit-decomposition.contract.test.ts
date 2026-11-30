@@ -179,17 +179,47 @@ test('S10.9 exact pharmacy audit scope cannot match another pharmacy or an owner
 
   assert.match(
     history,
-    /scopeFilter: Record<string, unknown> = exactPharmacyFilter/
+    /scopeFilter: Record<string, unknown> = \{\s*\.\.\.buildAdminAuditVisibilityFilter\(\),/
   );
 
   assert.match(history, /buildExactAuditScopeFilter\(exactScope\)/);
 
   assert.match(
     filters,
+    /buildAdminAuditVisibilityFilter[\s\S]*?\$nor:[\s\S]*?PRODUCT_REQUEST_PHARMACY_COMMENT/
+  );
+
+  assert.match(
+    history,
+    /const filter: Record<string, unknown> = buildAdminAuditVisibilityFilter\(\)/
+  );
+
+  assert.match(
+    history,
+    /_id: new Types.ObjectId\(auditLogId\),\s*\.\.\.buildAdminAuditVisibilityFilter\(\)/
+  );
+
+  assert.match(
+    actors,
+    /\$match: \{\s*\.\.\.buildAdminAuditVisibilityFilter\(\)/
+  );
+
+  assert.match(
+    filters,
     /return 'pharmacyId' in scope\s*\? buildPharmacyAuditScopeFilter\(scope\.pharmacyId\)/
   );
 
-  assert.match(history, /getAuditActorIdsByType\(query\.actorType\)/);
+  assert.match(
+    history,
+    /getAuditActorIdsByType\(\s*query\.actorType,\s*Boolean\(exactScope && 'productRequestId' in exactScope\)/
+  );
+
+  assert.match(
+    actors,
+    /groupPharmacyActors && actorType === ADMIN_AUDIT_ACTOR_TYPES\.PHARMACY_EMPLOYEE/
+  );
+
+  assert.match(actors, /role: USER_ROLES\.CLIENT/);
   assert.match(actors, /Pharmacy\.distinct\('ownerId'\)/);
   assert.match(actors, /AdminAuditLog\.distinct\('actorUserId'/);
   assert.match(actors, /Do not hide this actor from history/);

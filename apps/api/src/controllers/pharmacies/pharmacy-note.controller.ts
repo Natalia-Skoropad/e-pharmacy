@@ -132,7 +132,8 @@ export async function createPharmacyNote(
           ? await createOwnerProductRequestNoteService(
               { id: user.id, role: user.role },
               params.entityId,
-              body
+              body,
+              res.locals.requestId
             )
           : await createPharmacyNoteService(
               { id: user.id, role: user.role },
@@ -185,7 +186,8 @@ export async function deletePharmacyNote(
           ? await deleteOwnerProductRequestNoteService(
               { id: user.id, role: user.role },
               params.entityId,
-              params.noteId
+              params.noteId,
+              res.locals.requestId
             )
           : await deletePharmacyNoteService(
               { id: user.id, role: user.role },

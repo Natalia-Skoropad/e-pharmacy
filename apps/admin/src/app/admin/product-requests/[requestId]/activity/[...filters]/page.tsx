@@ -1,4 +1,4 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 
 import { isValidObjectId } from '@e-pharmacy/validation/url';
 
@@ -19,17 +19,29 @@ export default async function Page({
 
   if (!isValidObjectId(requestId)) notFound();
 
+  if (filters.includes('changed-by-employee'))
+    redirect(
+      `/admin/product-requests/${requestId}/activity/${filters.map((part) => (part === 'changed-by-employee' ? 'changed-by-admin-employee' : part)).join('/')}`
+    );
+
   const state = parseAdminActivityUrl(filters);
 
-  const initialActivityState =
-    state.section === 'productRequests'
-      ? state
-      : {
-          ...state,
-          section: '' as const,
-          action: '' as const,
-          changeType: '' as const,
-        };
+  const initialActivityState = {
+    ...state,
+
+    section:
+      state.section === 'productRequests'
+        ? ('productRequests' as const)
+        : ('' as const),
+
+    action:
+      state.action.startsWith('productRequest.') &&
+      !state.action.startsWith('productRequest.pharmacyComment.')
+        ? state.action
+        : ('' as const),
+
+    changeType: state.action ? ('' as const) : state.changeType,
+  };
 
   return (
     <AdminPermissionGate permission={ADMIN_PERMISSIONS.productRequests.view}>

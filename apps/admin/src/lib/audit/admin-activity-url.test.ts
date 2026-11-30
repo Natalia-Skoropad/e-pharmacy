@@ -37,10 +37,29 @@ test('all supported activity filters round-trip through readable segments', () =
 
   assert.equal(
     url,
-    '/admin/settings/activity/date-from-2026-09-10/date-to-2026-10-09/change-type-pharmacy-owner-photo-updated/changed-by-employee/section-pharmacy-owners/employee-id-507f191e810c19729de860ea/page-3/per-page-50'
+    '/admin/settings/activity/date-from-2026-09-10/date-to-2026-10-09/change-type-pharmacy-owner-photo-updated/changed-by-admin-employee/section-pharmacy-owners/employee-id-507f191e810c19729de860ea/page-3/per-page-50'
   );
 
   assert.deepEqual(parseAdminActivityUrl(url.split('/').slice(4)), filters);
+
+  assert.deepEqual(
+    parseAdminActivityUrl(
+      url
+        .replace('changed-by-admin-employee', 'changed-by-employee')
+        .split('/')
+        .slice(4)
+    ),
+    filters
+  );
+
+  const unifiedUrl = buildAdminActivityUrl(filters, true);
+
+  assert.ok(unifiedUrl.includes(`/actor-id-${filters.employeeUserId}`));
+
+  assert.deepEqual(
+    parseAdminActivityUrl(unifiedUrl.split('/').slice(4)),
+    filters
+  );
 });
 
 //===================================================================

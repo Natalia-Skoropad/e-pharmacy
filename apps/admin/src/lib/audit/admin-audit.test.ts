@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   parseAdminAuditActorsResponse,
+  getAdminAuditActorTypeLabel,
   parseAdminAuditDetailsResponse,
   parseAdminAuditListResponse,
 } from '@e-pharmacy/validation/audit';
@@ -427,6 +428,45 @@ test('audit actor parser accepts admin, pharmacy-owner, and pharmacy-employee ac
   assert.equal(parsed.items[2]?.actorType, 'pharmacyEmployee');
   assert.equal(parsed.items[2]?.status, 'active');
 
+  const clientActor = parseAdminAuditActorsResponse({
+    items: [
+      {
+        id: '507f1f77bcf86cd799439090',
+        name: 'Client Example',
+        role: 'client',
+        actorType: 'client',
+        status: 'active',
+        pictureUrl: '/api/media/507f1f77bcf86cd799439090/large',
+      },
+    ],
+
+    historicalActors: [
+      { id: '507f1f77bcf86cd799439091', name: 'Former account' },
+    ],
+  });
+
+  assert.equal(clientActor.items[0]?.actorType, 'client');
+
+  assert.equal(
+    clientActor.items[0]?.pictureUrl,
+    '/api/media/507f1f77bcf86cd799439090/large'
+  );
+
+  assert.equal(clientActor.historicalActors?.[0]?.name, 'Former account');
+  assert.equal(getAdminAuditActorTypeLabel('employee'), 'Admin employee');
+
+  assert.equal(
+    getAdminAuditActorTypeLabel('pharmacyOwner'),
+    'Pharmacy employee'
+  );
+
+  assert.equal(
+    getAdminAuditActorTypeLabel('pharmacyEmployee'),
+    'Pharmacy employee'
+  );
+
+  assert.equal(getAdminAuditActorTypeLabel('client'), 'Client');
+
   assert.throws(
     () =>
       parseAdminAuditActorsResponse({
@@ -575,6 +615,44 @@ test('approved pharmacy lifecycle audit actions remain visible to Admin after re
     ['pharmacy.reactivation.requested', 'Pharmacy status changed'],
     ['pharmacy.reactivation.rejected', 'Pharmacy status changed'],
   ] as const;
+
+  for (const [action, tone] of [
+    ['productRequest.pharmacyComment.created', 'success'],
+    ['productRequest.pharmacyComment.deleted', 'danger'],
+    ['productRequest.comment.created', 'success'],
+    ['productRequest.comment.deleted', 'danger'],
+  ] as const) {
+    assert.equal(getAdminAuditChangeTone({ action }), tone);
+
+    assert.match(
+      getAdminAuditActionLabel(action),
+      /comment (created|deleted)$/
+    );
+
+    const parsed = parseAdminAuditListResponse({
+      items: [
+        {
+          ...item,
+          action,
+          section: 'productRequests',
+
+          entityType: action.includes('pharmacyComment')
+            ? 'productRequestPharmacyComment'
+            : 'productRequestAdminComment',
+        },
+      ],
+
+      page: 1,
+      perPage: 20,
+      total: 1,
+      totalPages: 1,
+      earliestCreatedAt: '2026-09-24',
+      availableActions: [action],
+    });
+
+    assert.equal(parsed.items[0]?.action, action);
+    assert.deepEqual(parsed.availableActions, [action]);
+  }
 
   for (const [action, label] of events) {
     const parsed = parseAdminAuditListResponse({

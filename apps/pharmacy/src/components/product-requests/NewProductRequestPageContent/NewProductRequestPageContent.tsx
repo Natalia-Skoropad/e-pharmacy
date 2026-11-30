@@ -1379,7 +1379,10 @@ function NewProductRequestPageContent({
         />
 
         {requestId &&
-        (loadError || (isLoading && activeEditorTab !== 'comments')) ? (
+        (loadError ||
+          (isLoading &&
+            activeEditorTab !== 'comments' &&
+            activeEditorTab !== 'activity')) ? (
           <ProductRequestSectionState
             tab={activeEditorTab}
             error={loadError}

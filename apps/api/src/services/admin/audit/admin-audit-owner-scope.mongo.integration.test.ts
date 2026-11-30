@@ -193,6 +193,18 @@ test(
       assert.equal(ownerActorActivity.total, 2);
       assert.equal(employeeActorActivity.total, 0);
 
+      const groupedOwnerActivity = await listOwnerAuditLogsService(
+        String(owner._id),
+        {
+          page: 1,
+          perPage: 20,
+          actorType: 'pharmacyEmployee',
+          actorUserId: String(owner._id),
+        }
+      );
+
+      assert.equal(groupedOwnerActivity.total, 2);
+
       const storedOwnerLogs = await AdminAuditLog.find({
         actorUserId: owner._id,
       })
@@ -272,6 +284,10 @@ test(
           password: await hashPassword(TEST_PASSWORD),
           role: id.equals(adminId) ? 'admin' : 'pharmacy',
           status: 'active',
+
+          ...(id.equals(adminId)
+            ? { pictureUrl: `/api/media/${adminId}/large` }
+            : {}),
         });
       }
 
@@ -405,7 +421,38 @@ test(
       assert.equal(actors.items[0]?.role, 'admin');
       assert.equal(actors.items[0]?.actorType, 'employee');
       assert.equal('phone' in actors.items[0], false);
-      assert.equal('pictureUrl' in actors.items[0], false);
+      assert.equal(actors.items[0]?.pictureUrl, `/api/media/${adminId}/large`);
+
+      assert.equal(
+        (
+          await listOwnerAuditLogsService(String(ownerId), {
+            ...query,
+            actorType: 'employee',
+            actorUserId: String(adminId),
+          })
+        ).total,
+        3
+      );
+
+      assert.equal(
+        (
+          await listOwnerAuditLogsService(String(ownerId), {
+            ...query,
+            actorType: 'pharmacyEmployee',
+          })
+        ).total,
+        0
+      );
+
+      assert.equal(
+        (
+          await listOwnerAuditLogsService(String(ownerId), {
+            ...query,
+            actorType: 'client',
+          })
+        ).total,
+        0
+      );
 
       await assert.rejects(
         () =>

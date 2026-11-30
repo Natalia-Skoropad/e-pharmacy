@@ -214,10 +214,73 @@ test('owner activity filters round-trip without exposing an owner selector', () 
 
   assert.equal(
     path,
-    `/pharmacy/settings/activity/pharmacy-id-${ENTITY_IDS.request}/date-from-2026-11-01/date-to-2026-11-28/change-group-status/changed-by-employee/section-pharmacies/page-2/per-page-50`
+    `/pharmacy/settings/activity/pharmacy-id-${ENTITY_IDS.request}/date-from-2026-11-01/date-to-2026-11-28/change-group-status/changed-by-admin-employee/section-pharmacies/page-2/per-page-50`
   );
 
   assert.deepEqual(parseOwnerActivityUrl(path.split('/').slice(4)), state);
+
+  assert.deepEqual(
+    parseOwnerActivityUrl(
+      path
+        .replace('changed-by-admin-employee', 'changed-by-employee')
+        .split('/')
+        .slice(4)
+    ),
+    state
+  );
+
+  const actorState = {
+    ...state,
+    actorType: 'client' as const,
+    employeeUserId: ENTITY_IDS.client,
+  };
+
+  const actorPath = buildOwnerActivityUrl(actorState);
+
+  assert.ok(actorPath.includes(`/actor-id-${ENTITY_IDS.client}`));
+
+  assert.deepEqual(
+    parseOwnerActivityUrl(actorPath.split('/').slice(4)),
+    actorState
+  );
+
+  assert.equal(
+    parseOwnerActivityUrl(['changed-by-pharmacy-owner']).actorType,
+    'pharmacyEmployee'
+  );
+
+  const requestBase = `/pharmacy/product-requests/${ENTITY_IDS.request}/activity`;
+
+  for (const action of [
+    'productRequest.pharmacyComment.created',
+    'productRequest.pharmacyComment.deleted',
+  ] as const) {
+    const scoped = {
+      ...DEFAULT_OWNER_ACTIVITY_URL_STATE,
+      actorType: 'employee' as const,
+      action,
+    };
+
+    const url = buildScopedActivityUrl(scoped, requestBase, 'productRequests');
+
+    assert.ok(url.includes('/changed-by-admin-employee'));
+
+    assert.deepEqual(
+      parseScopedActivityUrl(
+        url.slice(requestBase.length + 1).split('/'),
+        'productRequests'
+      ),
+      scoped
+    );
+  }
+
+  assert.equal(
+    parseScopedActivityUrl(
+      ['change-type-product-request-comment-created'],
+      'productRequests'
+    ).action,
+    ''
+  );
 
   assert.equal(
     buildOwnerActivityUrl(DEFAULT_OWNER_ACTIVITY_URL_STATE),
@@ -239,6 +302,7 @@ test('owner activity filters round-trip without exposing an owner selector', () 
       ...DEFAULT_OWNER_ACTIVITY_URL_STATE,
       ownerUserId: ENTITY_IDS.client,
     }),
+
     PHARMACY_ROUTES.SETTINGS_ACTIVITY
   );
 });

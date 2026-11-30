@@ -683,7 +683,14 @@ test('existing request tabs keep their shell while loading, and Comments uses it
     ]);
 
   assert.match(editor, /if \(!requestId && isLoading\)/);
-  assert.match(editor, /isLoading && activeEditorTab !== 'comments'/);
+
+  assert.match(
+    editor,
+    /isLoading && activeEditorTab !== 'comments' && activeEditorTab !== 'activity'/
+  );
+
+  assert.match(comments, /activeEditorTab === 'activity' && requestId/);
+  assert.doesNotMatch(comments, /Recorded status history/);
   assert.match(editor, /<Tabs[\s\S]*?<ProductRequestSectionState/);
   assert.match(editor, /onRetry=\{\(\) => setLoadAttempt/);
   assert.match(editor, /label: 'Comments',\s*icon: <MessageSquareText/);

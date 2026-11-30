@@ -55,6 +55,13 @@ const ACTION_LABELS: Record<AdminAuditAction, string> = {
   'productRequest.deleted': 'Product request draft deleted',
   'productRequest.comment.created': 'Product request Admin comment created',
   'productRequest.comment.deleted': 'Product request Admin comment deleted',
+
+  'productRequest.pharmacyComment.created':
+    'Product request Pharmacy comment created',
+
+  'productRequest.pharmacyComment.deleted':
+    'Product request Pharmacy comment deleted',
+
   'admin.platformOwner.granted': 'Platform Owner granted',
   'admin.platformOwner.revoked': 'Platform Owner removed',
   'adminEmployee.profile.updated': 'Admin profile updated',
@@ -107,6 +114,7 @@ const CREATE_ACTIONS: ReadonlySet<AdminAuditAction> = new Set([
   'pharmacyOwner.comment.created',
   'pharmacy.comment.created',
   'productRequest.comment.created',
+  'productRequest.pharmacyComment.created',
   'client.comment.created',
   'productCategory.created',
   'position.created',
@@ -122,6 +130,7 @@ const DELETE_ACTIONS: ReadonlySet<AdminAuditAction> = new Set([
   'pharmacyOwner.comment.deleted',
   'pharmacy.comment.deleted',
   'productRequest.comment.deleted',
+  'productRequest.pharmacyComment.deleted',
   'client.comment.deleted',
   'productCategory.deleted',
   'position.deleted',
@@ -161,6 +170,7 @@ const ENTITY_LABELS: Record<AdminAuditEntityType, string> = {
   pharmacyOwnerComment: 'Pharmacy owner comment',
   productRequest: 'Product request',
   productRequestAdminComment: 'Product request Admin comment',
+  productRequestPharmacyComment: 'Product request Pharmacy comment',
   adminAccess: 'Admin access',
   adminEmployee: 'Admin employee',
   adminEmployeeDocument: 'Admin document',
@@ -224,10 +234,10 @@ export function getAdminAuditDisplayType(action: AdminAuditAction): string {
 export function getAdminAuditActorTypeLabel(
   actorType: AdminAuditActorType
 ): string {
-  if (actorType === 'employee') return 'employee';
-  if (actorType === 'pharmacyOwner') return 'pharmacy owner';
+  if (actorType === 'employee') return 'Admin employee';
+  if (actorType === 'client') return 'Client';
 
-  return 'pharmacy employee';
+  return 'Pharmacy employee';
 }
 
 //===================================================================

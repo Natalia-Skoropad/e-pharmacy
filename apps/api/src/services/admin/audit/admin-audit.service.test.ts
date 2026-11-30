@@ -107,6 +107,8 @@ test('owner audit policy excludes Admin-only events and requires typed tenant sc
   }
 
   assert.match(visibility, /productRequest.status.changed/);
+  assert.match(visibility, /productRequest.pharmacyComment.created/);
+  assert.match(visibility, /productRequest.pharmacyComment.deleted/);
 
   assert.ok(
     JSON.stringify(buildOwnerAuditVisibilityFilter()).includes(
@@ -119,6 +121,15 @@ test('owner audit policy excludes Admin-only events and requires typed tenant sc
     {
       $or: [
         { scopeEntityType: 'pharmacyOwner', scopeEntityId: 'owner' },
+        {
+          entityType: 'productRequestPharmacyComment',
+          scopeEntityType: 'productRequest',
+
+          $or: [
+            { 'before.ownerUserId': 'owner' },
+            { 'after.ownerUserId': 'owner' },
+          ],
+        },
         {
           $and: [
             { scopeEntityType: { $ne: 'pharmacyOwner' } },
@@ -218,4 +229,41 @@ test('owner position logs require immutable matching owner scope and expose only
   assert.deepEqual(ownerAuditSectionsForActions(['position.created']), [
     'positions',
   ]);
+
+  const comment = {
+    ...log,
+    entityType: 'productRequestPharmacyComment',
+    action: 'productRequest.pharmacyComment.created',
+    scopeEntityType: 'productRequest',
+    scopeEntityId: 'request',
+    before: { exists: false },
+
+    after: {
+      exists: true,
+      ownerUserId: 'owner',
+      text: 'Private Pharmacy comment',
+      token: 'hidden',
+    },
+
+    changedFields: ['exists', 'ownerUserId', 'text', 'token'],
+  } as unknown as LeanAuditLog;
+
+  assert.equal(
+    redactOwnerAuditLog(comment, 'owner').after.text,
+    'Private Pharmacy comment'
+  );
+
+  assert.equal(redactOwnerAuditLog(comment, 'owner').after.token, undefined);
+  assert.throws(() => redactOwnerAuditLog(comment, 'foreign'));
+
+  assert.throws(() =>
+    redactOwnerAuditLog(
+      {
+        ...comment,
+        entityType: 'productRequestAdminComment',
+        action: 'productRequest.comment.created',
+      },
+      'owner'
+    )
+  );
 });

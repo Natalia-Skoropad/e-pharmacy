@@ -19,6 +19,7 @@ import type {
 
 import {
   buildExactAuditScopeFilter,
+  buildAdminAuditVisibilityFilter,
   type ExactAuditScope,
 } from './admin-audit-filters';
 
@@ -31,10 +32,10 @@ export async function listAdminAuditActorsService(
   // profiles using the same global audit context as /admin/settings/activity,
   // so role, photo and status don't depend on which action was logged here.
   const scopedActorIds = exactScope
-    ? await AdminAuditLog.distinct(
-        'actorUserId',
-        buildExactAuditScopeFilter(exactScope)
-      )
+    ? await AdminAuditLog.distinct('actorUserId', {
+        ...buildAdminAuditVisibilityFilter(),
+        ...buildExactAuditScopeFilter(exactScope),
+      })
     : null;
 
   if (scopedActorIds && scopedActorIds.length === 0) return { items: [] };
@@ -53,9 +54,12 @@ export async function listAdminAuditActorsService(
       status: 'new' | 'active' | 'blocked';
     };
   }>([
-    ...(scopedActorIds
-      ? [{ $match: { actorUserId: { $in: scopedActorIds } } }]
-      : []),
+    {
+      $match: {
+        ...buildAdminAuditVisibilityFilter(),
+        ...(scopedActorIds ? { actorUserId: { $in: scopedActorIds } } : {}),
+      },
+    },
     {
       $group: {
         _id: '$actorUserId',
@@ -189,14 +193,62 @@ export async function listAdminAuditActorsService(
     status: user.status,
   }));
 
-  return { items };
+  if (!exactScope) return { items };
+
+  const resolvedIds = new Set(items.map((actor) => actor.id));
+
+  const missingIds = (scopedActorIds ?? []).filter(
+    (id) => !resolvedIds.has(String(id))
+  );
+
+  const snapshots = missingIds.length
+    ? await AdminAuditLog.aggregate<{ _id: Types.ObjectId; name: string }>([
+        {
+          $match: {
+            ...buildAdminAuditVisibilityFilter(),
+            $and: [
+              buildExactAuditScopeFilter(exactScope),
+              { actorUserId: { $in: missingIds } },
+            ],
+          },
+        },
+        { $sort: { createdAt: -1, _id: -1 } },
+        {
+          $group: {
+            _id: '$actorUserId',
+            name: { $first: '$actorNameSnapshot' },
+          },
+        },
+      ])
+    : [];
+
+  return {
+    items,
+
+    historicalActors: snapshots.map((actor) => ({
+      id: String(actor._id),
+      name: actor.name || 'Account',
+    })),
+  };
 }
 
 //===============================================================
 
 export async function getAuditActorIdsByType(
-  actorType: AdminAuditActorType
+  actorType: AdminAuditActorType,
+  groupPharmacyActors = false
 ): Promise<Types.ObjectId[]> {
+  if (actorType === ADMIN_AUDIT_ACTOR_TYPES.CLIENT) {
+    return User.find({ role: USER_ROLES.CLIENT }).distinct('_id');
+  }
+
+  if (
+    groupPharmacyActors &&
+    actorType === ADMIN_AUDIT_ACTOR_TYPES.PHARMACY_EMPLOYEE
+  ) {
+    return User.find({ role: USER_ROLES.PHARMACY }).distinct('_id');
+  }
+
   if (actorType === ADMIN_AUDIT_ACTOR_TYPES.EMPLOYEE) {
     return User.find({ role: USER_ROLES.ADMIN }).distinct('_id');
   }
@@ -207,6 +259,8 @@ export async function getAuditActorIdsByType(
     Pharmacy.distinct('ownerId'),
 
     AdminAuditLog.distinct('actorUserId', {
+      ...buildAdminAuditVisibilityFilter(),
+
       $or: [
         {
           entityType: {

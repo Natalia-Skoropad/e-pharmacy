@@ -10,6 +10,7 @@ import {
   PHARMACY_ROUTES,
   getOwnedPharmacyPath,
   getPharmacyOrderPath,
+  getPharmacyClientPath,
   getPharmacyRequestPath,
 } from '@/lib/routes';
 
@@ -37,7 +38,11 @@ const routes: Partial<Record<AdminAuditSection, string>> = {
 
 export const ownerActivityNavigation: AuditNavigation = {
   actorHref: (actor) =>
-    actor.actorType === 'pharmacyOwner' ? PHARMACY_ROUTES.PROFILE : null,
+    actor.actorType === 'pharmacyOwner'
+      ? PHARMACY_ROUTES.PROFILE
+      : actor.actorType === 'client' && isValidObjectId(actor.id)
+        ? getPharmacyClientPath(actor.id)
+        : null,
 
   sectionLocation: (item) => ({
     section: item.section,
@@ -57,6 +62,19 @@ export const ownerActivityNavigation: AuditNavigation = {
 
     if (entityType === 'position')
       return { ...location, href: PHARMACY_ROUTES.SETTINGS_POSITIONS };
+
+    if (
+      entityType === 'productRequestPharmacyComment' &&
+      item.scopeEntityType === 'productRequest' &&
+      item.scopeEntityId &&
+      isValidObjectId(item.scopeEntityId)
+    )
+      return {
+        section,
+        entityId: item.scopeEntityId,
+        label: 'Product request',
+        href: getPharmacyRequestPath(item.scopeEntityId),
+      };
 
     if (!isValidObjectId(entityId) || item.action.endsWith('.deleted'))
       return location;

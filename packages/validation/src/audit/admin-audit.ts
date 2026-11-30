@@ -36,6 +36,8 @@ export const ADMIN_AUDIT_ACTIONS = [
   'productRequest.deleted',
   'productRequest.comment.created',
   'productRequest.comment.deleted',
+  'productRequest.pharmacyComment.created',
+  'productRequest.pharmacyComment.deleted',
   'admin.platformOwner.granted',
   'admin.platformOwner.revoked',
   'adminEmployee.profile.updated',
@@ -71,6 +73,7 @@ export const ADMIN_AUDIT_ENTITY_TYPES = [
   'pharmacyOwnerComment',
   'productRequest',
   'productRequestAdminComment',
+  'productRequestPharmacyComment',
   'adminAccess',
   'adminEmployee',
   'adminEmployeeDocument',
@@ -89,6 +92,7 @@ export const ADMIN_AUDIT_ACTOR_TYPES = [
   'employee',
   'pharmacyOwner',
   'pharmacyEmployee',
+  'client',
 ] as const;
 
 export type AdminAuditActorType = (typeof ADMIN_AUDIT_ACTOR_TYPES)[number];
@@ -136,13 +140,16 @@ export type AdminAuditActor = Readonly<{
   email: string;
   phone: string;
   pictureUrl?: string;
-  role: 'admin' | 'pharmacy';
+  role: 'admin' | 'pharmacy' | 'client';
   actorType: AdminAuditActorType;
   status: 'new' | 'active' | 'blocked';
 }>;
 
+//===================================================================
+
 export type AdminAuditActorsResponse = Readonly<{
   items: readonly AdminAuditActor[];
+  historicalActors?: readonly Readonly<{ id: string; name: string }>[];
 }>;
 
 //===================================================================
@@ -393,9 +400,12 @@ function parseAuditActor(value: unknown): AdminAuditActor {
     (value.pictureUrl != null && typeof value.pictureUrl !== 'string') ||
     // Actor options must never accept or retain private address data.
     Object.hasOwn(value, 'address') ||
-    (value.role !== 'admin' && value.role !== 'pharmacy') ||
+    (value.role !== 'admin' &&
+      value.role !== 'pharmacy' &&
+      value.role !== 'client') ||
     !isAdminAuditActorType(value.actorType) ||
     (value.role === 'admin' && value.actorType !== 'employee') ||
+    (value.role === 'client' && value.actorType !== 'client') ||
     (value.role === 'pharmacy' &&
       value.actorType !== 'pharmacyOwner' &&
       value.actorType !== 'pharmacyEmployee') ||
@@ -431,7 +441,25 @@ export function parseAdminAuditActorsResponse(
     throw new TypeError('Invalid audit actors response.');
   }
 
-  return { items: value.items.map(parseAuditActor) };
+  const items = value.items.map(parseAuditActor);
+
+  if (value.historicalActors === undefined) return { items };
+
+  if (!Array.isArray(value.historicalActors))
+    throw new TypeError('Invalid historical audit actors.');
+
+  const historicalActors = value.historicalActors.map((actor: unknown) => {
+    if (
+      !isRecord(actor) ||
+      typeof actor.id !== 'string' ||
+      typeof actor.name !== 'string'
+    )
+      throw new TypeError('Invalid historical audit actor.');
+
+    return { id: actor.id, name: actor.name };
+  });
+
+  return { items, historicalActors };
 }
 
 //===================================================================

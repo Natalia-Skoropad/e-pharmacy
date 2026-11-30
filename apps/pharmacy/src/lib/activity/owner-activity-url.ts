@@ -38,7 +38,17 @@ export function parseOwnerActivityUrl(
     }
   }
 
-  return { ...filters, ownerUserId: '', pharmacyId };
+  return {
+    ...filters,
+
+    ownerUserId: '',
+    pharmacyId,
+
+    actorType:
+      filters.actorType === 'pharmacyOwner'
+        ? 'pharmacyEmployee'
+        : filters.actorType,
+  };
 }
 
 //===================================================================
@@ -48,7 +58,7 @@ export function buildOwnerActivityUrl(state: OwnerActivityUrlState): string {
     ? `${PHARMACY_ROUTES.SETTINGS_ACTIVITY}/pharmacy-id-${state.pharmacyId.toLowerCase()}`
     : PHARMACY_ROUTES.SETTINGS_ACTIVITY;
 
-  return buildActivityUrl({ ...state, ownerUserId: '' }, basePath);
+  return buildActivityUrl({ ...state, ownerUserId: '' }, basePath, true);
 }
 
 //===================================================================
@@ -73,9 +83,22 @@ function normalizeScopedActivityState(
     pharmacyId: '',
     ownerUserId: '',
     section: state.section === section ? section : '',
-    action: state.action.startsWith(prefix) ? state.action : '',
+
+    action:
+      state.action.startsWith(prefix) &&
+      !state.action.startsWith('productRequest.comment.')
+        ? state.action
+        : '',
+
     changeType: section === 'orders' ? '' : state.changeType,
-    actorType: section === 'orders' ? '' : state.actorType,
+
+    actorType:
+      section === 'orders' ||
+      (section === 'productRequests' && state.actorType === 'client')
+        ? ''
+        : state.actorType === 'pharmacyOwner'
+          ? 'pharmacyEmployee'
+          : state.actorType,
   };
 }
 
@@ -97,6 +120,7 @@ export function buildScopedActivityUrl(
 ): string {
   return buildActivityUrl(
     normalizeScopedActivityState(state, section),
-    basePath
+    basePath,
+    section !== 'orders'
   );
 }

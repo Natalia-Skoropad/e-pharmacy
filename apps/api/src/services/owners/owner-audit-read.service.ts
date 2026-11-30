@@ -18,6 +18,8 @@ import type {
   OwnerAuditScopeQuery,
 } from '../../schemas/owners/owner-audit.schema';
 
+import { sharedPictureUrlSchema } from '../../schemas/shared/shared-validation.schema';
+
 import { httpError } from '../../utils/http/httpError';
 
 import {
@@ -133,11 +135,20 @@ async function authorizedScope(userId: string, query: OwnerAuditScopeQuery) {
       buildPharmacyAuditScopeFilter(query.pharmacyId)
     );
 
-  if (query.productRequestId)
+  if (query.productRequestId) {
+    const id = query.productRequestId.toLowerCase();
+
     filters.push({
-      entityType: 'productRequest',
-      entityId: query.productRequestId.toLowerCase(),
+      $or: [
+        { entityType: 'productRequest', entityId: id },
+        {
+          entityType: 'productRequestPharmacyComment',
+          scopeEntityType: 'productRequest',
+          scopeEntityId: id,
+        },
+      ],
     });
+  }
 
   return { $and: filters };
 }
@@ -157,12 +168,19 @@ async function scopedActors(scope: Record<string, unknown>, ownerId: string) {
   const users = await User.find({
     _id: { $in: actors.map((actor) => actor._id) },
   })
-    .select('_id role status')
-    .lean<Array<{ _id: Types.ObjectId; role: string; status: string }>>();
+    .select('_id role status pictureUrl')
+    .lean<
+      Array<{
+        _id: Types.ObjectId;
+        role: string;
+        status: string;
+        pictureUrl?: string;
+      }>
+    >();
 
   const userMap = new Map(users.map((user) => [String(user._id), user]));
 
-  return actors
+  const items = actors
     .flatMap((actor) => {
       const id = String(actor._id);
       const user = userMap.get(id);
@@ -171,7 +189,9 @@ async function scopedActors(scope: Record<string, unknown>, ownerId: string) {
       // Never invent a role or status to satisfy the actor DTO.
       if (
         !user ||
-        (user.role !== USER_ROLES.ADMIN && user.role !== USER_ROLES.PHARMACY) ||
+        (user.role !== USER_ROLES.ADMIN &&
+          user.role !== USER_ROLES.PHARMACY &&
+          user.role !== USER_ROLES.CLIENT) ||
         ![USER_STATUSES.NEW, USER_STATUSES.ACTIVE, USER_STATUSES.BLOCKED].some(
           (status) => status === user.status
         )
@@ -181,9 +201,11 @@ async function scopedActors(scope: Record<string, unknown>, ownerId: string) {
       const actorType =
         user.role === USER_ROLES.ADMIN
           ? 'employee'
-          : id === ownerId
-            ? 'pharmacyOwner'
-            : 'pharmacyEmployee';
+          : user.role === USER_ROLES.CLIENT
+            ? 'client'
+            : id === ownerId
+              ? 'pharmacyOwner'
+              : 'pharmacyEmployee';
 
       const name =
         typeof actor.name === 'string' && actor.name.trim()
@@ -197,10 +219,32 @@ async function scopedActors(scope: Record<string, unknown>, ownerId: string) {
           role: user.role,
           actorType,
           status: user.status,
+
+          ...(user.pictureUrl &&
+          sharedPictureUrlSchema.safeParse(user.pictureUrl).success
+            ? { pictureUrl: user.pictureUrl }
+            : {}),
         },
       ];
     })
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+
+  const resolvedIds = new Set(items.map((actor) => actor.id));
+
+  const historicalActors = actors
+    .filter((actor) => !resolvedIds.has(String(actor._id)))
+    .map((actor) => ({
+      id: String(actor._id),
+
+      name:
+        typeof actor.name === 'string' &&
+        actor.name.trim() &&
+        !actor.name.includes('@')
+          ? actor.name
+          : 'Account',
+    }));
+
+  return { items, historicalActors };
 }
 
 //===================================================================
@@ -211,7 +255,7 @@ export async function listOwnerAuditActorsService(
 ) {
   const scope = await authorizedScope(userId, query);
 
-  return { items: await scopedActors(scope, userId.toLowerCase()) };
+  return scopedActors(scope, userId.toLowerCase());
 }
 
 //===================================================================
@@ -239,12 +283,16 @@ export async function listOwnerAuditLogsService(
     filters.push({ actorUserId: new Types.ObjectId(query.actorUserId) });
 
   if (query.actorType) {
-    const actors = await scopedActors(scope, userId.toLowerCase());
+    const { items: actors } = await scopedActors(scope, userId.toLowerCase());
 
     filters.push({
       actorUserId: {
         $in: actors
-          .filter((actor) => actor.actorType === query.actorType)
+          .filter((actor) =>
+            query.actorType === 'pharmacyEmployee'
+              ? actor.role === USER_ROLES.PHARMACY
+              : actor.actorType === query.actorType
+          )
           .map((actor) => new Types.ObjectId(actor.id)),
       },
     });

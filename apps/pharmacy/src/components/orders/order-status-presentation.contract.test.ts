@@ -160,10 +160,20 @@ test('product requests align status copy with metadata and expose rejection reas
 
   assert.match(
     history,
-    /entry\.status === 'rejected' && request\.rejectionReason/
+    /<ScopedOwnerActivity[^>]*productRequestId=\{requestId\}/
   );
 
-  assert.match(history, /Rejection reason:/);
+  assert.doesNotMatch(history, /Recorded status history|historyList/);
+
+  const auditModal = await readFile(
+    path.resolve(
+      CURRENT_DIR,
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/AuditDetailsModal.tsx'
+    ),
+    'utf8'
+  );
+
+  assert.match(auditModal, /details\.reason/);
 });
 
 //===================================================================

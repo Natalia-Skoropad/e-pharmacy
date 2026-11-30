@@ -26,6 +26,7 @@ import {
   type AdminAuditActorType,
   type AdminAuditSection,
   getAdminAuditDisplayType,
+  getAdminAuditActorTypeLabel,
   getAdminAuditChangeTone,
   getAdminAuditFieldLabel,
   getProductRequestAuditFieldLabels,
@@ -139,8 +140,10 @@ type ActivityHistoryViewProps = Readonly<{
   pharmacyScoped?: boolean;
   productRequestScoped?: boolean;
   showOwnerSearch?: boolean;
+  unifiedActorSearch?: boolean;
   employeeActorType?: AdminAuditActorType;
   historicalActorOptions?: readonly SearchableSelectOption<string>[];
+  unavailableActors?: readonly Readonly<{ id: string; name: string }>[];
   historicalActorPhotos?: Readonly<Record<string, string | undefined>>;
   extraSearch?: ReactNode;
   ownerSearchScopeId?: string;
@@ -192,8 +195,10 @@ export function ActivityHistoryView({
   pharmacyScoped = false,
   productRequestScoped = false,
   showOwnerSearch = true,
+  unifiedActorSearch = false,
   employeeActorType = 'employee',
   historicalActorOptions,
+  unavailableActors,
   historicalActorPhotos,
   extraSearch,
   ownerSearchScopeId,
@@ -240,6 +245,51 @@ export function ActivityHistoryView({
   const employeeOptions = useMemo(
     () => createEmployeeOptions(actors, employeeActorType),
     [actors, employeeActorType]
+  );
+
+  const changedByOptions = useMemo<Array<SearchableSelectOption<string>>>(
+    () => [
+      { value: '', label: 'All authors' },
+
+      ...actors.map((actor) => ({
+        value: actor.id,
+        label: `${actor.name} (${getAdminAuditActorTypeLabel(actor.actorType)})`,
+
+        leading: (
+          <TableImagePreview
+            src={actor.pictureUrl}
+            alt={`${actor.name} photo`}
+            fallback={formatInitials(actor.name, 'A')}
+            size={30}
+          />
+        ),
+
+        searchText: [
+          actor.id,
+          getAdminAuditActorTypeLabel(actor.actorType),
+
+          ...(cabinetLabel === 'Admin' ? [actor.email, actor.phone] : []),
+        ]
+          .filter(Boolean)
+          .join(' '),
+      })),
+
+      ...(unavailableActors ?? []).map((actor) => ({
+        value: actor.id,
+        label: `${actor.name} (Account unavailable)`,
+
+        leading: (
+          <TableImagePreview
+            alt={`${actor.name} photo`}
+            fallback={formatInitials(actor.name, 'A')}
+            size={30}
+          />
+        ),
+
+        searchText: actor.id,
+      })),
+    ],
+    [actors, cabinetLabel, unavailableActors]
   );
 
   const ownerOptions = useMemo(
@@ -476,9 +526,11 @@ export function ActivityHistoryView({
                     },
                     {
                       title: 'Find the records you need',
-                      description: showOwnerSearch
-                        ? 'Search separately by employee or pharmacy owner, then narrow the history by actor type, date, change type, or Admin Cabinet section.'
-                        : 'Search by employee or select a pharmacy, then narrow the history by actor type, date, change type, or section.',
+                      description: unifiedActorSearch
+                        ? 'Search by author or select a pharmacy, then narrow the history by actor type, date, change type, or section.'
+                        : showOwnerSearch
+                          ? 'Search separately by employee or pharmacy owner, then narrow the history by actor type, date, change type, or Admin Cabinet section.'
+                          : 'Search by employee or select a pharmacy, then narrow the history by actor type, date, change type, or section.',
                       icon: <ListFilter size={17} aria-hidden="true" />,
                     },
                   ]}
@@ -507,54 +559,93 @@ export function ActivityHistoryView({
         </h2>
 
         <div
-          className={`${css.searchGrid} ${!showOwnerSearch && !extraSearch ? css.singleSearchGrid : ''}`}
+          className={`${css.searchGrid} ${(unifiedActorSearch || !showOwnerSearch) && !extraSearch ? css.singleSearchGrid : ''}`}
         >
-          <SearchableSelect
-            id="activity-employee-search"
-            label={
-              historicalActorOptions ? 'Search by actor' : 'Search by employee'
-            }
-            labelAccessory={
-              historicalActorOptions ? undefined : (
+          {unifiedActorSearch ? (
+            <SearchableSelect
+              id="activity-changed-by-search"
+              label="Changed by"
+              labelAccessory={
                 <InfoTooltip
-                  label="Employee search help"
-                  title="Employee search"
+                  label="Changed by search help"
+                  title="Changed by search"
                   icon={<UsersRound size={20} aria-hidden="true" />}
                   items={[
                     {
                       title: 'Search fields',
-
                       description:
-                        cabinetLabel === 'Pharmacy'
-                          ? 'Search by pharmacy employee name or ID.'
-                          : 'Search by employee name, ID, email, or phone number.',
-
+                        cabinetLabel === 'Admin'
+                          ? 'Search by author name, ID, role, email, or phone number. Only authors with recorded changes in this history are listed.'
+                          : 'Search by author name, ID, or role. Only authors with recorded changes in this history are listed.',
                       icon: <Search size={17} aria-hidden="true" />,
                     },
                   ]}
                 />
-              )
-            }
-            value={filters.employeeUserId}
-            options={
-              historicalActorOptions
-                ? [...historicalActorOptions]
-                : employeeOptions
-            }
-            placeholder={
-              cabinetLabel === 'Pharmacy'
-                ? 'Name or ID'
-                : 'Name, ID, email, or phone'
-            }
-            emptyMessage={
-              historicalActorOptions ? 'No actors found' : 'No employees found'
-            }
-            isActive={Boolean(filters.employeeUserId)}
-            isLoading={areActorsLoading}
-            onChange={updateEmployee}
-          />
+              }
+              value={filters.employeeUserId || filters.ownerUserId}
+              options={changedByOptions}
+              placeholder={
+                cabinetLabel === 'Admin'
+                  ? 'Name, ID, role, email, or phone'
+                  : 'Name, ID, or role'
+              }
+              emptyMessage="No authors found"
+              isActive={Boolean(filters.employeeUserId || filters.ownerUserId)}
+              isLoading={areActorsLoading}
+              onChange={updateEmployee}
+            />
+          ) : (
+            <SearchableSelect
+              id="activity-employee-search"
+              label={
+                historicalActorOptions
+                  ? 'Search by actor'
+                  : 'Search by employee'
+              }
+              labelAccessory={
+                historicalActorOptions ? undefined : (
+                  <InfoTooltip
+                    label="Employee search help"
+                    title="Employee search"
+                    icon={<UsersRound size={20} aria-hidden="true" />}
+                    items={[
+                      {
+                        title: 'Search fields',
 
-          {showOwnerSearch ? (
+                        description:
+                          cabinetLabel === 'Pharmacy'
+                            ? 'Search by pharmacy employee name or ID.'
+                            : 'Search by employee name, ID, email, or phone number.',
+
+                        icon: <Search size={17} aria-hidden="true" />,
+                      },
+                    ]}
+                  />
+                )
+              }
+              value={filters.employeeUserId}
+              options={
+                historicalActorOptions
+                  ? [...historicalActorOptions]
+                  : employeeOptions
+              }
+              placeholder={
+                cabinetLabel === 'Pharmacy'
+                  ? 'Name or ID'
+                  : 'Name, ID, email, or phone'
+              }
+              emptyMessage={
+                historicalActorOptions
+                  ? 'No actors found'
+                  : 'No employees found'
+              }
+              isActive={Boolean(filters.employeeUserId)}
+              isLoading={areActorsLoading}
+              onChange={updateEmployee}
+            />
+          )}
+
+          {showOwnerSearch && !unifiedActorSearch ? (
             <SearchableSelect
               id="activity-owner-search"
               label="Search by pharmacy owner"
@@ -679,12 +770,14 @@ export function ActivityHistoryView({
           filters={filters}
           pharmacyScoped={pharmacyScoped}
           productRequestScoped={productRequestScoped}
+          cabinetLabel={cabinetLabel}
           hasActiveFilters={hasFilters}
           minDate={data?.earliestCreatedAt ?? undefined}
           availableActions={availableActions}
           availableSections={availableSections}
           availableActorTypes={availableActorTypes}
           employeeActorType={employeeActorType}
+          unifiedActorSearch={unifiedActorSearch}
           sectionLabel={sectionLabel}
           onChange={updateFilters}
           onClose={() => setIsFiltersOpen(false)}

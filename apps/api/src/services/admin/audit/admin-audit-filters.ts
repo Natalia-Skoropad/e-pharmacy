@@ -9,6 +9,25 @@ import {
 
 //===============================================================
 
+// Private Pharmacy comments must not enter Admin list, detail or actor queries.
+export function buildAdminAuditVisibilityFilter(): Record<string, unknown> {
+  return {
+    $nor: [
+      { entityType: ADMIN_AUDIT_ENTITY_TYPES.PRODUCT_REQUEST_PHARMACY_COMMENT },
+      {
+        action: {
+          $in: [
+            'productRequest.pharmacyComment.created',
+            'productRequest.pharmacyComment.deleted',
+          ],
+        },
+      },
+    ],
+  };
+}
+
+//===============================================================
+
 export function startOfUtcDay(value: string): Date {
   return new Date(`${value}T00:00:00.000Z`);
 }

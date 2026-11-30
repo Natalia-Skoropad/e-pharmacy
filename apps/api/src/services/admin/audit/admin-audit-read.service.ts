@@ -37,6 +37,7 @@ import {
 
 import {
   applyAuditSectionFilter,
+  buildAdminAuditVisibilityFilter,
   buildExactAuditScopeFilter,
   type ExactAuditScope,
   endOfUtcDay,
@@ -59,7 +60,7 @@ export async function listAdminAuditLogsService(
   query: AdminAuditListQuery,
   exactScope?: AuditListScope
 ): Promise<AdminAuditListResponseDto> {
-  const filter: Record<string, unknown> = {};
+  const filter: Record<string, unknown> = buildAdminAuditVisibilityFilter();
 
   if (query.action) {
     filter.action = { $in: getStoredAdminAuditActionValues(query.action) };
@@ -98,7 +99,10 @@ export async function listAdminAuditLogsService(
   if (query.scopeEntityId) filter.scopeEntityId = query.scopeEntityId;
 
   if (query.actorType) {
-    const actorIds = await getAuditActorIdsByType(query.actorType);
+    const actorIds = await getAuditActorIdsByType(
+      query.actorType,
+      Boolean(exactScope && 'productRequestId' in exactScope)
+    );
 
     if (query.actorUserId) {
       const actorUserId = new Types.ObjectId(query.actorUserId);
@@ -134,9 +138,10 @@ export async function listAdminAuditLogsService(
 
   // Keep the calendar bounds and action facets scoped to the selected owner,
   // but independent of pagination and the currently selected filters.
-  const scopeFilter: Record<string, unknown> = exactPharmacyFilter
-    ? { $and: [exactPharmacyFilter] }
-    : {};
+  const scopeFilter: Record<string, unknown> = {
+    ...buildAdminAuditVisibilityFilter(),
+    ...(exactPharmacyFilter ? { $and: [exactPharmacyFilter] } : {}),
+  };
 
   if (query.scopeEntityType)
     scopeFilter.scopeEntityType = query.scopeEntityType;
@@ -203,6 +208,7 @@ export async function getAdminAuditLogService(
 
   const auditLog = await AdminAuditLog.findOne({
     _id: new Types.ObjectId(auditLogId),
+    ...buildAdminAuditVisibilityFilter(),
     ...(exactScope ? buildExactAuditScopeFilter(exactScope) : {}),
   }).lean<LeanAuditLog | null>();
 

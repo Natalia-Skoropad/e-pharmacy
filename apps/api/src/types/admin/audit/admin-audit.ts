@@ -45,14 +45,19 @@ export type AdminAuditActorDto = Readonly<{
   email: string;
   phone: string;
   pictureUrl?: string;
-  role: 'admin' | 'pharmacy';
+  role: 'admin' | 'pharmacy' | 'client';
   actorType: AdminAuditActorType;
   status: 'new' | 'active' | 'blocked';
 }>;
 
+//===============================================================
+
 export type AdminAuditActorsResponseDto = Readonly<{
   items: readonly AdminAuditActorDto[];
+  historicalActors?: readonly Readonly<{ id: string; name: string }>[];
 }>;
+
+//===============================================================
 
 export type AdminAuditListItemDto = Readonly<{
   id: string;
@@ -74,6 +79,8 @@ export type AdminAuditListItemDto = Readonly<{
   createdAt: string;
 }>;
 
+//===============================================================
+
 export type AdminAuditListResponseDto = Readonly<{
   items: readonly AdminAuditListItemDto[];
   page: number;
@@ -84,6 +91,8 @@ export type AdminAuditListResponseDto = Readonly<{
   availableActions: readonly AdminAuditAction[];
   availableSections: readonly AdminAuditSection[];
 }>;
+
+//===============================================================
 
 export type AdminAuditDetailsDto = AdminAuditListItemDto &
   Readonly<{

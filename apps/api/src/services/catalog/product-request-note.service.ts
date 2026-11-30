@@ -1,4 +1,10 @@
-import { Types } from 'mongoose';
+import mongoose, { Types, type ClientSession } from 'mongoose';
+
+import {
+  ADMIN_AUDIT_ACTIONS,
+  ADMIN_AUDIT_ENTITY_TYPES,
+  ADMIN_AUDIT_SECTIONS,
+} from '../../constants/admin/audit/admin-audit';
 
 import { USER_ROLES } from '../../constants/auth/auth';
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
@@ -13,6 +19,8 @@ import type { PharmacyInternalNotesActor } from '../pharmacies/pharmacy-membersh
 import { httpError } from '../../utils/http/httpError';
 import { hasMongoDuplicateKeyCode } from '../../utils/database/mongoError';
 
+import { appendAdminAuditLog } from '../admin/audit/admin-audit-write.service';
+
 import { getProductRequestOwnerScope } from './product-request-access';
 
 //===============================================================
@@ -20,7 +28,8 @@ import { getProductRequestOwnerScope } from './product-request-access';
 async function resolveScope(
   actor: PharmacyInternalNotesActor,
   requestId: string,
-  mutate: boolean
+  mutate: boolean,
+  session?: ClientSession
 ) {
   if (
     actor.role !== USER_ROLES.PHARMACY ||
@@ -37,6 +46,7 @@ async function resolveScope(
     ...owner.filter,
   })
     .select('status reviewState')
+    .session(session ?? null)
     .lean<{ status: string; reviewState?: string } | null>();
 
   if (!request)
@@ -144,7 +154,8 @@ export async function getOwnerProductRequestNotesService(
 export async function createOwnerProductRequestNoteService(
   actor: PharmacyInternalNotesActor,
   requestId: string,
-  input: CreatePharmacyNoteInput
+  input: CreatePharmacyNoteInput,
+  auditRequestId: string
 ) {
   const { ownerId, requestObjectId } = await resolveScope(
     actor,
@@ -177,16 +188,57 @@ export async function createOwnerProductRequestNoteService(
     .select('name email pictureUrl')
     .lean<{ name?: string; email?: string; pictureUrl?: string } | null>();
 
-  try {
-    const note = await PharmacyNote.create({
-      ...replayFilter,
-      text,
+  await PharmacyNote.init();
 
-      authorDisplayName:
-        author?.name?.trim() || author?.email?.trim() || 'Pharmacy owner',
+  const session = await mongoose.startSession();
+
+  try {
+    const result = await session.withTransaction(async () => {
+      await resolveScope(actor, requestId, true, session);
+
+      const replay = await PharmacyNote.findOne(replayFilter)
+        .session(session)
+        .lean<LeanNote | null>();
+
+      if (replay) {
+        if (replay.text !== text)
+          throw httpError(
+            HTTP_STATUS.CONFLICT,
+            'Comment key was already used.'
+          );
+
+        return serialize(replay, author?.pictureUrl);
+      }
+
+      const [note] = await PharmacyNote.create(
+        [
+          {
+            ...replayFilter,
+            text,
+            authorDisplayName:
+              author?.name?.trim() || author?.email?.trim() || 'Pharmacy owner',
+          },
+        ],
+        { session }
+      );
+
+      await appendPharmacyCommentAudit(
+        actor.id,
+        String(ownerId),
+        String(requestObjectId),
+        note,
+        true,
+        auditRequestId,
+        session
+      );
+
+      return serialize(note, author?.pictureUrl);
     });
 
-    return { note: serialize(note, author?.pictureUrl) };
+    if (!result)
+      throw new Error('Product request note transaction did not commit.');
+
+    return { note: result };
   } catch (error) {
     if (!hasMongoDuplicateKeyCode(error)) throw error;
 
@@ -200,6 +252,8 @@ export async function createOwnerProductRequestNoteService(
       throw httpError(HTTP_STATUS.CONFLICT, 'Comment key was already used.');
 
     return { note: serialize(replay) };
+  } finally {
+    await session.endSession();
   }
 }
 
@@ -208,16 +262,88 @@ export async function createOwnerProductRequestNoteService(
 export async function deleteOwnerProductRequestNoteService(
   actor: PharmacyInternalNotesActor,
   requestId: string,
-  noteId: string
+  noteId: string,
+  auditRequestId: string
 ) {
-  const { filter } = await resolveScope(actor, requestId, true);
+  const session = await mongoose.startSession();
 
-  const removed = await PharmacyNote.findOneAndDelete({
-    _id: noteId,
-    ...filter,
+  try {
+    await session.withTransaction(async () => {
+      const { filter, ownerId, requestObjectId } = await resolveScope(
+        actor,
+        requestId,
+        true,
+        session
+      );
+
+      const removed = await PharmacyNote.findOneAndDelete(
+        {
+          _id: noteId,
+          ...filter,
+        },
+        { session }
+      );
+
+      if (!removed)
+        throw httpError(HTTP_STATUS.NOT_FOUND, 'Comment not found.');
+
+      await appendPharmacyCommentAudit(
+        actor.id,
+        String(ownerId),
+        String(requestObjectId),
+        removed,
+        false,
+        auditRequestId,
+        session
+      );
+    });
+
+    return { message: 'Comment deleted successfully.' };
+  } finally {
+    await session.endSession();
+  }
+}
+
+//===============================================================
+
+// Private Pharmacy comments have a distinct entity/action contract. Persist
+// ownership and the exact request scope so deleted notes stay auditable.
+async function appendPharmacyCommentAudit(
+  actorId: string,
+  ownerId: string,
+  requestId: string,
+  note: LeanNote,
+  created: boolean,
+  auditRequestId: string,
+  session: ClientSession
+) {
+  const metadata = {
+    exists: true,
+    ownerUserId: ownerId,
+    productRequestId: requestId,
+    createdBy: String(note.createdBy),
+    authorName: note.authorDisplayName || 'Pharmacy owner',
+    text: note.text,
+    createdAt: note.createdAt.toISOString(),
+  };
+
+  await appendAdminAuditLog({
+    actorUserId: actorId,
+
+    action: created
+      ? ADMIN_AUDIT_ACTIONS.PRODUCT_REQUEST_PHARMACY_COMMENT_CREATED
+      : ADMIN_AUDIT_ACTIONS.PRODUCT_REQUEST_PHARMACY_COMMENT_DELETED,
+
+    section: ADMIN_AUDIT_SECTIONS.PRODUCT_REQUESTS,
+    entityType: ADMIN_AUDIT_ENTITY_TYPES.PRODUCT_REQUEST_PHARMACY_COMMENT,
+    entityId: String(note._id),
+    entityLabel: 'Product request Pharmacy comment',
+    scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES.PRODUCT_REQUEST,
+    scopeEntityId: requestId,
+    before: created ? { exists: false } : metadata,
+    after: created ? metadata : { exists: false },
+    changedFields: Object.keys(metadata),
+    requestId: auditRequestId,
+    session,
   });
-
-  if (!removed) throw httpError(HTTP_STATUS.NOT_FOUND, 'Comment not found.');
-
-  return { message: 'Comment deleted successfully.' };
 }

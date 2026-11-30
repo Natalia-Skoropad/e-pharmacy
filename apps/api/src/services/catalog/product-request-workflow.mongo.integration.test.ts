@@ -28,6 +28,17 @@ import {
   getAdminAuditLogService,
 } from '../admin/audit/admin-audit-read.service';
 
+import {
+  createOwnerProductRequestNoteService,
+  deleteOwnerProductRequestNoteService,
+  getOwnerProductRequestNotesService,
+} from './product-request-note.service';
+
+import {
+  listOwnerAuditLogsService,
+  getOwnerAuditLogService,
+} from '../owners/owner-audit-read.service';
+
 import type { HttpError } from '../../types/http/errors';
 
 import {
@@ -416,6 +427,162 @@ test(
 
           assert.equal(activity.total, 3);
 
+          const actor = { id: String(ownerA), role: 'pharmacy' as const };
+
+          const inputNote = {
+            text: 'Private Pharmacy note',
+            clientRequestId: randomUUID(),
+          };
+
+          const createdNote = await createOwnerProductRequestNoteService(
+            actor,
+            id,
+            inputNote,
+            randomUUID()
+          );
+
+          const replayedNote = await createOwnerProductRequestNoteService(
+            actor,
+            id,
+            inputNote,
+            randomUUID()
+          );
+
+          assert.equal(replayedNote.note.id, createdNote.note.id);
+
+          assert.deepEqual(
+            (
+              await getOwnerProductRequestNotesService(actor, id, 1, 20)
+            ).items.map((note) => note.text),
+            ['Private Pharmacy note']
+          );
+
+          assert.deepEqual(
+            (await listProductRequestAdminCommentsService(id)).map(
+              (note) => note.text
+            ),
+            ['Admin only note']
+          );
+
+          await deleteOwnerProductRequestNoteService(
+            actor,
+            id,
+            createdNote.note.id,
+            randomUUID()
+          );
+
+          assert.equal(
+            (await getOwnerProductRequestNotesService(actor, id, 1, 20)).total,
+            0
+          );
+
+          const ownerScope = { productRequestId: id };
+
+          const ownerLogs = await listOwnerAuditLogsService(String(ownerA), {
+            ...ownerScope,
+            page: 1,
+            perPage: 20,
+          });
+
+          const ownerCommentActions = [
+            'productRequest.pharmacyComment.created',
+            'productRequest.pharmacyComment.deleted',
+          ] as const;
+
+          assert.equal(ownerLogs.total, 4);
+
+          for (const action of ownerCommentActions) {
+            assert.ok(ownerLogs.availableActions.includes(action));
+
+            const filtered = await listOwnerAuditLogsService(String(ownerA), {
+              ...ownerScope,
+              page: 1,
+              perPage: 20,
+              action,
+            });
+
+            assert.equal(filtered.total, 1);
+
+            const row = filtered.items[0]!;
+
+            const details = await getOwnerAuditLogService(
+              String(ownerA),
+              row.id,
+              ownerScope
+            );
+
+            assert.equal(
+              action.endsWith('.created')
+                ? details.after.text
+                : details.before.text,
+              'Private Pharmacy note'
+            );
+
+            await assert.rejects(() => getAdminAuditLogService(row.id));
+
+            await assert.rejects(() =>
+              getAdminAuditLogService(row.id, ownerScope)
+            );
+
+            await assert.rejects(() =>
+              getOwnerAuditLogService(String(ownerB), row.id, ownerScope)
+            );
+
+            await assert.rejects(() =>
+              getOwnerAuditLogService(String(ownerA), row.id, {
+                productRequestId: second.request.id,
+              })
+            );
+
+            assert.equal(
+              (
+                await listAdminAuditLogsService({
+                  page: 1,
+                  perPage: 20,
+                  action,
+                })
+              ).total,
+              0
+            );
+          }
+
+          const privateAdmin = activity.items.find(
+            (row) => row.action === 'productRequest.comment.created'
+          );
+
+          assert.ok(privateAdmin);
+
+          assert.ok(
+            !ownerLogs.availableActions.includes(
+              'productRequest.comment.created'
+            )
+          );
+
+          await assert.rejects(() =>
+            getOwnerAuditLogService(String(ownerA), privateAdmin.id, ownerScope)
+          );
+
+          assert.equal(
+            (
+              await listAdminAuditLogsService(
+                { page: 1, perPage: 20 },
+                ownerScope
+              )
+            ).total,
+            3
+          );
+
+          assert.equal(
+            (
+              await listOwnerAuditLogsService(String(ownerB), {
+                ...ownerScope,
+                page: 1,
+                perPage: 20,
+              })
+            ).total,
+            0
+          );
+
           const creation = activity.items.find(
             (item) => item.action === 'productRequest.created'
           );
@@ -485,6 +652,54 @@ test(
           );
 
           assert.equal(after.total, 4);
+
+          for (const action of [
+            'productRequest.comment.created',
+            'productRequest.comment.deleted',
+          ] as const) {
+            assert.ok(after.availableActions.includes(action));
+
+            assert.equal(
+              (
+                await listAdminAuditLogsService(
+                  { page: 1, perPage: 20, action },
+                  ownerScope
+                )
+              ).total,
+              1
+            );
+
+            assert.equal(
+              (
+                await listOwnerAuditLogsService(String(ownerA), {
+                  ...ownerScope,
+                  page: 1,
+                  perPage: 20,
+                  action,
+                })
+              ).total,
+              0
+            );
+          }
+
+          assert.ok(
+            after.availableActions.every(
+              (action) => !action.startsWith('productRequest.pharmacyComment.')
+            )
+          );
+
+          for (const action of ownerCommentActions) {
+            assert.equal(
+              (
+                await listOwnerAuditLogsService(String(ownerA), {
+                  page: 1,
+                  perPage: 20,
+                  action,
+                })
+              ).total,
+              1
+            );
+          }
         }
       );
 

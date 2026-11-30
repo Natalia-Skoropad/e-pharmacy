@@ -38,6 +38,13 @@ export const ADMIN_AUDIT_ACTIONS = {
   PRODUCT_REQUEST_DELETED: 'productRequest.deleted',
   PRODUCT_REQUEST_COMMENT_CREATED: 'productRequest.comment.created',
   PRODUCT_REQUEST_COMMENT_DELETED: 'productRequest.comment.deleted',
+
+  PRODUCT_REQUEST_PHARMACY_COMMENT_CREATED:
+    'productRequest.pharmacyComment.created',
+
+  PRODUCT_REQUEST_PHARMACY_COMMENT_DELETED:
+    'productRequest.pharmacyComment.deleted',
+
   PLATFORM_OWNER_GRANTED: 'admin.platformOwner.granted',
   PLATFORM_OWNER_REVOKED: 'admin.platformOwner.revoked',
   ADMIN_EMPLOYEE_PROFILE_UPDATED: 'adminEmployee.profile.updated',
@@ -127,6 +134,7 @@ export const ADMIN_AUDIT_ENTITY_TYPES = {
   PHARMACY_OWNER_COMMENT: 'pharmacyOwnerComment',
   PRODUCT_REQUEST: 'productRequest',
   PRODUCT_REQUEST_COMMENT: 'productRequestAdminComment',
+  PRODUCT_REQUEST_PHARMACY_COMMENT: 'productRequestPharmacyComment',
   ADMIN_ACCESS: 'adminAccess',
   ADMIN_EMPLOYEE: 'adminEmployee',
   ADMIN_EMPLOYEE_DOCUMENT: 'adminEmployeeDocument',
@@ -166,6 +174,7 @@ export const ADMIN_AUDIT_ACTOR_TYPES = {
   EMPLOYEE: 'employee',
   PHARMACY_OWNER: 'pharmacyOwner',
   PHARMACY_EMPLOYEE: 'pharmacyEmployee',
+  CLIENT: 'client',
 } as const;
 
 //===============================================================

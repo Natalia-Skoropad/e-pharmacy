@@ -36,6 +36,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   authorName: 'Comment author',
   createdAt: 'Creation date',
   createdByAdminUserId: 'Created by employee',
+  createdBy: 'Created by employee',
   ownerUserId: 'Pharmacy owner',
   hasPicture: 'Profile photo',
   exists: 'Record exists',

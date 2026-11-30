@@ -629,7 +629,7 @@ test('request comments and audit show a zero count while loading, without a dupl
 
 //===============================================================
 
-test('request activity change type requires the selected section and uses request icons', async () => {
+test('request activity change type is scoped automatically and includes private comment actions and request icons', async () => {
   const read = (path: string) =>
     readFile(new URL(path, import.meta.url), 'utf8');
 
@@ -647,7 +647,7 @@ test('request activity change type requires the selected section and uses reques
 
   assert.match(
     drawer,
-    /disabled=\{\s*productRequestScoped && filters\.section !== 'productRequests'\s*\}/
+    /productRequestScoped \? \([\s\S]*?value=\{filters\.action \|\| filters\.changeType\}/
   );
 
   for (const label of ['status', 'data']) {
@@ -665,8 +665,21 @@ test('request activity change type requires the selected section and uses reques
   );
 
   assert.match(
+    drawer,
+    /'productRequest\.comment\.created', 'productRequest\.comment\.deleted'/
+  );
+
+  assert.match(
+    drawer,
+    /'productRequest\.pharmacyComment\.created', 'productRequest\.pharmacyComment\.deleted'/
+  );
+
+  assert.match(drawer, /commentActions\.map/);
+  assert.match(route, /state\.action\.startsWith\('productRequest\.'\)/);
+
+  assert.match(
     route,
-    /state\.section === 'productRequests'[\s\S]*?section: '' as const,[\s\S]*?changeType: '' as const/
+    /!state\.action\.startsWith\('productRequest\.pharmacyComment\.'\)/
   );
 });
 

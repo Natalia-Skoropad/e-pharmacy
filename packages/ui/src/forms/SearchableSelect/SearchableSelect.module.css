@@ -295,7 +295,7 @@
 }
 
 /* Matches the shared soft-error notice used for document uploads.
-   The notice variant is opt-in for remote pharmacy/location selectors. */
+   Used by default for remote selector failures. */
 .loadMoreErrorNotice {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

@@ -9,6 +9,7 @@ import { type RowsPerPageValue } from '@e-pharmacy/ui/forms';
 import {
   type AuditNavigation,
   type AdminAuditActor,
+  type AdminAuditActorsResponse,
   type AdminAuditDetails,
   type AdminAuditListResponse,
   type AdminAuditQueryParams,
@@ -136,7 +137,25 @@ export function ActivityHistory({
   const [syncedInitialStateKey, setSyncedInitialStateKey] =
     useState(initialStateKey);
 
-  const [filters, setFilters] = useState<ActivityHistoryFilters>(initialState);
+  const scopedInitialFilters = scopeRequestId
+    ? {
+        ...initialState,
+
+        actorType:
+          initialState.actorType === 'pharmacyOwner'
+            ? ('pharmacyEmployee' as const)
+            : initialState.actorType === 'client'
+              ? ('' as const)
+              : initialState.actorType,
+
+        employeeUserId: initialState.employeeUserId || initialState.ownerUserId,
+        ownerUserId: '',
+      }
+    : initialState;
+
+  const [filters, setFilters] =
+    useState<ActivityHistoryFilters>(scopedInitialFilters);
+
   const [page, setPage] = useState(initialState.page);
 
   const [perPage, setPerPage] = useState<RowsPerPageValue>(
@@ -147,8 +166,28 @@ export function ActivityHistory({
   const [isLoading, setIsLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
   const [reloadVersion, setReloadVersion] = useState(0);
-  const [actors, setActors] = useState<readonly AdminAuditActor[]>([]);
-  const [areActorsLoading, setAreActorsLoading] = useState(true);
+
+  const actorScopeKey = JSON.stringify([
+    scopePharmacyId,
+    scopeRequestId,
+    reloadVersion,
+  ]);
+
+  const [actorResult, setActorResult] = useState<{
+    key: string;
+    data: AdminAuditActorsResponse | null;
+    error: string | null;
+  } | null>(null);
+
+  const scopedActorResult =
+    actorResult?.key === actorScopeKey ? actorResult : null;
+
+  const actors: readonly AdminAuditActor[] = useMemo(
+    () => scopedActorResult?.data?.items ?? [],
+    [scopedActorResult]
+  );
+
+  const areActorsLoading = !scopedActorResult;
   const [selectedAuditId, setSelectedAuditId] = useState<string | null>(null);
   const [details, setDetails] = useState<AdminAuditDetails | null>(null);
   const [isDetailsLoading, setIsDetailsLoading] = useState(false);
@@ -177,7 +216,7 @@ export function ActivityHistory({
   // This preserves the open filters drawer without a cascading effect update.
   if (syncedInitialStateKey !== initialStateKey) {
     setSyncedInitialStateKey(initialStateKey);
-    setFilters({ ...initialState });
+    setFilters(scopedInitialFilters);
     setPage(initialState.page);
     setPerPage(initialState.perPage);
 
@@ -192,14 +231,15 @@ export function ActivityHistory({
     nextPage: number,
     nextPerPage: RowsPerPageValue
   ) => {
-    const globalUrl = buildAdminActivityUrl({
-      ...nextFilters,
-
-      ownerUserId: nextFilters.ownerUserId,
-
-      page: nextPage,
-      perPage: nextPerPage,
-    });
+    const globalUrl = buildAdminActivityUrl(
+      {
+        ...nextFilters,
+        ownerUserId: nextFilters.ownerUserId,
+        page: nextPage,
+        perPage: nextPerPage,
+      },
+      Boolean(scopeRequestId)
+    );
 
     const filterSuffix = globalUrl.slice(ADMIN_ROUTES.SETTINGS_ACTIVITY.length);
 
@@ -230,7 +270,8 @@ export function ActivityHistory({
           : getAdminAuditActors({ signal: controller.signal })
     )
       .then((response) => {
-        if (!controller.signal.aborted) setActors(response.items);
+        if (!controller.signal.aborted)
+          setActorResult({ key: actorScopeKey, data: response, error: null });
       })
 
       .catch((error: unknown) => {
@@ -244,15 +285,15 @@ export function ActivityHistory({
           });
         }
 
-        setActors([]);
-      })
-
-      .finally(() => {
-        if (!controller.signal.aborted) setAreActorsLoading(false);
+        setActorResult({
+          key: actorScopeKey,
+          data: null,
+          error: getErrorMessage(error),
+        });
       });
 
     return () => controller.abort();
-  }, [scopePharmacyId, scopeRequestId]);
+  }, [scopePharmacyId, scopeRequestId, actorScopeKey]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -538,7 +579,7 @@ export function ActivityHistory({
       ownerUserId: '',
 
       actorType:
-        employeeUserId && filters.actorType !== 'employee'
+        employeeUserId && (scopeRequestId || filters.actorType !== 'employee')
           ? ''
           : filters.actorType,
     });
@@ -584,6 +625,10 @@ export function ActivityHistory({
       isScoped={Boolean(scopeOwnerId || scopePharmacyId || scopeRequestId)}
       pharmacyScoped={Boolean(scopePharmacyId)}
       productRequestScoped={Boolean(scopeRequestId)}
+      unifiedActorSearch={Boolean(scopeRequestId)}
+      availableActorTypes={
+        scopeRequestId ? ['pharmacyEmployee', 'employee'] : undefined
+      }
       ownerSearchScopeId={scopeOwnerId}
       filters={filters}
       perPage={perPage}
@@ -591,7 +636,9 @@ export function ActivityHistory({
       isLoading={isLoading}
       listError={listError}
       actors={actors}
+      unavailableActors={scopedActorResult?.data?.historicalActors}
       areActorsLoading={areActorsLoading}
+      actorError={scopedActorResult?.error}
       activeFiltersCount={activeFiltersCount}
       availableActions={
         scopeOwnerId || scopePharmacyId || scopeRequestId || filters.ownerUserId

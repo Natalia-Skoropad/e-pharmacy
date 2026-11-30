@@ -13,7 +13,6 @@ import {
 } from '@e-pharmacy/ui/cabinet';
 
 import type { RowsPerPageValue } from '@e-pharmacy/ui/forms';
-import { ADMIN_AUDIT_ACTOR_TYPES } from '@e-pharmacy/validation/audit';
 
 import {
   getOwnerAuditActors,
@@ -260,8 +259,7 @@ function OwnerActivityHistory({
     loadDetails
   );
 
-  // Only the signed-in owner's already-authorized photo is available here.
-  // Other actors use initials until an owner-visible photo endpoint exists.
+  // The scoped API supplies only actor identity and current avatar, never private contacts.
   const actors = useMemo(
     () =>
       (actorResult.data?.items ?? []).map((actor) =>
@@ -344,11 +342,7 @@ function OwnerActivityHistory({
     updateFilters({
       ...state,
       employeeUserId,
-
-      actorType:
-        employeeUserId && state.actorType !== 'pharmacyEmployee'
-          ? ''
-          : state.actorType,
+      actorType: employeeUserId ? '' : state.actorType,
     });
 
   const updatePharmacy = (pharmacyId: string) =>
@@ -390,6 +384,7 @@ function OwnerActivityHistory({
       pharmacyScoped={Boolean(pharmacyId)}
       productRequestScoped={Boolean(productRequestId)}
       showOwnerSearch={false}
+      unifiedActorSearch
       employeeActorType="pharmacyEmployee"
       extraSearch={
         isScoped ? undefined : (
@@ -409,12 +404,17 @@ function OwnerActivityHistory({
       isLoading={!accountId || list.loading}
       listError={list.error}
       actors={actors}
-      areActorsLoading={actorResult.loading}
+      unavailableActors={actorResult.data?.historicalActors}
+      areActorsLoading={!accountId || actorResult.loading}
       actorError={actorResult.error}
       activeFiltersCount={activeFiltersCount}
       availableActions={list.data?.availableActions ?? []}
       availableSections={list.data?.availableSections ?? []}
-      availableActorTypes={ADMIN_AUDIT_ACTOR_TYPES}
+      availableActorTypes={
+        productRequestId
+          ? ['pharmacyEmployee', 'employee']
+          : ['pharmacyEmployee', 'employee', 'client']
+      }
       sectionLabel={ownerActivitySectionLabel}
       selectedAuditId={selectedAuditId}
       details={details.data}

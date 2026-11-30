@@ -74,6 +74,11 @@ const actorSlugs = new Map(
 
 //===================================================================
 
+// Accept the old URL without changing the internal API actor enum.
+actorSlugs.set('admin-employee', 'employee');
+
+//===================================================================
+
 export function parseActivityUrl(
   segments: readonly string[] = []
 ): ActivityUrlState {
@@ -103,8 +108,13 @@ export function parseActivityUrl(
       const section = sectionSlugs.get(segment.slice('section-'.length));
 
       next.section = section === 'profile' ? 'employees' : (section ?? '');
-    } else if (segment.startsWith('employee-id-')) {
-      const id = segment.slice('employee-id-'.length);
+    } else if (
+      segment.startsWith('employee-id-') ||
+      segment.startsWith('actor-id-')
+    ) {
+      const id = segment.startsWith('actor-id-')
+        ? segment.slice('actor-id-'.length)
+        : segment.slice('employee-id-'.length);
 
       if (isValidObjectId(id)) next.employeeUserId = id;
     } else if (segment.startsWith('owner-id-')) {
@@ -133,7 +143,8 @@ export function parseActivityUrl(
 
 export function buildActivityUrl(
   state: ActivityUrlState,
-  basePath: string
+  basePath: string,
+  unifiedActorSearch = false
 ): string {
   const segments: string[] = [];
 
@@ -150,7 +161,7 @@ export function buildActivityUrl(
 
   if (state.actorType && ADMIN_AUDIT_ACTOR_TYPES.includes(state.actorType))
     segments.push(
-      `changed-by-${state.actorType.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`
+      `changed-by-${state.actorType === 'employee' ? 'admin-employee' : state.actorType.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`
     );
 
   if (state.section && ADMIN_AUDIT_SECTIONS.includes(state.section))
@@ -159,7 +170,9 @@ export function buildActivityUrl(
     );
 
   if (isValidObjectId(state.employeeUserId))
-    segments.push(`employee-id-${state.employeeUserId}`);
+    segments.push(
+      `${unifiedActorSearch ? 'actor' : 'employee'}-id-${state.employeeUserId}`
+    );
   else if (isValidObjectId(state.ownerUserId))
     segments.push(`owner-id-${state.ownerUserId}`);
 

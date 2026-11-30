@@ -92,6 +92,9 @@ test('select foundations expose safe option ids and complete navigation keys', a
     '../forms/SearchableSelect/SearchableSelect.tsx'
   );
 
+  assert.match(searchable, /loadMoreErrorVariant = 'notice'/);
+  assert.match(searchable, /loadMoreErrorText\} role="alert"/);
+
   for (const source of [select, searchable]) {
     assert.match(source, /option-\$\{index\}/);
     assert.match(source, /ArrowDown/);

@@ -141,6 +141,11 @@ export default async function AdminPharmacyOwnersFilteredPage({
   }
 
   if (/^[a-f0-9]{24}$/i.test(ownerId) && filters[0] === 'activity') {
+    if (filters.includes('changed-by-employee'))
+      redirect(
+        `/admin/pharmacy-owners/${ownerId}/${filters.map((part) => (part === 'changed-by-employee' ? 'changed-by-admin-employee' : part)).join('/')}`
+      );
+
     return (
       <AdminPermissionGate permission={ADMIN_PERMISSIONS.pharmacyOwners.view}>
         <PharmacyOwnerDetailsPageContent

@@ -93,7 +93,7 @@ function SearchableSelect<TValue extends string = string>({
   hasMoreOptions = false,
   isLoadingMore = false,
   loadMoreError,
-  loadMoreErrorVariant = 'default',
+  loadMoreErrorVariant = 'notice',
   onLoadMore,
   pageSize = 50,
   onChange,
@@ -109,9 +109,9 @@ function SearchableSelect<TValue extends string = string>({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const optionRefs = useRef<Array<HTMLLIElement | null>>([]);
-
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
+
   const localPageSize = Number.isFinite(pageSize)
     ? Math.max(1, Math.min(50, Math.floor(pageSize)))
     : 50;

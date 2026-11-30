@@ -28,7 +28,7 @@ test('activity history employee search excludes private address data', async () 
 
   assert.match(
     source,
-    /label=\{historicalActorOptions \? ["']Search by actor["'] : ["']Search by employee["']\}/
+    /label=\{\s*historicalActorOptions \? ["']Search by actor["'] : ["']Search by employee["']\s*\}/
   );
 
   assert.match(
@@ -41,6 +41,11 @@ test('activity history employee search excludes private address data', async () 
   assert.doesNotMatch(employeeDetailsSource, /actor\.address/);
   assert.doesNotMatch(employeeDetailsSource, /label: 'Address'/);
   assert.match(source, /title="Employee search"/);
+  assert.match(source, /label="Changed by"/);
+  assert.match(source, /title="Changed by search"/);
+  assert.match(source, /getAdminAuditActorTypeLabel\(actor.actorType\)/);
+  assert.match(source, /unifiedActorSearch=\{Boolean\(scopeRequestId\)\}/);
+  assert.match(source, /historicalActors/);
   assert.match(serviceSource, /AdminAuditLog\.aggregate/);
   assert.match(serviceSource, /\$group:\s*\{\s*_id:\s*'\$actorUserId'/);
   assert.doesNotMatch(serviceSource, /\.select\([^)]*address[^)]*\)/);

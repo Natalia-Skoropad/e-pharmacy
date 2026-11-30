@@ -137,6 +137,25 @@ const policies = [
     ],
   },
   {
+    entityType: 'productRequestPharmacyComment',
+    section: 'productRequests',
+
+    actions: [
+      'productRequest.pharmacyComment.created',
+      'productRequest.pharmacyComment.deleted',
+    ],
+
+    fields: [
+      'exists',
+      'productRequestId',
+      'ownerUserId',
+      'createdBy',
+      'authorName',
+      'text',
+      'createdAt',
+    ],
+  },
+  {
     entityType: 'clientComment',
     section: 'clients',
     actions: ['client.comment.created', 'client.comment.deleted'],
@@ -154,6 +173,13 @@ export function buildOwnerAuditVisibilityFilter(): Record<string, unknown> {
 
       ...(policy.entityType === 'position'
         ? { scopeEntityType: 'pharmacyOwner', scopeEntityId: { $exists: true } }
+        : {}),
+
+      ...(policy.entityType === 'productRequestPharmacyComment'
+        ? {
+            scopeEntityType: 'productRequest',
+            scopeEntityId: { $exists: true },
+          }
         : {}),
 
       $or: [{ section: policy.section }, { section: { $exists: false } }],
@@ -209,6 +235,15 @@ export function buildOwnerAuditScopeFilter(
     $or: [
       { scopeEntityType: 'pharmacyOwner', scopeEntityId: ownerId },
       {
+        entityType: 'productRequestPharmacyComment',
+        scopeEntityType: 'productRequest',
+
+        $or: [
+          { 'before.ownerUserId': ownerId },
+          { 'after.ownerUserId': ownerId },
+        ],
+      },
+      {
         $and: [
           { scopeEntityType: { $ne: 'pharmacyOwner' } },
           {
@@ -263,7 +298,11 @@ export function redactOwnerAuditLog(
     !policy ||
     (log.entityType === 'position' &&
       (log.scopeEntityType !== 'pharmacyOwner' ||
-        log.scopeEntityId !== ownerId))
+        log.scopeEntityId !== ownerId)) ||
+    (log.entityType === 'productRequestPharmacyComment' &&
+      (log.scopeEntityType !== 'productRequest' ||
+        (log.before?.ownerUserId !== ownerId &&
+          log.after?.ownerUserId !== ownerId)))
   ) {
     throw new TypeError('Audit event is not visible to the owner.');
   }
