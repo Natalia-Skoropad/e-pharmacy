@@ -9,7 +9,7 @@ const read = (relative: string) =>
 
 //===================================================================
 
-test('14.17.4: pharmacy overview uses only four nonduplicated metrics and no loading meta row', () => {
+test('14.17.4: pharmacy overview preserves four metrics and uses the shared title rating', () => {
   const page = read(
     './PharmacyDetailsPageContent/PharmacyDetailsPageContent.tsx'
   );
@@ -37,6 +37,39 @@ test('14.17.4: pharmacy overview uses only four nonduplicated metrics and no loa
   assert.doesNotMatch(page, /className=\{css\.detailMeta\}/);
   assert.doesNotMatch(page, /Loading pharmacy status and owner/);
   assert.match(page, /<StatsLoadingSkeleton/);
+
+  assert.match(
+    page,
+    /<RatingSummary\s+className=\{css\.titleRating\}\s+isLoading=\{isLoading\}\s+rating=\{metrics\?\.rating\}\s+reviewsCount=\{metrics\?\.reviewsCount \?\? 0\}/
+  );
+
+  assert.match(
+    page,
+    /titleDetails=\{\s*<RatingSummary[\s\S]*?\/>\s*\}\s*actions=\{/
+  );
+
+  assert.ok(page.indexOf('<RatingSummary') < page.indexOf('<StatsGrid'));
+
+  const header = read(
+    '../../../../../packages/ui/src/layout/PageHeader/PageHeader.tsx'
+  );
+
+  const headerStyles = read(
+    '../../../../../packages/ui/src/layout/PageHeader/PageHeader.module.css'
+  );
+
+  // The title and rating occupy one grid item before the action wrapper at every width.
+  assert.match(
+    header,
+    /<div className=\{css\.titleStack\}>\s*\{heading\}\s*\{titleDetails\}\s*<\/div>/
+  );
+
+  assert.ok(header.indexOf('{titleDetails}') < header.indexOf('{actions ?'));
+
+  assert.match(
+    headerStyles,
+    /\.titleStack\s*\{[^}]*display: grid;[^}]*grid-template-columns: minmax\(0, 1fr\);[^}]*min-width: 0;/
+  );
 });
 
 //===================================================================
@@ -103,8 +136,12 @@ test('14.17.4: published identity, copy controls, owner link, dates and chart ar
     './PharmacyDetailsPageContent/PharmacyDetailsPageContent.tsx'
   );
 
-  assert.match(page, /activeTab === 'statistics' && detail/);
-  assert.match(page, /<PharmacySalesChart pharmacyId=\{pharmacyId\}/);
+  assert.match(page, /activeTab === 'statistics' \? \(/);
+
+  assert.match(
+    page,
+    /<PharmacySalesChart key=\{pharmacyId\} pharmacyId=\{pharmacyId\}/
+  );
 
   assert.ok(
     page.indexOf("value: 'statistics'") < page.indexOf("value: 'orders'")

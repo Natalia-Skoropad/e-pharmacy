@@ -383,9 +383,6 @@ function OwnerActivityHistory({
       isScoped={isScoped}
       pharmacyScoped={Boolean(pharmacyId)}
       productRequestScoped={Boolean(productRequestId)}
-      showOwnerSearch={false}
-      unifiedActorSearch
-      employeeActorType="pharmacyEmployee"
       extraSearch={
         isScoped ? undefined : (
           <OwnedPharmacySearch
@@ -411,7 +408,7 @@ function OwnerActivityHistory({
       availableActions={list.data?.availableActions ?? []}
       availableSections={list.data?.availableSections ?? []}
       availableActorTypes={
-        productRequestId
+        productRequestId || pharmacyId
           ? ['pharmacyEmployee', 'employee']
           : ['pharmacyEmployee', 'employee', 'client']
       }
@@ -439,7 +436,6 @@ function OwnerActivityHistory({
       retryList={retryList}
       updateFilters={updateFilters}
       updateEmployee={updateEmployee}
-      updateOwner={() => undefined}
       updatePerPage={(perPage: RowsPerPageValue) =>
         navigate({ ...state, perPage, page: 1 })
       }

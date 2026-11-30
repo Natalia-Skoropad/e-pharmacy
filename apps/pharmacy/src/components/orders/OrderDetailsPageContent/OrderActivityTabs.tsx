@@ -113,7 +113,7 @@ export function HistoryTab({
 
   const actorOptions = useMemo(
     () => [
-      { value: '', label: 'All actors' },
+      { value: '', label: 'All authors' },
       ...Array.from(
         new Map(
           records.map((item) => [item.actorUserId, item.actorNameSnapshot])
@@ -162,7 +162,6 @@ export function HistoryTab({
         navigation={ownerActivityNavigation}
         cabinetLabel="Pharmacy"
         isScoped
-        showOwnerSearch={false}
         historicalActorOptions={actorOptions}
         historicalActorPhotos={actorPhotos}
         filters={state}
@@ -208,7 +207,6 @@ export function HistoryTab({
         updateEmployee={(employeeUserId) =>
           update({ ...state, employeeUserId, page: 1 })
         }
-        updateOwner={() => undefined}
         updatePerPage={(perPage) => update({ ...state, perPage, page: 1 })}
         updatePage={(page) => update({ ...state, page })}
         resetFilters={() =>

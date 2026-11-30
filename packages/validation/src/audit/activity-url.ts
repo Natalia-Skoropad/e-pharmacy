@@ -56,6 +56,174 @@ const actionSlugs = new Map(
 
 //===================================================================
 
+export type ActivityUrlContext = Readonly<{
+  cabinet?: 'Admin' | 'Pharmacy';
+  productRequestScoped?: boolean;
+  pharmacyScoped?: boolean;
+}>;
+
+//===================================================================
+
+// Product request filters use exact audit actions in every cabinet. Only the
+// comment action differs by cabinet; the public URL is intentionally identical.
+export function getProductRequestActivityActions({
+  cabinet = 'Admin',
+  productRequestScoped = false,
+}: ActivityUrlContext = {}): readonly AdminAuditAction[] {
+  return [
+    'productRequest.status.changed',
+    'productRequest.created',
+    'productRequest.updated',
+
+    ...(!productRequestScoped ? (['productRequest.deleted'] as const) : []),
+
+    ...(cabinet === 'Admin'
+      ? ([
+          'productRequest.comment.created',
+          'productRequest.comment.deleted',
+        ] as const)
+      : ([
+          'productRequest.pharmacyComment.created',
+          'productRequest.pharmacyComment.deleted',
+        ] as const)),
+  ];
+}
+
+//===================================================================
+
+const requestActionSlugs: Partial<Record<AdminAuditAction, string>> = {
+  'productRequest.status.changed': 'request-status-changed',
+  'productRequest.created': 'request-created',
+  'productRequest.updated': 'request-updated',
+  'productRequest.deleted': 'request-deleted',
+  'productRequest.comment.created': 'request-comment-created',
+  'productRequest.comment.deleted': 'request-comment-deleted',
+  'productRequest.pharmacyComment.created': 'request-comment-created',
+  'productRequest.pharmacyComment.deleted': 'request-comment-deleted',
+};
+
+//===================================================================
+
+// A small canonical catalog; the API expands status/data to the relevant
+// lifecycle/document events without changing the stored audit records.
+export function getPharmacyActivityActions({
+  cabinet = 'Admin',
+  pharmacyScoped = false,
+}: ActivityUrlContext = {}): readonly AdminAuditAction[] {
+  return [
+    'pharmacy.created',
+
+    ...(pharmacyScoped ? [] : (['pharmacy.deleted'] as const)),
+
+    'pharmacy.profile.updated',
+    'pharmacy.status.changed',
+
+    ...(cabinet === 'Admin'
+      ? (['pharmacy.comment.created', 'pharmacy.comment.deleted'] as const)
+      : ([
+          'pharmacy.pharmacyComment.created',
+          'pharmacy.pharmacyComment.deleted',
+        ] as const)),
+  ];
+}
+
+//===================================================================
+
+const pharmacyActionSlugs: Partial<Record<AdminAuditAction, string>> = {
+  'pharmacy.status.changed': 'pharmacy-status-changed',
+  'pharmacy.created': 'pharmacy-created',
+  'pharmacy.profile.updated': 'pharmacy-updated',
+  'pharmacy.deleted': 'pharmacy-deleted',
+  'pharmacy.comment.created': 'pharmacy-comment-created',
+  'pharmacy.comment.deleted': 'pharmacy-comment-deleted',
+  'pharmacy.pharmacyComment.created': 'pharmacy-comment-created',
+  'pharmacy.pharmacyComment.deleted': 'pharmacy-comment-deleted',
+};
+
+//===================================================================
+
+function normalizeActivityFilters(
+  state: ActivityUrlState,
+  context: ActivityUrlContext
+): ActivityUrlState {
+  const scopedSection = context.productRequestScoped
+    ? 'productRequests'
+    : context.pharmacyScoped
+      ? 'pharmacies'
+      : undefined;
+
+  const section =
+    scopedSection && state.section !== scopedSection ? '' : state.section;
+
+  const normalized =
+    context.cabinet === 'Admin' || scopedSection
+      ? {
+          ...state,
+
+          actorType:
+            scopedSection && state.actorType === 'client'
+              ? ('' as const)
+              : state.actorType === 'pharmacyOwner'
+                ? ('pharmacyEmployee' as const)
+                : state.actorType,
+
+          employeeUserId: state.employeeUserId || state.ownerUserId,
+          ownerUserId: '',
+        }
+      : state;
+
+  if (section !== 'productRequests' && section !== 'pharmacies') {
+    if (
+      scopedSection ||
+      state.action.startsWith('productRequest.') ||
+      state.action.startsWith('pharmacy.') ||
+      state.changeType
+    )
+      return { ...normalized, section, action: '', changeType: '' };
+
+    return normalized;
+  }
+
+  const request = section === 'productRequests';
+
+  const selectedAction =
+    state.action ||
+    (state.changeType === 'status'
+      ? request
+        ? 'productRequest.status.changed'
+        : 'pharmacy.status.changed'
+      : state.changeType === 'data'
+        ? request
+          ? 'productRequest.updated'
+          : 'pharmacy.profile.updated'
+        : '');
+
+  const action =
+    !request &&
+    (selectedAction.startsWith('pharmacy.reactivation.') ||
+      selectedAction === 'pharmacy.moderation.submitted' ||
+      selectedAction === 'pharmacy.corrections.requested' ||
+      selectedAction === 'pharmacy.verification.withdrawn' ||
+      selectedAction === 'pharmacy.moderation.withdrawn')
+      ? 'pharmacy.status.changed'
+      : !request && selectedAction === 'pharmacy.registrationDocuments.attached'
+        ? 'pharmacy.profile.updated'
+        : selectedAction;
+
+  const actions = request
+    ? getProductRequestActivityActions(context)
+    : getPharmacyActivityActions(context);
+
+  return {
+    ...normalized,
+    section,
+    action: action && actions.includes(action) ? action : '',
+    changeType: '',
+  };
+}
+
+//===================================================================
+
 const sectionSlugs = new Map(
   ADMIN_AUDIT_SECTIONS.map((value) => [
     value.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`),
@@ -80,11 +248,14 @@ actorSlugs.set('admin-employee', 'employee');
 //===================================================================
 
 export function parseActivityUrl(
-  segments: readonly string[] = []
+  segments: readonly string[] = [],
+  context: ActivityUrlContext = {}
 ): ActivityUrlState {
   const next: {
     -readonly [K in keyof ActivityUrlState]: ActivityUrlState[K];
   } = { ...DEFAULT_ACTIVITY_URL_STATE };
+
+  let selectedActionSlug: string | undefined;
 
   for (const segment of segments) {
     if (segment.startsWith('date-from-')) {
@@ -96,7 +267,7 @@ export function parseActivityUrl(
 
       if (isCalendarDateString(date)) next.dateTo = date;
     } else if (segment.startsWith('change-type-')) {
-      next.action = actionSlugs.get(segment.slice('change-type-'.length)) ?? '';
+      selectedActionSlug = segment.slice('change-type-'.length);
     } else if (segment === 'change-group-status') {
       next.changeType = 'status';
     } else if (segment === 'change-group-data') {
@@ -136,16 +307,41 @@ export function parseActivityUrl(
 
   if (next.employeeUserId && next.ownerUserId) next.ownerUserId = '';
 
-  return next;
+  if (selectedActionSlug !== undefined) {
+    const requestAction =
+      next.section === 'productRequests'
+        ? getProductRequestActivityActions(context).find(
+            (action) => requestActionSlugs[action] === selectedActionSlug
+          )
+        : undefined;
+
+    const pharmacyAction =
+      next.section === 'pharmacies'
+        ? getPharmacyActivityActions(context).find(
+            (action) => pharmacyActionSlugs[action] === selectedActionSlug
+          )
+        : undefined;
+    next.action =
+      requestAction ??
+      pharmacyAction ??
+      actionSlugs.get(selectedActionSlug) ??
+      '';
+
+    next.changeType = '';
+  }
+
+  return normalizeActivityFilters(next, context);
 }
 
 //===================================================================
 
 export function buildActivityUrl(
-  state: ActivityUrlState,
+  input: ActivityUrlState,
   basePath: string,
-  unifiedActorSearch = false
+  unifiedActorSearch = true,
+  context: ActivityUrlContext = {}
 ): string {
+  const state = normalizeActivityFilters(input, context);
   const segments: string[] = [];
 
   if (isCalendarDateString(state.dateFrom))
@@ -154,8 +350,16 @@ export function buildActivityUrl(
   if (isCalendarDateString(state.dateTo))
     segments.push(`date-to-${state.dateTo}`);
 
+  // Both entity sections precede their exact action.
+  if (state.section === 'productRequests' || state.section === 'pharmacies')
+    segments.push(
+      `section-${state.section === 'productRequests' ? 'product-requests' : 'pharmacies'}`
+    );
+
   if (state.action && ADMIN_AUDIT_ACTIONS.includes(state.action))
-    segments.push(`change-type-${actionSlug(state.action)}`);
+    segments.push(
+      `change-type-${requestActionSlugs[state.action] ?? pharmacyActionSlugs[state.action] ?? actionSlug(state.action)}`
+    );
 
   if (state.changeType) segments.push(`change-group-${state.changeType}`);
 
@@ -164,7 +368,12 @@ export function buildActivityUrl(
       `changed-by-${state.actorType === 'employee' ? 'admin-employee' : state.actorType.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`
     );
 
-  if (state.section && ADMIN_AUDIT_SECTIONS.includes(state.section))
+  if (
+    state.section &&
+    state.section !== 'productRequests' &&
+    state.section !== 'pharmacies' &&
+    ADMIN_AUDIT_SECTIONS.includes(state.section)
+  )
     segments.push(
       `section-${(state.section === 'profile' ? 'employees' : state.section).replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`
     );

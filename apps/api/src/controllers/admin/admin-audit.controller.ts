@@ -4,6 +4,7 @@ import { HTTP_STATUS } from '../../constants/http/httpStatus';
 
 import type {
   AdminAuditListQuery,
+  AdminAuditActorsQuery,
   AdminAuditLogParams,
   AdminAuditPhotoParams,
   AdminPharmacyAuditPhotoParams,
@@ -41,9 +42,13 @@ export async function getAdminAuditLogs(
 
 export async function getAdminAuditActors(
   _req: Request,
-  res: ValidatedResponse
+  res: ValidatedResponse<unknown, unknown, AdminAuditActorsQuery>
 ): Promise<void> {
-  const data = await listAdminAuditActorsService();
+  const { scopeOwnerId } = res.locals.validated.query;
+
+  const data = await listAdminAuditActorsService(
+    scopeOwnerId ? { ownerId: scopeOwnerId } : undefined
+  );
 
   res.setHeader('Cache-Control', 'no-store');
 

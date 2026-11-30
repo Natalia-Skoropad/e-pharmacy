@@ -72,8 +72,17 @@ test('14.16: pharmacy deep-links reuse the canonical activity filters without ex
 
   assert.match(routing, /tab !== 'activity'/);
   assert.match(routing, /activitySegments: segments\.slice\(2\)/);
-  assert.match(page, /parseAdminActivityUrl\(route\.activitySegments\)/);
-  assert.match(page, /buildAdminActivityUrl\(initialActivityState\)/);
+
+  assert.match(
+    page,
+    /parseAdminActivityUrl\(route\.activitySegments,\s*false,\s*true\)/
+  );
+
+  assert.match(
+    page,
+    /buildAdminActivityUrl\(initialActivityState,\s*true,\s*false,\s*true\)/
+  );
+
   assert.match(page, /redirect\(canonicalUrl\)/);
   assert.match(page, /initialActivityState=\{initialActivityState\}/);
 

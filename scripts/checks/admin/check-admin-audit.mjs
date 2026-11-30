@@ -655,7 +655,7 @@ assert.match(auditActors, /AdminAuditLog\.aggregate/);
 assert.match(auditActors, /\$group:\s*\{\s*_id:\s*['"]\$actorUserId['"]/);
 assert.match(auditActors, /from:\s*User\.collection\.name/);
 assert.match(auditActors, /from:\s*Pharmacy\.collection\.name/);
-assert.match(auditActors, /foreignField:\s*'managerUserIds'/);
+assert.match(auditActors, /Pharmacy\.distinct\('managerUserIds'\)/);
 assert.match(auditActors, /ADMIN_AUDIT_ACTOR_TYPES\.PHARMACY_OWNER/);
 assert.match(auditActors, /ADMIN_AUDIT_ACTOR_TYPES\.PHARMACY_EMPLOYEE/);
 assert.match(auditRead, /filter\.scopeEntityType = query\.scopeEntityType/);
@@ -750,16 +750,17 @@ assert.doesNotMatch(
   /document\.sha256|document\.content|dataUrl|base64/i
 );
 
-assert.match(
+assert.match(activityHistory, /label="Changed by"/);
+assert.match(activityHistory, /title="Changed by search"/);
+
+assert.doesNotMatch(
   activityHistory,
-  /label=\{historicalActorOptions \? ["']Search by actor["'] : ["']Search by employee["']\}/
+  /Search by employee|Search by pharmacy owner/
 );
 
-assert.match(activityHistory, /label="Search by pharmacy owner"/);
-
 assert.match(
   activityHistory,
-  /createOwnerOptions[\s\S]*?actor\.id[\s\S]*?actor\.email[\s\S]*?actor\.phone/
+  /searchText:[\s\S]*?actor\.id[\s\S]*?actor\.email[\s\S]*?actor\.phone/
 );
 
 assert.match(
@@ -873,8 +874,9 @@ assert.match(
 assert.match(pharmacyOwnerDetailsPage, /PharmacyOwnerDetailsPageContent/);
 assert.doesNotMatch(pharmacyOwnerDetailsPage, /ActivityPharmacyOwnerDetails/);
 assert.match(activityFilters, /label="Changed by"/);
-assert.match(activityFilters, /pharmacyOwner:\s*'Pharmacy owner'/);
-assert.match(activityFilters, /pharmacyEmployee:\s*'Pharmacy employee'/);
+assert.match(activityFilters, /\['employee', 'pharmacyEmployee', 'client'\]/);
+assert.match(activityFilters, /getAdminAuditActorTypeLabel\(actorType\)/);
+assert.doesNotMatch(activityFilters, /pharmacyOwner:\s*'Pharmacy owner'/);
 assert.match(adminAuditParser, /scopeEntityType/);
 assert.match(adminAuditParser, /scopeEntityId/);
 assert.match(adminAuditParser, /actorType/);

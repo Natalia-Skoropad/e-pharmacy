@@ -98,7 +98,7 @@ export function getAdminAuditLocation(
 //===================================================================
 
 export type AdminAuditPageLocation = Readonly<{
-  href: string;
+  href?: string;
   label: string;
   section: AdminAuditSection;
   entityId: string;
@@ -109,6 +109,7 @@ export type AdminAuditPageLocation = Readonly<{
 export function getAdminAuditPageLocation(
   item: Pick<
     AdminAuditListItem,
+    | 'action'
     | 'section'
     | 'entityType'
     | 'entityId'
@@ -124,6 +125,16 @@ export function getAdminAuditPageLocation(
   // Detail routes for pharmacies and requests must use their own entity ID,
   // not a parent owner/employee ID from the audit scope.
   const id = item.entityId;
+
+  // A deleted entity retains its historical name, not a dead detail link.
+  // Deleting a comment or document does not delete its parent page.
+  if (
+    (item.entityType === 'productRequest' &&
+      item.action === 'productRequest.deleted') ||
+    (item.entityType === 'pharmacy' && item.action === 'pharmacy.deleted')
+  ) {
+    return { section, entityId: id, label: item.entityLabelSnapshot };
+  }
 
   if (
     section === 'positions' &&

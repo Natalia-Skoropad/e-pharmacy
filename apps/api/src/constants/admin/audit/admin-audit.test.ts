@@ -12,6 +12,7 @@ import {
   isAdminAuditSection,
   isAdminAuditEntityType,
   getStoredAdminAuditActionValues,
+  getAdminAuditFilterActionValues,
   isAdminAuditActorType,
   normalizeStoredAdminAuditAction,
 } from './admin-audit';
@@ -129,4 +130,45 @@ test('S14.18.95 client comments have registered action/section/entity triples at
   assert.equal(CLIENT_COMMENT_AUDIT_EVENTS.CREATED.section, 'clients');
   assert.equal(CLIENT_COMMENT_AUDIT_EVENTS.DELETED.section, 'clients');
   assert.equal(Object.isFrozen(CLIENT_COMMENT_AUDIT_EVENTS), true);
+});
+
+//===============================================================
+
+test('pharmacy activity groups lifecycle and document changes without mixing creation, deletion or private comments', () => {
+  const status = getAdminAuditFilterActionValues('pharmacy.status.changed');
+
+  assert.deepEqual(status, [
+    'pharmacy.status.changed',
+    'pharmacy.moderation.submitted',
+    'pharmacy.corrections.requested',
+    'pharmacy.verification.withdrawn',
+    'pharmacy.moderation.withdrawn',
+    'pharmacy.reactivation.requested',
+    'pharmacy.reactivation.reviewed',
+    'pharmacy.reactivation.rejected',
+    'pharmacy.reactivation.withdrawn',
+  ]);
+
+  assert.deepEqual(
+    getAdminAuditFilterActionValues('pharmacy.profile.updated'),
+    ['pharmacy.profile.updated', 'pharmacy.registrationDocuments.attached']
+  );
+
+  for (const action of [
+    'pharmacy.created',
+    'pharmacy.deleted',
+    'pharmacy.comment.created',
+    'pharmacy.comment.deleted',
+    'pharmacy.pharmacyComment.created',
+    'pharmacy.pharmacyComment.deleted',
+    'productRequest.status.changed',
+    'pharmacy.reactivation.requested',
+  ] as const) {
+    assert.deepEqual(getAdminAuditFilterActionValues(action), [action]);
+  }
+
+  assert.equal(
+    normalizeStoredAdminAuditAction('pharmacy.reactivation.requested'),
+    'pharmacy.reactivation.requested'
+  );
 });

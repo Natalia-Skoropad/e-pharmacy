@@ -22,6 +22,7 @@ import {
 } from './admin-pharmacy-activity.service';
 
 import { listAdminAuditLogsService } from './admin-audit-read.service';
+import { listOwnerAuditLogsService } from '../../owners/owner-audit-read.service';
 
 //===============================================================
 
@@ -292,6 +293,90 @@ test(
         (error: unknown) =>
           error instanceof Error && 'status' in error && error.status === 404
       );
+
+      // The same compact filter must retain lifecycle/document events in both
+      // cabinets and in both global and entity-scoped views.
+      const additional = (
+        action: AdminAuditAction,
+        pharmacyId: Types.ObjectId
+      ) =>
+        createLog({
+          entityType: 'pharmacy',
+          entityId: String(pharmacyId),
+          scopeEntityType: 'pharmacyOwner',
+          scopeEntityId: String(ownerId),
+          action,
+        });
+
+      const status = additional('pharmacy.status.changed', pharmacyA);
+
+      const docs = additional(
+        'pharmacy.registrationDocuments.attached',
+        pharmacyA
+      );
+
+      const created = additional('pharmacy.created', pharmacyA);
+
+      const otherStatus = additional(
+        'pharmacy.moderation.submitted',
+        pharmacyB
+      );
+
+      await AdminAuditLog.collection.insertMany([
+        status,
+        docs,
+        created,
+        otherStatus,
+      ]);
+
+      for (const [action, scopedIds, globalIds] of [
+        [
+          'pharmacy.status.changed',
+          [auditA._id, status._id],
+          [auditA._id, status._id, otherStatus._id],
+        ],
+        ['pharmacy.profile.updated', [docs._id], [docs._id, auditB._id]],
+        ['pharmacy.created', [created._id], [created._id]],
+      ] as const) {
+        const query = {
+          page: 1,
+          perPage: 20 as const,
+          section: 'pharmacies' as const,
+          action,
+        };
+
+        const scopedResults = await Promise.all([
+          listAdminPharmacyActivityService(String(pharmacyA), query),
+
+          listOwnerAuditLogsService(String(ownerId), {
+            ...query,
+            pharmacyId: String(pharmacyA),
+          }),
+        ]);
+
+        const globalResults = await Promise.all([
+          listAdminAuditLogsService({
+            ...query,
+            actorUserId: String(reviewerId),
+          }),
+
+          listOwnerAuditLogsService(String(ownerId), query),
+        ]);
+
+        for (const [results, ids] of [
+          [scopedResults, scopedIds],
+          [globalResults, globalIds],
+        ] as const) {
+          for (const result of results) {
+            assert.equal(result.total, ids.length);
+
+            assert.deepEqual(
+              new Set(result.items.map((item) => item.id)),
+              new Set(ids.map(String))
+            );
+          }
+        }
+      }
     } finally {
       await AdminAuditLog.collection.deleteMany({ _id: { $in: recordedIds } });
 

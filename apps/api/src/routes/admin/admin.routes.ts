@@ -174,6 +174,7 @@ import {
 
 import {
   adminAuditListQuerySchema,
+  adminAuditActorsQuerySchema,
   adminAuditLogParamsSchema,
   adminAuditPhotoParamsSchema,
   adminPharmacyAuditPhotoParamsSchema,
@@ -379,6 +380,7 @@ adminRoutes.get(
 adminRoutes.get(
   '/audit/actors',
   requireAdminPermission(ADMIN_PERMISSIONS.audit.view),
+  validate({ query: adminAuditActorsQuerySchema }),
   ctrlWrapper(getAdminAuditActors)
 );
 

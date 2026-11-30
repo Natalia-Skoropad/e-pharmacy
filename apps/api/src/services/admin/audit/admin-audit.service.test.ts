@@ -109,6 +109,8 @@ test('owner audit policy excludes Admin-only events and requires typed tenant sc
   assert.match(visibility, /productRequest.status.changed/);
   assert.match(visibility, /productRequest.pharmacyComment.created/);
   assert.match(visibility, /productRequest.pharmacyComment.deleted/);
+  assert.match(visibility, /pharmacy.pharmacyComment.created/);
+  assert.match(visibility, /pharmacy.pharmacyComment.deleted/);
 
   assert.ok(
     JSON.stringify(buildOwnerAuditVisibilityFilter()).includes(
@@ -121,6 +123,15 @@ test('owner audit policy excludes Admin-only events and requires typed tenant sc
     {
       $or: [
         { scopeEntityType: 'pharmacyOwner', scopeEntityId: 'owner' },
+        {
+          entityType: 'pharmacyPharmacyComment',
+          scopeEntityType: 'pharmacy',
+
+          $or: [
+            { 'before.ownerUserId': 'owner' },
+            { 'after.ownerUserId': 'owner' },
+          ],
+        },
         {
           entityType: 'productRequestPharmacyComment',
           scopeEntityType: 'productRequest',
@@ -254,6 +265,33 @@ test('owner position logs require immutable matching owner scope and expose only
   );
 
   assert.equal(redactOwnerAuditLog(comment, 'owner').after.token, undefined);
+
+  const pharmacyComment = {
+    ...comment,
+    entityType: 'pharmacyPharmacyComment',
+    action: 'pharmacy.pharmacyComment.created',
+    scopeEntityType: 'pharmacy',
+    scopeEntityId: 'pharmacy',
+  } as LeanAuditLog;
+
+  assert.equal(
+    redactOwnerAuditLog(pharmacyComment, 'owner').after.text,
+    'Private Pharmacy comment'
+  );
+
+  assert.throws(() => redactOwnerAuditLog(pharmacyComment, 'foreign'));
+
+  assert.throws(() =>
+    redactOwnerAuditLog(
+      {
+        ...pharmacyComment,
+        entityType: 'pharmacyAdminComment',
+        action: 'pharmacy.comment.created',
+      },
+      'owner'
+    )
+  );
+
   assert.throws(() => redactOwnerAuditLog(comment, 'foreign'));
 
   assert.throws(() =>

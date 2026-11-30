@@ -28,11 +28,6 @@ test('activity history employee search excludes private address data', async () 
 
   assert.match(
     source,
-    /label=\{\s*historicalActorOptions \? ["']Search by actor["'] : ["']Search by employee["']\s*\}/
-  );
-
-  assert.match(
-    source,
     /searchText:[\s\S]*?actor\.id[\s\S]*?actor\.email[\s\S]*?actor\.phone/
   );
 
@@ -40,11 +35,10 @@ test('activity history employee search excludes private address data', async () 
   assert.doesNotMatch(source, /phone number, or address|phone, or address/);
   assert.doesNotMatch(employeeDetailsSource, /actor\.address/);
   assert.doesNotMatch(employeeDetailsSource, /label: 'Address'/);
-  assert.match(source, /title="Employee search"/);
   assert.match(source, /label="Changed by"/);
   assert.match(source, /title="Changed by search"/);
   assert.match(source, /getAdminAuditActorTypeLabel\(actor.actorType\)/);
-  assert.match(source, /unifiedActorSearch=\{Boolean\(scopeRequestId\)\}/);
+  assert.doesNotMatch(source, /Search by employee|Search by pharmacy owner/);
   assert.match(source, /historicalActors/);
   assert.match(serviceSource, /AdminAuditLog\.aggregate/);
   assert.match(serviceSource, /\$group:\s*\{\s*_id:\s*'\$actorUserId'/);
@@ -58,7 +52,7 @@ test('activity history employee search excludes private address data', async () 
 
 //===================================================================
 
-test('activity history has a separate pharmacy-owner search and actor-type filter', async () => {
+test('all Admin activity pages use the unified author search and current actor-type filter', async () => {
   const [historySource, drawerSource] = await Promise.all([
     Promise.all([
       read('./ActivityHistory.tsx'),
@@ -73,23 +67,29 @@ test('activity history has a separate pharmacy-owner search and actor-type filte
     ),
   ]);
 
-  assert.match(historySource, /label="Search by pharmacy owner"/);
-  assert.match(historySource, /title="Pharmacy owner search"/);
+  assert.doesNotMatch(
+    historySource,
+    /Search by employee|Search by pharmacy owner/
+  );
+
+  assert.match(historySource, /label="Changed by"/);
 
   assert.match(
     historySource,
-    /pharmacy owner name, ID, email, or phone number/
+    /getAdminAuditActors\(\{ signal: controller.signal, scopeOwnerId \}\)/
   );
 
-  assert.match(
-    historySource,
-    /createOwnerOptions[\s\S]*?actor\.id[\s\S]*?actor\.email[\s\S]*?actor\.phone/
-  );
-
+  assert.match(historySource, /isOptionsLoading=\{areActorsLoading\}/);
+  assert.match(historySource, /loadMoreError=\{actorError \?\? undefined\}/);
+  assert.match(historySource, /onRetryOptions=\{retryList\}/);
   assert.match(drawerSource, /label="Changed by"/);
-  assert.match(drawerSource, /employee: 'Employee'/);
-  assert.match(drawerSource, /pharmacyOwner: 'Pharmacy owner'/);
-  assert.match(drawerSource, /pharmacyEmployee: 'Pharmacy employee'/);
+  assert.match(drawerSource, /\['employee', 'pharmacyEmployee', 'client'\]/);
+  assert.match(drawerSource, /getAdminAuditActorTypeLabel\(actorType\)/);
+
+  assert.doesNotMatch(
+    drawerSource,
+    /pharmacyOwner: 'Pharmacy owner'|employee: 'Employee'/
+  );
 
   assert.match(
     historySource,
@@ -103,14 +103,9 @@ test('activity history has a separate pharmacy-owner search and actor-type filte
     /const updateEmployee = \(employeeUserId: string\) => \{[\s\S]*?\n  \};/
   )?.[0];
 
-  const ownerUpdater = historySource.match(
-    /const updateOwner = \(ownerUserId: string\) => \{[\s\S]*?\n  \};/
-  )?.[0];
-
   assert.ok(employeeUpdater);
-  assert.ok(ownerUpdater);
   assert.doesNotMatch(employeeUpdater, /actorType:\s*'employee'/);
-  assert.doesNotMatch(ownerUpdater, /actorType:\s*'pharmacyOwner'/);
+  assert.doesNotMatch(historySource, /const updateOwner =/);
 });
 
 //===================================================================
@@ -273,7 +268,7 @@ test('shared activity presentation delegates navigation and legacy private reads
   assert.match(controller, /<ActivityHistoryView/);
   assert.match(controller, /loadLegacyComment=\{loadLegacyComment\}/);
   assert.match(controller, /actorHref: getAdminAuditActorHref/);
-  assert.match(view, /showOwnerSearch/);
+  assert.match(view, /label="Changed by"/);
   assert.match(view, /extraSearch/);
   assert.match(modal, /!loadLegacyComment/);
   assert.match(navigation, /pageLocation:/);

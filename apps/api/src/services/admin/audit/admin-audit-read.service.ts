@@ -1,7 +1,7 @@
 import { Types } from 'mongoose';
 
 import {
-  getStoredAdminAuditActionValues,
+  getAdminAuditFilterActionValues,
   ADMIN_AUDIT_ACTION_VALUES,
   isAdminAuditSection,
   normalizeStoredAdminAuditAction,
@@ -63,7 +63,7 @@ export async function listAdminAuditLogsService(
   const filter: Record<string, unknown> = buildAdminAuditVisibilityFilter();
 
   if (query.action) {
-    filter.action = { $in: getStoredAdminAuditActionValues(query.action) };
+    filter.action = { $in: getAdminAuditFilterActionValues(query.action) };
   }
 
   // One user-facing status category encompasses all lifecycle audit actions.
@@ -99,10 +99,7 @@ export async function listAdminAuditLogsService(
   if (query.scopeEntityId) filter.scopeEntityId = query.scopeEntityId;
 
   if (query.actorType) {
-    const actorIds = await getAuditActorIdsByType(
-      query.actorType,
-      Boolean(exactScope && 'productRequestId' in exactScope)
-    );
+    const actorIds = await getAuditActorIdsByType(query.actorType, true);
 
     if (query.actorUserId) {
       const actorUserId = new Types.ObjectId(query.actorUserId);

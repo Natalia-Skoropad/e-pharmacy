@@ -40,7 +40,11 @@ export default async function FilteredPharmaciesPage({
   if (route.kind === 'detail') {
     // The pharmacy scope is enforced by the backend, independently of actor
     // filters. Preserve an explicitly selected pharmacy-owner actor in the URL.
-    const initialActivityState = parseAdminActivityUrl(route.activitySegments);
+    const initialActivityState = parseAdminActivityUrl(
+      route.activitySegments,
+      false,
+      true
+    );
 
     const detailUrl = buildAdminPharmacyDetailUrl(route.pharmacyId, route.tab);
 
@@ -48,9 +52,12 @@ export default async function FilteredPharmaciesPage({
       ? buildSalesChartPath(detailUrl, route.salesPeriod)
       : detailUrl +
         (route.tab === 'activity'
-          ? buildAdminActivityUrl(initialActivityState).slice(
-              ADMIN_ROUTES.SETTINGS_ACTIVITY.length
-            )
+          ? buildAdminActivityUrl(
+              initialActivityState,
+              true,
+              false,
+              true
+            ).slice(ADMIN_ROUTES.SETTINGS_ACTIVITY.length)
           : '');
 
     const requestedPath = `/admin/pharmacies/${filters.join('/')}`;

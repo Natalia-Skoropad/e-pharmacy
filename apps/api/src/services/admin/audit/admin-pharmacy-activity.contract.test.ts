@@ -54,6 +54,17 @@ test('Stage 14.7 exact scope covers legacy owner-scoped moderation and pharmacy-
   ]);
 
   assert.match(auditScope, /function buildPharmacyAuditScopeFilter/);
+  assert.match(auditScope, /PHARMACY_PRIVATE_COMMENT/);
+
+  const detail = await read(
+    'services/admin/pharmacies/admin-pharmacy-detail-read.service.ts'
+  );
+
+  assert.match(
+    detail,
+    /AdminAuditLog\.countDocuments\(\{\s*\.\.\.buildAdminAuditVisibilityFilter\(\),\s*\.\.\.buildPharmacyAuditScopeFilter/
+  );
+
   assert.match(auditScope, /\{ pharmacyId: id \}/);
 
   assert.match(

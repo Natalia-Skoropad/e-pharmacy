@@ -64,7 +64,7 @@ export function OwnedPharmacySalesChart({
   pharmacyStatus,
 }: {
   pharmacyId: string;
-  pharmacyStatus: PharmacyStatus;
+  pharmacyStatus?: PharmacyStatus;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -99,7 +99,9 @@ export function OwnedPharmacySalesChart({
     pharmacyStatus === 'new' || pharmacyStatus === 'on_verification';
 
   useEffect(() => {
-    if (hasNeverBeenActive) return;
+    // Render the chart shell immediately, but retain the existing policy of
+    // skipping sales requests until status is known and for never-active pharmacies.
+    if (!pharmacyStatus || hasNeverBeenActive) return;
 
     const controller = new AbortController();
 
@@ -119,7 +121,7 @@ export function OwnedPharmacySalesChart({
       });
 
     return () => controller.abort();
-  }, [hasNeverBeenActive, key, pharmacyId, year, month, retry]);
+  }, [pharmacyStatus, hasNeverBeenActive, key, pharmacyId, year, month, retry]);
 
   const contentState = hasNeverBeenActive ? null : !current ? (
     <ProfileResourceState

@@ -209,17 +209,17 @@ test('S10.9 exact pharmacy audit scope cannot match another pharmacy or an owner
     /return 'pharmacyId' in scope\s*\? buildPharmacyAuditScopeFilter\(scope\.pharmacyId\)/
   );
 
-  assert.match(
-    history,
-    /getAuditActorIdsByType\(\s*query\.actorType,\s*Boolean\(exactScope && 'productRequestId' in exactScope\)/
-  );
+  assert.match(history, /getAuditActorIdsByType\(\s*query\.actorType,\s*true/);
 
   assert.match(
     actors,
-    /groupPharmacyActors && actorType === ADMIN_AUDIT_ACTOR_TYPES\.PHARMACY_EMPLOYEE/
+    /groupPharmacyActors\s*&&\s*actorType === ADMIN_AUDIT_ACTOR_TYPES\.PHARMACY_EMPLOYEE/
   );
 
   assert.match(actors, /role: USER_ROLES\.CLIENT/);
+  assert.match(actors, /ADMIN_AUDIT_ACTOR_TYPES\.CLIENT/);
+  assert.match(actors, /scopeFilter\.scopeEntityId = exactScope\.ownerId/);
+  assert.match(actors, /user\.role === USER_ROLES\.CLIENT \? '' : user\.email/);
   assert.match(actors, /Pharmacy\.distinct\('ownerId'\)/);
   assert.match(actors, /AdminAuditLog\.distinct\('actorUserId'/);
   assert.match(actors, /Do not hide this actor from history/);

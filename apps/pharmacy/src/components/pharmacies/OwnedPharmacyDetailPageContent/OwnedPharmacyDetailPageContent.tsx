@@ -23,7 +23,7 @@ import { isApiError } from '@e-pharmacy/api-client/transport';
 import type { OwnedPharmacyDetailResponse } from '@e-pharmacy/types/pharmacies';
 
 import { PageHeader } from '@e-pharmacy/ui/layout';
-import { CountLabel } from '@e-pharmacy/ui/data-display';
+import { CountLabel, RatingSummary } from '@e-pharmacy/ui/data-display';
 import { LinkButton, Tabs, type TabItem } from '@e-pharmacy/ui/navigation';
 
 import {
@@ -419,25 +419,40 @@ export function OwnedPharmacyDetailPageContent({
     <main className={css.page} aria-labelledby="owned-pharmacy-title">
       <section className={css.card}>
         <div className={css.headerStack}>
-          <PageHeader
-            className={css.pageHeader}
-            title={
-              <span className={css.titleWithHelp}>
-                {titlePrefix ? `${titlePrefix} ` : null}
-                <span className={css.titleEnding}>
-                  {titleEnd}
-                  {pharmacy ? <OwnedPharmacyHelp pharmacy={pharmacy} /> : null}
+          <div className={css.titleBlock}>
+            <PageHeader
+              className={css.pageHeader}
+              title={
+                <span className={css.titleWithHelp}>
+                  {titlePrefix ? `${titlePrefix} ` : null}
+                  <span className={css.titleEnding}>
+                    {titleEnd}
+                    {pharmacy ? (
+                      <OwnedPharmacyHelp pharmacy={pharmacy} />
+                    ) : null}
+                  </span>
                 </span>
-              </span>
-            }
-            titleId="owned-pharmacy-title"
-            icon={<Building2 size={23} aria-hidden="true" />}
-            actions={
-              pharmacy ? (
-                <OwnedPharmacyActions pharmacy={pharmacy} onRefresh={refresh} />
-              ) : undefined
-            }
-          />
+              }
+              titleId="owned-pharmacy-title"
+              icon={<Building2 size={23} aria-hidden="true" />}
+              titleDetails={
+                <RatingSummary
+                  className={css.titleRating}
+                  isLoading={loading}
+                  rating={detail?.metrics?.rating}
+                  reviewsCount={detail?.metrics?.reviewsCount ?? 0}
+                />
+              }
+              actions={
+                pharmacy ? (
+                  <OwnedPharmacyActions
+                    pharmacy={pharmacy}
+                    onRefresh={refresh}
+                  />
+                ) : undefined
+              }
+            />
+          </div>
           {detail?.metrics ? (
             <StatsGrid
               className={css.statistics}
@@ -556,18 +571,24 @@ export function OwnedPharmacyDetailPageContent({
               />
             ) : null}
             {loading &&
-            !['comments', 'clients', 'products', 'orders'].includes(
-              visibleTab
-            ) ? (
+            ![
+              'comments',
+              'clients',
+              'products',
+              'orders',
+              'statistics',
+              'activity',
+            ].includes(visibleTab) ? (
               <ProfileResourceState
                 variant="loading"
                 title="Loading pharmacy details"
                 description="The pharmacy overview is being loaded."
               />
-            ) : pharmacy && visibleTab === 'statistics' ? (
+            ) : visibleTab === 'statistics' ? (
               <OwnedPharmacySalesChart
+                key={pharmacyId}
                 pharmacyId={pharmacyId}
-                pharmacyStatus={pharmacy.status}
+                pharmacyStatus={pharmacy?.status}
               />
             ) : detail && pharmacy && visibleTab === 'information' ? (
               <Information detail={detail} />
@@ -628,7 +649,7 @@ export function OwnedPharmacyDetailPageContent({
                   deletePharmacyNote('pharmacy', pharmacyId, id, options)
                 }
               />
-            ) : pharmacy && visibleTab === 'activity' ? (
+            ) : visibleTab === 'activity' ? (
               <OwnedPharmacyActivityTab
                 key={pharmacyId}
                 pharmacyId={pharmacyId}

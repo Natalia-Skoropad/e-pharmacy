@@ -57,7 +57,7 @@ test('backfilled pharmacy-created audit entries remain parseable in all Activity
 
   assert.equal(
     getAdminAuditActionLabel(parsed.items[0]!.action),
-    'Pharmacy status changed'
+    'Pharmacy created'
   );
 
   assert.equal(getAdminAuditChangeTone(parsed.items[0]!), 'success');
@@ -609,11 +609,11 @@ test('audit change presentation uses CRUD colors and target status colors', () =
 
 test('approved pharmacy lifecycle audit actions remain visible to Admin after review withdrawal or reactivation', () => {
   const events = [
-    ['pharmacy.verification.withdrawn', 'Pharmacy status changed'],
-    ['pharmacy.moderation.withdrawn', 'Pharmacy status changed'],
-    ['pharmacy.reactivation.withdrawn', 'Pharmacy status changed'],
-    ['pharmacy.reactivation.requested', 'Pharmacy status changed'],
-    ['pharmacy.reactivation.rejected', 'Pharmacy status changed'],
+    ['pharmacy.verification.withdrawn', 'Pharmacy verification cancelled'],
+    ['pharmacy.moderation.withdrawn', 'Pharmacy moderation cancelled'],
+    ['pharmacy.reactivation.withdrawn', 'Pharmacy reactivation cancelled'],
+    ['pharmacy.reactivation.requested', 'Pharmacy reactivation requested'],
+    ['pharmacy.reactivation.rejected', 'Pharmacy reactivation rejected'],
   ] as const;
 
   for (const [action, tone] of [
@@ -707,5 +707,49 @@ test('historic nested pharmacy details display safely without breaking Audit det
   assert.match(
     String(result.auditLog.after.bankDetails),
     /Pharmacy Artsyz Soborna/
+  );
+});
+
+//===================================================================
+
+test('comment labels match across cabinets without merging event identities', () => {
+  assert.equal(
+    getAdminAuditActionLabel('productRequest.comment.created'),
+    'Product request comment created'
+  );
+
+  assert.equal(
+    getAdminAuditActionLabel('productRequest.pharmacyComment.created'),
+    'Product request comment created'
+  );
+
+  assert.equal(
+    getAdminAuditActionLabel('productRequest.comment.deleted'),
+    'Product request comment deleted'
+  );
+
+  assert.equal(
+    getAdminAuditActionLabel('productRequest.pharmacyComment.deleted'),
+    'Product request comment deleted'
+  );
+
+  assert.equal(
+    getAdminAuditActionLabel('pharmacy.comment.created'),
+    'Pharmacy comment created'
+  );
+
+  assert.equal(
+    getAdminAuditActionLabel('pharmacy.comment.deleted'),
+    'Pharmacy comment deleted'
+  );
+
+  assert.equal(
+    getAdminAuditActionLabel('pharmacy.pharmacyComment.created'),
+    'Pharmacy comment created'
+  );
+
+  assert.equal(
+    getAdminAuditActionLabel('pharmacy.pharmacyComment.deleted'),
+    'Pharmacy comment deleted'
   );
 });

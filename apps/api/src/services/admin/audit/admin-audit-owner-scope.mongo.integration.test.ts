@@ -96,10 +96,12 @@ test(
     const ownerIdentity = uniqueIdentity('audit-owner-scope');
     const nextOwnerIdentity = uniqueIdentity('audit-owner-scope-next');
     const adminIdentity = uniqueIdentity('audit-owner-scope-admin');
+    const clientIdentity = uniqueIdentity('audit-owner-scope-client');
 
     // Preallocate fixture IDs so failed inserts cannot bypass cleanup.
     const ownerId = new Types.ObjectId();
     const adminId = new Types.ObjectId();
+    const clientId = new Types.ObjectId();
 
     try {
       // Sequential writes avoid racing an unfinished insert against cleanup.
@@ -120,6 +122,15 @@ test(
         phone: adminIdentity.phone,
         password: await hashPassword(TEST_PASSWORD),
         role: 'admin',
+        status: 'active',
+      });
+
+      const client = await User.create({
+        _id: clientId,
+        name: 'Audit Client',
+        ...clientIdentity,
+        password: await hashPassword(TEST_PASSWORD),
+        role: 'client',
         status: 'active',
       });
 
@@ -183,6 +194,15 @@ test(
         actorUserId: String(owner._id),
       });
 
+      const groupedAdminActivity = await listAdminAuditLogsService({
+        page: 1,
+        perPage: 20,
+        actorType: 'pharmacyEmployee',
+        actorUserId: String(ownerId),
+      });
+
+      assert.equal(groupedAdminActivity.total, 2);
+
       const employeeActorActivity = await listAdminAuditLogsService({
         page: 1,
         perPage: 20,
@@ -242,9 +262,79 @@ test(
       assert.equal(ownerActor?.actorType, 'pharmacyOwner');
       assert.equal(ownerActor?.role, 'pharmacy');
       assert.equal(adminActor, undefined);
+
+      assert.equal(
+        actors.items.some((actor) => actor.id === String(clientId)),
+        false
+      );
+
+      const scopedActors = await listAdminAuditActorsService({
+        ownerId: String(ownerId),
+      });
+
+      assert.deepEqual(
+        scopedActors.items.map((actor) => actor.id),
+        [String(ownerId)]
+      );
+
+      await appendAdminAuditLog({
+        actorUserId: String(clientId),
+        action: ADMIN_AUDIT_ACTIONS.ORDER_STATUS_CHANGED,
+        section: 'orders',
+        entityType: ADMIN_AUDIT_ENTITY_TYPES.ORDER,
+        entityId: new Types.ObjectId().toHexString(),
+        entityLabel: 'Audit fixture order',
+        before: { status: 'new' },
+        after: { status: 'rejected' },
+        changedFields: ['status'],
+        requestId: new Types.ObjectId().toHexString(),
+      });
+
+      const withClient = await listAdminAuditActorsService();
+
+      const clientActor = withClient.items.find(
+        (actor) => actor.id === String(clientId)
+      );
+
+      assert.equal(clientActor?.actorType, 'client');
+      assert.equal(clientActor?.name, client.name);
+      assert.equal(clientActor?.email, '');
+      assert.equal(clientActor?.phone, '');
+
+      const clientActivity = await listAdminAuditLogsService({
+        page: 1,
+        perPage: 20,
+        actorType: 'client',
+        actorUserId: String(clientId),
+      });
+
+      assert.equal(clientActivity.total, 1);
+
+      assert.equal(
+        (
+          await listAdminAuditActorsService({ ownerId: String(ownerId) })
+        ).items.some((actor) => actor.id === String(clientId)),
+        false
+      );
+
+      await User.deleteOne({ _id: clientId });
+
+      const historical = await listAdminAuditActorsService();
+
+      assert.equal(
+        historical.items.some((actor) => actor.id === String(clientId)),
+        false
+      );
+
+      assert.deepEqual(
+        historical.historicalActors?.find(
+          (actor) => actor.id === String(clientId)
+        ),
+        { id: String(clientId), name: client.name }
+      );
     } finally {
       try {
-        await cleanup([ownerId, adminId]);
+        await cleanup([ownerId, adminId, clientId]);
       } finally {
         await mongoose.disconnect();
       }

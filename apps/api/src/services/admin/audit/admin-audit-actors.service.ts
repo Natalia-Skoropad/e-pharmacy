@@ -18,6 +18,7 @@ import type {
 } from '../../../types/admin/audit/admin-audit';
 
 import {
+  applyAuditSectionFilter,
   buildExactAuditScopeFilter,
   buildAdminAuditVisibilityFilter,
   type ExactAuditScope,
@@ -26,15 +27,25 @@ import {
 //===============================================================
 
 export async function listAdminAuditActorsService(
-  exactScope?: ExactAuditScope
+  exactScope?: ExactAuditScope | Readonly<{ ownerId: string }>
 ): Promise<AdminAuditActorsResponseDto> {
   // Derive the allowed IDs from the exact pharmacy scope first. Resolve their
   // profiles using the same global audit context as /admin/settings/activity,
   // so role, photo and status don't depend on which action was logged here.
+  const scopeFilter: Record<string, unknown> = {};
+
+  if (exactScope) {
+    if ('ownerId' in exactScope) {
+      scopeFilter.scopeEntityType = ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER;
+      scopeFilter.scopeEntityId = exactScope.ownerId;
+      applyAuditSectionFilter(scopeFilter, 'pharmacyOwners');
+    } else Object.assign(scopeFilter, buildExactAuditScopeFilter(exactScope));
+  }
+
   const scopedActorIds = exactScope
     ? await AdminAuditLog.distinct('actorUserId', {
         ...buildAdminAuditVisibilityFilter(),
-        ...buildExactAuditScopeFilter(exactScope),
+        ...scopeFilter,
       })
     : null;
 
@@ -50,7 +61,7 @@ export async function listAdminAuditActorsService(
       email: string;
       phone: string;
       pictureUrl?: string;
-      role: 'admin' | 'pharmacy';
+      role: 'admin' | 'pharmacy' | 'client';
       status: 'new' | 'active' | 'blocked';
     };
   }>([
@@ -108,7 +119,11 @@ export async function listAdminAuditActorsService(
     // (registration documents, for example). Do not hide this actor from history.
     {
       $match: {
-        'users.role': { $in: [USER_ROLES.ADMIN, USER_ROLES.PHARMACY] },
+        'users.role': {
+          $in: exactScope
+            ? [USER_ROLES.ADMIN, USER_ROLES.PHARMACY]
+            : [USER_ROLES.ADMIN, USER_ROLES.PHARMACY, USER_ROLES.CLIENT],
+        },
       },
     },
     {
@@ -133,44 +148,50 @@ export async function listAdminAuditActorsService(
 
             {
               $cond: [
+                { $eq: ['$users.role', USER_ROLES.CLIENT] },
+                ADMIN_AUDIT_ACTOR_TYPES.CLIENT,
                 {
-                  $or: [
-                    { $gt: [{ $size: '$ownedPharmacies' }, 0] },
+                  $cond: [
                     {
-                      $in: [
-                        ADMIN_AUDIT_ENTITY_TYPES.PRODUCT_REQUEST,
-                        '$auditedEntities',
+                      $or: [
+                        { $gt: [{ $size: '$ownedPharmacies' }, 0] },
+                        {
+                          $in: [
+                            ADMIN_AUDIT_ENTITY_TYPES.PRODUCT_REQUEST,
+                            '$auditedEntities',
+                          ],
+                        },
+                        {
+                          $in: [
+                            ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER,
+                            '$auditedEntities',
+                          ],
+                        },
+                        {
+                          $in: [
+                            ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER_DOCUMENT,
+                            '$auditedEntities',
+                          ],
+                        },
+                        {
+                          $in: [
+                            'pharmacy.registrationDocuments.attached',
+                            '$auditedActions',
+                          ],
+                        },
+                        {
+                          $in: [
+                            'pharmacyOwner.registrationDocuments.attached',
+                            '$auditedActions',
+                          ],
+                        },
                       ],
                     },
-                    {
-                      $in: [
-                        ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER,
-                        '$auditedEntities',
-                      ],
-                    },
-                    {
-                      $in: [
-                        ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER_DOCUMENT,
-                        '$auditedEntities',
-                      ],
-                    },
-                    {
-                      $in: [
-                        'pharmacy.registrationDocuments.attached',
-                        '$auditedActions',
-                      ],
-                    },
-                    {
-                      $in: [
-                        'pharmacyOwner.registrationDocuments.attached',
-                        '$auditedActions',
-                      ],
-                    },
+
+                    ADMIN_AUDIT_ACTOR_TYPES.PHARMACY_OWNER,
+                    ADMIN_AUDIT_ACTOR_TYPES.PHARMACY_EMPLOYEE,
                   ],
                 },
-
-                ADMIN_AUDIT_ACTOR_TYPES.PHARMACY_OWNER,
-                ADMIN_AUDIT_ACTOR_TYPES.PHARMACY_EMPLOYEE,
               ],
             },
           ],
@@ -183,8 +204,8 @@ export async function listAdminAuditActorsService(
   const items: AdminAuditActorDto[] = actors.map(({ user, actorType }) => ({
     id: String(user._id),
     name: user.name,
-    email: user.email,
-    phone: user.phone,
+    email: user.role === USER_ROLES.CLIENT ? '' : user.email,
+    phone: user.role === USER_ROLES.CLIENT ? '' : user.phone,
 
     ...(user.pictureUrl ? { pictureUrl: user.pictureUrl } : {}),
 
@@ -193,34 +214,35 @@ export async function listAdminAuditActorsService(
     status: user.status,
   }));
 
-  if (!exactScope) return { items };
-
   const resolvedIds = new Set(items.map((actor) => actor.id));
 
   const missingIds = (scopedActorIds ?? []).filter(
     (id) => !resolvedIds.has(String(id))
   );
 
-  const snapshots = missingIds.length
-    ? await AdminAuditLog.aggregate<{ _id: Types.ObjectId; name: string }>([
-        {
-          $match: {
-            ...buildAdminAuditVisibilityFilter(),
-            $and: [
-              buildExactAuditScopeFilter(exactScope),
-              { actorUserId: { $in: missingIds } },
-            ],
+  const snapshots =
+    !exactScope || missingIds.length
+      ? await AdminAuditLog.aggregate<{ _id: Types.ObjectId; name: string }>([
+          {
+            $match: {
+              ...buildAdminAuditVisibilityFilter(),
+
+              ...(exactScope
+                ? {
+                    $and: [scopeFilter, { actorUserId: { $in: missingIds } }],
+                  }
+                : { actorUserId: { $nin: actors.map((actor) => actor._id) } }),
+            },
           },
-        },
-        { $sort: { createdAt: -1, _id: -1 } },
-        {
-          $group: {
-            _id: '$actorUserId',
-            name: { $first: '$actorNameSnapshot' },
+          { $sort: { createdAt: -1, _id: -1 } },
+          {
+            $group: {
+              _id: '$actorUserId',
+              name: { $first: '$actorNameSnapshot' },
+            },
           },
-        },
-      ])
-    : [];
+        ])
+      : [];
 
   return {
     items,

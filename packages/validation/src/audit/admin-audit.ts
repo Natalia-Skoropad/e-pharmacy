@@ -16,6 +16,8 @@ export const ADMIN_AUDIT_ACTIONS = [
   'pharmacy.moderation.submitted',
   'pharmacy.comment.created',
   'pharmacy.comment.deleted',
+  'pharmacy.pharmacyComment.created',
+  'pharmacy.pharmacyComment.deleted',
   'client.comment.created',
   'client.comment.deleted',
   'pharmacy.corrections.requested',
@@ -67,6 +69,7 @@ export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];
 export const ADMIN_AUDIT_ENTITY_TYPES = [
   'pharmacy',
   'pharmacyAdminComment',
+  'pharmacyPharmacyComment',
   'clientComment',
   'pharmacyOwner',
   'pharmacyOwnerDocument',

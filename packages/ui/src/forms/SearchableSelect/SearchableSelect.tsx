@@ -63,6 +63,7 @@ export type SearchableSelectProps<TValue extends string = string> = Readonly<{
   loadMoreError?: string;
   loadMoreErrorVariant?: 'default' | 'notice';
   onLoadMore?: () => void;
+  onRetryOptions?: () => void;
   pageSize?: number;
   onChange: (value: TValue) => void;
 }>;
@@ -95,6 +96,7 @@ function SearchableSelect<TValue extends string = string>({
   loadMoreError,
   loadMoreErrorVariant = 'notice',
   onLoadMore,
+  onRetryOptions,
   pageSize = 50,
   onChange,
 }: SearchableSelectProps<TValue>) {
@@ -476,7 +478,7 @@ function SearchableSelect<TValue extends string = string>({
                 <button
                   type="button"
                   className={css.retryButton}
-                  onClick={onLoadMore}
+                  onClick={onRetryOptions ?? onLoadMore}
                 >
                   <RotateCcw size={16} aria-hidden="true" />
                   <span>Retry</span>

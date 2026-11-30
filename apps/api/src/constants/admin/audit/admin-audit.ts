@@ -13,6 +13,8 @@ export const ADMIN_AUDIT_ACTIONS = {
   PHARMACY_MODERATION_SUBMITTED: 'pharmacy.moderation.submitted',
   PHARMACY_COMMENT_CREATED: 'pharmacy.comment.created',
   PHARMACY_COMMENT_DELETED: 'pharmacy.comment.deleted',
+  PHARMACY_PRIVATE_COMMENT_CREATED: 'pharmacy.pharmacyComment.created',
+  PHARMACY_PRIVATE_COMMENT_DELETED: 'pharmacy.pharmacyComment.deleted',
   CLIENT_COMMENT_CREATED: 'client.comment.created',
   CLIENT_COMMENT_DELETED: 'client.comment.deleted',
 
@@ -125,9 +127,41 @@ export function getStoredAdminAuditActionValues(
 
 //===============================================================
 
+/** User-facing pharmacy filters group related events; exact stored action
+ * normalization and the audit detail presentation remain unchanged. */
+export function getAdminAuditFilterActionValues(
+  action: AdminAuditAction
+): readonly string[] {
+  if (action === ADMIN_AUDIT_ACTIONS.PHARMACY_STATUS_CHANGED) {
+    return [
+      action,
+      ADMIN_AUDIT_ACTIONS.PHARMACY_MODERATION_SUBMITTED,
+      ADMIN_AUDIT_ACTIONS.PHARMACY_CORRECTIONS_REQUESTED,
+      ADMIN_AUDIT_ACTIONS.PHARMACY_VERIFICATION_WITHDRAWN,
+      ADMIN_AUDIT_ACTIONS.PHARMACY_MODERATION_WITHDRAWN,
+      ADMIN_AUDIT_ACTIONS.PHARMACY_REACTIVATION_REQUESTED,
+      ADMIN_AUDIT_ACTIONS.PHARMACY_REACTIVATION_REVIEWED,
+      ADMIN_AUDIT_ACTIONS.PHARMACY_REACTIVATION_REJECTED,
+      ADMIN_AUDIT_ACTIONS.PHARMACY_REACTIVATION_WITHDRAWN,
+    ];
+  }
+
+  if (action === ADMIN_AUDIT_ACTIONS.PHARMACY_PROFILE_UPDATED) {
+    return [
+      action,
+      ADMIN_AUDIT_ACTIONS.PHARMACY_REGISTRATION_DOCUMENTS_ATTACHED,
+    ];
+  }
+
+  return getStoredAdminAuditActionValues(action);
+}
+
+//===============================================================
+
 export const ADMIN_AUDIT_ENTITY_TYPES = {
   PHARMACY: 'pharmacy',
   PHARMACY_COMMENT: 'pharmacyAdminComment',
+  PHARMACY_PRIVATE_COMMENT: 'pharmacyPharmacyComment',
   CLIENT_COMMENT: 'clientComment',
   PHARMACY_OWNER: 'pharmacyOwner',
   PHARMACY_OWNER_DOCUMENT: 'pharmacyOwnerDocument',

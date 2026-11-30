@@ -120,6 +120,14 @@ export const adminAuditListQuerySchema = z
 
 //===============================================================
 
+export const adminAuditActorsQuerySchema = z.object({
+  scopeOwnerId: mongoIdSchema.optional(),
+});
+
+export type AdminAuditActorsQuery = z.infer<typeof adminAuditActorsQuerySchema>;
+
+//===============================================================
+
 export const adminAuditLogParamsSchema = z.object({
   auditLogId: mongoIdSchema,
 });

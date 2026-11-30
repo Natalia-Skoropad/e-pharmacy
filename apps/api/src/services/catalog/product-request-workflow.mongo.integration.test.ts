@@ -491,6 +491,35 @@ test(
 
           assert.equal(ownerLogs.total, 4);
 
+          for (const [action, total] of [
+            ['productRequest.created', 1],
+            ['productRequest.updated', 1],
+            ['productRequest.status.changed', 0],
+          ] as const) {
+            const query = {
+              page: 1,
+              perPage: 20 as const,
+              section: 'productRequests' as const,
+              action,
+            };
+
+            const adminFiltered = await listAdminAuditLogsService(
+              query,
+              ownerScope
+            );
+
+            const ownerFiltered = await listOwnerAuditLogsService(
+              String(ownerA),
+              { ...query, ...ownerScope }
+            );
+
+            for (const filtered of [adminFiltered, ownerFiltered]) {
+              assert.equal(filtered.total, total);
+              assert.equal(filtered.items.length, total);
+              assert.ok(filtered.items.every((item) => item.action === action));
+            }
+          }
+
           for (const action of ownerCommentActions) {
             assert.ok(ownerLogs.availableActions.includes(action));
 

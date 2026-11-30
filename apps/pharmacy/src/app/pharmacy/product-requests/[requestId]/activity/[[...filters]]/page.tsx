@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 
 import { isValidObjectId } from '@e-pharmacy/validation/url';
 
@@ -41,7 +41,7 @@ export default async function ScopedActivityPage({
     canonical !==
     (filters.length ? `${basePath}/${filters.join('/')}` : basePath)
   )
-    notFound();
+    redirect(canonical);
 
   return (
     <ProductRequestDetailsPageContent requestId={id} initialTab="activity" />

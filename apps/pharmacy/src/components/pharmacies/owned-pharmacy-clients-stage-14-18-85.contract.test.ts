@@ -134,3 +134,68 @@ test('pharmacy sales chart belongs only to Statistics, before Orders', () => {
     /buildOwnedPharmacyDetailUrl\(pharmacyId, 'statistics'\)/
   );
 });
+
+//===================================================================
+
+test('pharmacy title uses shared rating and independent Statistics and Activity loading states', () => {
+  const detail = read(
+    'components/pharmacies/OwnedPharmacyDetailPageContent/OwnedPharmacyDetailPageContent.tsx'
+  );
+
+  const chart = read(
+    'components/pharmacies/OwnedPharmacyDetailPageContent/OwnedPharmacySalesChart.tsx'
+  );
+
+  assert.match(
+    detail,
+    /<RatingSummary\s+className=\{css\.titleRating\}\s+isLoading=\{loading\}\s+rating=\{detail\?\.metrics\?\.rating\}\s+reviewsCount=\{detail\?\.metrics\?\.reviewsCount \?\? 0\}/
+  );
+
+  assert.match(
+    detail,
+    /titleDetails=\{\s*<RatingSummary[\s\S]*?\/>\s*\}\s*actions=\{/
+  );
+
+  assert.ok(detail.indexOf('<RatingSummary') < detail.indexOf('<StatsGrid'));
+
+  const loadingGuard = detail.match(
+    /\{loading &&\s*!\[([\s\S]*?)\]\.includes\(visibleTab\)/
+  )?.[1];
+
+  assert.ok(loadingGuard);
+
+  for (const tab of [
+    'comments',
+    'clients',
+    'products',
+    'orders',
+    'statistics',
+    'activity',
+  ]) {
+    assert.ok(
+      loadingGuard.includes(`'${tab}'`),
+      `${tab} owns its loading state`
+    );
+  }
+
+  assert.match(
+    detail,
+    /: visibleTab === 'statistics' \? \(\s*<OwnedPharmacySalesChart[\s\S]*?pharmacyStatus=\{pharmacy\?\.status\}/
+  );
+
+  assert.match(
+    detail,
+    /: visibleTab === 'activity' \? \(\s*<OwnedPharmacyActivityTab/
+  );
+
+  assert.match(chart, /pharmacyStatus\?: PharmacyStatus/);
+  assert.match(chart, /if \(!pharmacyStatus \|\| hasNeverBeenActive\) return;/);
+
+  assert.match(
+    chart,
+    /pharmacyStatus === 'new' \|\| pharmacyStatus === 'on_verification'/
+  );
+
+  assert.match(chart, /contentState=\{contentState\}/);
+  assert.match(chart, /<SalesPeriodFilters/);
+});

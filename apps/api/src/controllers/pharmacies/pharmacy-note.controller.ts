@@ -140,7 +140,8 @@ export async function createPharmacyNote(
 
               params.entityType,
               params.entityId,
-              body
+              body,
+              res.locals.requestId
             );
 
   sendSuccessResponse({ res, statusCode: HTTP_STATUS.CREATED, data });
@@ -194,7 +195,8 @@ export async function deletePharmacyNote(
 
               params.entityType,
               params.entityId,
-              params.noteId
+              params.noteId,
+              res.locals.requestId
             );
 
   sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });

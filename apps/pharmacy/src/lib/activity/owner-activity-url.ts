@@ -26,7 +26,7 @@ export const DEFAULT_OWNER_ACTIVITY_URL_STATE: OwnerActivityUrlState = {
 export function parseOwnerActivityUrl(
   segments: readonly string[] = []
 ): OwnerActivityUrlState {
-  const filters = parseActivityUrl(segments);
+  const filters = parseActivityUrl(segments, { cabinet: 'Pharmacy' });
 
   let pharmacyId = '';
 
@@ -58,7 +58,9 @@ export function buildOwnerActivityUrl(state: OwnerActivityUrlState): string {
     ? `${PHARMACY_ROUTES.SETTINGS_ACTIVITY}/pharmacy-id-${state.pharmacyId.toLowerCase()}`
     : PHARMACY_ROUTES.SETTINGS_ACTIVITY;
 
-  return buildActivityUrl({ ...state, ownerUserId: '' }, basePath, true);
+  return buildActivityUrl({ ...state, ownerUserId: '' }, basePath, true, {
+    cabinet: 'Pharmacy',
+  });
 }
 
 //===================================================================
@@ -93,8 +95,7 @@ function normalizeScopedActivityState(
     changeType: section === 'orders' ? '' : state.changeType,
 
     actorType:
-      section === 'orders' ||
-      (section === 'productRequests' && state.actorType === 'client')
+      section === 'orders' || state.actorType === 'client'
         ? ''
         : state.actorType === 'pharmacyOwner'
           ? 'pharmacyEmployee'
@@ -108,7 +109,15 @@ export function parseScopedActivityUrl(
   segments: readonly string[],
   section: ScopedActivitySection
 ): OwnerActivityUrlState {
-  return normalizeScopedActivityState(parseActivityUrl(segments), section);
+  return normalizeScopedActivityState(
+    parseActivityUrl(segments, {
+      cabinet: 'Pharmacy',
+      productRequestScoped: section === 'productRequests',
+      pharmacyScoped: section === 'pharmacies',
+    }),
+
+    section
+  );
 }
 
 //===================================================================
@@ -121,6 +130,12 @@ export function buildScopedActivityUrl(
   return buildActivityUrl(
     normalizeScopedActivityState(state, section),
     basePath,
-    section !== 'orders'
+    true,
+
+    {
+      cabinet: 'Pharmacy',
+      productRequestScoped: section === 'productRequests',
+      pharmacyScoped: section === 'pharmacies',
+    }
   );
 }

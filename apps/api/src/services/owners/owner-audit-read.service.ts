@@ -4,6 +4,7 @@ import { USER_ROLES, USER_STATUSES } from '../../constants/auth/auth';
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 
 import {
+  getAdminAuditFilterActionValues,
   normalizeStoredAdminAuditAction,
   type AdminAuditAction,
 } from '../../constants/admin/audit/admin-audit';
@@ -131,7 +132,7 @@ async function authorizedScope(userId: string, query: OwnerAuditScopeQuery) {
 
   if (query.pharmacyId)
     filters.push(
-      { entityType: 'pharmacy' },
+      { entityType: { $in: ['pharmacy', 'pharmacyPharmacyComment'] } },
       buildPharmacyAuditScopeFilter(query.pharmacyId)
     );
 
@@ -267,7 +268,10 @@ export async function listOwnerAuditLogsService(
   const scope = await authorizedScope(userId, query);
   const filters: Record<string, unknown>[] = [scope];
 
-  if (query.action) filters.push({ action: query.action });
+  if (query.action)
+    filters.push({
+      action: { $in: getAdminAuditFilterActionValues(query.action) },
+    });
 
   if (query.changeType)
     filters.push({

@@ -1,6 +1,11 @@
 import { notFound, redirect } from 'next/navigation';
 
-import { parseAdminActivityUrl } from '@/lib/audit/admin-activity-url';
+import {
+  buildAdminActivityUrl,
+  parseAdminActivityUrl,
+} from '@/lib/audit/admin-activity-url';
+
+import { ADMIN_ROUTES } from '@/lib/routes';
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
 
 import {
@@ -141,10 +146,23 @@ export default async function AdminPharmacyOwnersFilteredPage({
   }
 
   if (/^[a-f0-9]{24}$/i.test(ownerId) && filters[0] === 'activity') {
-    if (filters.includes('changed-by-employee'))
-      redirect(
-        `/admin/pharmacy-owners/${ownerId}/${filters.map((part) => (part === 'changed-by-employee' ? 'changed-by-admin-employee' : part)).join('/')}`
-      );
+    const parsed = parseAdminActivityUrl(filters.slice(1));
+
+    const activityState = {
+      ...parsed,
+
+      actorType:
+        parsed.actorType === 'client' ? ('' as const) : parsed.actorType,
+    };
+
+    const suffix = buildAdminActivityUrl(activityState).slice(
+      ADMIN_ROUTES.SETTINGS_ACTIVITY.length
+    );
+
+    const canonical = `/admin/pharmacy-owners/${ownerId}/activity${suffix}`;
+
+    if (canonical !== `/admin/pharmacy-owners/${ownerId}/${filters.join('/')}`)
+      redirect(canonical);
 
     return (
       <AdminPermissionGate permission={ADMIN_PERMISSIONS.pharmacyOwners.view}>
@@ -154,7 +172,7 @@ export default async function AdminPharmacyOwnersFilteredPage({
           initialPharmaciesState={parseAdminPharmacyOwnerPharmaciesSearchParams(
             query
           )}
-          initialActivityState={parseAdminActivityUrl(filters.slice(1))}
+          initialActivityState={activityState}
         />
       </AdminPermissionGate>
     );

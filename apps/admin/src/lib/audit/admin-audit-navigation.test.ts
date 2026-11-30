@@ -9,6 +9,7 @@ import {
 //===================================================================
 
 const baseAudit = {
+  action: 'pharmacy.profile.updated' as const,
   section: 'pharmacies' as const,
   entityType: 'pharmacy' as const,
   entityId: '507f191e810c19729de860e1',
@@ -103,6 +104,11 @@ test('product request audit links resolve the parent request, including deleted 
       section: 'productRequests',
       entityType,
 
+      action:
+        entityType === 'productRequest'
+          ? 'productRequest.updated'
+          : 'productRequest.comment.deleted',
+
       entityId:
         entityType === 'productRequest' ? requestId : baseAudit.entityId,
 
@@ -144,4 +150,30 @@ test('owner position audit navigates to the owning account rather than Admin Pos
 
   assert.equal(getAdminAuditLocation(global).href, '/admin/settings/positions');
   assert.equal(getAdminAuditPageLocation(global), null);
+});
+
+//===================================================================
+
+// A deleted entity retains its snapshot, but the parent of a deleted comment is still a valid target.
+test('deleted requests and pharmacies have no page href', () => {
+  for (const [section, entityType, action] of [
+    ['productRequests', 'productRequest', 'productRequest.deleted'],
+    ['pharmacies', 'pharmacy', 'pharmacy.deleted'],
+  ] as const) {
+    const location = getAdminAuditPageLocation({
+      ...baseAudit,
+      section,
+      entityType,
+      action,
+    });
+
+    assert.ok(location);
+    assert.equal(location.href, undefined);
+
+    assert.deepEqual(location, {
+      section,
+      entityId: baseAudit.entityId,
+      label: baseAudit.entityLabelSnapshot,
+    });
+  }
 });

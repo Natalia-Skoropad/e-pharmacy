@@ -8,9 +8,21 @@ import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-in
 
 import { USER_ROLES } from '../../constants/auth/auth';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
+import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 import { PharmacyNote } from '../../models/pharmacies/pharmacyNote.model';
 import { User } from '../../models/accounts/user.model';
+
 import type { HttpError } from '../../types/http/errors';
+
+import {
+  listOwnerAuditLogsService,
+  getOwnerAuditLogService,
+} from '../owners/owner-audit-read.service';
+
+import {
+  listAdminAuditLogsService,
+  getAdminAuditLogService,
+} from '../admin/audit/admin-audit-read.service';
 
 import {
   createPharmacyNoteService,
@@ -167,6 +179,12 @@ test(
     } finally {
       await Promise.all([
         PharmacyNote.deleteMany({ pharmacyId }),
+
+        AdminAuditLog.deleteMany({
+          pharmacyId: String(pharmacyId),
+          entityType: 'pharmacyPharmacyComment',
+        }),
+
         Pharmacy.deleteMany({ _id: { $in: [pharmacyId, otherPharmacyId] } }),
 
         User.deleteMany({
@@ -258,9 +276,74 @@ test(
       );
 
       assert.equal(await PharmacyNote.exists({ _id: ownerNote.note.id }), null);
+
+      // The same immutable history is visible to the owner globally and in
+      // the exact pharmacy, never to Admin even by direct audit record ID.
+      const query = {
+        page: 1,
+        perPage: 20 as const,
+        section: 'pharmacies' as const,
+        action: 'pharmacy.pharmacyComment.deleted' as const,
+      };
+
+      const global = await listOwnerAuditLogsService(String(ownerId), query);
+
+      const scoped = await listOwnerAuditLogsService(String(ownerId), {
+        ...query,
+        pharmacyId: String(pharmacyId),
+      });
+
+      assert.equal(global.total, 3);
+      assert.equal(scoped.total, 3);
+
+      const deleted = scoped.items.find(
+        (record) => record.entityId === managerANote.note.id
+      );
+
+      assert.ok(deleted);
+      assert.equal(deleted.actorUserId, String(managerBId));
+
+      const details = await getOwnerAuditLogService(
+        String(ownerId),
+        deleted.id,
+        { pharmacyId: String(pharmacyId) }
+      );
+
+      assert.equal(details.before.text, 'Manager A shared note');
+      assert.equal(details.after.exists, false);
+
+      const admin = await listAdminAuditLogsService(query, {
+        pharmacyId: String(pharmacyId),
+      });
+
+      assert.equal(admin.total, 0);
+
+      await assert.rejects(
+        getAdminAuditLogService(deleted.id),
+        (error: unknown) => (error as HttpError).status === 404
+      );
+
+      await assert.rejects(
+        getAdminAuditLogService(deleted.id, { pharmacyId: String(pharmacyId) }),
+        (error: unknown) => (error as HttpError).status === 404
+      );
+
+      const created = await listOwnerAuditLogsService(String(ownerId), {
+        ...query,
+        pharmacyId: String(pharmacyId),
+        action: 'pharmacy.pharmacyComment.created',
+      });
+
+      assert.equal(created.total, 3);
     } finally {
       await Promise.all([
         PharmacyNote.deleteMany({ pharmacyId }),
+
+        AdminAuditLog.deleteMany({
+          pharmacyId: String(pharmacyId),
+          entityType: 'pharmacyPharmacyComment',
+        }),
+
         Pharmacy.deleteOne({ _id: pharmacyId }),
         User.deleteMany({ _id: { $in: [ownerId, managerAId, managerBId] } }),
       ]);
@@ -349,6 +432,12 @@ test(
     } finally {
       await Promise.all([
         PharmacyNote.deleteMany({ pharmacyId }),
+
+        AdminAuditLog.deleteMany({
+          pharmacyId: String(pharmacyId),
+          entityType: 'pharmacyPharmacyComment',
+        }),
+
         Pharmacy.deleteOne({ _id: pharmacyId }),
         User.deleteOne({ _id: managerId }),
         User.deleteOne({ _id: ownerId }),
@@ -411,6 +500,12 @@ test(
     } finally {
       await Promise.all([
         PharmacyNote.deleteMany({ pharmacyId }),
+
+        AdminAuditLog.deleteMany({
+          pharmacyId: String(pharmacyId),
+          entityType: 'pharmacyPharmacyComment',
+        }),
+
         Pharmacy.deleteOne({ _id: pharmacyId }),
       ]);
 
@@ -488,6 +583,12 @@ test(
     } finally {
       await Promise.all([
         PharmacyNote.deleteMany({ pharmacyId }),
+
+        AdminAuditLog.deleteMany({
+          pharmacyId: String(pharmacyId),
+          entityType: 'pharmacyPharmacyComment',
+        }),
+
         Pharmacy.deleteOne({ _id: pharmacyId }),
         User.deleteMany({ _id: { $in: [ownerId, managerId] } }),
       ]);
@@ -558,6 +659,12 @@ test(
     } finally {
       await Promise.all([
         PharmacyNote.deleteMany({ pharmacyId }),
+
+        AdminAuditLog.deleteMany({
+          pharmacyId: String(pharmacyId),
+          entityType: 'pharmacyPharmacyComment',
+        }),
+
         Pharmacy.deleteOne({ _id: pharmacyId }),
         User.deleteOne({ _id: ownerId }),
       ]);

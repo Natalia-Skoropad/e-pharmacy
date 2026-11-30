@@ -1,4 +1,13 @@
-import { Types } from 'mongoose';
+import { randomUUID } from 'node:crypto';
+import mongoose, { Types, type ClientSession } from 'mongoose';
+
+import {
+  ADMIN_AUDIT_ACTIONS,
+  ADMIN_AUDIT_ENTITY_TYPES,
+  ADMIN_AUDIT_SECTIONS,
+} from '../../constants/admin/audit/admin-audit';
+
+import { appendAdminAuditLog } from '../admin/audit/admin-audit-write.service';
 
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 
@@ -243,7 +252,8 @@ export async function createPharmacyNoteService(
   actor: PharmacyInternalNotesActor,
   entityType: PharmacyNoteEntityType,
   entityId: string,
-  input: CreatePharmacyNoteInput
+  input: CreatePharmacyNoteInput,
+  auditRequestId: string = randomUUID()
 ) {
   const { pharmacy } = await findPharmacyForInternalNotesAccess(
     actor,
@@ -284,6 +294,70 @@ export async function createPharmacyNoteService(
   const authorDisplayName = getPharmacyNoteAuthorDisplayName(author);
 
   try {
+    if (entityType === 'pharmacy') {
+      await PharmacyNote.init();
+
+      const session = await mongoose.startSession();
+
+      try {
+        const result = await session.withTransaction(async () => {
+          const { pharmacy: currentPharmacy } =
+            await findPharmacyForInternalNotesAccess(
+              actor,
+              'manage_internal_notes',
+              session,
+              entityId
+            );
+
+          const replay = await PharmacyNote.findOne({
+            pharmacyId,
+            entityType,
+            entityId,
+            createdBy: actor.id,
+            clientRequestId: input.clientRequestId,
+          }).session(session);
+          if (replay) {
+            assertPharmacyNoteReplayMatches(replay, normalizedText);
+
+            return serializePharmacyNote(replay, author?.pictureUrl);
+          }
+
+          const [note] = await PharmacyNote.create(
+            [
+              {
+                pharmacyId,
+                entityType,
+                entityId,
+                text: normalizedText,
+                createdBy: actor.id,
+                authorDisplayName,
+                clientRequestId: input.clientRequestId,
+              },
+            ],
+            { session }
+          );
+
+          await appendPrivatePharmacyNoteAudit(
+            actor.id,
+            String(currentPharmacy.ownerId),
+            String(pharmacyId),
+            note,
+            true,
+            auditRequestId,
+            session
+          );
+
+          return serializePharmacyNote(note, author?.pictureUrl);
+        });
+        if (!result)
+          throw new Error('Pharmacy note transaction did not commit.');
+
+        return { note: result };
+      } finally {
+        await session.endSession();
+      }
+    }
+
     const note = await PharmacyNote.create({
       pharmacyId,
       entityType,
@@ -314,7 +388,8 @@ export async function deletePharmacyNoteService(
   actor: PharmacyInternalNotesActor,
   entityType: PharmacyNoteEntityType,
   entityId: string,
-  noteId: string
+  noteId: string,
+  auditRequestId: string = randomUUID()
 ) {
   const { pharmacy } = await findPharmacyForInternalNotesAccess(
     actor,
@@ -332,6 +407,44 @@ export async function deletePharmacyNoteService(
     entityType === 'product_request'
   );
 
+  if (entityType === 'pharmacy') {
+    const session = await mongoose.startSession();
+
+    try {
+      await session.withTransaction(async () => {
+        const { pharmacy: currentPharmacy } =
+          await findPharmacyForInternalNotesAccess(
+            actor,
+            'manage_internal_notes',
+            session,
+            entityId
+          );
+
+        const removed = await PharmacyNote.findOneAndDelete(
+          { _id: noteId, pharmacyId, entityType, entityId },
+          { session }
+        );
+
+        if (!removed)
+          throw httpError(HTTP_STATUS.NOT_FOUND, 'Comment was not found');
+
+        await appendPrivatePharmacyNoteAudit(
+          actor.id,
+          String(currentPharmacy.ownerId),
+          String(pharmacyId),
+          removed,
+          false,
+          auditRequestId,
+          session
+        );
+      });
+
+      return { message: 'Comment deleted successfully.' };
+    } finally {
+      await session.endSession();
+    }
+  }
+
   const deleted = await PharmacyNote.findOneAndDelete({
     _id: noteId,
     pharmacyId,
@@ -342,4 +455,54 @@ export async function deletePharmacyNoteService(
   if (!deleted) throw httpError(HTTP_STATUS.NOT_FOUND, 'Comment was not found');
 
   return { message: 'Comment deleted successfully.' };
+}
+
+//===============================================================
+
+async function appendPrivatePharmacyNoteAudit(
+  actorId: string,
+  ownerId: string,
+  pharmacyId: string,
+
+  note: {
+    _id: unknown;
+    text: string;
+    createdAt: Date;
+    createdBy: unknown;
+    authorDisplayName?: string;
+  },
+
+  created: boolean,
+  requestId: string,
+  session: ClientSession
+) {
+  const metadata = {
+    exists: true,
+    ownerUserId: ownerId,
+    pharmacyId,
+    createdBy: String(note.createdBy),
+    authorName: note.authorDisplayName || 'Pharmacy member',
+    text: note.text,
+    createdAt: note.createdAt.toISOString(),
+  };
+
+  await appendAdminAuditLog({
+    actorUserId: actorId,
+
+    action: created
+      ? ADMIN_AUDIT_ACTIONS.PHARMACY_PRIVATE_COMMENT_CREATED
+      : ADMIN_AUDIT_ACTIONS.PHARMACY_PRIVATE_COMMENT_DELETED,
+
+    section: ADMIN_AUDIT_SECTIONS.PHARMACIES,
+    entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_PRIVATE_COMMENT,
+    entityId: String(note._id),
+    entityLabel: 'Pharmacy internal comment',
+    scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY,
+    scopeEntityId: pharmacyId,
+    before: created ? { exists: false } : metadata,
+    after: created ? metadata : { exists: false },
+    changedFields: Object.keys(metadata),
+    requestId,
+    session,
+  });
 }

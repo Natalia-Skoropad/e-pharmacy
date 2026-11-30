@@ -28,10 +28,12 @@ const ACTION_LABELS: Record<AdminAuditAction, string> = {
   'pharmacy.reactivation.withdrawn': 'Pharmacy reactivation cancelled',
   'pharmacy.reactivation.requested': 'Pharmacy reactivation requested',
   'pharmacy.reactivation.rejected': 'Pharmacy reactivation rejected',
-  'pharmacy.profile.updated': 'Pharmacy profile updated',
+  'pharmacy.profile.updated': 'Pharmacy data updated',
   'pharmacy.moderation.submitted': 'Pharmacy submitted for moderation',
-  'pharmacy.comment.created': 'Pharmacy admin comment created',
-  'pharmacy.comment.deleted': 'Pharmacy admin comment deleted',
+  'pharmacy.comment.created': 'Pharmacy comment created',
+  'pharmacy.comment.deleted': 'Pharmacy comment deleted',
+  'pharmacy.pharmacyComment.created': 'Pharmacy comment created',
+  'pharmacy.pharmacyComment.deleted': 'Pharmacy comment deleted',
   'client.comment.created': 'Client comment created',
   'client.comment.deleted': 'Client comment deleted',
   'pharmacy.corrections.requested': 'Pharmacy corrections requested',
@@ -53,15 +55,10 @@ const ACTION_LABELS: Record<AdminAuditAction, string> = {
   'productRequest.created': 'Product request created',
   'productRequest.updated': 'Product request data updated',
   'productRequest.deleted': 'Product request draft deleted',
-  'productRequest.comment.created': 'Product request Admin comment created',
-  'productRequest.comment.deleted': 'Product request Admin comment deleted',
-
-  'productRequest.pharmacyComment.created':
-    'Product request Pharmacy comment created',
-
-  'productRequest.pharmacyComment.deleted':
-    'Product request Pharmacy comment deleted',
-
+  'productRequest.comment.created': 'Product request comment created',
+  'productRequest.comment.deleted': 'Product request comment deleted',
+  'productRequest.pharmacyComment.created': 'Product request comment created',
+  'productRequest.pharmacyComment.deleted': 'Product request comment deleted',
   'admin.platformOwner.granted': 'Platform Owner granted',
   'admin.platformOwner.revoked': 'Platform Owner removed',
   'adminEmployee.profile.updated': 'Admin profile updated',
@@ -113,6 +110,7 @@ const CREATE_ACTIONS: ReadonlySet<AdminAuditAction> = new Set([
   'pharmacyOwner.document.uploaded',
   'pharmacyOwner.comment.created',
   'pharmacy.comment.created',
+  'pharmacy.pharmacyComment.created',
   'productRequest.comment.created',
   'productRequest.pharmacyComment.created',
   'client.comment.created',
@@ -129,6 +127,7 @@ const DELETE_ACTIONS: ReadonlySet<AdminAuditAction> = new Set([
   'pharmacyOwner.document.deleted',
   'pharmacyOwner.comment.deleted',
   'pharmacy.comment.deleted',
+  'pharmacy.pharmacyComment.deleted',
   'productRequest.comment.deleted',
   'productRequest.pharmacyComment.deleted',
   'client.comment.deleted',
@@ -163,7 +162,8 @@ const UPDATE_ACTIONS: ReadonlySet<AdminAuditAction> = new Set([
 
 const ENTITY_LABELS: Record<AdminAuditEntityType, string> = {
   pharmacy: 'Pharmacy',
-  pharmacyAdminComment: 'Pharmacy admin comment',
+  pharmacyAdminComment: 'Pharmacy Admin comment',
+  pharmacyPharmacyComment: 'Pharmacy Pharmacy comment',
   clientComment: 'Client comment',
   pharmacyOwner: 'Pharmacy owner',
   pharmacyOwnerDocument: 'Pharmacy owner document',
@@ -200,32 +200,12 @@ const SECTION_LABELS: Record<AdminAuditSection, string> = {
 //===================================================================
 
 export function getAdminAuditActionLabel(action: AdminAuditAction): string {
-  if (
-    action.startsWith('pharmacy.') &&
-    (action === 'pharmacy.created' ||
-      action === 'pharmacy.status.changed' ||
-      action === 'pharmacy.moderation.submitted' ||
-      action === 'pharmacy.corrections.requested' ||
-      action.startsWith('pharmacy.reactivation.') ||
-      action === 'pharmacy.verification.withdrawn' ||
-      action === 'pharmacy.moderation.withdrawn')
-  )
-    return 'Pharmacy status changed';
-
   return ACTION_LABELS[action];
 }
 
 //===================================================================
 
-/** Pharmacy changes have exactly two filter/display categories. The stored
- * action remains precise in the audit database and API for traceability. */
 export function getAdminAuditDisplayType(action: AdminAuditAction): string {
-  if (action.startsWith('pharmacy.')) {
-    return getAdminAuditActionLabel(action) === 'Pharmacy status changed'
-      ? 'Pharmacy status changed'
-      : 'Pharmacy data changed';
-  }
-
   return getAdminAuditActionLabel(action);
 }
 

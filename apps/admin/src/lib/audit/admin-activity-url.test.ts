@@ -2,9 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  getPharmacyActivityActions,
+  getProductRequestActivityActions,
+} from '@e-pharmacy/validation/audit';
+
+import {
   buildAdminActivityUrl,
   DEFAULT_ACTIVITY_URL_STATE,
   parseAdminActivityUrl,
+  type ActivityUrlState,
 } from './admin-activity-url';
 
 //===================================================================
@@ -37,7 +43,7 @@ test('all supported activity filters round-trip through readable segments', () =
 
   assert.equal(
     url,
-    '/admin/settings/activity/date-from-2026-09-10/date-to-2026-10-09/change-type-pharmacy-owner-photo-updated/changed-by-admin-employee/section-pharmacy-owners/employee-id-507f191e810c19729de860ea/page-3/per-page-50'
+    '/admin/settings/activity/date-from-2026-09-10/date-to-2026-10-09/change-type-pharmacy-owner-photo-updated/changed-by-admin-employee/section-pharmacy-owners/actor-id-507f191e810c19729de860ea/page-3/per-page-50'
   );
 
   assert.deepEqual(parseAdminActivityUrl(url.split('/').slice(4)), filters);
@@ -83,7 +89,7 @@ test('legacy profile URL maps to Employees and invalid IDs are discarded', () =>
 
 //===================================================================
 
-test('pharmacy-owner search has its own link without the employee filter', () => {
+test('legacy owner search becomes the same canonical actor filter', () => {
   const state = {
     ...DEFAULT_ACTIVITY_URL_STATE,
     ownerUserId: '507f1f77bcf86cd799439011',
@@ -91,29 +97,257 @@ test('pharmacy-owner search has its own link without the employee filter', () =>
 
   assert.equal(
     buildAdminActivityUrl(state),
-    '/admin/settings/activity/owner-id-507f1f77bcf86cd799439011'
+    '/admin/settings/activity/actor-id-507f1f77bcf86cd799439011'
   );
 
   assert.deepEqual(
     parseAdminActivityUrl(['owner-id-507f1f77bcf86cd799439011']),
-    state
+    { ...state, ownerUserId: '', employeeUserId: state.ownerUserId }
+  );
+
+  assert.equal(
+    parseAdminActivityUrl(['changed-by-pharmacy-owner']).actorType,
+    'pharmacyEmployee'
+  );
+
+  for (const [role, slug] of [
+    ['employee', 'admin-employee'],
+    ['pharmacyEmployee', 'pharmacy-employee'],
+    ['client', 'client'],
+  ] as const) {
+    const state = { ...DEFAULT_ACTIVITY_URL_STATE, actorType: role };
+    const url = buildAdminActivityUrl(state);
+
+    assert.equal(url, `/admin/settings/activity/changed-by-${slug}`);
+    assert.deepEqual(parseAdminActivityUrl(url.split('/').slice(4)), state);
+  }
+});
+
+//===================================================================
+
+test('pharmacy audit uses exact actions, short URLs and identical scoped filters', () => {
+  const actions = [
+    ['pharmacy.status.changed', 'pharmacy-status-changed'],
+    ['pharmacy.created', 'pharmacy-created'],
+    ['pharmacy.profile.updated', 'pharmacy-updated'],
+    ['pharmacy.comment.created', 'pharmacy-comment-created'],
+    ['pharmacy.comment.deleted', 'pharmacy-comment-deleted'],
+  ] as const;
+
+  for (const scoped of [false, true]) {
+    const options = getPharmacyActivityActions({
+      cabinet: 'Admin',
+      pharmacyScoped: scoped,
+    });
+
+    assert.deepEqual(options, [
+      'pharmacy.created',
+      ...(!scoped ? ['pharmacy.deleted'] : []),
+      'pharmacy.profile.updated',
+      'pharmacy.status.changed',
+      'pharmacy.comment.created',
+      'pharmacy.comment.deleted',
+    ]);
+
+    assert.ok(!options.includes('pharmacy.pharmacyComment.created'));
+
+    for (const [action, slug] of actions) {
+      assert.ok(options.includes(action));
+
+      const state: ActivityUrlState = {
+        ...DEFAULT_ACTIVITY_URL_STATE,
+        section: 'pharmacies',
+        action,
+        page: 2,
+        actorType: 'pharmacyEmployee',
+      };
+
+      const url = buildAdminActivityUrl(state, scoped, false, scoped);
+
+      assert.equal(
+        url,
+        `/admin/settings/activity/section-pharmacies/change-type-${slug}/changed-by-pharmacy-employee/page-2`
+      );
+
+      assert.deepEqual(
+        parseAdminActivityUrl(url.split('/').slice(4), false, scoped),
+        state
+      );
+    }
+
+    assert.equal(
+      parseAdminActivityUrl(
+        ['section-pharmacies', 'change-group-status'],
+        false,
+        scoped
+      ).action,
+      'pharmacy.status.changed'
+    );
+
+    assert.equal(
+      parseAdminActivityUrl(
+        ['section-pharmacies', 'change-type-pharmacy-reactivation-requested'],
+        false,
+        scoped
+      ).action,
+      'pharmacy.status.changed'
+    );
+
+    assert.equal(
+      parseAdminActivityUrl(
+        [
+          'section-pharmacies',
+          'change-type-pharmacy-registration-documents-attached',
+        ],
+        false,
+        scoped
+      ).action,
+      'pharmacy.profile.updated'
+    );
+
+    assert.equal(
+      parseAdminActivityUrl(
+        ['section-pharmacies', 'change-group-data'],
+        false,
+        scoped
+      ).action,
+      'pharmacy.profile.updated'
+    );
+
+    assert.equal(
+      parseAdminActivityUrl(['change-type-pharmacy-created'], false, scoped)
+        .action,
+      ''
+    );
+
+    assert.equal(
+      parseAdminActivityUrl(
+        ['section-pharmacies', 'change-type-pharmacy-pharmacy-comment-created'],
+        false,
+        scoped
+      ).action,
+      ''
+    );
+  }
+
+  assert.equal(
+    parseAdminActivityUrl(['changed-by-client'], false, true).actorType,
+    ''
+  );
+
+  assert.equal(
+    parseAdminActivityUrl(['changed-by-pharmacy-owner'], false, true).actorType,
+    'pharmacyEmployee'
+  );
+
+  assert.equal(
+    parseAdminActivityUrl(['owner-id-507f1f77bcf86cd799439011'], false, true)
+      .employeeUserId,
+    '507f1f77bcf86cd799439011'
+  );
+
+  assert.equal(
+    buildAdminActivityUrl({
+      ...DEFAULT_ACTIVITY_URL_STATE,
+      section: 'pharmacies',
+      action: 'pharmacy.deleted',
+    }),
+    '/admin/settings/activity/section-pharmacies/change-type-pharmacy-deleted'
   );
 });
 
 //===================================================================
 
-test('pharmacy audit change categories are URL-safe and persist across paging', () => {
-  for (const changeType of ['status', 'data'] as const) {
-    const state = {
-      ...DEFAULT_ACTIVITY_URL_STATE,
-      section: 'pharmacies' as const,
-      changeType,
-      page: 2,
-    };
+test('Admin product request filters use the same exact actions and short URLs in both views', () => {
+  const actions = [
+    ['productRequest.status.changed', 'request-status-changed'],
+    ['productRequest.created', 'request-created'],
+    ['productRequest.updated', 'request-updated'],
+    ['productRequest.comment.created', 'request-comment-created'],
+    ['productRequest.comment.deleted', 'request-comment-deleted'],
+  ] as const;
 
-    const url = buildAdminActivityUrl(state);
+  for (const scoped of [false, true]) {
+    const available = getProductRequestActivityActions({
+      cabinet: 'Admin',
+      productRequestScoped: scoped,
+    });
 
-    assert.ok(url.includes(`/change-group-${changeType}`));
-    assert.deepEqual(parseAdminActivityUrl(url.split('/').slice(4)), state);
+    assert.deepEqual(
+      new Set(available),
+
+      new Set([
+        ...actions.map(([action]) => action),
+        ...(!scoped ? ['productRequest.deleted'] : []),
+      ])
+    );
+
+    for (const [action, slug] of actions) {
+      const state: ActivityUrlState = {
+        ...DEFAULT_ACTIVITY_URL_STATE,
+        section: 'productRequests',
+        action,
+        page: 2,
+        perPage: 50,
+      };
+
+      const path = buildAdminActivityUrl(state, scoped, scoped);
+
+      assert.equal(
+        path,
+        `/admin/settings/activity/section-product-requests/change-type-${slug}/page-2/per-page-50`
+      );
+
+      assert.deepEqual(
+        parseAdminActivityUrl(path.split('/').slice(4), scoped),
+        state
+      );
+    }
+
+    for (const [group, action] of [
+      ['status', 'productRequest.status.changed'],
+      ['data', 'productRequest.updated'],
+    ] as const) {
+      const state = parseAdminActivityUrl(
+        [`change-group-${group}`, 'section-product-requests'],
+        scoped
+      );
+
+      assert.equal(state.action, action);
+      assert.equal(state.changeType, '');
+    }
+
+    assert.equal(
+      parseAdminActivityUrl(['change-type-request-created'], scoped).action,
+      ''
+    );
+
+    assert.equal(
+      parseAdminActivityUrl(
+        [
+          'section-product-requests',
+          'change-type-product-request-pharmacy-comment-created',
+        ],
+        scoped
+      ).action,
+      ''
+    );
+
+    assert.equal(
+      parseAdminActivityUrl(
+        ['section-product-requests', 'change-type-request-deleted'],
+        scoped
+      ).action,
+      scoped ? '' : 'productRequest.deleted'
+    );
   }
+
+  assert.equal(
+    buildAdminActivityUrl({
+      ...DEFAULT_ACTIVITY_URL_STATE,
+      section: 'productRequests',
+      action: 'productRequest.deleted',
+    }),
+    '/admin/settings/activity/section-product-requests/change-type-request-deleted'
+  );
 });

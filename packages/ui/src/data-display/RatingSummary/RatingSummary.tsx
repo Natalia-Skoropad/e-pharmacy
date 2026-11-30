@@ -43,11 +43,7 @@ function RatingSummary({
         .join(' ')}
     >
       {isLoading ? (
-        <span
-          className={css.loading}
-          role="status"
-          aria-label="Loading product rating"
-        >
+        <span className={css.loading} role="status" aria-label="Loading rating">
           <span
             className={`${css.placeholder} ${css.ratingPlaceholder}`}
             aria-hidden="true"

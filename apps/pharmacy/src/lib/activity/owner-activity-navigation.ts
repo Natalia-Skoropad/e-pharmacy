@@ -76,6 +76,19 @@ export const ownerActivityNavigation: AuditNavigation = {
         href: getPharmacyRequestPath(item.scopeEntityId),
       };
 
+    if (
+      entityType === 'pharmacyPharmacyComment' &&
+      item.scopeEntityType === 'pharmacy' &&
+      item.scopeEntityId &&
+      isValidObjectId(item.scopeEntityId)
+    )
+      return {
+        section,
+        entityId: item.scopeEntityId,
+        label: 'Pharmacy',
+        href: getOwnedPharmacyPath(item.scopeEntityId),
+      };
+
     if (!isValidObjectId(entityId) || item.action.endsWith('.deleted'))
       return location;
 

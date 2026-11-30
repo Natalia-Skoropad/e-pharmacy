@@ -14,11 +14,14 @@ export function buildAdminAuditVisibilityFilter(): Record<string, unknown> {
   return {
     $nor: [
       { entityType: ADMIN_AUDIT_ENTITY_TYPES.PRODUCT_REQUEST_PHARMACY_COMMENT },
+      { entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_PRIVATE_COMMENT },
       {
         action: {
           $in: [
             'productRequest.pharmacyComment.created',
             'productRequest.pharmacyComment.deleted',
+            'pharmacy.pharmacyComment.created',
+            'pharmacy.pharmacyComment.deleted',
           ],
         },
       },

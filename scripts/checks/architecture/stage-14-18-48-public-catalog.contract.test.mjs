@@ -107,7 +107,7 @@ test('pharmacy and location dropdowns opt into existing soft-error UI tokens', (
   assert.match(styles, /background-color:\s*var\(--color-error-soft\)/);
   assert.match(styles, /color:\s*var\(--color-error\)/);
   assert.match(select, /loadMoreError \? null : \(/);
-  assert.match(select, /onClick=\{onLoadMore\}/);
+  assert.match(select, /onClick=\{onRetryOptions \?\? onLoadMore\}/);
 });
 
 //===================================================================

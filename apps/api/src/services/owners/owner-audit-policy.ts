@@ -59,6 +59,25 @@ const policies = [
     ],
   },
   {
+    entityType: 'pharmacyPharmacyComment',
+    section: 'pharmacies',
+
+    actions: [
+      'pharmacy.pharmacyComment.created',
+      'pharmacy.pharmacyComment.deleted',
+    ],
+
+    fields: [
+      'exists',
+      'pharmacyId',
+      'ownerUserId',
+      'createdBy',
+      'authorName',
+      'text',
+      'createdAt',
+    ],
+  },
+  {
     entityType: 'pharmacyOwner',
     section: 'pharmacyOwners',
 
@@ -175,6 +194,10 @@ export function buildOwnerAuditVisibilityFilter(): Record<string, unknown> {
         ? { scopeEntityType: 'pharmacyOwner', scopeEntityId: { $exists: true } }
         : {}),
 
+      ...(policy.entityType === 'pharmacyPharmacyComment'
+        ? { scopeEntityType: 'pharmacy', scopeEntityId: { $exists: true } }
+        : {}),
+
       ...(policy.entityType === 'productRequestPharmacyComment'
         ? {
             scopeEntityType: 'productRequest',
@@ -234,6 +257,15 @@ export function buildOwnerAuditScopeFilter(
   return {
     $or: [
       { scopeEntityType: 'pharmacyOwner', scopeEntityId: ownerId },
+      {
+        entityType: 'pharmacyPharmacyComment',
+        scopeEntityType: 'pharmacy',
+
+        $or: [
+          { 'before.ownerUserId': ownerId },
+          { 'after.ownerUserId': ownerId },
+        ],
+      },
       {
         entityType: 'productRequestPharmacyComment',
         scopeEntityType: 'productRequest',
@@ -299,6 +331,10 @@ export function redactOwnerAuditLog(
     (log.entityType === 'position' &&
       (log.scopeEntityType !== 'pharmacyOwner' ||
         log.scopeEntityId !== ownerId)) ||
+    (log.entityType === 'pharmacyPharmacyComment' &&
+      (log.scopeEntityType !== 'pharmacy' ||
+        (log.before?.ownerUserId !== ownerId &&
+          log.after?.ownerUserId !== ownerId))) ||
     (log.entityType === 'productRequestPharmacyComment' &&
       (log.scopeEntityType !== 'productRequest' ||
         (log.before?.ownerUserId !== ownerId &&

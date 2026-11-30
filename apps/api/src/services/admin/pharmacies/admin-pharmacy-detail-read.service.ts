@@ -10,7 +10,11 @@ import { PharmacyAdminComment } from '../../../models/admin/comments/pharmacyAdm
 import { AdminAuditLog } from '../../../models/audit/adminAuditLog.model';
 import { User } from '../../../models/accounts/user.model';
 
-import { buildPharmacyAuditScopeFilter } from '../audit/admin-audit-filters';
+import {
+  buildAdminAuditVisibilityFilter,
+  buildPharmacyAuditScopeFilter,
+} from '../audit/admin-audit-filters';
+
 import { decodeAuditPharmacyPhoto } from '../audit/admin-audit-photo.service';
 
 import type {
@@ -259,7 +263,11 @@ export async function getAdminPharmacyDetailService(pharmacyId: string) {
     PharmacyAdminComment.countDocuments({ pharmacyId: _id }),
     Order.countDocuments({ pharmacyId: _id }),
     ProductRequest.countDocuments({ pharmacyId: _id }),
-    AdminAuditLog.countDocuments(buildPharmacyAuditScopeFilter(pharmacyId)),
+
+    AdminAuditLog.countDocuments({
+      ...buildAdminAuditVisibilityFilter(),
+      ...buildPharmacyAuditScopeFilter(pharmacyId),
+    }),
 
     // Project image references in MongoDB, not the full base64 photo bytes.
     // Only same-owner pharmacies may appear in the shared-details notice.

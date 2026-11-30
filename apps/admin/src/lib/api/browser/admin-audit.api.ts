@@ -4,8 +4,6 @@ import { parseApiResponseData } from '@e-pharmacy/api-client/response';
 import { appendQueryParams } from '@e-pharmacy/api-client/transport';
 import { localApiRequest } from '@e-pharmacy/next-api/browser';
 
-import { adminApiRoutes as ADMIN_API_ROUTES } from '@/lib/api/routes/admin-api-routes';
-
 import {
   parseAdminAuditActorsResponse,
   parseAdminAuditDetailsResponse,
@@ -15,6 +13,8 @@ import {
   type AdminAuditListResponse,
   type AdminAuditQueryParams,
 } from '@e-pharmacy/validation/audit';
+
+import { adminApiRoutes as ADMIN_API_ROUTES } from '@/lib/api/routes/admin-api-routes';
 
 //===================================================================
 
@@ -34,9 +34,11 @@ export async function getAdminAuditLogs(
 //===================================================================
 
 export async function getAdminAuditActors(
-  options?: Readonly<{ signal?: AbortSignal }>
+  options?: Readonly<{ signal?: AbortSignal; scopeOwnerId?: string }>
 ): Promise<AdminAuditActorsResponse> {
-  const path = ADMIN_API_ROUTES.audit.actors;
+  const path = appendQueryParams(ADMIN_API_ROUTES.audit.actors, {
+    scopeOwnerId: options?.scopeOwnerId,
+  });
 
   return parseApiResponseData(
     await localApiRequest(path, { signal: options?.signal }),

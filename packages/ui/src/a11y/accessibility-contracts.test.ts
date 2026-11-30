@@ -94,6 +94,9 @@ test('select foundations expose safe option ids and complete navigation keys', a
 
   assert.match(searchable, /loadMoreErrorVariant = 'notice'/);
   assert.match(searchable, /loadMoreErrorText\} role="alert"/);
+  assert.match(searchable, /onClick=\{onRetryOptions \?\? onLoadMore\}/);
+  assert.match(searchable, /const isLocalPaging = !onLoadMore/);
+  assert.match(searchable, /pageSize = 50/);
 
   for (const source of [select, searchable]) {
     assert.match(source, /option-\$\{index\}/);

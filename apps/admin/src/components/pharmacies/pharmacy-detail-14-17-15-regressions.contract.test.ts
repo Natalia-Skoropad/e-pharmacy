@@ -57,8 +57,13 @@ test('self-loading tabs do not wait for another overview loading state', () => {
 
   assert.ok(start > -1 && generalLoading > start);
 
-  for (const tab of ['documents', 'comments', 'activity']) {
-    assert.match(detail, new RegExp(`activeTab === '${tab}' \\?`));
+  for (const tab of ['documents', 'comments', 'activity', 'statistics']) {
+    const branch = detail.indexOf(`activeTab === '${tab}' ? (`, start);
+
+    assert.ok(
+      branch >= start && branch < generalLoading,
+      `${tab} owns its loading state`
+    );
   }
 });
 

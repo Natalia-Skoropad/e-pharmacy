@@ -629,7 +629,7 @@ test('request comments and audit show a zero count while loading, without a dupl
 
 //===============================================================
 
-test('request activity change type is scoped automatically and includes private comment actions and request icons', async () => {
+test('request activity uses the shared section-dependent exact action filter', async () => {
   const read = (path: string) =>
     readFile(new URL(path, import.meta.url), 'utf8');
 
@@ -637,7 +637,6 @@ test('request activity change type is scoped automatically and includes private 
     read(
       '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityFiltersDrawer.tsx'
     ),
-
     read(
       '../../app/admin/product-requests/[requestId]/activity/[...filters]/page.tsx'
     ),
@@ -647,17 +646,21 @@ test('request activity change type is scoped automatically and includes private 
 
   assert.match(
     drawer,
-    /productRequestScoped \? \([\s\S]*?value=\{filters\.action \|\| filters\.changeType\}/
+    /getProductRequestActivityActions\(\{\s*cabinet: cabinetLabel,\s*productRequestScoped,/
   );
 
-  for (const label of ['status', 'data']) {
-    assert.match(
-      drawer,
-      new RegExp(
-        `content: withIcon\\(\\s*'productRequests',\\s*'Product request ${label} changed'`
-      )
-    );
-  }
+  assert.match(drawer, /filters\.section === 'productRequests'\s*\? \[/);
+  assert.match(drawer, /requestActions\.map/);
+
+  assert.match(
+    drawer,
+    /content: withIcon\(\s*'productRequests',\s*getAdminAuditActionLabel\(action\)/
+  );
+
+  assert.match(
+    drawer,
+    /value=\{filters\.action\}\s*disabled=\{!filters\.section\}\s*options=\{actionOptions\}/
+  );
 
   assert.match(
     drawer,
@@ -666,21 +669,16 @@ test('request activity change type is scoped automatically and includes private 
 
   assert.match(
     drawer,
-    /'productRequest\.comment\.created', 'productRequest\.comment\.deleted'/
+    /onChange\(\{ \.\.\.filters, action, changeType: '' \}\)/
   );
 
-  assert.match(
+  assert.doesNotMatch(
     drawer,
-    /'productRequest\.pharmacyComment\.created', 'productRequest\.pharmacyComment\.deleted'/
+    /value=\{filters\.action \|\| filters\.changeType\}/
   );
 
-  assert.match(drawer, /commentActions\.map/);
-  assert.match(route, /state\.action\.startsWith\('productRequest\.'\)/);
-
-  assert.match(
-    route,
-    /!state\.action\.startsWith\('productRequest\.pharmacyComment\.'\)/
-  );
+  assert.match(route, /parseAdminActivityUrl\(filters, true\)/);
+  assert.match(route, /initialActivityState=\{state\}/);
 });
 
 //===============================================================

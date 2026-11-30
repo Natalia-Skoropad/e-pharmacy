@@ -32,6 +32,17 @@
   min-width: 0;
 }
 
+.titleBlock {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.titleRating {
+  width: fit-content;
+}
+
 .pageHeader {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

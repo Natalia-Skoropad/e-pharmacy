@@ -27,13 +27,14 @@ test('reactivation badges are present in both navigation systems', () => {
 
 //===================================================================
 
-test('pharmacy audit has two change types, server pagination and URLs', () => {
+test('pharmacy audit uses exact actions, server pagination and canonical URLs', () => {
   const drawer = file(
     'packages/ui/src/cabinet/ActivityHistory/ActivityFiltersDrawer.tsx'
   );
 
-  assert.match(drawer, /Pharmacy status changed/);
-  assert.match(drawer, /Pharmacy data changed/);
+  assert.match(drawer, /getPharmacyActivityActions/);
+  assert.match(drawer, /disabled=\{!filters.section\}/);
+  assert.doesNotMatch(drawer, /PHARMACY_CHANGE_TYPE_OPTIONS/);
 
   const service = file(
     'apps/api/src/services/admin/audit/admin-audit-read.service.ts'
@@ -44,7 +45,7 @@ test('pharmacy audit has two change types, server pagination and URLs', () => {
 
   assert.match(
     file('packages/validation/src/audit/activity-url.ts'),
-    /change-group-/
+    /pharmacy-status-changed/
   );
 });
 

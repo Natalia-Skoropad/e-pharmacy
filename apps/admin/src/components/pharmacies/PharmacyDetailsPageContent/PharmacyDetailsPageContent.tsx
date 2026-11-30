@@ -25,6 +25,7 @@ import { isApiError } from '@e-pharmacy/api-client/transport';
 import type { AdminPharmacyDetail } from '@e-pharmacy/types/admin';
 import { formatMoney } from '@e-pharmacy/utils';
 import { PageHeader } from '@e-pharmacy/ui/layout';
+import { RatingSummary } from '@e-pharmacy/ui/data-display';
 import { LinkButton, Tabs, type TabItem } from '@e-pharmacy/ui/navigation';
 import { InfoTooltip } from '@e-pharmacy/ui/overlays';
 
@@ -369,53 +370,68 @@ export function PharmacyDetailsPageContent({
     <main className={css.page} aria-labelledby="pharmacy-details-title">
       <section className={css.card}>
         <div className={css.headerStack}>
-          <PageHeader
-            className={css.pageHeader}
-            title={
-              <span className={css.titleWithHelp}>
-                {detail?.current.name ?? 'Pharmacy'}
-                <InfoTooltip
-                  label="About pharmacy details"
-                  title="Pharmacy details"
-                  icon={<CircleHelp size={20} aria-hidden="true" />}
-                  escapeOverflow
-                  items={[
-                    {
-                      title: 'Current pharmacy status',
-                      description:
-                        'The moderation status is displayed in Pharmacy information.',
-                      icon: <Building2 size={17} aria-hidden="true" />,
-                    },
-                    {
-                      title: 'Pharmacy overview',
-                      description:
-                        'The four cards summarize active clients, successful orders and revenue, products added, and verified reviews for this pharmacy.',
-                      icon: <ClipboardList size={17} aria-hidden="true" />,
-                    },
-                    {
-                      title: 'Pharmacy data and history',
-                      description:
-                        'The selected tab is reflected in the URL. Additional sections become available individually, without loading unrelated tabs.',
-                      icon: <Activity size={17} aria-hidden="true" />,
-                    },
-                  ]}
+          <div className={css.titleBlock}>
+            <PageHeader
+              className={css.pageHeader}
+              title={
+                <span className={css.titleWithHelp}>
+                  {detail?.current.name ?? 'Pharmacy'}
+                  <InfoTooltip
+                    label="About pharmacy details"
+                    title="Pharmacy details"
+                    icon={<CircleHelp size={20} aria-hidden="true" />}
+                    escapeOverflow
+                    items={[
+                      {
+                        title: 'Current pharmacy status',
+                        description:
+                          'The moderation status is displayed in Pharmacy information.',
+                        icon: <Building2 size={17} aria-hidden="true" />,
+                      },
+                      {
+                        title: 'Pharmacy overview',
+                        description:
+                          'The four cards summarize active clients, successful orders and revenue, products added, and verified reviews for this pharmacy.',
+                        icon: <ClipboardList size={17} aria-hidden="true" />,
+                      },
+                      {
+                        title: 'Pharmacy data and history',
+                        description:
+                          'The selected tab is reflected in the URL. Additional sections become available individually, without loading unrelated tabs.',
+                        icon: <Activity size={17} aria-hidden="true" />,
+                      },
+                    ]}
+                  />
+                </span>
+              }
+              titleId="pharmacy-details-title"
+              icon={<Building2 size={23} aria-hidden="true" />}
+              titleDetails={
+                <RatingSummary
+                  className={css.titleRating}
+                  isLoading={isLoading}
+                  rating={metrics?.rating}
+                  reviewsCount={metrics?.reviewsCount ?? 0}
                 />
-              </span>
-            }
-            titleId="pharmacy-details-title"
-            icon={<Building2 size={23} aria-hidden="true" />}
-            actions={
-              detail && canModerate ? (
-                <PharmacyModerationActions
-                  detail={detail}
-                  onRefresh={() => setRetry((version) => version + 1)}
-                  onDetailRefreshed={(fresh) =>
-                    setResult({ pharmacyId, retry, detail: fresh, error: null })
-                  }
-                />
-              ) : undefined
-            }
-          />
+              }
+              actions={
+                detail && canModerate ? (
+                  <PharmacyModerationActions
+                    detail={detail}
+                    onRefresh={() => setRetry((version) => version + 1)}
+                    onDetailRefreshed={(fresh) =>
+                      setResult({
+                        pharmacyId,
+                        retry,
+                        detail: fresh,
+                        error: null,
+                      })
+                    }
+                  />
+                ) : undefined
+              }
+            />
+          </div>
 
           <div className={css.statistics}>
             {metrics ? (
@@ -539,14 +555,14 @@ export function PharmacyDetailsPageContent({
                 pharmacyId={pharmacyId}
                 initialState={initialActivityState}
               />
+            ) : activeTab === 'statistics' ? (
+              <PharmacySalesChart key={pharmacyId} pharmacyId={pharmacyId} />
             ) : isLoading ? (
               <ProfileResourceState
                 variant="loading"
                 title="Loading pharmacy details"
                 description="The pharmacy overview is being loaded."
               />
-            ) : activeTab === 'statistics' && detail ? (
-              <PharmacySalesChart pharmacyId={pharmacyId} />
             ) : activeTab === 'information' && detail ? (
               <PharmacyInformationTab
                 detail={detail}

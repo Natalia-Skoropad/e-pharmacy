@@ -18,7 +18,6 @@ import {
 
 import {
   ADMIN_AUDIT_ACTIONS,
-  ADMIN_AUDIT_ACTOR_TYPES,
   ADMIN_AUDIT_SECTIONS,
   type AdminAuditAction,
   type AdminAuditActorType,
@@ -27,7 +26,10 @@ import {
 
 import {
   getAdminAuditActionLabel,
+  getAdminAuditActorTypeLabel,
   getAdminAuditSectionLabel,
+  getProductRequestActivityActions,
+  getPharmacyActivityActions,
 } from '@e-pharmacy/validation/audit';
 
 import { DateFilter, SelectField, type SelectOption } from '../../forms';
@@ -138,24 +140,6 @@ const ACTION_OPTIONS: Array<SelectOption<ActivityHistoryFilters['action']>> = [
 
 //===================================================================
 
-const PHARMACY_CHANGE_TYPE_OPTIONS: Array<
-  SelectOption<ActivityHistoryFilters['changeType']>
-> = [
-  { value: '', label: 'All changes' },
-  {
-    value: 'status',
-    label: 'Pharmacy status changed',
-    content: withIcon('pharmacies', 'Pharmacy status changed'),
-  },
-  {
-    value: 'data',
-    label: 'Pharmacy data changed',
-    content: withIcon('pharmacies', 'Pharmacy data changed'),
-  },
-];
-
-//===================================================================
-
 const SECTION_OPTIONS: Array<SelectOption<ActivityHistoryFilters['section']>> =
   [
     { value: '', label: 'All sections' },
@@ -171,36 +155,25 @@ const SECTION_OPTIONS: Array<SelectOption<ActivityHistoryFilters['section']>> =
 
 //===================================================================
 
-const ACTOR_TYPE_LABELS: Readonly<Record<AdminAuditActorType, string>> = {
-  employee: 'Employee',
-  pharmacyOwner: 'Pharmacy owner',
-  pharmacyEmployee: 'Pharmacy employee',
-  client: 'Client',
-};
-
-//===================================================================
-
 const ACTOR_TYPE_OPTIONS: Array<
   SelectOption<ActivityHistoryFilters['actorType']>
 > = [
   { value: '', label: 'All' },
 
-  ...ADMIN_AUDIT_ACTOR_TYPES.map((actorType) => ({
+  ...(['employee', 'pharmacyEmployee', 'client'] as const).map((actorType) => ({
     value: actorType,
-    label: ACTOR_TYPE_LABELS[actorType],
+    label: getAdminAuditActorTypeLabel(actorType),
 
     content: (
       <span className={css.option}>
         <span className={css.optionIcon}>
           {actorType === 'employee' ? (
             <UserRound size={16} />
-          ) : actorType === 'pharmacyOwner' ? (
-            <UserCog size={16} />
           ) : (
             <UserRoundCog size={16} />
           )}
         </span>
-        {ACTOR_TYPE_LABELS[actorType]}
+        {getAdminAuditActorTypeLabel(actorType)}
       </span>
     ),
   })),
@@ -215,8 +188,6 @@ type ActivityFiltersDrawerProps = Readonly<{
   availableActions?: readonly AdminAuditAction[];
   availableSections?: readonly AdminAuditSection[];
   availableActorTypes?: readonly AdminAuditActorType[];
-  employeeActorType?: AdminAuditActorType;
-  unifiedActorSearch?: boolean;
   sectionLabel?: (section: AdminAuditSection) => string;
   pharmacyScoped?: boolean;
   productRequestScoped?: boolean;
@@ -235,8 +206,6 @@ export function ActivityFiltersDrawer({
   availableActions,
   availableSections,
   availableActorTypes,
-  employeeActorType = 'employee',
-  unifiedActorSearch = false,
   sectionLabel = getAdminAuditSectionLabel,
   pharmacyScoped = false,
   productRequestScoped = false,
@@ -245,18 +214,64 @@ export function ActivityFiltersDrawer({
   onClose,
   onReset,
 }: ActivityFiltersDrawerProps) {
-  const commentActions: readonly AdminAuditAction[] =
-    cabinetLabel === 'Admin'
-      ? ['productRequest.comment.created', 'productRequest.comment.deleted']
-      : [
-          'productRequest.pharmacyComment.created',
-          'productRequest.pharmacyComment.deleted',
-        ];
+  const requestActions = getProductRequestActivityActions({
+    cabinet: cabinetLabel,
+    productRequestScoped,
+  });
 
-  const isVisibleAction = (action: AdminAuditAction) =>
-    (!action.startsWith('productRequest.comment.') &&
-      !action.startsWith('productRequest.pharmacyComment.')) ||
-    commentActions.includes(action);
+  const sectionOptions =
+    productRequestScoped || pharmacyScoped
+      ? SECTION_OPTIONS.filter(
+          (option) =>
+            !option.value ||
+            option.value ===
+              (productRequestScoped ? 'productRequests' : 'pharmacies')
+        )
+      : availableSections
+        ? [
+            { value: '' as const, label: 'All sections' },
+            ...availableSections.map((section) => ({
+              value: section,
+              label: sectionLabel(section),
+              content: withIcon(section, sectionLabel(section)),
+            })),
+          ]
+        : SECTION_OPTIONS;
+
+  const pharmacyActions = getPharmacyActivityActions({
+    cabinet: cabinetLabel,
+    pharmacyScoped,
+  });
+
+  const actionOptions: Array<SelectOption<ActivityHistoryFilters['action']>> =
+    filters.section === 'productRequests'
+      ? [
+          { value: '', label: 'All actions' },
+          ...requestActions.map((action) => ({
+            value: action,
+            label: getAdminAuditActionLabel(action),
+            content: withIcon(
+              'productRequests',
+              getAdminAuditActionLabel(action)
+            ),
+          })),
+        ]
+      : filters.section === 'pharmacies'
+        ? [
+            { value: '', label: 'All actions' },
+            ...pharmacyActions.map((action) => ({
+              value: action,
+              label: getAdminAuditActionLabel(action),
+              content: withIcon('pharmacies', getAdminAuditActionLabel(action)),
+            })),
+          ]
+        : ACTION_OPTIONS.filter(
+            (option) =>
+              !option.value ||
+              (filters.section &&
+                getActionSection(option.value) === filters.section &&
+                (!availableActions || availableActions.includes(option.value)))
+          );
 
   return (
     <FilterDrawer
@@ -297,9 +312,8 @@ export function ActivityFiltersDrawer({
             items={[
               {
                 title: 'Select a section',
-                description: productRequestScoped
-                  ? 'Change type is limited to this product request.'
-                  : 'Change type becomes available after you choose a section.',
+                description:
+                  'Change type becomes available after you choose a section.',
                 icon: <MapPinned size={17} />,
               },
               {
@@ -315,18 +329,7 @@ export function ActivityFiltersDrawer({
           id="admin-audit-section-filter"
           label="Section name"
           value={filters.section}
-          options={
-            availableSections
-              ? [
-                  { value: '', label: 'All sections' },
-                  ...availableSections.map((section) => ({
-                    value: section,
-                    label: sectionLabel(section),
-                    content: withIcon(section, sectionLabel(section)),
-                  })),
-                ]
-              : SECTION_OPTIONS
-          }
+          options={sectionOptions}
           isActive={Boolean(filters.section)}
           onChange={(section) =>
             onChange({ ...filters, section, action: '', changeType: '' })
@@ -334,138 +337,34 @@ export function ActivityFiltersDrawer({
         />
       </div>
 
-      {productRequestScoped ? (
-        <SelectField<
-          | ActivityHistoryFilters['action']
-          | ActivityHistoryFilters['changeType']
-        >
-          id="admin-audit-action-filter"
-          label="Change type"
-          value={filters.action || filters.changeType}
-          options={[
-            { value: '', label: 'All change types' },
-            {
-              value: 'status',
-              label: 'Product request status changed',
-
-              content: withIcon(
-                'productRequests',
-                'Product request status changed'
-              ),
-            },
-            {
-              value: 'data',
-              label: 'Product request data changed',
-
-              content: withIcon(
-                'productRequests',
-                'Product request data changed'
-              ),
-            },
-
-            ...commentActions.map((action) => ({
-              value: action,
-              label: getAdminAuditActionLabel(action),
-
-              content: withIcon(
-                'productRequests',
-                getAdminAuditActionLabel(action)
-              ),
-            })),
-          ]}
-          isActive={Boolean(filters.action || filters.changeType)}
-          onChange={(value) =>
-            onChange({
-              ...filters,
-              action: value === 'status' || value === 'data' ? '' : value,
-              changeType: value === 'status' || value === 'data' ? value : '',
-            })
-          }
-        />
-      ) : pharmacyScoped || filters.section === 'pharmacies' ? (
-        <SelectField
-          id="admin-audit-action-filter"
-          label="Change type"
-          value={filters.changeType}
-          options={PHARMACY_CHANGE_TYPE_OPTIONS}
-          isActive={Boolean(filters.changeType)}
-          onChange={(changeType) =>
-            onChange({ ...filters, changeType, action: '' })
-          }
-        />
-      ) : (
-        <SelectField
-          id="admin-audit-action-filter"
-          label="Change type"
-          value={filters.action}
-          disabled={!filters.section}
-          options={ACTION_OPTIONS.filter(
-            (option) =>
-              !option.value ||
-              (filters.section &&
-                getActionSection(option.value) === filters.section &&
-                isVisibleAction(option.value) &&
-                (!availableActions ||
-                  availableActions.includes(option.value) ||
-                  commentActions.includes(option.value)))
-          )}
-          isActive={Boolean(filters.action)}
-          onChange={(action) =>
-            onChange({ ...filters, action, changeType: '' })
-          }
-        />
-      )}
+      <SelectField
+        id="admin-audit-action-filter"
+        label="Change type"
+        value={filters.action}
+        disabled={!filters.section}
+        options={actionOptions}
+        isActive={Boolean(filters.action)}
+        onChange={(action) => onChange({ ...filters, action, changeType: '' })}
+      />
 
       {availableActorTypes?.length === 0 ? null : (
         <SelectField
           id="admin-audit-actor-type-filter"
           label="Changed by"
           value={filters.actorType}
-          options={
-            unifiedActorSearch
-              ? ACTOR_TYPE_OPTIONS.filter(
-                  (option) =>
-                    !option.value ||
-                    (option.value !== 'pharmacyOwner' &&
-                      (!availableActorTypes ||
-                        availableActorTypes.includes(option.value)))
-                ).map((option) =>
-                  option.value === 'employee'
-                    ? {
-                        ...option,
-                        label: 'Admin employee',
-                        content: (
-                          <span className={css.option}>
-                            <span className={css.optionIcon}>
-                              <UserRound size={16} />
-                            </span>
-                            Admin employee
-                          </span>
-                        ),
-                      }
-                    : option
-                )
-              : availableActorTypes
-                ? ACTOR_TYPE_OPTIONS.filter(
-                    (option) =>
-                      !option.value ||
-                      availableActorTypes.includes(option.value)
-                  )
-                : ACTOR_TYPE_OPTIONS.filter(
-                    (option) => option.value !== 'client'
-                  )
-          }
+          options={ACTOR_TYPE_OPTIONS.filter(
+            (option) =>
+              !option.value ||
+              !availableActorTypes ||
+              availableActorTypes.includes(option.value)
+          )}
           isActive={Boolean(filters.actorType)}
           onChange={(actorType) =>
             onChange({
               ...filters,
               actorType,
-
-              ...(actorType !== 'pharmacyOwner' ? { ownerUserId: '' } : {}),
-
-              ...(unifiedActorSearch || actorType !== employeeActorType
-                ? { employeeUserId: '' }
-                : {}),
+              ownerUserId: '',
+              employeeUserId: '',
             })
           }
         />

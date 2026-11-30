@@ -16,7 +16,12 @@ test('14.18.37 pharmacy actor selection reuses global actor profiles for exact-s
 
   assert.match(
     service,
-    /AdminAuditLog\.distinct\(\s*'actorUserId',\s*buildExactAuditScopeFilter\(exactScope\)/
+    /AdminAuditLog\.distinct\(\s*'actorUserId',\s*\{\s*\.\.\.buildAdminAuditVisibilityFilter\(\),\s*\.\.\.scopeFilter/
+  );
+
+  assert.match(
+    service,
+    /Object\.assign\(scopeFilter, buildExactAuditScopeFilter\(exactScope\)\)/
   );
 
   assert.match(service, /actorUserId:\s*\{\s*\$in:\s*scopedActorIds/);
@@ -38,7 +43,7 @@ test('14.18.37 pharmacy-specific activity retains pharmacy-owner actor URL filte
 
   assert.match(
     page,
-    /const initialActivityState = parseAdminActivityUrl\(route\.activitySegments\)/
+    /const initialActivityState = parseAdminActivityUrl\(route\.activitySegments,\s*false,\s*true\)/
   );
 
   assert.doesNotMatch(page, /ownerUserId: ''/);

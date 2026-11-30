@@ -205,8 +205,8 @@ test('scoped pharmacy activity accepts canonical filters but rejects scope injec
   const result = resolveOwnedPharmaciesRoute([
     ID,
     'activity',
-    'change-group-status',
     'section-pharmacies',
+    'change-type-pharmacy-status-changed',
     'page-2',
   ]);
 

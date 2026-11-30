@@ -1,5 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 
+import { buildActivityUrl } from '@e-pharmacy/validation/audit';
 import { isValidObjectId } from '@e-pharmacy/validation/url';
 
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
@@ -19,36 +20,22 @@ export default async function Page({
 
   if (!isValidObjectId(requestId)) notFound();
 
-  if (filters.includes('changed-by-employee'))
-    redirect(
-      `/admin/product-requests/${requestId}/activity/${filters.map((part) => (part === 'changed-by-employee' ? 'changed-by-admin-employee' : part)).join('/')}`
-    );
+  const state = parseAdminActivityUrl(filters, true);
+  const basePath = `/admin/product-requests/${requestId}/activity`;
 
-  const state = parseAdminActivityUrl(filters);
+  const canonical = buildActivityUrl(state, basePath, true, {
+    cabinet: 'Admin',
+    productRequestScoped: true,
+  });
 
-  const initialActivityState = {
-    ...state,
-
-    section:
-      state.section === 'productRequests'
-        ? ('productRequests' as const)
-        : ('' as const),
-
-    action:
-      state.action.startsWith('productRequest.') &&
-      !state.action.startsWith('productRequest.pharmacyComment.')
-        ? state.action
-        : ('' as const),
-
-    changeType: state.action ? ('' as const) : state.changeType,
-  };
+  if (canonical !== `${basePath}/${filters.join('/')}`) redirect(canonical);
 
   return (
     <AdminPermissionGate permission={ADMIN_PERMISSIONS.productRequests.view}>
       <AdminProductRequestDetails
         requestId={requestId}
         activeTab="activity"
-        initialActivityState={initialActivityState}
+        initialActivityState={state}
       />
     </AdminPermissionGate>
   );
