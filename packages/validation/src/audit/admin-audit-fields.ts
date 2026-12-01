@@ -18,6 +18,8 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   orderId: 'Order ID',
   pharmacyId: 'Pharmacy ID',
   clientId: 'Client ID',
+  employeeId: 'Employee ID',
+  productId: 'Product ID',
   documentList: 'Pharmacy documents',
   reviewState: 'Review status',
   reviewFeedback: 'Administrator feedback',

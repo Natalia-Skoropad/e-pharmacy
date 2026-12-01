@@ -741,6 +741,7 @@ export function ActivityHistory({
             : ADMIN_AUDIT_SECTIONS.filter(
                 (section) =>
                   section !== 'profile' &&
+                  section !== 'ownProducts' &&
                   (canViewOrders || section !== 'orders')
               )
       }

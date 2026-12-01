@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 
 import {
   Building2,
+  History,
   ChartNoAxesCombined,
   MessageSquareText,
   Boxes,
@@ -59,6 +60,7 @@ import { getSafeApiErrorMessage } from '@/lib/errors/get-safe-api-error-message'
 import { EntityComments } from '@/components/comments/EntityComments';
 import { ClientPharmaciesTab } from '@/components/clients/ClientPharmaciesTab/ClientPharmaciesTab';
 import { OrdersPageContent } from '@/components/orders/OrdersPageContent/OrdersPageContent';
+import { ScopedCommentActivity } from '@/components/settings/ActivitySettings/ActivitySettings';
 
 import {
   shouldLoadClientProducts,
@@ -118,6 +120,7 @@ const CLIENT_TABS: Array<TabItem<ClientDetailTab>> = [
     label: 'Comments',
     icon: <MessageSquareText size={17} />,
   },
+  { value: 'activity', label: 'Activity history', icon: <History size={17} /> },
 ];
 
 //===================================================================
@@ -575,6 +578,17 @@ function ClientDetailsPageContentState({
               productsPage={productsPage}
               productsTotalPages={productsTotalPages}
             />
+          ) : null}
+
+          {activeTab === 'activity' ? (
+            <>
+              <ProfileSectionHeader
+                title="Activity history"
+                description="Review recorded changes to internal client comments."
+                icon={<History size={21} />}
+              />
+              <ScopedCommentActivity clientId={clientId} />
+            </>
           ) : null}
 
           {activeTab === 'comments' ? (

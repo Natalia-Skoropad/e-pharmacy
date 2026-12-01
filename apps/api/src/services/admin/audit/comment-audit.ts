@@ -27,6 +27,8 @@ const COMMENT_TARGETS: Readonly<Record<string, string>> = {
   'productRequest.comment': 'productRequestId',
   'productRequest.pharmacyComment': 'productRequestId',
   'client.comment': 'clientId',
+  'ownProduct.comment': 'productId',
+  'pharmacyEmployee.comment': 'employeeId',
   'order.comment': 'orderId',
 };
 
@@ -105,6 +107,8 @@ export function projectCommentAudit(
     audience === 'admin' &&
     (log.action.startsWith('order.comment.') ||
       log.action.startsWith('client.comment.') ||
+      log.action.startsWith('ownProduct.comment.') ||
+      log.action.startsWith('pharmacyEmployee.comment.') ||
       log.action.startsWith('pharmacy.pharmacyComment.') ||
       log.action.startsWith('productRequest.pharmacyComment.'));
 

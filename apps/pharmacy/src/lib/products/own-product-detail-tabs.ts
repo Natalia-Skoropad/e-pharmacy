@@ -10,6 +10,7 @@ export const OWN_PRODUCT_DETAIL_TABS = [
   'clients',
   'pharmacies',
   'comments',
+  'activity',
 ] as const;
 
 //===================================================================
@@ -59,7 +60,8 @@ export function parseOwnProductDetailTabPath(
       segment === 'related-orders' ||
       segment === 'stock-movement' ||
       segment === 'clients' ||
-      segment === 'pharmacies')
+      segment === 'pharmacies' ||
+      segment === 'activity')
     ? segment
     : null;
 }

@@ -1,6 +1,7 @@
 import {
   getAdminAuditSectionLabel,
   type AdminAuditSection,
+  type AdminAuditDetails,
   type AuditNavigation,
 } from '@e-pharmacy/validation/audit';
 
@@ -19,15 +20,15 @@ import {
 
 export function ownerActivitySectionLabel(section: AdminAuditSection): string {
   return section === 'pharmacyOwners' || section === 'profile'
-    ? 'Profile'
+    ? 'Employees'
     : getAdminAuditSectionLabel(section);
 }
 
 //===================================================================
 
 const routes: Partial<Record<AdminAuditSection, string>> = {
-  profile: PHARMACY_ROUTES.PROFILE,
-  pharmacyOwners: PHARMACY_ROUTES.PROFILE,
+  // Employees registry is not implemented yet; retain the historical label without a dead link.
+  ownProducts: PHARMACY_ROUTES.PRODUCTS,
   pharmacies: PHARMACY_ROUTES.PHARMACIES,
   productRequests: PHARMACY_ROUTES.PRODUCT_REQUESTS,
   positions: PHARMACY_ROUTES.SETTINGS_POSITIONS,
@@ -96,6 +97,28 @@ export const ownerActivityNavigation: AuditNavigation = {
     if (entityType === 'order' && isValidObjectId(entityId))
       return { ...location, href: getPharmacyOrderPath(entityId) };
 
+    if (
+      (entityType === 'clientComment' || entityType === 'ownProductComment') &&
+      'before' in item &&
+      'after' in item
+    ) {
+      const details = item as AdminAuditDetails;
+      const field = entityType === 'clientComment' ? 'clientId' : 'productId';
+      const target = details.after[field] ?? details.before[field];
+
+      if (typeof target === 'string' && isValidObjectId(target))
+        return {
+          ...location,
+          entityId: target,
+          label: entityType === 'clientComment' ? 'Client' : 'Own product',
+
+          href:
+            entityType === 'clientComment'
+              ? getPharmacyClientPath(target)
+              : getPharmacyProductPath(target),
+        };
+    }
+
     if (!isValidObjectId(entityId) || item.action.endsWith('.deleted'))
       return location;
 
@@ -105,7 +128,6 @@ export const ownerActivityNavigation: AuditNavigation = {
     if (entityType === 'productRequest')
       return { ...location, href: getPharmacyRequestPath(entityId) };
 
-    // A client-comment entity ID is not a client ID; do not invent a detail route.
     return null;
   },
 };

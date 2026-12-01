@@ -1,4 +1,9 @@
-import { Types } from 'mongoose';
+import { randomUUID } from 'node:crypto';
+import { Types, type ClientSession } from 'mongoose';
+
+import { runCommentAuditMutation } from '../admin/audit/comment-audit-mutation';
+import { appendAdminAuditLog } from '../admin/audit/admin-audit-write.service';
+import { snapshotAuditComment } from '../admin/audit/comment-audit';
 
 import { USER_ROLES, USER_STATUSES } from '../../constants/auth/auth';
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
@@ -24,7 +29,7 @@ import {
 
 // Owner-wide product comments use the same tenant boundary as client comments.
 // A selected pharmacy is never used as an implicit authorization bypass.
-async function resolveScope(
+export async function resolveOwnerProductNoteScope(
   actor: PharmacyInternalNotesActor,
   productId: string,
   mutate: boolean
@@ -137,7 +142,7 @@ async function resolveScope(
 
 //===============================================================
 
-type ProductScope = Awaited<ReturnType<typeof resolveScope>>;
+type ProductScope = Awaited<ReturnType<typeof resolveOwnerProductNoteScope>>;
 
 //===============================================================
 
@@ -198,7 +203,7 @@ export async function getOwnerProductNotesService(
   page: number,
   perPage: number
 ) {
-  const scope = await resolveScope(actor, productId, false);
+  const scope = await resolveOwnerProductNoteScope(actor, productId, false);
   const filter = filterFor(scope);
   const total = await PharmacyNote.countDocuments(filter);
   const totalPages = Math.ceil(total / perPage);
@@ -234,12 +239,55 @@ export async function getOwnerProductNotesService(
 
 //===============================================================
 
+async function appendProductCommentActivity(
+  actorId: string,
+  scope: ProductScope,
+  note: LeanNote,
+  created: boolean,
+  requestId: string,
+  session?: ClientSession
+) {
+  const snapshot = {
+    ...snapshotAuditComment({
+      ownerUserId: String(scope.ownerObjectId),
+      authorName: note.authorDisplayName,
+      createdBy: String(note.createdBy),
+      createdAt: note.createdAt,
+      text: note.text,
+    }),
+
+    productId: String(scope.productObjectId),
+  };
+
+  await appendAdminAuditLog({
+    actorUserId: actorId,
+
+    action: created
+      ? 'ownProduct.comment.created'
+      : 'ownProduct.comment.deleted',
+
+    section: 'ownProducts',
+    entityType: 'ownProductComment',
+    entityId: String(note._id),
+    entityLabel: 'Own product comment',
+    scopeEntityType: 'pharmacyOwner',
+    scopeEntityId: String(scope.ownerObjectId),
+    before: created ? { exists: false } : snapshot,
+    after: created ? snapshot : { exists: false },
+    changedFields: Object.keys(snapshot),
+    requestId,
+    session,
+  });
+}
+
+//===============================================================
+
 export async function createOwnerProductNoteService(
   actor: PharmacyInternalNotesActor,
   productId: string,
   input: CreatePharmacyNoteInput
 ) {
-  const scope = await resolveScope(actor, productId, true);
+  const scope = await resolveOwnerProductNoteScope(actor, productId, true);
   const text = input.text.trim();
 
   const replayFilter = {
@@ -268,16 +316,59 @@ export async function createOwnerProductNoteService(
     .select('name email pictureUrl')
     .lean<{ name?: string; email?: string; pictureUrl?: string } | null>();
 
+  let result: ReturnType<typeof serialize> | null = null;
+
   try {
-    const note = await PharmacyNote.create({
-      ...replayFilter,
-      text,
+    await runCommentAuditMutation(async (session, compensate) => {
+      const replay = await PharmacyNote.findOne(replayFilter)
+        .session(session ?? null)
+        .lean<LeanNote | null>();
 
-      authorDisplayName:
-        author?.name?.trim() || author?.email?.trim() || 'Pharmacy member',
+      if (replay) {
+        if (replay.text !== text)
+          throw httpError(
+            HTTP_STATUS.CONFLICT,
+            'Comment request key was already used.'
+          );
+
+        result = serialize(replay);
+
+        return;
+      }
+
+      const [note] = await PharmacyNote.create(
+        [
+          {
+            ...replayFilter,
+            text,
+
+            authorDisplayName:
+              author?.name?.trim() ||
+              author?.email?.trim() ||
+              'Pharmacy member',
+          },
+        ],
+        session ? { session } : {}
+      );
+
+      try {
+        await appendProductCommentActivity(
+          actor.id,
+          scope,
+          note,
+          true,
+          input.clientRequestId,
+          session
+        );
+      } catch (error) {
+        if (compensate)
+          await PharmacyNote.deleteOne({ _id: note._id, ...replayFilter });
+
+        throw error;
+      }
+
+      result = serialize(note, author ?? undefined);
     });
-
-    return { note: serialize(note, author ?? undefined) };
   } catch (error) {
     if (!hasMongoDuplicateKeyCode(error)) throw error;
 
@@ -295,6 +386,14 @@ export async function createOwnerProductNoteService(
 
     return { note: serialize(replay) };
   }
+
+  if (!result)
+    throw httpError(
+      HTTP_STATUS.INTERNAL_SERVER_ERROR,
+      'Comment could not be created.'
+    );
+
+  return { note: result };
 }
 
 //===============================================================
@@ -304,14 +403,35 @@ export async function deleteOwnerProductNoteService(
   productId: string,
   noteId: string
 ) {
-  const scope = await resolveScope(actor, productId, true);
+  const scope = await resolveOwnerProductNoteScope(actor, productId, true);
 
-  const removed = await PharmacyNote.findOneAndDelete({
-    _id: noteId,
-    ...filterFor(scope),
+  await runCommentAuditMutation(async (session, compensate) => {
+    const removed = await PharmacyNote.findOneAndDelete(
+      {
+        _id: noteId,
+        ...filterFor(scope),
+      },
+      session ? { session } : {}
+    );
+
+    if (!removed) throw httpError(HTTP_STATUS.NOT_FOUND, 'Comment not found.');
+
+    try {
+      await appendProductCommentActivity(
+        actor.id,
+        scope,
+        removed,
+        false,
+        randomUUID(),
+        session
+      );
+    } catch (error) {
+      if (compensate)
+        await PharmacyNote.collection.insertOne(removed.toObject());
+
+      throw error;
+    }
   });
-
-  if (!removed) throw httpError(HTTP_STATUS.NOT_FOUND, 'Comment not found.');
 
   return { message: 'Comment deleted successfully.' };
 }

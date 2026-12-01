@@ -43,9 +43,10 @@ test('owner Clients page is global while embedded tab remains selected-pharmacy-
 
   assert.match(shell, /isOwnerClientsListPath\(pathname\)/);
   assert.match(shell, /isOwnerClientDetailPath\(pathname\)/);
-  assert.match(provider, /query\.delete\('pharmacyId'\)/);
+  assert.match(provider, /stripLegacyPharmacyQuery\(pathname, search\)/);
+  assert.match(scope, /query\.delete\('pharmacyId'\)/);
   assert.match(scope, /isOwnerClientDetailPath\(pathname: string\)/);
-  assert.match(scope, /!isOwnerClientDetailPath\(pathname\)/);
+  assert.match(scope, /getPharmacyIdFromDetailPath\(pathname\) !== null/);
 });
 
 //===================================================================

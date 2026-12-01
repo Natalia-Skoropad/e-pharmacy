@@ -3,7 +3,6 @@ import test from 'node:test';
 
 import {
   getPharmacyIdFromDetailPath,
-  isLegacyOperationalPharmacyPath,
   isOwnerClientsListPath,
   isOwnerOrdersListPath,
   isOwnerOrderDetailPath,
@@ -11,10 +10,9 @@ import {
   isOwnerProductDetailPath,
   isOperationalPharmacyPath,
   isOwnerSettingsPath,
-  readExplicitPharmacySelection,
   setAuthorizedPharmacySelection,
   getAuthorizedPharmacySelection,
-  withSelectedPharmacyQuery,
+  stripLegacyPharmacyQuery,
   resolveSelectedPharmacyId,
 } from './selected-pharmacy-scope';
 
@@ -31,11 +29,15 @@ test('detail tabs use the exact pharmacy from their canonical URL', () => {
   const pathname = `/pharmacy/pharmacies/${B}/orders`;
 
   assert.equal(getPharmacyIdFromDetailPath(pathname), B);
+  assert.equal(stripLegacyPharmacyQuery(pathname, `pharmacyId=${A}`), pathname);
 
-  assert.deepEqual(readExplicitPharmacySelection(pathname, `pharmacyId=${A}`), {
-    id: B,
-    invalid: false,
-  });
+  assert.equal(
+    resolveSelectedPharmacyId(getPharmacyIdFromDetailPath(pathname), [
+      { id: A },
+      { id: B },
+    ]),
+    B
+  );
 
   for (const tab of ['orders', 'clients', 'products']) {
     assert.equal(
@@ -57,39 +59,48 @@ test('detail tabs use the exact pharmacy from their canonical URL', () => {
 
 //===================================================================
 
-test('legacy operational routes retain explicit pharmacy selection in the query', () => {
+test('owner routes never acquire global selection from queries or memberships', () => {
   for (const path of [
     '/pharmacy/dashboard',
     `/pharmacy/dashboard/pharmacy-id-${A}`,
     '/pharmacy/product-requests',
     '/pharmacy/settings/positions',
-    `/pharmacy/settings/activity/pharmacy-id-${A}`,
+    '/pharmacy/settings/activity',
+    '/pharmacy/all-products',
+    '/pharmacy/orders',
+    `/pharmacy/orders/pharmacy-id-${A}/status-new/page-2`,
+    '/pharmacy/orders/new',
+    '/pharmacy/products',
+    '/pharmacy/products/per-page-50',
+    '/pharmacy/products/page-2',
+    '/pharmacy/profile',
+    '/pharmacy/pharmacies',
   ]) {
-    assert.equal(isLegacyOperationalPharmacyPath(path), false);
-    assert.equal(isOperationalPharmacyPath(path), false);
+    assert.equal(isOperationalPharmacyPath(path), false, path);
+
+    assert.equal(
+      resolveSelectedPharmacyId(getPharmacyIdFromDetailPath(path), [{ id: A }]),
+      null,
+      path
+    );
+
+    for (const query of [
+      `pharmacyId=${A}`,
+      'pharmacyId=bad',
+      `pharmacyId=${A}&pharmacyId=${B}`,
+    ]) {
+      assert.equal(stripLegacyPharmacyQuery(path, query), path);
+    }
+
+    assert.equal(stripLegacyPharmacyQuery(path, 'page=2'), null);
+
+    assert.equal(
+      stripLegacyPharmacyQuery(path, `page=2&pharmacyId=${A}&status=new`),
+      `${path}?page=2&status=new`
+    );
   }
 
-  assert.deepEqual(
-    readExplicitPharmacySelection('/pharmacy/dashboard', `pharmacyId=${B}`),
-    { id: null, invalid: false }
-  );
-
-  assert.deepEqual(
-    readExplicitPharmacySelection(
-      `/pharmacy/dashboard/pharmacy-id-${A}`,
-      `pharmacyId=${B}`
-    ),
-    { id: null, invalid: false }
-  );
-
-  // All products is an owner-wide Admin catalog, not a selected-pharmacy view.
-  assert.equal(
-    isLegacyOperationalPharmacyPath('/pharmacy/all-products'),
-    false
-  );
-
   assert.equal(isOwnerOrdersListPath('/pharmacy/orders'), true);
-  assert.equal(isLegacyOperationalPharmacyPath('/pharmacy/orders'), false);
 
   assert.equal(
     isOwnerOrdersListPath(
@@ -97,65 +108,6 @@ test('legacy operational routes retain explicit pharmacy selection in the query'
     ),
     true
   );
-
-  assert.equal(isLegacyOperationalPharmacyPath('/pharmacy/orders/new'), true);
-  assert.equal(isLegacyOperationalPharmacyPath('/pharmacy/products'), false);
-
-  assert.equal(
-    isLegacyOperationalPharmacyPath('/pharmacy/products/per-page-50'),
-    false
-  );
-
-  assert.equal(
-    isLegacyOperationalPharmacyPath('/pharmacy/products/page-2'),
-    false
-  );
-
-  assert.equal(isLegacyOperationalPharmacyPath('/pharmacy/profile'), false);
-  assert.equal(isLegacyOperationalPharmacyPath('/pharmacy/pharmacies'), false);
-
-  assert.equal(
-    withSelectedPharmacyQuery('/pharmacy/orders', 'page=2&status=new', B),
-    `/pharmacy/orders?page=2&status=new&pharmacyId=${B}`
-  );
-});
-
-//===================================================================
-
-test('invalid, duplicate and missing URL selections are distinct', () => {
-  assert.deepEqual(readExplicitPharmacySelection('/pharmacy/orders', ''), {
-    id: null,
-    invalid: false,
-  });
-
-  assert.deepEqual(
-    readExplicitPharmacySelection('/pharmacy/orders', `pharmacyId=${A}`),
-    {
-      id: A,
-      invalid: false,
-    }
-  );
-
-  assert.deepEqual(
-    readExplicitPharmacySelection('/pharmacy/orders', 'pharmacyId=bad'),
-    {
-      id: null,
-      invalid: true,
-    }
-  );
-
-  assert.deepEqual(
-    readExplicitPharmacySelection(
-      '/pharmacy/orders',
-      `pharmacyId=${A}&pharmacyId=${B}`
-    ),
-    {
-      id: null,
-      invalid: true,
-    }
-  );
-
-  assert.throws(() => withSelectedPharmacyQuery('/pharmacy/orders', '', 'bad'));
 });
 
 //===================================================================
@@ -173,63 +125,21 @@ test('operational header selection is normalized and cannot retain an invalid ID
 
 //===================================================================
 
-test('one membership defaults safely, two require a choice, and an explicit denial cannot fall back', () => {
+test('only an explicit verified membership can authorize an operational header', () => {
   const members = [{ id: A }, { id: B }];
-  const absent = { id: null, invalid: false };
+
+  assert.equal(resolveSelectedPharmacyId(null, [members[0]!]), null);
+  assert.equal(resolveSelectedPharmacyId(null, members), null);
+  assert.equal(resolveSelectedPharmacyId(A, members), A);
+  assert.equal(resolveSelectedPharmacyId(B.toUpperCase(), members), B);
 
   assert.equal(
-    resolveSelectedPharmacyId({
-      explicit: absent,
-      preferredId: null,
-      memberships: [members[0]!],
-    }),
-    A
-  );
-
-  assert.equal(
-    resolveSelectedPharmacyId({
-      explicit: absent,
-      preferredId: null,
-      memberships: members,
-    }),
+    resolveSelectedPharmacyId('aaaaaaaaaaaaaaaaaaaaaaaa', members),
     null
   );
 
-  assert.equal(
-    resolveSelectedPharmacyId({
-      explicit: absent,
-      preferredId: B,
-      memberships: members,
-    }),
-    B
-  );
-
-  assert.equal(
-    resolveSelectedPharmacyId({
-      explicit: { id: A, invalid: false },
-      preferredId: B,
-      memberships: members,
-    }),
-    A
-  );
-
-  assert.equal(
-    resolveSelectedPharmacyId({
-      explicit: { id: 'aaaaaaaaaaaaaaaaaaaaaaaa', invalid: false },
-      preferredId: B,
-      memberships: members,
-    }),
-    null
-  );
-
-  assert.equal(
-    resolveSelectedPharmacyId({
-      explicit: { id: null, invalid: true },
-      preferredId: B,
-      memberships: members,
-    }),
-    null
-  );
+  assert.equal(resolveSelectedPharmacyId('bad', members), null);
+  assert.equal(resolveSelectedPharmacyId(A, []), null);
 });
 
 //===================================================================
@@ -238,7 +148,7 @@ test('one membership defaults safely, two require a choice, and an explicit deni
 test('owner Clients list is not a selected-pharmacy operational route', () => {
   assert.equal(isOwnerClientsListPath('/pharmacy/clients'), true);
   assert.equal(isOwnerClientsListPath(`/pharmacy/clients/pharmacy-${A}`), true);
-  assert.equal(isLegacyOperationalPharmacyPath('/pharmacy/clients'), false);
+  assert.equal(isOperationalPharmacyPath('/pharmacy/clients'), false);
 
   assert.equal(
     isOperationalPharmacyPath(`/pharmacy/clients/pharmacy-${A}`),
@@ -250,10 +160,7 @@ test('owner Clients list is not a selected-pharmacy operational route', () => {
   // A client card is owner-wide and must not inherit current-pharmacy selection.
   assert.equal(isOwnerClientDetailPath(`/pharmacy/clients/${A}`), true);
 
-  assert.equal(
-    isLegacyOperationalPharmacyPath(`/pharmacy/clients/${A}`),
-    false
-  );
+  assert.equal(isOperationalPharmacyPath(`/pharmacy/clients/${A}`), false);
 });
 
 //===================================================================
@@ -271,7 +178,6 @@ test('client pharmacy path filters remain account-wide and do not trigger pharma
     `${base}/region-odesa/status-active/per-page-50`,
   ]) {
     assert.equal(isOwnerClientDetailPath(path), true, path);
-    assert.equal(isLegacyOperationalPharmacyPath(path), false, path);
     assert.equal(isOperationalPharmacyPath(path), false, path);
   }
 
@@ -282,7 +188,7 @@ test('client pharmacy path filters remain account-wide and do not trigger pharma
     `/pharmacy/clients/not-a-client/pharmacies/status-new`,
   ]) {
     assert.equal(isOwnerClientDetailPath(path), false, path);
-    assert.equal(isLegacyOperationalPharmacyPath(path), true, path);
+    assert.equal(isOperationalPharmacyPath(path), false, path);
   }
 });
 
@@ -296,9 +202,9 @@ test('sales chart filters remain owner-scoped without selected pharmacy', () => 
     '/pharmacy/products/6ac75e1417684f6f914a4d59/statistics/pharmacy-id-6ac75e170642845c5d27fd6c/year-2026/month-06';
 
   assert.equal(isOwnerClientDetailPath(client), true);
-  assert.equal(isLegacyOperationalPharmacyPath(client), false);
+  assert.equal(isOperationalPharmacyPath(client), false);
   assert.equal(isOwnerProductDetailPath(product), true);
-  assert.equal(isLegacyOperationalPharmacyPath(product), false);
+  assert.equal(isOperationalPharmacyPath(product), false);
 
   assert.equal(
     isOwnerClientDetailPath(client.replace('month-06', 'month-99')),
@@ -323,7 +229,6 @@ test('canonical stock-movement URL filters remain owner-scoped without global ph
     `${base}/pharmacy-id-${pharmacy}/date-from-2026-11-01/date-to-2026-11-09`,
   ]) {
     assert.equal(isOwnerProductDetailPath(path), true, path);
-    assert.equal(isLegacyOperationalPharmacyPath(path), false, path);
     assert.equal(isOperationalPharmacyPath(path), false, path);
   }
 
@@ -336,7 +241,7 @@ test('canonical stock-movement URL filters remain owner-scoped without global ph
     `${base}/per-page-50/pharmacy-id-${pharmacy}`, // Wrong canonical order.
   ]) {
     assert.equal(isOwnerProductDetailPath(path), false, path);
-    assert.equal(isLegacyOperationalPharmacyPath(path), true, path);
+    assert.equal(isOperationalPharmacyPath(path), false, path);
   }
 });
 
@@ -372,11 +277,15 @@ test('new-order route binds the explicit pharmacy instead of the saved current s
   const path = `/pharmacy/orders/new/pharmacy-id-${B}`;
 
   assert.equal(getPharmacyIdFromDetailPath(path), B);
+  assert.equal(stripLegacyPharmacyQuery(path, `pharmacyId=${A}`), path);
 
-  assert.deepEqual(readExplicitPharmacySelection(path, `pharmacyId=${A}`), {
-    id: B,
-    invalid: false,
-  });
+  assert.equal(
+    resolveSelectedPharmacyId(getPharmacyIdFromDetailPath(path), [
+      { id: A },
+      { id: B },
+    ]),
+    B
+  );
 
   assert.equal(isOperationalPharmacyPath(path), true);
   assert.equal(isOwnerOrdersListPath(path), false);
@@ -417,14 +326,9 @@ test('canonical owner order tabs never require pharmacy selection', () => {
     `${base}/history/section-orders/page-2/per-page-50`,
   ]) {
     assert.equal(isOwnerOrderDetailPath(path), true, path);
-    assert.equal(isLegacyOperationalPharmacyPath(path), false, path);
     assert.equal(isOperationalPharmacyPath(path), false, path);
-
-    assert.deepEqual(
-      readExplicitPharmacySelection(path, `pharmacyId=${B}`),
-      { id: null, invalid: false },
-      path
-    );
+    assert.equal(stripLegacyPharmacyQuery(path, `pharmacyId=${B}`), path);
+    assert.equal(getPharmacyIdFromDetailPath(path), null);
   }
 
   for (const path of [
@@ -445,7 +349,7 @@ test('client Statistics pharmacy and period filters are independent of current p
     '/pharmacy/clients/6a311d5386d9f5e0be7d19ba/statistics/pharmacy-id-6ac75e170642845c5d27fd6c/year-2025/month-01';
 
   assert.equal(isOwnerClientDetailPath(path), true);
-  assert.equal(isLegacyOperationalPharmacyPath(path), false);
+  assert.equal(isOperationalPharmacyPath(path), false);
 
   assert.equal(
     isOwnerClientDetailPath(path.replace('month-01', 'month-99')),
@@ -475,17 +379,51 @@ test('owner settings ignore stale pharmacy selection queries without changing op
       'pharmacyId=invalid',
       `pharmacyId=${A}&pharmacyId=${B}`,
     ]) {
-      assert.deepEqual(readExplicitPharmacySelection(path, query), {
-        id: null,
-        invalid: false,
-      });
+      assert.equal(stripLegacyPharmacyQuery(path, query), path);
+      assert.equal(getPharmacyIdFromDetailPath(path), null);
     }
   }
 
   assert.equal(isOwnerSettingsPath('/pharmacy/settings-other'), false);
+  assert.equal(getPharmacyIdFromDetailPath('/pharmacy/orders/new'), null);
+});
 
-  assert.deepEqual(
-    readExplicitPharmacySelection('/pharmacy/orders/new', 'pharmacyId=invalid'),
-    { id: null, invalid: true }
-  );
+//===================================================================
+
+test('client and own product activity paths stay owner-wide with author filters and pagination', () => {
+  for (const [base, classify, section, action] of [
+    [
+      `/pharmacy/clients/${A}/activity`,
+      isOwnerClientDetailPath,
+      'clients',
+      'client-comment-created',
+    ],
+    [
+      `/pharmacy/products/${A}/activity`,
+      isOwnerProductDetailPath,
+      'own-products',
+      'own-product-comment-deleted',
+    ],
+  ] as const) {
+    for (const path of [
+      base,
+      `${base}/actor-id-${B}`,
+      `${base}/section-${section}/change-type-${action}/actor-id-${B}`,
+      `${base}/page-2/per-page-50`,
+    ]) {
+      assert.equal(classify(path), true, path);
+      assert.equal(getPharmacyIdFromDetailPath(path), null);
+      assert.equal(isOperationalPharmacyPath(path), false);
+      assert.equal(stripLegacyPharmacyQuery(path, `pharmacyId=${B}`), path);
+    }
+
+    for (const path of [
+      `${base}/unknown`,
+      `${base}/section-orders`,
+      `${base}/actor-id-invalid`,
+    ]) {
+      assert.equal(classify(path), false, path);
+      assert.equal(getPharmacyIdFromDetailPath(path), null);
+    }
+  }
 });

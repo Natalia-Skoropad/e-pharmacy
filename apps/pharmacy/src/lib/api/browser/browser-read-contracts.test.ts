@@ -95,9 +95,25 @@ test('owner activity uses only owner BFF routes and scopes every details request
 
   assert.match(
     view,
-    /availableActorTypes=\{\s*orderId \? \['pharmacyEmployee', 'client'\]\s*:\s*productRequestId \|\| pharmacyId/
+    /availableActorTypes=\{\s*commentScoped\s*\? \[\]\s*:\s*orderId\s*\? \['pharmacyEmployee', 'client'\]\s*:\s*productRequestId \|\| pharmacyId/
   );
 
+  const sharedView = readFileSync(
+    join(
+      process.cwd(),
+      '../../packages/ui/src/cabinet/ActivityHistory/ActivityHistoryView.tsx'
+    ),
+    'utf8'
+  );
+
+  assert.match(sharedView, /label="Changed by"/);
+
+  assert.doesNotMatch(
+    sharedView,
+    /availableActorTypes\?\.length === 0|filtersOnlyGrid/
+  );
+
+  assert.match(view, /actorUserId: state\.employeeUserId/);
   assert.match(view, /productRequestId\s*\?\s*\{ productRequestId \}/);
   assert.match(view, /result\?\.key === key/);
   assert.match(view, /controller\.abort\(\)/);

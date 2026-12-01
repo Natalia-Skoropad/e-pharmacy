@@ -686,7 +686,7 @@ test('existing request tabs keep their shell while loading, and Comments uses it
 
   assert.match(
     editor,
-    /isLoading && activeEditorTab !== 'comments' && activeEditorTab !== 'activity'/
+    /isLoading\s*&&\s*activeEditorTab !== 'comments'\s*&&\s*activeEditorTab !== 'activity'/
   );
 
   assert.match(comments, /activeEditorTab === 'activity' && requestId/);

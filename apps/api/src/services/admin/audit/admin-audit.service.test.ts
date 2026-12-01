@@ -331,6 +331,20 @@ test('comment audit rows use one order, correct target, and original author; pri
     ['order.comment', 'orders', 'order', 'orderId', 'pharmacyOwner'],
     ['client.comment', 'clients', 'clientComment', 'clientId', 'pharmacyOwner'],
     [
+      'ownProduct.comment',
+      'ownProducts',
+      'ownProductComment',
+      'productId',
+      'pharmacyOwner',
+    ],
+    [
+      'pharmacyEmployee.comment',
+      'employees',
+      'pharmacyEmployeeComment',
+      'employeeId',
+      'pharmacyOwner',
+    ],
+    [
       'pharmacy.pharmacyComment',
       'pharmacies',
       'pharmacyPharmacyComment',

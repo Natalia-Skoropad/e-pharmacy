@@ -87,40 +87,58 @@ test('the owner detail mounts the existing operational components, not new copie
 
 //===================================================================
 
-test('the shell gates the old menu and preserves the choice across page navigation', () => {
+test('the shell has no global pharmacy selector and only guards explicit order creation', () => {
   const shell = pharmacy('components/layout/PharmacyShell/PharmacyShell.tsx');
 
-  const controls = pharmacy(
-    'components/layout/PharmacyShell/PharmacySelectionControls.tsx'
+  const guard = pharmacy(
+    'components/layout/PharmacyShell/ExplicitOrderPharmacyScope.tsx'
   );
 
   const provider = pharmacy(
     'providers/PharmacySelectionProvider/PharmacySelectionProvider.tsx'
   );
 
+  const scope = pharmacy('lib/pharmacies/selected-pharmacy-scope.ts');
+
   assert.match(shell, /<PharmacySelectionProvider>/);
-  assert.match(shell, /<PharmacyOperationalScope>/);
+  assert.match(shell, /<ExplicitOrderPharmacyScope>/);
   assert.match(shell, /key=\{selectedId \?\? 'unselected'\}/);
-  assert.match(controls, /Select a pharmacy/);
-  assert.match(controls, /Current pharmacy/);
-  assert.match(provider, /getOwnedPharmacyMemberships/);
-  assert.match(provider, /resolveSelectedPharmacyId/);
+  assert.match(shell, /enabled=\{Boolean\(selectedId\)\}/);
+  assert.doesNotMatch(shell, /PharmacySelectionControls|Current pharmacy/);
 
   assert.match(
-    pharmacy('lib/pharmacies/selected-pharmacy-scope.ts'),
-    /memberships\.length === 1/
+    guard,
+    /if \(!isExplicitOrderCreatePath\(pathname\)\) return children/
   );
 
-  assert.match(provider, /sessionStorage\.setItem/);
-  assert.match(provider, /readExplicitPharmacySelection/);
+  assert.match(guard, /if \(isInvalid \|\| !selectedId\)/);
+  assert.match(provider, /getOwnedPharmacyMemberships/);
+
+  assert.match(
+    provider,
+    /resolveSelectedPharmacyId\(explicitId, memberships\)/
+  );
+
+  assert.match(provider, /stripLegacyPharmacyQuery\(pathname, search\)/);
+  assert.match(scope, /query\.delete\('pharmacyId'\)/);
+
+  assert.doesNotMatch(
+    provider,
+    /sessionStorage|withSelectedPharmacyQuery|setPreferred/
+  );
+
+  assert.doesNotMatch(
+    scope,
+    /withSelectedPharmacyQuery|preferredId|memberships\.length === 1/
+  );
 
   for (const menu of [
     'PharmacySidebar/PharmacySidebar.tsx',
     'PharmacyMobileMenu/PharmacyMobileMenu.tsx',
   ]) {
-    assert.match(
+    assert.doesNotMatch(
       pharmacy(`components/layout/${menu}`),
-      /withSelectedPharmacyQuery/
+      /withSelectedPharmacyQuery|scopedHref|usePharmacySelection/
     );
   }
 });

@@ -12,13 +12,6 @@ import { subscribeToPharmacyCounterRefresh } from '@/lib/pharmacies/pharmacy-cou
 import { PHARMACY_NAVIGATION } from '@/lib/layout/navigation';
 
 import {
-  isLegacyOperationalPharmacyPath,
-  withSelectedPharmacyQuery,
-} from '@/lib/pharmacies/selected-pharmacy-scope';
-
-import { usePharmacySelection } from '@/providers/PharmacySelectionProvider';
-
-import {
   useOrderNavigationCounts,
   useProductRequestNavigationCounts,
 } from '@/hooks/usePharmacyNavigationCounters';
@@ -46,14 +39,8 @@ export function PharmacySidebar({
   onToggleCollapsed,
 }: PharmacySidebarProps) {
   const pathname = usePathname();
-  const { selectedId } = usePharmacySelection();
   const orderCounts = useOrderNavigationCounts();
   const productRequestCounts = useProductRequestNavigationCounts();
-
-  const scopedHref = (href: string) =>
-    selectedId && isLegacyOperationalPharmacyPath(href)
-      ? withSelectedPharmacyQuery(href, '', selectedId)
-      : href;
 
   const [pharmacyCounts, setPharmacyCounts] = useState<null | {
     new: number;
@@ -131,7 +118,7 @@ export function PharmacySidebar({
       expandLabel="Expand pharmacy menu"
       onToggleCollapsed={onToggleCollapsed}
       renderLogoLink={({ href, className, children, ...props }) => (
-        <Link href={scopedHref(href)} className={className} {...props}>
+        <Link href={href} className={className} {...props}>
           {children}
         </Link>
       )}
@@ -163,7 +150,7 @@ export function PharmacySidebar({
 
         return (
           <Link
-            href={scopedHref(href)}
+            href={href}
             className={
               isOrdersLink || isPharmaciesLink || isProductRequestsLink
                 ? `${className} ${css.ordersLink}`

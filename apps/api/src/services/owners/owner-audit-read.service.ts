@@ -41,6 +41,8 @@ import {
 import { snapshotAuditComment } from '../admin/audit/comment-audit';
 import { resolveProductRequestAuditCategoryNames } from '../admin/audit/admin-audit-product-request-category';
 
+import { resolveClientNoteScope } from '../clients/client-note.service';
+import { resolveOwnerProductNoteScope } from '../products/owner-product-note.service';
 import { requirePharmacyCapability } from '../pharmacies/pharmacy-membership.service';
 
 import {
@@ -71,6 +73,33 @@ const statusActions = [
 
 //===================================================================
 
+// Owner account events predate the Employees registry. Group them under the
+// corresponding employee action without changing the immutable audit record.
+function getOwnerAuditFilterActions(
+  action: AdminAuditAction
+): readonly string[] {
+  switch (action) {
+    case 'pharmacyEmployee.created':
+      return [action, 'pharmacyOwner.account.created'];
+    case 'pharmacyEmployee.updated':
+      return [
+        action,
+        'pharmacyOwner.profile.updated',
+        'pharmacyOwner.photo.updated',
+        'pharmacyOwner.registrationDocuments.attached',
+        'pharmacyOwner.document.uploaded',
+        'pharmacyOwner.document.replaced',
+        'pharmacyOwner.document.deleted',
+      ];
+    case 'pharmacyEmployee.status.changed':
+      return [action, 'pharmacyOwner.status.changed'];
+    default:
+      return getAdminAuditFilterActionValues(action);
+  }
+}
+
+//===================================================================
+
 async function authorizedScope(userId: string, query: OwnerAuditScopeQuery) {
   if (!Types.ObjectId.isValid(userId))
     throw httpError(
@@ -79,6 +108,48 @@ async function authorizedScope(userId: string, query: OwnerAuditScopeQuery) {
     );
 
   const ownerId = new Types.ObjectId(userId);
+
+  if (query.clientId || query.productId) {
+    const account = await User.findOne({
+      _id: ownerId,
+      role: USER_ROLES.PHARMACY,
+      status: { $in: [USER_STATUSES.NEW, USER_STATUSES.ACTIVE] },
+    })
+      .select('_id')
+      .lean();
+
+    if (!account)
+      throw httpError(
+        HTTP_STATUS.FORBIDDEN,
+        'Owner activity access is forbidden.'
+      );
+
+    const actor = { id: userId, role: USER_ROLES.PHARMACY };
+
+    const resolved = query.clientId
+      ? await resolveClientNoteScope(actor, query.clientId)
+      : await resolveOwnerProductNoteScope(actor, query.productId!, false);
+
+    const scopedOwnerId = String(resolved.ownerObjectId);
+    const target = query.clientId ? 'clientId' : 'productId';
+    const id = (query.clientId ?? query.productId!).toLowerCase();
+
+    return {
+      ownerId: scopedOwnerId,
+
+      filter: {
+        $and: [
+          buildOwnerAuditVisibilityFilter(),
+          {
+            entityType: query.clientId ? 'clientComment' : 'ownProductComment',
+            scopeEntityType: 'pharmacyOwner',
+            scopeEntityId: scopedOwnerId,
+            $or: [{ [`before.${target}`]: id }, { [`after.${target}`]: id }],
+          },
+        ],
+      },
+    };
+  }
 
   if (query.orderId) {
     const order = await Order.findById(query.orderId)
@@ -308,7 +379,7 @@ export async function listOwnerAuditLogsService(
 
   if (query.action)
     filters.push({
-      action: { $in: getAdminAuditFilterActionValues(query.action) },
+      action: { $in: getOwnerAuditFilterActions(query.action) },
     });
 
   if (query.changeType)
@@ -389,14 +460,26 @@ export async function listOwnerAuditLogsService(
 
     availableSections: query.orderId
       ? ['orders']
-      : [
-          ...new Set([
-            ...ownerAuditSectionsForActions(actions),
-            ...(!query.pharmacyId && !query.productRequestId
-              ? ['orders' as const]
-              : []),
-          ]),
-        ],
+      : query.clientId
+        ? ['clients']
+        : query.productId
+          ? ['ownProducts']
+          : query.pharmacyId
+            ? ['pharmacies']
+            : query.productRequestId
+              ? ['productRequests']
+              : [
+                  ...new Set([
+                    ...ownerAuditSectionsForActions(actions),
+                    'orders',
+                    'clients',
+                    'ownProducts',
+                    'employees',
+                    'positions',
+                    'pharmacies',
+                    'productRequests',
+                  ]),
+                ],
   };
 }
 

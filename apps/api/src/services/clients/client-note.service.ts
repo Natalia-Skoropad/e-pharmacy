@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import mongoose, { Types, type ClientSession } from 'mongoose';
+import { Types, type ClientSession } from 'mongoose';
 
 import {
   ADMIN_AUDIT_ENTITY_TYPES,
@@ -32,6 +32,7 @@ import {
 
 import { appendAdminAuditLog } from '../admin/audit/admin-audit-write.service';
 import { snapshotAuditComment } from '../admin/audit/comment-audit';
+import { runCommentAuditMutation } from '../admin/audit/comment-audit-mutation';
 
 //===============================================================
 
@@ -40,7 +41,7 @@ import { snapshotAuditComment } from '../admin/audit/comment-audit';
  * pharmacy. Any user who can read this client's record can read and manage
  * its comments. Memberships establish access; the selected pharmacy does not.
  */
-async function resolveClientNoteScope(
+export async function resolveClientNoteScope(
   actor: PharmacyInternalNotesActor,
   clientId: string
 ) {
@@ -334,46 +335,6 @@ async function appendClientCommentActivity(input: {
 
 //===============================================================
 
-/** Use a database transaction only if MongoDB supports it. Standalone MongoDB
- * allows ordinary writes but rejects the transaction sequence; the previous
- * fallback still tried to write with a newly-created ClientSession. For the
- * standalone path we intentionally use normal model operations (matching
- * existing pharmacy comments), compensating a note write if auditing fails.
- *
- * This check is performed for mutations only, not for read-only requests.
- */
-async function supportsClientNoteTransactions(): Promise<boolean> {
-  const database = mongoose.connection.db;
-
-  if (!database) return false;
-
-  try {
-    const hello = await database.admin().command({ hello: 1 });
-
-    return Boolean(hello.setName || hello.msg === 'isdbgrid');
-  } catch {
-    // Treat an unknown topology conservatively and use compensating writes.
-    return false;
-  }
-}
-
-//===============================================================
-
-function isUnsupportedMongoTransaction(error: unknown): boolean {
-  if (!(error instanceof Error)) return false;
-
-  const code = (error as Error & { code?: number }).code;
-
-  return (
-    (code === 20 || code === 263 || code === 303 || code === undefined) &&
-    /(?:transaction numbers are only allowed|transactions? (?:are|is) not supported|not supported in a transaction|cannot create namespace.*transaction|replica set member or mongos)/i.test(
-      error.message
-    )
-  );
-}
-
-//===============================================================
-
 /** Do not log the note text, request payload, or raw MongoDB validation errors. */
 function logClientNoteMutationError(
   operation: 'create' | 'delete',
@@ -405,38 +366,6 @@ function logClientNoteMutationError(
         ? error.message
         : undefined,
   });
-}
-
-//===============================================================
-
-async function runClientNoteMutation(
-  mutation: (
-    session: ClientSession | undefined,
-    compensate: boolean
-  ) => Promise<void>
-): Promise<void> {
-  if (!(await supportsClientNoteTransactions())) {
-    await mutation(undefined, true);
-
-    return;
-  }
-
-  const session = await mongoose.startSession();
-
-  let useCompensation = false;
-
-  try {
-    try {
-      await session.withTransaction(() => mutation(session, false));
-    } catch (error) {
-      if (!isUnsupportedMongoTransaction(error)) throw error;
-      useCompensation = true;
-    }
-  } finally {
-    await session.endSession();
-  }
-
-  if (useCompensation) await mutation(undefined, true);
 }
 
 //===============================================================
@@ -479,7 +408,7 @@ export async function createClientCardNoteService(
   let result: ReturnType<typeof serializeClientNote> | null = null;
 
   try {
-    await runClientNoteMutation(async (session, compensate) => {
+    await runCommentAuditMutation(async (session, compensate) => {
       const existing = await PharmacyNote.findOne(replayFilter)
         .session(session ?? null)
         .lean<LeanClientNote | null>();
@@ -582,7 +511,7 @@ export async function deleteClientCardNoteService(
   const scope = await resolveClientNoteScope(actor, clientId);
 
   try {
-    await runClientNoteMutation(async (session, compensate) => {
+    await runCommentAuditMutation(async (session, compensate) => {
       const deleted = await PharmacyNote.findOneAndDelete(
         {
           _id: noteId,

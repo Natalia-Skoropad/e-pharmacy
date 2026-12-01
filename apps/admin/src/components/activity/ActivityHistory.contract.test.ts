@@ -76,7 +76,7 @@ test('all Admin activity pages use the unified author search and current actor-t
 
   assert.match(
     historySource,
-    /getAdminAuditActors\(\{\s*signal: controller.signal,\s*scopeOwnerId,\s*ownerUserId: filters.ownerUserId \|\| undefined,\s*orderId: scopeOrderId\s*\}\)/
+    /getAdminAuditActors\(\{\s*signal: controller.signal,\s*scopeOwnerId,\s*ownerUserId: filters.ownerUserId \|\| undefined,\s*orderId: scopeOrderId,?\s*\}\)/
   );
 
   assert.match(historySource, /isOptionsLoading=\{areActorsLoading\}/);

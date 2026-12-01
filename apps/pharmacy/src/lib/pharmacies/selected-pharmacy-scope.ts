@@ -63,8 +63,6 @@ export function isExplicitOrderCreatePath(pathname: string): boolean {
 const DETAIL_OPERATION =
   /^\/pharmacy\/pharmacies\/([0-9a-f]{24})\/(orders|clients|products)(?:\/|$)/i;
 
-const LEGACY_OPERATION = /^\/pharmacy\/(orders|clients|products)(?:\/|$)/;
-
 //===================================================================
 
 /** Order details are owner-scoped: authorization is checked by order ID on the server. */
@@ -135,11 +133,24 @@ export function isOwnerOrdersListPath(pathname: string): boolean {
 /** Only known client detail tabs are account-wide; invalid paths remain closed. */
 export function isOwnerClientDetailPath(pathname: string): boolean {
   if (
-    /^\/pharmacy\/clients\/[0-9a-f]{24}(?:\/(?:pharmacies|statistics|orders|products|comments))?\/?$/i.test(
+    /^\/pharmacy\/clients\/[0-9a-f]{24}(?:\/(?:pharmacies|statistics|orders|products|comments|activity))?\/?$/i.test(
       pathname
     )
   ) {
     return true;
+  }
+
+  const activity =
+    /^(\/pharmacy\/clients\/[0-9a-f]{24}\/activity)\/(.+)$/i.exec(pathname);
+
+  if (activity) {
+    return (
+      buildScopedActivityUrl(
+        parseScopedActivityUrl(activity[2]!.split('/'), 'clients'),
+        activity[1]!,
+        'clients'
+      ) === pathname
+    );
   }
 
   // Client sales chart filters belong to the client card even when no
@@ -253,11 +264,24 @@ export function isOwnerProductsListPath(pathname: string): boolean {
 /** Owner product cards are owner-wide, like the Own products registry. */
 export function isOwnerProductDetailPath(pathname: string): boolean {
   if (
-    /^\/pharmacy\/products\/[0-9a-f]{24}(?:\/(?:details|statistics|related-orders|stock-movement|clients|pharmacies|comments))?\/?$/i.test(
+    /^\/pharmacy\/products\/[0-9a-f]{24}(?:\/(?:details|statistics|related-orders|stock-movement|clients|pharmacies|comments|activity))?\/?$/i.test(
       pathname
     )
   ) {
     return true;
+  }
+
+  const activity =
+    /^(\/pharmacy\/products\/[0-9a-f]{24}\/activity)\/(.+)$/i.exec(pathname);
+
+  if (activity) {
+    return (
+      buildScopedActivityUrl(
+        parseScopedActivityUrl(activity[2]!.split('/'), 'ownProducts'),
+        activity[1]!,
+        'ownProducts'
+      ) === pathname
+    );
   }
 
   const sales =
@@ -367,30 +391,7 @@ let authorizedPharmacyId: string | null = null;
 //===================================================================
 
 export function isOperationalPharmacyPath(pathname: string): boolean {
-  return (
-    (LEGACY_OPERATION.test(pathname) &&
-      !isOwnerOrdersListPath(pathname) &&
-      !isOwnerOrderDetailPath(pathname) &&
-      !isOwnerClientsListPath(pathname) &&
-      !isOwnerClientDetailPath(pathname) &&
-      !isOwnerProductsListPath(pathname) &&
-      !isOwnerProductDetailPath(pathname)) ||
-    DETAIL_OPERATION.test(pathname)
-  );
-}
-
-//===================================================================
-
-export function isLegacyOperationalPharmacyPath(pathname: string): boolean {
-  return (
-    LEGACY_OPERATION.test(pathname) &&
-    !isOwnerOrdersListPath(pathname) &&
-    !isOwnerOrderDetailPath(pathname) &&
-    !isOwnerClientsListPath(pathname) &&
-    !isOwnerClientDetailPath(pathname) &&
-    !isOwnerProductsListPath(pathname) &&
-    !isOwnerProductDetailPath(pathname)
-  );
+  return getPharmacyIdFromDetailPath(pathname) !== null;
 }
 
 //===================================================================
@@ -412,78 +413,38 @@ export function isOwnerSettingsPath(pathname: string): boolean {
 
 //===================================================================
 
-/** A malformed explicit query must not silently fall back to another pharmacy. */
-export function readExplicitPharmacySelection(
+/** Drop the retired global selection query, preserving unrelated parameters. */
+export function stripLegacyPharmacyQuery(
   pathname: string,
   search: string
-): { id: string | null; invalid: boolean } {
-  const pathId = getPharmacyIdFromDetailPath(pathname);
-
-  if (pathId) return { id: pathId, invalid: false };
-
-  // Order cards are authorized by order ID, not the cabinet's selected pharmacy.
-  // Ignore legacy pharmacyId queries until the provider canonicalizes the URL.
-  if (
-    isOwnerOrderDetailPath(pathname) ||
-    isOwnerSettingsPath(pathname) ||
-    /^\/pharmacy\/dashboard(?:\/|$)/.test(pathname)
-  )
-    return { id: null, invalid: false };
-
+): string | null {
   const query = new URLSearchParams(search);
-  const all = query.getAll('pharmacyId');
 
-  if (all.length === 0) return { id: null, invalid: false };
+  if (!query.has('pharmacyId')) return null;
 
-  if (all.length !== 1 || !ID.test(all[0] ?? '')) {
-    return { id: null, invalid: true };
-  }
+  query.delete('pharmacyId');
 
-  return { id: all[0]!.toLowerCase(), invalid: false };
+  const tail = query.toString();
+
+  return `${pathname}${tail ? `?${tail}` : ''}`;
 }
 
 //===================================================================
 
-export function withSelectedPharmacyQuery(
-  pathname: string,
-  search: string,
-  pharmacyId: string
-): string {
-  if (!ID.test(pharmacyId)) throw new TypeError('Invalid pharmacy ID.');
+/** Only an explicit operational path and verified membership authorize a header. */
+export function resolveSelectedPharmacyId(
+  explicitId: string | null,
+  memberships: readonly Readonly<{ id: string }>[]
+): string | null {
+  if (!explicitId || !ID.test(explicitId)) return null;
 
-  const params = new URLSearchParams(search);
+  const normalized = explicitId.toLowerCase();
 
-  params.set('pharmacyId', pharmacyId.toLowerCase());
-
-  return `${pathname}?${params.toString()}`;
-}
-
-//===================================================================
-
-/** Memberships are an allow-list; neither URLs nor storage grant access. */
-export function resolveSelectedPharmacyId({
-  explicit,
-  preferredId,
-  memberships,
-}: Readonly<{
-  explicit: Readonly<{ id: string | null; invalid: boolean }>;
-  preferredId: string | null;
-  memberships: readonly Readonly<{ id: string }>[];
-}>): string | null {
-  if (explicit.invalid) return null;
-
-  const allowed = (candidate: string | null) =>
-    candidate &&
-    memberships.some(
-      (membership) => membership.id.toLowerCase() === candidate.toLowerCase()
-    )
-      ? candidate.toLowerCase()
-      : null;
-
-  if (explicit.id) return allowed(explicit.id);
-  if (preferredId && allowed(preferredId)) return allowed(preferredId);
-
-  return memberships.length === 1 ? allowed(memberships[0]!.id) : null;
+  return memberships.some(
+    (membership) => membership.id.toLowerCase() === normalized
+  )
+    ? normalized
+    : null;
 }
 
 //===================================================================

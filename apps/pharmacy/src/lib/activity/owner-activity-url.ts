@@ -54,7 +54,12 @@ export function buildOwnerActivityUrl(state: OwnerActivityUrlState): string {
 
 //===================================================================
 
-export type ScopedActivitySection = 'pharmacies' | 'productRequests' | 'orders';
+export type ScopedActivitySection =
+  | 'pharmacies'
+  | 'productRequests'
+  | 'orders'
+  | 'clients'
+  | 'ownProducts';
 
 //===================================================================
 
@@ -67,7 +72,11 @@ function normalizeScopedActivityState(
       ? 'pharmacy.'
       : section === 'productRequests'
         ? 'productRequest.'
-        : 'order.';
+        : section === 'clients'
+          ? 'client.comment.'
+          : section === 'ownProducts'
+            ? 'ownProduct.comment.'
+            : 'order.';
 
   return {
     ...state,
@@ -81,9 +90,14 @@ function normalizeScopedActivityState(
         ? state.action
         : '',
 
-    changeType: section === 'orders' ? '' : state.changeType,
+    changeType:
+      section === 'orders' || section === 'clients' || section === 'ownProducts'
+        ? ''
+        : state.changeType,
 
     actorType:
+      section === 'clients' ||
+      section === 'ownProducts' ||
       (section === 'orders' && state.actorType === 'employee') ||
       (section !== 'orders' && state.actorType === 'client')
         ? ''
@@ -105,6 +119,11 @@ export function parseScopedActivityUrl(
       productRequestScoped: section === 'productRequests',
       pharmacyScoped: section === 'pharmacies',
       orderScoped: section === 'orders',
+
+      commentScoped:
+        section === 'clients' || section === 'ownProducts'
+          ? section
+          : undefined,
     }),
 
     section
@@ -128,6 +147,11 @@ export function buildScopedActivityUrl(
       productRequestScoped: section === 'productRequests',
       pharmacyScoped: section === 'pharmacies',
       orderScoped: section === 'orders',
+
+      commentScoped:
+        section === 'clients' || section === 'ownProducts'
+          ? section
+          : undefined,
     }
   );
 }

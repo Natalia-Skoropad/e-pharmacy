@@ -41,6 +41,7 @@ import {
 } from '@/lib/products/own-product-detail-tabs';
 
 import { RemoveOwnProductConfirmation } from '@/components/products/RemoveOwnProductConfirmation/RemoveOwnProductConfirmation';
+import { ScopedCommentActivity } from '@/components/settings/ActivitySettings/ActivitySettings';
 
 import { OwnProductTabHeading } from './OwnProductTabHeading';
 import { OwnProductDetailsTab } from './OwnProductDetailsTab';
@@ -79,6 +80,7 @@ const PRODUCT_DETAILS_TABS: Array<TabItem<OwnProductDetailTab>> = [
     label: 'Comments',
     icon: <MessageSquareText size={17} />,
   },
+  { value: 'activity', label: 'Activity history', icon: <History size={17} /> },
 ];
 
 //===================================================================
@@ -346,6 +348,8 @@ function OwnProductDetailsPageContent({
             />
           ) : activeTab === 'related-orders' && !error ? (
             <OwnProductRelatedOrdersTab key={productId} productId={productId} />
+          ) : activeTab === 'activity' ? (
+            <ScopedCommentActivity productId={productId} />
           ) : activeTab === 'comments' && !error ? (
             <OwnProductCommentsTab
               productId={productId}

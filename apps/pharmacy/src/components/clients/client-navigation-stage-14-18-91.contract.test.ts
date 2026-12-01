@@ -29,7 +29,7 @@ test('client pharmacy filtered pages keep owner-wide selection behavior', () => 
     /buildClientPharmaciesPath\(match\[1\]!, state\) === pathname/
   );
 
-  assert.match(scope, /!isOwnerClientDetailPath\(pathname\)/);
+  assert.match(scope, /getPharmacyIdFromDetailPath\(pathname\) !== null/);
   assert.match(filtered, /<ClientDetailsPageContent/);
   assert.match(path, /buildOwnedPharmaciesListUrl/);
   assert.match(path, /parseOwnedPharmaciesListSegments/);

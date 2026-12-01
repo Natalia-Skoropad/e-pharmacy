@@ -27,8 +27,8 @@ test('all products is account-wide, not a selected-pharmacy route', async () => 
     /dashboard\|orders\|clients\|products\|all-products\|product-requests/
   );
 
-  assert.match(provider, /pathname\.startsWith\('\/pharmacy\/all-products'\)/);
-  assert.match(provider, /query\.delete\('pharmacyId'\)/);
+  assert.match(provider, /stripLegacyPharmacyQuery\(pathname, search\)/);
+  assert.match(scope, /query\.delete\('pharmacyId'\)/);
   assert.match(page, /getOwnerCatalogProducts/);
   assert.match(page, /getOwnerCatalogStatistics/);
 });

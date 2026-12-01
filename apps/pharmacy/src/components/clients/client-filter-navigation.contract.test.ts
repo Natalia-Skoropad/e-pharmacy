@@ -31,7 +31,7 @@ test('two-segment owner Clients filter routes cannot be swallowed by client deta
 
   assert.match(
     tab,
-    /SUPPORTED_TABS = \[\s*'statistics',\s*'orders',\s*'products',\s*'comments',?\s*\]/
+    /SUPPORTED_TABS = \[\s*'statistics',\s*'orders',\s*'products',\s*'comments',\s*'activity',?\s*\]/
   );
 });
 

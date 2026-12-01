@@ -15,15 +15,13 @@ test('pharmacy detail does not show global selection and Clients has its own sec
     'components/pharmacies/OwnedPharmacyDetailPageContent/OwnedPharmacyDetailPageContent.tsx'
   );
 
-  const selector = read(
-    'components/layout/PharmacyShell/PharmacySelectionControls.tsx'
-  );
+  const selector = read('components/layout/PharmacyShell/PharmacyShell.tsx');
 
   const clients = read(
     'components/clients/ClientsPageContent/ClientsPageContent.tsx'
   );
 
-  assert.match(selector, /getPharmacyIdFromDetailPath\(pathname\)/);
+  assert.doesNotMatch(selector, /PharmacySelectionControls|Current pharmacy/);
   assert.match(detail, /<ProfileSectionHeader/);
   assert.match(detail, /visibleTab === 'clients'/);
   assert.match(clients, /!embedded \? \(\s*<PageHeader/);

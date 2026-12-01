@@ -2,7 +2,6 @@
 
 import {
   createContext,
-  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -23,22 +22,13 @@ import {
 
 import {
   getPharmacyIdFromDetailPath,
-  isOwnerClientsListPath,
-  isOwnerOrdersListPath,
-  isOwnerOrderDetailPath,
-  isOwnerClientDetailPath,
-  isOwnerSettingsPath,
-  isLegacyOperationalPharmacyPath,
-  isOperationalPharmacyPath,
-  readExplicitPharmacySelection,
   resolveSelectedPharmacyId,
   setAuthorizedPharmacySelection,
-  withSelectedPharmacyQuery,
+  stripLegacyPharmacyQuery,
 } from '@/lib/pharmacies/selected-pharmacy-scope';
 
 //===================================================================
 
-const STORAGE_KEY = 'e-pharmacy:selected-pharmacy:';
 const OPTIONS_PAGE_SIZE = 20;
 
 //===================================================================
@@ -61,8 +51,6 @@ type SelectionContext = Readonly<{
   options: readonly OwnedPharmacyOption[];
   isLoading: boolean;
   isInvalid: boolean;
-  isOperational: boolean;
-  select: (pharmacyId: string, targetPath?: string) => void;
 }>;
 
 //===================================================================
@@ -89,11 +77,6 @@ export function PharmacySelectionProvider({
 
   const [snapshot, setSnapshot] = useState<MembershipSnapshot | null>(null);
 
-  const [preferred, setPreferred] = useState<{
-    identity: string;
-    id: string | null;
-  } | null>(null);
-
   useEffect(() => {
     setAuthorizedPharmacySelection(null);
 
@@ -104,24 +87,6 @@ export function PharmacySelectionProvider({
     void getOwnedPharmacyMemberships({ signal: controller.signal })
       .then((memberships) => {
         if (controller.signal.aborted) return;
-
-        let saved: string | null = null;
-
-        try {
-          saved =
-            window.sessionStorage
-              .getItem(`${STORAGE_KEY}${identity}`)
-              ?.toLowerCase() ?? null;
-        } catch {
-          // Preference storage is optional, never an authorization source.
-        }
-
-        const preferredId =
-          saved && memberships.some((m) => m.id.toLowerCase() === saved)
-            ? saved
-            : null;
-
-        setPreferred({ identity, id: preferredId });
 
         setSnapshot({
           identity,
@@ -181,28 +146,14 @@ export function PharmacySelectionProvider({
 
   const validSnapshot = snapshot?.identity === identity ? snapshot : null;
   const memberships = validSnapshot?.memberships ?? EMPTY_MEMBERSHIPS;
-  const isOperational = isOperationalPharmacyPath(pathname);
-  const explicit = readExplicitPharmacySelection(pathname, search);
-  const savedId = preferred?.identity === identity ? preferred.id : null;
+  const explicitId = getPharmacyIdFromDetailPath(pathname);
 
-  // Explicit URLs take precedence. A denied selection never silently falls
-  // back to another pharmacy, including the last one in session storage.
   const selectedId =
     validSnapshot && !validSnapshot.error
-      ? resolveSelectedPharmacyId({
-          explicit,
-          preferredId: savedId,
-          memberships,
-        })
+      ? resolveSelectedPharmacyId(explicitId, memberships)
       : null;
 
-  const isInvalid = Boolean(
-    explicit.invalid ||
-    (explicit.id &&
-      validSnapshot &&
-      !memberships.some((m) => m.id.toLowerCase() === explicit.id)) ||
-    validSnapshot?.error
-  );
+  const isInvalid = Boolean(explicitId && validSnapshot && !selectedId);
 
   // Parent layout effects commit before child resource effects, so requests
   // for a newly selected tab cannot carry the previous pharmacy header.
@@ -211,92 +162,12 @@ export function PharmacySelectionProvider({
     return () => setAuthorizedPharmacySelection(null);
   }, [selectedId]);
 
-  // Account-wide routes (including all order details tabs) do not carry
-  // the legacy pharmacyId query. Preserve unrelated query parameters.
+  // Never create or restore a global selection query on any cabinet route.
   useEffect(() => {
-    if (
-      !/^\/pharmacy\/dashboard(?:\/|$)/.test(pathname) &&
-      !pathname.startsWith('/pharmacy/all-products') &&
-      !pathname.startsWith('/pharmacy/product-requests') &&
-      !isOwnerSettingsPath(pathname) &&
-      !isOwnerOrdersListPath(pathname) &&
-      !isOwnerOrderDetailPath(pathname) &&
-      !isOwnerClientsListPath(pathname) &&
-      !isOwnerClientDetailPath(pathname)
-    )
-      return;
+    const canonical = stripLegacyPharmacyQuery(pathname, search);
 
-    const query = new URLSearchParams(search);
-
-    if (!query.has('pharmacyId')) return;
-
-    query.delete('pharmacyId');
-
-    const tail = query.toString();
-
-    router.replace(`${pathname}${tail ? `?${tail}` : ''}`, { scroll: false });
+    if (canonical) router.replace(canonical, { scroll: false });
   }, [pathname, router, search]);
-
-  useEffect(() => {
-    if (!identity || !selectedId) return;
-
-    try {
-      window.sessionStorage.setItem(`${STORAGE_KEY}${identity}`, selectedId);
-    } catch {
-      // Restricted storage must not block navigation.
-    }
-
-    // Legacy links keep their pharmacy in the URL even after list filtering.
-    if (
-      isLegacyOperationalPharmacyPath(pathname) &&
-      !explicit.id &&
-      !explicit.invalid
-    ) {
-      router.replace(withSelectedPharmacyQuery(pathname, search, selectedId), {
-        scroll: false,
-      });
-    }
-  }, [
-    identity,
-    selectedId,
-    pathname,
-    search,
-    explicit.id,
-    explicit.invalid,
-    router,
-  ]);
-
-  const select = useCallback(
-    (id: string, targetPath?: string) => {
-      if (
-        !identity ||
-        !memberships.some((m) => m.id.toLowerCase() === id.toLowerCase())
-      ) {
-        return;
-      }
-
-      const nextId = id.toLowerCase();
-
-      setPreferred({ identity, id: nextId });
-
-      if (targetPath) {
-        router.push(targetPath, { scroll: false });
-        return;
-      }
-
-      const detailId = getPharmacyIdFromDetailPath(pathname);
-
-      if (detailId) {
-        router.push(pathname.replace(detailId, nextId), { scroll: false });
-        return;
-      }
-
-      router.push(withSelectedPharmacyQuery(pathname, search, nextId), {
-        scroll: false,
-      });
-    },
-    [identity, memberships, pathname, router, search, setPreferred]
-  );
 
   const value = useMemo(
     () => ({
@@ -305,18 +176,8 @@ export function PharmacySelectionProvider({
       options: validSnapshot?.options ?? EMPTY_OPTIONS,
       isLoading: Boolean(identity && !validSnapshot),
       isInvalid,
-      isOperational,
-      select,
     }),
-    [
-      selectedId,
-      memberships,
-      validSnapshot,
-      identity,
-      isInvalid,
-      isOperational,
-      select,
-    ]
+    [selectedId, memberships, validSnapshot, identity, isInvalid]
   );
 
   return <Context.Provider value={value}>{children}</Context.Provider>;

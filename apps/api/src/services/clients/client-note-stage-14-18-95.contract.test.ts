@@ -36,7 +36,7 @@ test('S14.18.95 append uses canonical audit event and owner scope with owner-pri
 
   const activity = service.slice(
     service.indexOf('async function appendClientCommentActivity'),
-    service.indexOf('async function supportsClientNoteTransactions')
+    service.indexOf('/** Do not log the note text')
   );
 
   assert.match(activity, /CLIENT_COMMENT_AUDIT_EVENTS\.CREATED/);

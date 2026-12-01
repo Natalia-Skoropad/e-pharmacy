@@ -16,7 +16,7 @@ test('14.18.37 pharmacy actor selection reuses global actor profiles for exact-s
 
   assert.match(
     service,
-    /AdminAuditLog\.distinct\(\s*'actorUserId',\s*\{\s*\.\.\.buildAdminAuditVisibilityFilter\(\),\s*\.\.\.scopeFilter/
+    /AdminAuditLog\.distinct\(\s*'actorUserId',\s*\{\s*\$and: \[visibility, scopeFilter\]/
   );
 
   assert.match(
@@ -37,13 +37,13 @@ test('14.18.37 pharmacy actor selection reuses global actor profiles for exact-s
 
 //===================================================================
 
-test('14.18.37 pharmacy-specific activity retains pharmacy-owner actor URL filter', () => {
+test('14.18.37 pharmacy-specific activity retains the scoped canonical actor filter', () => {
   const page = read('../../app/admin/pharmacies/[...filters]/page.tsx');
   const history = read('./ActivityHistory.tsx');
 
   assert.match(
     page,
-    /const initialActivityState = parseAdminActivityUrl\(route\.activitySegments,\s*false,\s*true\)/
+    /const initialActivityState = parseAdminActivityUrl\(\s*route\.activitySegments,\s*false,\s*true\s*\)/
   );
 
   assert.doesNotMatch(page, /ownerUserId: ''/);
@@ -59,8 +59,17 @@ test('14.18.37 historical audit snapshots are serialized without mutating audit 
   );
 
   assert.match(projection, /function serializeAuditSnapshot/);
-  assert.match(projection, /before: serializeAuditSnapshot\(log\.before\)/);
-  assert.match(projection, /after: serializeAuditSnapshot\(log\.after\)/);
+
+  assert.match(
+    projection,
+    /before: serializeAuditSnapshot\(comment\?\.before \?\? log\.before\)/
+  );
+
+  assert.match(
+    projection,
+    /after: serializeAuditSnapshot\(comment\?\.after \?\? log\.after\)/
+  );
+
   assert.match(projection, /JSON\.stringify\(value\)/);
   assert.doesNotMatch(projection, /log\.before\s*=/);
 });

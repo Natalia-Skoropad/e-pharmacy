@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
 
+//===================================================================
+
 const DETAILS_SOURCE = path.join(
   CURRENT_DIR,
   'OrderDetailsPageContent',
@@ -192,7 +194,7 @@ test('explicit order creation uses the same preparing card during route and memb
 
     readFile(
       new URL(
-        '../layout/PharmacyShell/PharmacySelectionControls.tsx',
+        '../layout/PharmacyShell/ExplicitOrderPharmacyScope.tsx',
         import.meta.url
       ),
       'utf8'
@@ -211,8 +213,13 @@ test('explicit order creation uses the same preparing card during route and memb
     assert.match(source, /<CreateOrderLoading \/>/);
 
   assert.match(skeleton, /<LoadingSpinner label="Preparing order\.\.\."/);
-  assert.match(scope, /isExplicitOrderCreatePath\(pathname\) \?/);
-  assert.match(scope, /if \(isInvalid\)/);
+
+  assert.match(
+    scope,
+    /if \(!isExplicitOrderCreatePath\(pathname\)\) return children/
+  );
+
+  assert.match(scope, /if \(isInvalid \|\| !selectedId\)/);
   assert.match(boundary, /isExplicitOrderCreatePath\(pathname\)/);
 
   assert.match(

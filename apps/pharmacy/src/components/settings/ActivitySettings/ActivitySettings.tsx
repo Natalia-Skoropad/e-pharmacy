@@ -37,10 +37,15 @@ import {
   PHARMACY_ROUTES,
   getOwnedPharmacyPath,
   getPharmacyRequestPath,
+  getPharmacyClientPath,
+  getPharmacyProductPath,
 } from '@/lib/routes';
 
 import { getOwnedPharmacyDetail } from '@/lib/api/browser/owned-pharmacy-registry.api';
 import { getPharmacyProductRequest } from '@/lib/api/browser/product-requests.api';
+import { getPharmacyClientDetails } from '@/lib/api/browser/clients.api';
+import { getClientDisplayName } from '@/lib/clients/client-display-name';
+import { getOwnerCatalogProductDetails } from '@/lib/api/browser/owner-all-products.api';
 import { getProductImageSrc } from '@/lib/products/product-images';
 
 import { useScopedActivityUrl } from '@/hooks/useScopedActivityUrl';
@@ -167,19 +172,54 @@ export function ScopedOwnerActivity({
 
 //===================================================================
 
+export function ScopedCommentActivity({
+  clientId,
+  productId,
+}: Readonly<
+  | { clientId: string; productId?: never }
+  | { clientId?: never; productId: string }
+>) {
+  const basePath = clientId
+    ? `${getPharmacyClientPath(clientId)}/activity`
+    : `${getPharmacyProductPath(productId!)}/activity`;
+
+  const { state, navigate } = useScopedActivityUrl(
+    basePath,
+    clientId ? 'clients' : 'ownProducts'
+  );
+
+  return (
+    <OwnerActivityHistory
+      state={state}
+      onNavigate={navigate}
+      clientId={clientId}
+      productId={productId}
+    />
+  );
+}
+
+//===================================================================
+
 export function OwnerActivityHistory({
   state,
   onNavigate,
   pharmacyId,
   productRequestId,
   orderId,
+  clientId,
+  productId,
 }: Readonly<{
   state: OwnerActivityUrlState;
   onNavigate: (state: OwnerActivityUrlState) => void;
 }> &
   OwnerActivityScope) {
   const { user } = useAuth();
-  const isScoped = Boolean(pharmacyId || productRequestId || orderId);
+  const commentScoped = Boolean(clientId || productId);
+
+  const isScoped = Boolean(
+    pharmacyId || productRequestId || orderId || commentScoped
+  );
+
   const accountId = user?.id;
 
   const scope = useMemo<OwnerActivityScope>(
@@ -190,8 +230,12 @@ export function OwnerActivityHistory({
           ? { productRequestId }
           : pharmacyId
             ? { pharmacyId }
-            : {},
-    [pharmacyId, productRequestId, orderId]
+            : clientId
+              ? { clientId }
+              : productId
+                ? { productId }
+                : {},
+    [pharmacyId, productRequestId, orderId, clientId, productId]
   );
 
   const [reload, setReload] = useState(0);
@@ -290,6 +334,28 @@ export function OwnerActivityHistory({
         return { name: pharmacy.name, pictureUrl: pharmacy.imageUrl };
       }
 
+      if (pageSection === 'clients') {
+        const client = await getPharmacyClientDetails(pageEntityId, { signal });
+
+        return {
+          name: getClientDisplayName(client),
+          pictureUrl: client.photoUrl ?? undefined,
+        };
+      }
+
+      if (pageSection === 'ownProducts') {
+        const { product } = await getOwnerCatalogProductDetails(pageEntityId, {
+          signal,
+        });
+
+        return product.isAddedToOwner
+          ? {
+              name: product.name,
+              pictureUrl: getProductImageSrc(product.imageUrl),
+            }
+          : null;
+      }
+
       if (pageSection === 'productRequests') {
         const request = await getPharmacyProductRequest(pageEntityId, {
           signal,
@@ -311,7 +377,10 @@ export function OwnerActivityHistory({
   const preview = useActivityResource(
     accountId &&
       pageEntityId &&
-      (pageSection === 'pharmacies' || pageSection === 'productRequests')
+      (pageSection === 'pharmacies' ||
+        pageSection === 'productRequests' ||
+        pageSection === 'clients' ||
+        pageSection === 'ownProducts')
       ? JSON.stringify([
           scopeKey,
           selectedAuditId,
@@ -321,6 +390,30 @@ export function OwnerActivityHistory({
         ])
       : null,
     loadPagePreview
+  );
+
+  const navigation = useMemo(
+    () => ({
+      ...ownerActivityNavigation,
+
+      pageLocation: (
+        item: Parameters<typeof ownerActivityNavigation.pageLocation>[0]
+      ) => {
+        const location = ownerActivityNavigation.pageLocation(item);
+
+        if (
+          location &&
+          (item.entityType === 'clientComment' ||
+            item.entityType === 'ownProductComment') &&
+          !preview.data
+        ) {
+          return { ...location, href: undefined };
+        }
+
+        return location;
+      },
+    }),
+    [preview.data]
   );
 
   const navigate = (next: OwnerActivityUrlState) => {
@@ -367,7 +460,7 @@ export function OwnerActivityHistory({
 
   return (
     <ActivityHistoryView
-      navigation={ownerActivityNavigation}
+      navigation={navigation}
       cabinetLabel="Pharmacy"
       isScoped={isScoped}
       pharmacyScoped={Boolean(pharmacyId)}
@@ -384,21 +477,38 @@ export function OwnerActivityHistory({
       activeFiltersCount={activeFiltersCount}
       availableActions={list.data?.availableActions ?? []}
       availableSections={
-        orderId
-          ? ['orders']
-          : [
-              ...new Set([
-                ...(list.data?.availableSections ?? []),
-                ...(!isScoped ? ['orders' as const] : []),
-              ]),
-            ]
+        clientId
+          ? ['clients']
+          : productId
+            ? ['ownProducts']
+            : orderId
+              ? ['orders']
+              : [
+                  ...new Set([
+                    ...(list.data?.availableSections ?? []),
+
+                    ...(!isScoped
+                      ? ([
+                          'orders',
+                          'clients',
+                          'ownProducts',
+                          'employees',
+                          'positions',
+                          'pharmacies',
+                          'productRequests',
+                        ] as const)
+                      : []),
+                  ]),
+                ]
       }
       availableActorTypes={
-        orderId
-          ? ['pharmacyEmployee', 'client']
-          : productRequestId || pharmacyId
-            ? ['pharmacyEmployee', 'employee']
-            : ['pharmacyEmployee', 'employee', 'client']
+        commentScoped
+          ? []
+          : orderId
+            ? ['pharmacyEmployee', 'client']
+            : productRequestId || pharmacyId
+              ? ['pharmacyEmployee', 'employee']
+              : ['pharmacyEmployee', 'employee', 'client']
       }
       sectionLabel={ownerActivitySectionLabel}
       selectedAuditId={selectedAuditId}
@@ -407,13 +517,13 @@ export function OwnerActivityHistory({
       isDetailsLoading={details.loading}
       detailsError={details.error}
       pagePhotoUrl={
-        pageSection === 'pharmacyOwners' &&
+        (pageSection === 'pharmacyOwners' || pageSection === 'employees') &&
         details.data?.entityType === 'pharmacyOwner'
           ? user?.pictureUrl
           : preview.data?.pictureUrl
       }
       pageName={
-        pageSection === 'pharmacyOwners' &&
+        (pageSection === 'pharmacyOwners' || pageSection === 'employees') &&
         details.data?.entityType === 'pharmacyOwner'
           ? user?.name
           : preview.data?.name

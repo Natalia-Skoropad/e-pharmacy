@@ -177,7 +177,7 @@ test('S10.9 exact pharmacy audit scope cannot match another pharmacy or an owner
 
   assert.match(
     history,
-    /const constraints = \[exactPharmacyFilter, ownerFilter,[\s\S]*?filter\.\$and = constraints/
+    /const constraints = \[\s*exactPharmacyFilter,\s*ownerFilter,[\s\S]*?filter\.\$and = constraints/
   );
 
   assert.match(

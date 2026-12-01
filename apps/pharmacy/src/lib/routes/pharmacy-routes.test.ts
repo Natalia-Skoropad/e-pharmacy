@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   getPharmacyActivityActions,
+  getOwnerActivityActions,
   getProductRequestActivityActions,
   type AdminAuditListItem,
 } from '@e-pharmacy/validation/audit';
@@ -361,7 +362,7 @@ test('owner activity links stay within the Pharmacy cabinet and preserve deleted
       ...item,
       section: 'pharmacyOwners',
     }).label,
-    'Profile'
+    'Employees'
   );
 
   assert.equal(
@@ -370,7 +371,7 @@ test('owner activity links stay within the Pharmacy cabinet and preserve deleted
       section: 'pharmacyOwners',
     }).href,
 
-    PHARMACY_ROUTES.PROFILE
+    undefined
   );
 });
 
@@ -688,5 +689,117 @@ test('all five order actions share the same scoped and global URL contract', () 
   assert.equal(
     parseOwnerActivityUrl([`pharmacy-id-${ENTITY_IDS.request}`]).pharmacyId,
     ''
+  );
+});
+
+//===================================================================
+
+test('owner audit catalogs are stable even without recorded events', () => {
+  assert.deepEqual(getOwnerActivityActions('positions'), [
+    'position.created',
+    'position.deleted',
+    'position.updated',
+  ]);
+
+  assert.deepEqual(getOwnerActivityActions('employees'), [
+    'pharmacyEmployee.created',
+    'pharmacyEmployee.updated',
+    'pharmacyEmployee.deleted',
+    'pharmacyEmployee.status.changed',
+    'pharmacyEmployee.comment.created',
+    'pharmacyEmployee.comment.deleted',
+  ]);
+
+  for (const [section, prefix, base] of [
+    [
+      'clients',
+      'client.comment',
+      `${getPharmacyClientPath(ENTITY_IDS.client)}/activity`,
+    ],
+    [
+      'ownProducts',
+      'ownProduct.comment',
+      `${getPharmacyProductPath(ENTITY_IDS.product)}/activity`,
+    ],
+  ] as const) {
+    const actions = getOwnerActivityActions(section);
+
+    assert.deepEqual(actions, [`${prefix}.created`, `${prefix}.deleted`]);
+
+    for (const action of actions ?? []) {
+      const state: OwnerActivityUrlState = {
+        ...DEFAULT_OWNER_ACTIVITY_URL_STATE,
+        section,
+        action,
+      };
+
+      const path: string = buildScopedActivityUrl(state, base, section);
+
+      assert.deepEqual(
+        parseScopedActivityUrl(path.slice(base.length + 1).split('/'), section),
+        state
+      );
+
+      const globalPath: string = buildOwnerActivityUrl(state);
+
+      assert.deepEqual(
+        parseOwnerActivityUrl(
+          globalPath
+            .slice(PHARMACY_ROUTES.SETTINGS_ACTIVITY.length + 1)
+            .split('/')
+        ),
+        state
+      );
+
+      const withActor = parseScopedActivityUrl(
+        [
+          ...path.slice(base.length + 1).split('/'),
+          `actor-id-${ENTITY_IDS.client}`,
+          'changed-by-client',
+        ],
+        section
+      );
+
+      assert.equal(withActor.employeeUserId, ENTITY_IDS.client);
+      assert.equal(withActor.actorType, '');
+
+      const authorPath: string = buildScopedActivityUrl(
+        withActor,
+        base,
+        section
+      );
+
+      assert.ok(authorPath.includes(`/actor-id-${ENTITY_IDS.client}`));
+
+      assert.deepEqual(
+        parseScopedActivityUrl(
+          authorPath.slice(base.length + 1).split('/'),
+          section
+        ),
+        withActor
+      );
+
+      const authorOnly = parseScopedActivityUrl(
+        [`actor-id-${ENTITY_IDS.client}`],
+        section
+      );
+
+      assert.equal(authorOnly.employeeUserId, ENTITY_IDS.client);
+    }
+
+    assert.equal(
+      parseScopedActivityUrl(
+        ['section-orders', 'change-type-order-created'],
+        section
+      ).action,
+      ''
+    );
+  }
+
+  assert.equal(parseOwnerActivityUrl(['section-profile']).section, 'employees');
+
+  assert.equal(
+    parseOwnerActivityUrl(['section-pharmacy-owners']).section,
+    'employees'
   );
 });

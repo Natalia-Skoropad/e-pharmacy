@@ -198,6 +198,61 @@ const policies = [
     ],
   },
   {
+    entityType: 'ownProductComment',
+    section: 'ownProducts',
+    actions: ['ownProduct.comment.created', 'ownProduct.comment.deleted'],
+
+    fields: [
+      'exists',
+      'productId',
+      'ownerUserId',
+      'authorName',
+      'createdBy',
+      'createdAt',
+      'text',
+    ],
+  },
+  {
+    entityType: 'pharmacyEmployee',
+    section: 'employees',
+
+    actions: [
+      'pharmacyEmployee.created',
+      'pharmacyEmployee.updated',
+      'pharmacyEmployee.deleted',
+      'pharmacyEmployee.status.changed',
+    ],
+
+    fields: [
+      'exists',
+      'name',
+      'email',
+      'phone',
+      'status',
+      'positionId',
+      'profilePhotoChanged',
+    ],
+  },
+  {
+    entityType: 'pharmacyEmployeeComment',
+    section: 'employees',
+
+    actions: [
+      'pharmacyEmployee.comment.created',
+      'pharmacyEmployee.comment.deleted',
+    ],
+
+    fields: [
+      'exists',
+      'employeeId',
+      'ownerUserId',
+      'authorName',
+      'createdBy',
+      'createdAt',
+      'text',
+    ],
+  },
+  {
     entityType: 'clientComment',
     section: 'clients',
     actions: ['client.comment.created', 'client.comment.deleted'],
@@ -223,11 +278,14 @@ export function buildOwnerAuditVisibilityFilter(): Record<string, unknown> {
       entityType: policy.entityType,
       action: { $in: [...policy.actions] },
 
-      ...(policy.entityType === 'order'
-        ? { scopeEntityType: 'pharmacyOwner', scopeEntityId: { $exists: true } }
-        : {}),
-
-      ...(policy.entityType === 'position'
+      ...([
+        'order',
+        'clientComment',
+        'ownProductComment',
+        'pharmacyEmployee',
+        'pharmacyEmployeeComment',
+        'position',
+      ].includes(policy.entityType)
         ? { scopeEntityType: 'pharmacyOwner', scopeEntityId: { $exists: true } }
         : {}),
 
@@ -255,12 +313,25 @@ export function buildOwnerAuditSectionFilter(
   return {
     $or: [
       { section },
+
+      ...(section === 'employees'
+        ? [
+            {
+              section: 'pharmacyOwners',
+              entityType: { $in: ['pharmacyOwner', 'pharmacyOwnerDocument'] },
+            },
+          ]
+        : []),
       {
         section: { $exists: false },
 
         entityType: {
           $in: policies
-            .filter((policy) => policy.section === section)
+            .filter(
+              (policy) =>
+                policy.section === section ||
+                (section === 'employees' && policy.section === 'pharmacyOwners')
+            )
             .map((policy) => policy.entityType),
         },
       },
@@ -277,7 +348,9 @@ export function ownerAuditSectionsForActions(actions: readonly string[]) {
         .filter((policy) =>
           policy.actions.some((action) => actions.includes(action))
         )
-        .map((policy) => policy.section)
+        .map((policy) =>
+          policy.section === 'pharmacyOwners' ? 'employees' : policy.section
+        )
     ),
   ];
 }
@@ -365,10 +438,14 @@ export function redactOwnerAuditLog(
 
   if (
     !policy ||
-    ((log.entityType === 'order' || log.entityType === 'clientComment') &&
-      (log.scopeEntityType !== 'pharmacyOwner' ||
-        log.scopeEntityId !== ownerId)) ||
-    (log.entityType === 'position' &&
+    ([
+      'order',
+      'clientComment',
+      'ownProductComment',
+      'pharmacyEmployee',
+      'pharmacyEmployeeComment',
+      'position',
+    ].includes(log.entityType) &&
       (log.scopeEntityType !== 'pharmacyOwner' ||
         log.scopeEntityId !== ownerId)) ||
     (log.entityType === 'pharmacyPharmacyComment' &&
@@ -419,7 +496,7 @@ export function redactOwnerAuditLog(
 
   return {
     ...log,
-    section: policy.section,
+    section: policy.section === 'pharmacyOwners' ? 'employees' : policy.section,
 
     actorNameSnapshot:
       String(log.actorUserId) !== ownerId && actorName.includes('@')

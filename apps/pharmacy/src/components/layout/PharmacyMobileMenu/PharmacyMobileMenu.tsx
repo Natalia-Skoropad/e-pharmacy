@@ -15,12 +15,6 @@ import { useAuth } from '@e-pharmacy/auth/react';
 import { PHARMACY_ROUTES } from '@/lib/routes';
 import { getClientAppUrl } from '@/lib/layout/external-links';
 import { PHARMACY_NAVIGATION } from '@/lib/layout/navigation';
-
-import {
-  isLegacyOperationalPharmacyPath,
-  withSelectedPharmacyQuery,
-} from '@/lib/pharmacies/selected-pharmacy-scope';
-
 import { getOwnedPharmacyStatistics } from '@/lib/api/browser/owned-pharmacy-registry.api';
 import { subscribeToPharmacyCounterRefresh } from '@/lib/pharmacies/pharmacy-counter-refresh';
 
@@ -28,8 +22,6 @@ import {
   useOrderNavigationCounts,
   useProductRequestNavigationCounts,
 } from '@/hooks/usePharmacyNavigationCounters';
-
-import { usePharmacySelection } from '@/providers/PharmacySelectionProvider';
 
 import { shouldCloseMobileMenuForPathnameChange } from './mobile-menu-route-lifecycle';
 import { formatVisibleOrderCount } from '../PharmacySidebar/order-counter-presentation';
@@ -56,14 +48,8 @@ export function PharmacyMobileMenu({
   onLogout,
 }: PharmacyMobileMenuProps) {
   const pathname = usePathname();
-  const { selectedId } = usePharmacySelection();
   const orderCounts = useOrderNavigationCounts(isOpen);
   const productRequestCounts = useProductRequestNavigationCounts(isOpen);
-
-  const scopedHref = (href: string) =>
-    selectedId && isLegacyOperationalPharmacyPath(href)
-      ? withSelectedPharmacyQuery(href, '', selectedId)
-      : href;
 
   const [pharmacyCounts, setPharmacyCounts] = useState<{
     new: number;
@@ -136,7 +122,7 @@ export function PharmacyMobileMenu({
       <div className={css.head}>
         <Logo
           variant="white"
-          href={scopedHref(PHARMACY_ROUTES.DASHBOARD)}
+          href={PHARMACY_ROUTES.DASHBOARD}
           ariaLabel="E-PHARMACY pharmacy dashboard"
           renderLink={({ href, className, children, ...props }) => (
             <Link
@@ -166,7 +152,7 @@ export function PharmacyMobileMenu({
         showChevron={false}
         onNavigate={onClose}
         renderLink={({ item, href, className, children, ...props }) => (
-          <Link href={scopedHref(href)} className={className} {...props}>
+          <Link href={href} className={className} {...props}>
             {children}
             {item.href === PHARMACY_ROUTES.ORDERS &&
             orderCounts &&

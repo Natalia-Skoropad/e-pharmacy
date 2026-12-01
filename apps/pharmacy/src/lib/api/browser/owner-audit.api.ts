@@ -24,6 +24,8 @@ export type OwnerActivityScope = Readonly<{
   pharmacyId?: string;
   productRequestId?: string;
   orderId?: string;
+  clientId?: string;
+  productId?: string;
 }>;
 
 //===================================================================

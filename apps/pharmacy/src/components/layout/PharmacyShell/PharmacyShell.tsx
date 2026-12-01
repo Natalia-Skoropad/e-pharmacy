@@ -23,11 +23,7 @@ import { PharmacySidebar } from '@/components/layout/PharmacySidebar';
 import { DashboardShellSkeleton } from '@/components/layout/PharmacyShell/DashboardShellSkeleton';
 
 import { PharmacyCabinetBoundary } from './PharmacyCabinetBoundary';
-
-import {
-  PharmacyOperationalScope,
-  PharmacySelectionControls,
-} from './PharmacySelectionControls';
+import { ExplicitOrderPharmacyScope } from './ExplicitOrderPharmacyScope';
 
 import {
   getServerSidebarCollapsedSnapshot,
@@ -101,7 +97,10 @@ function PharmacyShellWorkspace({ children }: PharmacyShellProps) {
 
   return (
     <PharmacyProtectedRoute>
-      <PharmacyProfileProvider key={selectedId ?? 'unselected'}>
+      <PharmacyProfileProvider
+        key={selectedId ?? 'unselected'}
+        enabled={Boolean(selectedId)}
+      >
         <div className={css.shell}>
           <Container className={css.container}>
             <div
@@ -118,12 +117,11 @@ function PharmacyShellWorkspace({ children }: PharmacyShellProps) {
               <div className={css.workspace}>
                 <PharmacyHeader breadcrumbs={breadcrumbs} />
                 <div className={css.content}>
-                  <PharmacySelectionControls />
-                  <PharmacyOperationalScope>
+                  <ExplicitOrderPharmacyScope>
                     <PharmacyCabinetBoundary>
                       {children}
                     </PharmacyCabinetBoundary>
-                  </PharmacyOperationalScope>
+                  </ExplicitOrderPharmacyScope>
                 </div>
               </div>
             </div>

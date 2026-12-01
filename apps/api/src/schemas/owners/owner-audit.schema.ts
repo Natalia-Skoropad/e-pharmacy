@@ -14,14 +14,21 @@ export const ownerAuditScopeQuerySchema = z
     pharmacyId: mongoIdSchema.optional(),
     productRequestId: mongoIdSchema.optional(),
     orderId: mongoIdSchema.optional(),
+    clientId: mongoIdSchema.optional(),
+    productId: mongoIdSchema.optional(),
   })
 
   .strict()
 
   .refine(
     (query) =>
-      [query.pharmacyId, query.productRequestId, query.orderId].filter(Boolean)
-        .length <= 1,
+      [
+        query.pharmacyId,
+        query.productRequestId,
+        query.orderId,
+        query.clientId,
+        query.productId,
+      ].filter(Boolean).length <= 1,
     {
       message: 'Select only one activity scope.',
     }
@@ -34,6 +41,8 @@ export const ownerAuditListQuerySchema = z
     pharmacyId: mongoIdSchema.optional(),
     productRequestId: mongoIdSchema.optional(),
     orderId: mongoIdSchema.optional(),
+    clientId: mongoIdSchema.optional(),
+    productId: mongoIdSchema.optional(),
     page: fields.page,
     perPage: fields.perPage,
     dateFrom: fields.dateFrom,
@@ -50,8 +59,13 @@ export const ownerAuditListQuerySchema = z
 
   .superRefine((query, context) => {
     if (
-      [query.pharmacyId, query.productRequestId, query.orderId].filter(Boolean)
-        .length > 1
+      [
+        query.pharmacyId,
+        query.productRequestId,
+        query.orderId,
+        query.clientId,
+        query.productId,
+      ].filter(Boolean).length > 1
     ) {
       context.addIssue({
         code: 'custom',

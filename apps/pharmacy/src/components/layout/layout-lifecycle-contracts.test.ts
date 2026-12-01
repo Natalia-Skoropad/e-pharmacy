@@ -121,7 +121,7 @@ test('settings bypass selected-pharmacy summary and optional labels respect boun
       boundary.indexOf('if (!profile && isLoading)')
   );
 
-  assert.match(provider, /!isOwnerSettingsPath\(pathname\)/);
+  assert.match(provider, /stripLegacyPharmacyQuery\(pathname, search\)/);
   assert.match(provider, /const OPTIONS_PAGE_SIZE = 20;/);
 
   assert.match(

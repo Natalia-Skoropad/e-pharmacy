@@ -13,10 +13,23 @@ import { USER_ROLES } from '../../constants/auth/auth';
 import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 import { User } from '../../models/accounts/user.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
+import { OwnerProductSelection } from '../../models/catalog/ownerProductSelection.model';
 import { PharmacyNote } from '../../models/pharmacies/pharmacyNote.model';
 
+import { ownerAuditListQuerySchema } from '../../schemas/owners/owner-audit.schema';
+
+import {
+  createOwnerProductNoteService,
+  deleteOwnerProductNoteService,
+} from '../products/owner-product-note.service';
+
 import { getAdminAuditLogService } from '../admin/audit/admin-audit-read.service';
-import { getOwnerAuditLogService } from '../owners/owner-audit-read.service';
+
+import {
+  getOwnerAuditLogService,
+  listOwnerAuditActorsService,
+  listOwnerAuditLogsService,
+} from '../owners/owner-audit-read.service';
 
 import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
 
@@ -43,6 +56,7 @@ test(
     const pharmacyId = new Types.ObjectId();
     const siblingPharmacyId = new Types.ObjectId();
     const clientId = new Types.ObjectId();
+    const productId = new Types.ObjectId();
     const testPhone = `+38050${String(Number.parseInt(clientId.toHexString().slice(-6), 16) % 10000000).padStart(7, '0')}`;
     const actor = { id: String(ownerId), role: USER_ROLES.PHARMACY };
 
@@ -156,14 +170,14 @@ test(
       );
 
       for (const row of audit) {
-        const admin = await getAdminAuditLogService(String(row._id));
-
-        assert.equal(JSON.stringify(admin).includes(text), false);
+        await assert.rejects(() => getAdminAuditLogService(String(row._id)), {
+          status: 404,
+        });
 
         const own = await getOwnerAuditLogService(
           String(ownerId),
           String(row._id),
-          {}
+          { clientId: String(clientId) }
         );
 
         assert.equal(
@@ -181,6 +195,124 @@ test(
 
         assert.equal(row.pharmacyId, undefined);
         assert.equal(row.section, 'clients');
+      }
+
+      // The same private audit contract applies to own-product comments.
+      await OwnerProductSelection.create({ ownerId, productId });
+
+      const productInput = {
+        text: 'Private product note',
+        clientRequestId: randomUUID(),
+      };
+
+      const product = await createOwnerProductNoteService(
+        actor,
+        String(productId),
+        productInput
+      );
+
+      const productReplay = await createOwnerProductNoteService(
+        actor,
+        String(productId),
+        productInput
+      );
+
+      assert.equal(productReplay.note.id, product.note.id);
+
+      await deleteOwnerProductNoteService(
+        actor,
+        String(productId),
+        product.note.id
+      );
+
+      const productAudit = await AdminAuditLog.find({
+        entityType: ADMIN_AUDIT_ENTITY_TYPES.OWN_PRODUCT_COMMENT,
+        entityId: product.note.id,
+        scopeEntityId: String(ownerId),
+      }).lean();
+      assert.equal(productAudit.length, 2);
+
+      assert.deepEqual(
+        new Set(productAudit.map((row) => row.action)),
+
+        new Set([
+          ADMIN_AUDIT_ACTIONS.OWN_PRODUCT_COMMENT_CREATED,
+          ADMIN_AUDIT_ACTIONS.OWN_PRODUCT_COMMENT_DELETED,
+        ])
+      );
+
+      for (const row of productAudit) {
+        const detail = await getOwnerAuditLogService(
+          String(ownerId),
+          String(row._id),
+          { productId: String(productId) }
+        );
+
+        assert.equal(
+          (row.action.endsWith('.created') ? detail.after : detail.before).text,
+          productInput.text
+        );
+
+        await assert.rejects(() => getAdminAuditLogService(String(row._id)), {
+          status: 404,
+        });
+
+        await assert.rejects(
+          () =>
+            getOwnerAuditLogService(String(ownerId), String(row._id), {
+              clientId: String(clientId),
+            }),
+          { status: 404 }
+        );
+
+        await assert.rejects(
+          () =>
+            getOwnerAuditLogService(String(otherOwnerId), String(row._id), {}),
+          { status: 404 }
+        );
+      }
+
+      // Changed by is scoped to the actual comment authors of this entity.
+      for (const scope of [
+        { clientId: String(clientId) },
+        { productId: String(productId) },
+      ]) {
+        const authors = await listOwnerAuditActorsService(
+          String(ownerId),
+          scope
+        );
+
+        assert.deepEqual(
+          authors.items.map((item) => item.id),
+          [String(ownerId)]
+        );
+
+        const matching = await listOwnerAuditLogsService(
+          String(ownerId),
+
+          ownerAuditListQuerySchema.parse({
+            ...scope,
+            actorUserId: String(ownerId),
+          })
+        );
+
+        assert.equal(matching.total, 2);
+
+        const unmatched = await listOwnerAuditLogsService(
+          String(ownerId),
+
+          ownerAuditListQuerySchema.parse({
+            ...scope,
+            actorUserId: String(otherOwnerId),
+          })
+        );
+
+        assert.equal(unmatched.total, 0);
+
+        await assert.rejects(
+          () => listOwnerAuditActorsService(String(otherOwnerId), scope),
+          { status: 404 }
+        );
       }
 
       // Regression: older imported pharmacy owners may have no name field.
@@ -215,11 +347,10 @@ test(
 
       assert.ok(legacyAudit);
 
-      const adminLegacy = await getAdminAuditLogService(
-        String(legacyAudit._id)
+      await assert.rejects(
+        () => getAdminAuditLogService(String(legacyAudit._id)),
+        { status: 404 }
       );
-
-      assert.equal(JSON.stringify(adminLegacy).includes(legacyText), false);
 
       await deleteClientCardNoteService(
         actor,
@@ -229,9 +360,16 @@ test(
     } finally {
       await AdminAuditLog.deleteMany({
         scopeEntityId: String(ownerId),
-        entityType: ADMIN_AUDIT_ENTITY_TYPES.CLIENT_COMMENT,
+
+        entityType: {
+          $in: [
+            ADMIN_AUDIT_ENTITY_TYPES.CLIENT_COMMENT,
+            ADMIN_AUDIT_ENTITY_TYPES.OWN_PRODUCT_COMMENT,
+          ],
+        },
       });
 
+      await OwnerProductSelection.deleteMany({ ownerId, productId });
       await PharmacyNote.deleteMany({ $or: [{ ownerId }, { pharmacyId }] });
 
       await User.deleteMany({

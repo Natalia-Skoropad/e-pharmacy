@@ -147,7 +147,7 @@ test('owner account pages and pharmacy creation bypass ambiguous summary bootstr
 
 //===================================================================
 
-test('order cards and every detail tab bypass selected-pharmacy bootstrap in another browser tab', () => {
+test('order cards and comment activity tabs bypass selected-pharmacy bootstrap in another browser tab', () => {
   const orderId = '507f1f77bcf86cd799439011';
   const base = `/pharmacy/orders/details/order-id-${orderId}`;
 
@@ -157,6 +157,10 @@ test('order cards and every detail tab bypass selected-pharmacy bootstrap in ano
     `${base}/payment-method`,
     `${base}/comments`,
     `${base}/history`,
+    `/pharmacy/clients/${orderId}/activity`,
+    `/pharmacy/clients/${orderId}/activity/actor-id-${orderId}`,
+    `/pharmacy/products/${orderId}/activity`,
+    `/pharmacy/products/${orderId}/activity/section-own-products/change-type-own-product-comment-created/actor-id-${orderId}`,
   ]) {
     for (const state of [
       { isLoading: true, error: null },

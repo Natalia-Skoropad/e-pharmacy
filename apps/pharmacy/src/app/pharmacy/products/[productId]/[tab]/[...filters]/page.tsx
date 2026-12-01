@@ -38,6 +38,11 @@ import {
   parseOwnProductsPaginationSegments,
 } from '@/lib/products/own-product-paths';
 
+import {
+  buildScopedActivityUrl,
+  parseScopedActivityUrl,
+} from '@/lib/activity/owner-activity-url';
+
 import { OwnProductDetailsPageContent } from '@/components/products/OwnProductDetailsPageContent';
 import { OwnerOwnProductsPageContent } from '@/components/products/OwnProductsPageContent';
 
@@ -81,6 +86,7 @@ export default async function OwnProductStatisticsFiltersRoute({
       'clients',
       'pharmacies',
       'related-orders',
+      'activity',
     ].includes(tab)
   )
     notFound();
@@ -88,7 +94,13 @@ export default async function OwnProductStatisticsFiltersRoute({
   let canonical: string;
 
   try {
-    if (tab === 'related-orders') {
+    if (tab === 'activity') {
+      canonical = buildScopedActivityUrl(
+        parseScopedActivityUrl(filters, 'ownProducts'),
+        getOwnProductDetailTabPath(productId, 'activity'),
+        'ownProducts'
+      );
+    } else if (tab === 'related-orders') {
       if (!isOrdersFilterRoute(filters)) notFound();
 
       canonical = buildRelatedProductOrdersPath(

@@ -375,6 +375,7 @@ export function getPharmacyBreadcrumbsByPathname(
       pharmacies: 'Pharmacies',
       products: 'Purchased products',
       comments: 'Comments',
+      activity: 'Activity history',
     };
 
     if (clientId && isValidObjectId(clientId)) {
@@ -386,6 +387,7 @@ export function getPharmacyBreadcrumbsByPathname(
         (route.segments.length === 2 ||
           tab === 'pharmacies' ||
           tab === 'details' ||
+          tab === 'activity' ||
           tab === 'statistics')
       ) {
         return [
@@ -422,7 +424,8 @@ export function getPharmacyBreadcrumbsByPathname(
           tab === 'statistics' ||
           tab === 'stock-movement' ||
           tab === 'clients' ||
-          tab === 'pharmacies')
+          tab === 'pharmacies' ||
+          tab === 'activity')
       ) {
         const tabLabels = {
           details: 'Details',
@@ -432,6 +435,7 @@ export function getPharmacyBreadcrumbsByPathname(
           clients: 'Clients',
           pharmacies: 'Pharmacies',
           comments: 'Comments',
+          activity: 'Activity history',
         } as const;
 
         return [

@@ -4,7 +4,8 @@ export type ClientDetailTab =
   | 'orders'
   | 'products'
   | 'comments'
-  | 'pharmacies';
+  | 'pharmacies'
+  | 'activity';
 
 //===================================================================
 

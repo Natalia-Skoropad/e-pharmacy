@@ -93,7 +93,7 @@ test('create and delete are audited as owner activity with private comment snaps
 
   const activity = service.slice(
     service.indexOf('async function appendClientCommentActivity'),
-    service.indexOf('async function supportsClientNoteTransactions')
+    service.indexOf('/** Do not log the note text')
   );
 
   assert.match(activity, /appendAdminAuditLog\(/);
@@ -117,14 +117,15 @@ test('create and delete are audited as owner activity with private comment snaps
 
 test('replica sets can use transactions; standalone compensates unaudited writes', () => {
   const service = read('services/clients/client-note.service.ts');
+  const mutation = read('services/admin/audit/comment-audit-mutation.ts');
 
-  assert.match(service, /isUnsupportedMongoTransaction/);
-  assert.match(service, /transaction numbers are only allowed/);
-  assert.match(service, /code === 263/);
+  assert.match(mutation, /isUnsupportedMongoTransaction/);
+  assert.match(mutation, /transaction numbers are only allowed/);
+  assert.match(mutation, /code === 263/);
 
   assert.match(
     service,
-    /runClientNoteMutation\(async \(session, compensate\) =>/
+    /runCommentAuditMutation\(async \(session, compensate\) =>/
   );
 
   assert.match(service, /if \(compensate\)[\s\S]*?PharmacyNote\.deleteOne/);
@@ -134,9 +135,9 @@ test('replica sets can use transactions; standalone compensates unaudited writes
     /if \(compensate\)[\s\S]*?PharmacyNote\.collection\.insertOne/
   );
 
-  assert.match(service, /database\.admin\(\)\.command\(\{ hello: 1 \}\)/);
-  assert.match(service, /if \(!\(await supportsClientNoteTransactions\(\)\)\)/);
-  assert.match(service, /await mutation\(undefined, true\)/);
+  assert.match(mutation, /database\.admin\(\)\.command\(\{ hello: 1 \}\)/);
+  assert.match(mutation, /if \(!\(await supportsCommentTransactions\(\)\)\)/);
+  assert.match(mutation, /await mutation\(undefined, true\)/);
   assert.doesNotMatch(service, /fallbackSession/);
 
   const auditWriter = read('services/admin/audit/admin-audit-write.service.ts');

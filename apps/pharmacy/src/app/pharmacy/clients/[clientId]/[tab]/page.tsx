@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 
 import { isValidObjectId } from '@e-pharmacy/validation/url';
+
 import { getPharmacyClientPath } from '@/lib/routes';
 
 import {
@@ -13,7 +14,6 @@ import {
 
 import { ClientsPageContent } from '@/components/clients/ClientsPageContent/ClientsPageContent';
 import { ClientDetailsPageContent } from '@/components/clients/ClientDetailsPageContent';
-
 import type { ClientDetailTab } from '@/components/clients/client-detail-resource-policy';
 
 //===================================================================
@@ -27,6 +27,7 @@ const SUPPORTED_TABS = [
   'orders',
   'products',
   'comments',
+  'activity',
 ] as const;
 
 //===================================================================

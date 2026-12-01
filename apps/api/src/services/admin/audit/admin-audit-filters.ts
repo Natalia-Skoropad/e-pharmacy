@@ -18,6 +18,10 @@ export function buildAdminAuditVisibilityFilter(): Record<string, unknown> {
     $nor: [
       { entityType: ADMIN_AUDIT_ENTITY_TYPES.PRODUCT_REQUEST_PHARMACY_COMMENT },
       { entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_PRIVATE_COMMENT },
+      { entityType: ADMIN_AUDIT_ENTITY_TYPES.CLIENT_COMMENT },
+      { entityType: ADMIN_AUDIT_ENTITY_TYPES.OWN_PRODUCT_COMMENT },
+      { entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_EMPLOYEE },
+      { entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_EMPLOYEE_COMMENT },
       {
         action: {
           $in: [
@@ -25,6 +29,16 @@ export function buildAdminAuditVisibilityFilter(): Record<string, unknown> {
             'productRequest.pharmacyComment.deleted',
             'pharmacy.pharmacyComment.created',
             'pharmacy.pharmacyComment.deleted',
+            'client.comment.created',
+            'client.comment.deleted',
+            'ownProduct.comment.created',
+            'ownProduct.comment.deleted',
+            'pharmacyEmployee.created',
+            'pharmacyEmployee.updated',
+            'pharmacyEmployee.deleted',
+            'pharmacyEmployee.status.changed',
+            'pharmacyEmployee.comment.created',
+            'pharmacyEmployee.comment.deleted',
           ],
         },
       },
@@ -57,6 +71,7 @@ const LEGACY_AUDIT_SECTION_ENTITY_TYPES: Readonly<
   [ADMIN_AUDIT_SECTIONS.PHARMACY_OWNERS]: [],
   [ADMIN_AUDIT_SECTIONS.PHARMACIES]: [ADMIN_AUDIT_ENTITY_TYPES.PHARMACY],
   [ADMIN_AUDIT_SECTIONS.PRODUCTS]: [],
+  [ADMIN_AUDIT_SECTIONS.OWN_PRODUCTS]: [],
 
   [ADMIN_AUDIT_SECTIONS.PRODUCT_REQUESTS]: [
     ADMIN_AUDIT_ENTITY_TYPES.PRODUCT_REQUEST,

@@ -26,6 +26,7 @@ const SECTION_ROUTES: Record<AdminAuditSection, string> = {
   pharmacyOwners: ADMIN_ROUTES.PHARMACY_OWNERS,
   pharmacies: ADMIN_ROUTES.PHARMACIES,
   products: ADMIN_ROUTES.PRODUCTS,
+  ownProducts: ADMIN_ROUTES.PRODUCTS,
   productRequests: ADMIN_ROUTES.PRODUCT_REQUESTS,
   clients: ADMIN_ROUTES.CLIENTS,
   orders: ADMIN_ROUTES.ORDERS,

@@ -37,6 +37,7 @@ function SectionIcon({ section }: Readonly<{ section: AdminAuditSection }>) {
       return <UserCog {...props} />;
     case 'pharmacies':
       return <Building2 {...props} />;
+    case 'ownProducts':
     case 'products':
       return <Boxes {...props} />;
     case 'productRequests':

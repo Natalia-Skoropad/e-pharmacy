@@ -103,6 +103,12 @@ export function OwnProductTabHeading({
       icon: <Building2 size={21} />,
     },
 
+    activity: {
+      title: 'Activity history',
+      description: 'Review recorded changes to internal product comments.',
+      icon: <History size={21} />,
+    },
+
     comments: {
       title: 'Comments',
       description: 'View and manage internal notes about this product.',

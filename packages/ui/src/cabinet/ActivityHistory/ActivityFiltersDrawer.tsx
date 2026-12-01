@@ -1,5 +1,6 @@
 import {
   Building2,
+  Boxes,
   BriefcaseBusiness,
   FileText,
   MapPinned,
@@ -29,6 +30,7 @@ import {
   getAdminAuditActorTypeLabel,
   getAdminAuditSectionLabel,
   getProductRequestActivityActions,
+  getOwnerActivityActions,
   getPharmacyActivityActions,
   ORDER_ACTIVITY_ACTIONS,
 } from '@e-pharmacy/validation/audit';
@@ -68,6 +70,7 @@ export const DEFAULT_ACTIVITY_HISTORY_FILTERS: ActivityHistoryFilters = {
 
 // Map each recorded action to the same section represented in the Admin sidebar.
 function getActionSection(action: AdminAuditAction): AdminAuditSection {
+  if (action.startsWith('ownProduct.')) return 'ownProducts';
   if (action.startsWith('order.')) return 'orders';
   if (action.startsWith('pharmacyOwner.')) return 'pharmacyOwners';
   if (action.startsWith('pharmacy.')) return 'pharmacies';
@@ -89,6 +92,8 @@ function sectionIcon(section: AdminAuditSection) {
       return <UserCog size={size} />;
     case 'pharmacies':
       return <Building2 size={size} />;
+    case 'ownProducts':
+      return <Boxes size={size} />;
     case 'products':
       return <Package size={size} />;
     case 'productRequests':
@@ -145,13 +150,13 @@ const SECTION_OPTIONS: Array<SelectOption<ActivityHistoryFilters['section']>> =
   [
     { value: '', label: 'All sections' },
 
-    ...ADMIN_AUDIT_SECTIONS.filter((section) => section !== 'profile').map(
-      (section) => ({
-        value: section,
-        label: getAdminAuditSectionLabel(section),
-        content: withIcon(section, getAdminAuditSectionLabel(section)),
-      })
-    ),
+    ...ADMIN_AUDIT_SECTIONS.filter(
+      (section) => section !== 'profile' && section !== 'ownProducts'
+    ).map((section) => ({
+      value: section,
+      label: getAdminAuditSectionLabel(section),
+      content: withIcon(section, getAdminAuditSectionLabel(section)),
+    })),
   ];
 
 //===================================================================
@@ -244,42 +249,67 @@ export function ActivityFiltersDrawer({
     pharmacyScoped,
   });
 
+  const ownerActions =
+    cabinetLabel === 'Pharmacy'
+      ? getOwnerActivityActions(filters.section)
+      : undefined;
+
   const actionOptions: Array<SelectOption<ActivityHistoryFilters['action']>> =
-    filters.section === 'productRequests'
+    ownerActions
       ? [
           { value: '', label: 'All actions' },
-          ...requestActions.map((action) => ({
+          ...ownerActions.map((action) => ({
             value: action,
             label: getAdminAuditActionLabel(action),
             content: withIcon(
-              'productRequests',
+              filters.section as AdminAuditSection,
               getAdminAuditActionLabel(action)
             ),
           })),
         ]
-      : filters.section === 'pharmacies'
+      : filters.section === 'productRequests'
         ? [
             { value: '', label: 'All actions' },
-            ...pharmacyActions.map((action) => ({
+            ...requestActions.map((action) => ({
               value: action,
               label: getAdminAuditActionLabel(action),
-              content: withIcon('pharmacies', getAdminAuditActionLabel(action)),
+              content: withIcon(
+                'productRequests',
+                getAdminAuditActionLabel(action)
+              ),
             })),
           ]
-        : filters.section === 'orders'
-          ? ACTION_OPTIONS.filter(
-              (option) =>
-                !option.value ||
-                ORDER_ACTIVITY_ACTIONS.some((action) => action === option.value)
-            )
-          : ACTION_OPTIONS.filter(
-              (option) =>
-                !option.value ||
-                (filters.section &&
-                  getActionSection(option.value) === filters.section &&
-                  (!availableActions ||
-                    availableActions.includes(option.value)))
-            );
+        : filters.section === 'pharmacies'
+          ? [
+              { value: '', label: 'All actions' },
+              ...pharmacyActions.map((action) => ({
+                value: action,
+                label: getAdminAuditActionLabel(action),
+                content: withIcon(
+                  'pharmacies',
+                  getAdminAuditActionLabel(action)
+                ),
+              })),
+            ]
+          : filters.section === 'orders'
+            ? ACTION_OPTIONS.filter(
+                (option) =>
+                  !option.value ||
+                  ORDER_ACTIVITY_ACTIONS.some(
+                    (action) => action === option.value
+                  )
+              )
+            : ACTION_OPTIONS.filter(
+                (option) =>
+                  !option.value ||
+                  (filters.section &&
+                    getActionSection(option.value) === filters.section &&
+                    !option.value.startsWith('pharmacyEmployee.') &&
+                    !option.value.startsWith('client.comment.') &&
+                    !option.value.startsWith('ownProduct.comment.') &&
+                    (!availableActions ||
+                      availableActions.includes(option.value)))
+              );
 
   return (
     <FilterDrawer

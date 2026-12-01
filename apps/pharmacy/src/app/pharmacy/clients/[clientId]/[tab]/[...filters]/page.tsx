@@ -19,6 +19,11 @@ import {
   buildSalesChartPath,
 } from '@/lib/statistics/sales-chart-paths';
 
+import {
+  buildScopedActivityUrl,
+  parseScopedActivityUrl,
+} from '@/lib/activity/owner-activity-url';
+
 import { getPharmacyClientPath } from '@/lib/routes';
 
 import {
@@ -67,7 +72,8 @@ export default async function ClientDetailPaginatedTab({
     (tab !== 'orders' &&
       tab !== 'products' &&
       tab !== 'details' &&
-      tab !== 'statistics')
+      tab !== 'statistics' &&
+      tab !== 'activity')
   ) {
     notFound();
   }
@@ -75,7 +81,13 @@ export default async function ClientDetailPaginatedTab({
   let canonical: string;
 
   try {
-    if (tab === 'details' || tab === 'statistics') {
+    if (tab === 'activity') {
+      canonical = buildScopedActivityUrl(
+        parseScopedActivityUrl(filters, 'clients'),
+        `${getPharmacyClientPath(clientId)}/activity`,
+        'clients'
+      );
+    } else if (tab === 'details' || tab === 'statistics') {
       const filtersState = parseSalesChartSegments(filters, {
         allowPharmacy: tab === 'statistics',
       });

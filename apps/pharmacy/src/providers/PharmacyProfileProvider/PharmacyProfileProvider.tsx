@@ -61,12 +61,19 @@ type PharmacySummaryLoader = (
 
 //===================================================================
 
-export function PharmacyProfileProvider({ children }: { children: ReactNode }) {
+export function PharmacyProfileProvider({
+  children,
+  enabled = true,
+}: Readonly<{ children: ReactNode; enabled?: boolean }>) {
   const authState = useAuth();
 
   return (
     <PharmacyProfileProviderRuntime
-      authState={authState}
+      authState={
+        enabled
+          ? authState
+          : { ...authState, canRenderAuthenticatedContent: false }
+      }
       loadSummary={getCurrentPharmacySummary}
     >
       {children}

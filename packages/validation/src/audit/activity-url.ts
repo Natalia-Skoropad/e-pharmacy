@@ -61,6 +61,7 @@ export type ActivityUrlContext = Readonly<{
   productRequestScoped?: boolean;
   pharmacyScoped?: boolean;
   orderScoped?: boolean;
+  commentScoped?: 'clients' | 'ownProducts';
 }>;
 
 //===================================================================
@@ -153,6 +154,35 @@ export const ORDER_ACTIVITY_ACTIONS = [
 
 //===================================================================
 
+export const OWNER_ACTIVITY_ACTIONS = {
+  positions: ['position.created', 'position.deleted', 'position.updated'],
+  clients: ['client.comment.created', 'client.comment.deleted'],
+  ownProducts: ['ownProduct.comment.created', 'ownProduct.comment.deleted'],
+
+  employees: [
+    'pharmacyEmployee.created',
+    'pharmacyEmployee.updated',
+    'pharmacyEmployee.deleted',
+    'pharmacyEmployee.status.changed',
+    'pharmacyEmployee.comment.created',
+    'pharmacyEmployee.comment.deleted',
+  ],
+} as const satisfies Partial<
+  Record<AdminAuditSection, readonly AdminAuditAction[]>
+>;
+
+//===================================================================
+
+export function getOwnerActivityActions(
+  section: string
+): readonly AdminAuditAction[] | undefined {
+  return Object.hasOwn(OWNER_ACTIVITY_ACTIONS, section)
+    ? OWNER_ACTIVITY_ACTIONS[section as keyof typeof OWNER_ACTIVITY_ACTIONS]
+    : undefined;
+}
+
+//===================================================================
+
 function normalizeActivityFilters(
   state: ActivityUrlState,
   context: ActivityUrlContext
@@ -163,10 +193,15 @@ function normalizeActivityFilters(
       ? 'pharmacies'
       : context.orderScoped
         ? 'orders'
-        : undefined;
+        : context.commentScoped;
 
   const section =
-    scopedSection && state.section !== scopedSection ? '' : state.section;
+    scopedSection && state.section !== scopedSection
+      ? ''
+      : context.cabinet === 'Pharmacy' &&
+          (state.section === 'pharmacyOwners' || state.section === 'profile')
+        ? 'employees'
+        : state.section;
 
   const normalized =
     context.cabinet === 'Admin' || scopedSection
@@ -188,6 +223,37 @@ function normalizeActivityFilters(
         }
       : state;
 
+  if (context.cabinet === 'Pharmacy') {
+    const actions = getOwnerActivityActions(section);
+
+    if (actions || context.commentScoped) {
+      const legacyEmployeeAction =
+        section === 'employees'
+          ? state.action === 'pharmacyOwner.account.created'
+            ? 'pharmacyEmployee.created'
+            : state.action === 'pharmacyOwner.status.changed'
+              ? 'pharmacyEmployee.status.changed'
+              : state.action.startsWith('pharmacyOwner.') &&
+                  !state.action.startsWith('pharmacyOwner.comment.')
+                ? 'pharmacyEmployee.updated'
+                : state.action
+          : state.action;
+
+      return {
+        ...normalized,
+        section,
+
+        action:
+          legacyEmployeeAction && actions?.includes(legacyEmployeeAction)
+            ? legacyEmployeeAction
+            : '',
+
+        changeType: '',
+        ...(context.commentScoped ? { actorType: '' } : {}),
+      };
+    }
+  }
+
   if (section === 'orders') {
     return {
       ...normalized,
@@ -205,6 +271,11 @@ function normalizeActivityFilters(
       state.action.startsWith('productRequest.') ||
       state.action.startsWith('pharmacy.') ||
       state.action.startsWith('order.') ||
+      (context.cabinet === 'Pharmacy' &&
+        (state.action.startsWith('ownProduct.') ||
+          state.action.startsWith('client.comment.') ||
+          state.action.startsWith('pharmacyEmployee.') ||
+          state.action.startsWith('position.'))) ||
       state.changeType
     )
       return { ...normalized, section, action: '', changeType: '' };
@@ -380,10 +451,13 @@ export function buildActivityUrl(
   if (
     state.section === 'productRequests' ||
     state.section === 'pharmacies' ||
-    state.section === 'orders'
+    state.section === 'orders' ||
+    state.section === 'ownProducts' ||
+    (context.cabinet === 'Pharmacy' &&
+      Boolean(getOwnerActivityActions(state.section)))
   )
     segments.push(
-      `section-${state.section === 'productRequests' ? 'product-requests' : state.section}`
+      `section-${state.section.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`
     );
 
   if (state.action && ADMIN_AUDIT_ACTIONS.includes(state.action))
@@ -403,6 +477,10 @@ export function buildActivityUrl(
     state.section !== 'productRequests' &&
     state.section !== 'pharmacies' &&
     state.section !== 'orders' &&
+    state.section !== 'ownProducts' &&
+    !(
+      context.cabinet === 'Pharmacy' && getOwnerActivityActions(state.section)
+    ) &&
     ADMIN_AUDIT_SECTIONS.includes(state.section)
   )
     segments.push(
