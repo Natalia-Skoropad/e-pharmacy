@@ -194,7 +194,16 @@ test('14.17: pharmacy-scoped activity cannot leak another pharmacy from the same
   assert.match(scope, /entityId: id/);
   assert.match(scope, /scopeEntityId: id/);
   assert.doesNotMatch(scope, /PHARMACY_OWNER/);
-  assert.match(auditRead, /filter\.\$and = \[exactPharmacyFilter\]/);
+
+  assert.match(
+    auditRead,
+    /const exactPharmacyFilter = exactScope\s*\? buildExactAuditScopeFilter\(exactScope\)/
+  );
+
+  assert.match(
+    auditRead,
+    /const constraints = \[exactPharmacyFilter, ownerFilter,[\s\S]*?filter\.\$and = constraints/
+  );
 });
 
 //===================================================================

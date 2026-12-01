@@ -8,6 +8,7 @@ import { getTestProductCategoryId } from '../catalog/__tests__/product-category-
 
 import { MANAGER_ORDER_REQUEST_REUSED_ERROR_CODE } from '../../constants/orders/order';
 
+import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 import { Order } from '../../models/orders/order.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { Product } from '../../models/catalog/product.model';
@@ -184,6 +185,23 @@ test(
         1
       );
 
+      const logs = await AdminAuditLog.find({
+        entityType: 'order',
+        entityId: first.order.id,
+        action: 'order.created',
+      }).lean();
+
+      assert.equal(logs.length, 1);
+
+      const audit = logs[0];
+
+      assert.equal(String(audit.actorUserId), String(ownerId));
+      assert.equal(audit.scopeEntityId, String(ownerId));
+      assert.equal(audit.pharmacyId, String(pharmacyId));
+      assert.deepEqual(audit.before, {});
+      assert.equal(audit.after?.orderStatus, 'in_progress');
+      assert.ok(Array.isArray(audit.after?.orderProducts));
+
       const offerAfterReplay = await ProductOffer.findById(offerId).lean<{
         availableQuantity: number;
         reservedQuantity: number;
@@ -270,6 +288,11 @@ test(
     } finally {
       try {
         await Promise.all([
+          AdminAuditLog.deleteMany({
+            entityType: 'order',
+            pharmacyId: String(pharmacyId),
+          }),
+
           Order.deleteMany({ pharmacyId }),
           ProductOffer.deleteOne({ _id: offerId }),
           Product.deleteOne({ _id: productId }),

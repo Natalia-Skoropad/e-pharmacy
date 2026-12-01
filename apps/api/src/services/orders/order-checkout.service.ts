@@ -22,7 +22,6 @@ import { User } from '../../models/accounts/user.model';
 import { httpError } from '../../utils/http/httpError';
 import { reserveOfferStock } from '../inventory/stock.service';
 import { getCartService } from '../cart/cart.service';
-import { createCheckoutGroupFingerprint } from './checkout-group-fingerprint';
 
 import {
   getProductCategoryReferenceMap,
@@ -54,6 +53,9 @@ import {
   createOrderPharmacySnapshot,
   serializeOrder,
 } from './order-shared';
+
+import { appendOrderAudit, snapshotOrder } from './order-audit';
+import { createCheckoutGroupFingerprint } from './checkout-group-fingerprint';
 
 //===============================================================
 
@@ -152,7 +154,8 @@ function validateCheckoutCartItemsOrThrow({
 
 export async function checkoutOrderService(
   clientUserId: string,
-  input: CheckoutOrderInput
+  input: CheckoutOrderInput,
+  requestId?: string
 ): Promise<{
   order: OrderResponseDto;
   cart: Awaited<ReturnType<typeof getCartService>>['cart'];
@@ -483,6 +486,16 @@ export async function checkoutOrderService(
           CHECKOUT_CART_CHANGED_ERROR_CODE
         );
       }
+
+      await appendOrderAudit({
+        order: createdOrderDocument,
+        actorUserId: clientUserId,
+        action: 'order.created',
+        before: {},
+        after: snapshotOrder(createdOrderDocument),
+        requestId,
+        session,
+      });
 
       return createdOrderDocument;
     });

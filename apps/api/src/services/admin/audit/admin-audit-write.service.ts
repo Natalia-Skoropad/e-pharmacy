@@ -13,11 +13,14 @@ import {
 
 import { AdminAuditLog } from '../../../models/audit/adminAuditLog.model';
 import { User } from '../../../models/accounts/user.model';
+import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
+import { ProductRequest } from '../../../models/catalog/productRequest.model';
 
 import type { AdminAuditSnapshot } from '../../../types/admin/audit/admin-audit';
 
 import { appendAuditPharmacyPhotos } from './admin-audit-photo.service';
 import { resolveProductRequestAuditCategoryNames } from './admin-audit-product-request-category';
+import { commentAuditTarget } from './comment-audit';
 
 import {
   normalizeAdminAuditSnapshot,
@@ -128,7 +131,51 @@ export async function appendAdminAuditLog({
   );
 
   const after = normalizeAdminAuditSnapshot(rawAfter, 'Audit after snapshot');
-  const changedFields = normalizeChangedFields(rawChangedFields, before, after);
+  const target = commentAuditTarget(action);
+
+  let fields = rawChangedFields;
+
+  if (target) {
+    const snapshot = action.endsWith('.created') ? after : before;
+
+    if (!snapshot.ownerUserId) {
+      let ownerId =
+        scopeEntityType === 'pharmacyOwner' ? scopeEntityId : undefined;
+
+      let linkedPharmacyId =
+        target === 'pharmacyId' ? scopeEntityId : undefined;
+
+      if (target === 'productRequestId' && scopeEntityId) {
+        const request = await ProductRequest.findById(scopeEntityId)
+          .select('ownerId pharmacyId')
+          .session(session ?? null)
+          .lean<{
+            ownerId?: Types.ObjectId;
+            pharmacyId?: Types.ObjectId;
+          } | null>();
+
+        if (request?.ownerId) ownerId = String(request.ownerId);
+        else if (request?.pharmacyId)
+          linkedPharmacyId = String(request.pharmacyId);
+      }
+
+      if (!ownerId && linkedPharmacyId) {
+        const pharmacy = await Pharmacy.findById(linkedPharmacyId)
+          .select('ownerId')
+          .session(session ?? null)
+          .lean<{ ownerId?: Types.ObjectId } | null>();
+
+        if (pharmacy?.ownerId) ownerId = String(pharmacy.ownerId);
+      }
+
+      if (ownerId) {
+        snapshot.ownerUserId = ownerId;
+        fields = [...fields, 'ownerUserId'];
+      }
+    }
+  }
+
+  const changedFields = normalizeChangedFields(fields, before, after);
 
   if (
     entityType === ADMIN_AUDIT_ENTITY_TYPES.PRODUCT_REQUEST &&

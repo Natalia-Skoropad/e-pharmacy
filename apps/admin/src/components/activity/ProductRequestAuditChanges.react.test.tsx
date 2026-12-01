@@ -100,3 +100,40 @@ test('pharmacy and product request rich audit fields use the same markup and sty
   assert.equal(request, pharmacy);
   assert.equal(note, pharmacy);
 });
+
+//===================================================================
+
+test('order status audit uses the shared cancellation badge only on rejected values', () => {
+  for (const [source, label] of [
+    ['client', 'Cancelled by client'],
+    ['manager', 'Cancelled by manager'],
+  ] as const) {
+    const rejected = renderToStaticMarkup(
+      <RenderAuditValue
+        field="orderStatus"
+        value="rejected"
+        rejectedByType={source}
+      />
+    );
+
+    assert.match(rejected, /Rejected/);
+    assert.ok(rejected.includes(label));
+
+    const active = renderToStaticMarkup(
+      <RenderAuditValue
+        field="orderStatus"
+        value="in_progress"
+        rejectedByType={source}
+      />
+    );
+
+    assert.doesNotMatch(active, /Cancelled by/);
+  }
+
+  assert.doesNotMatch(
+    renderToStaticMarkup(
+      <RenderAuditValue field="orderStatus" value="rejected" />
+    ),
+    /Cancelled by/
+  );
+});

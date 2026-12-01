@@ -22,6 +22,18 @@ test('human-readable audit fields retain developer-facing raw names separately',
 
   assert.equal(getAdminAuditFieldLabel('authorName'), 'Comment author');
   assert.equal(getAdminAuditFieldLabel('ownerUserId'), 'Pharmacy owner');
+  assert.equal(getAdminAuditFieldLabel('createdAt'), 'Creation date');
+  assert.equal(getAdminAuditFieldLabel('createdBy'), 'Created by employee');
+
+  assert.equal(
+    getAdminAuditFieldLabel('productRequestId'),
+    'Product request ID'
+  );
+
+  assert.equal(getAdminAuditFieldLabel('orderId'), 'Order ID');
+  assert.equal(getAdminAuditFieldLabel('pharmacyId'), 'Pharmacy ID');
+  assert.equal(getAdminAuditFieldLabel('clientId'), 'Client ID');
+  assert.equal(getAdminAuditFieldLabel('text'), 'Comment text');
 
   assert.equal(
     getAdminAuditFieldLabel('documentMimeTypes'),

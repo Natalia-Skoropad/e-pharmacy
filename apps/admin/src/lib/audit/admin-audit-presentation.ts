@@ -91,7 +91,11 @@ export function getAdminAuditLocation(
   return {
     section,
     label: getAdminAuditSectionLabel(section),
-    href: SECTION_ROUTES[section],
+
+    href:
+      section === 'orders'
+        ? `${ADMIN_ROUTES.SETTINGS_ACTIVITY}/section-orders`
+        : SECTION_ROUTES[section],
   };
 }
 
@@ -125,6 +129,14 @@ export function getAdminAuditPageLocation(
   // Detail routes for pharmacies and requests must use their own entity ID,
   // not a parent owner/employee ID from the audit scope.
   const id = item.entityId;
+
+  if (item.entityType === 'order')
+    return {
+      section,
+      entityId: id,
+      label: item.entityLabelSnapshot,
+      href: `/admin/orders/${encodeURIComponent(id)}/history`,
+    };
 
   // A deleted entity retains its historical name, not a dead detail link.
   // Deleting a comment or document does not delete its parent page.

@@ -5,6 +5,7 @@ import mongoose, { Types } from 'mongoose';
 
 import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
 
+import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 import { Order } from '../../models/orders/order.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { Product } from '../../models/catalog/product.model';
@@ -200,6 +201,11 @@ test(
       const offerIds = offers.map((offer) => offer._id);
 
       await Promise.all([
+        AdminAuditLog.deleteMany({
+          entityType: 'order',
+          pharmacyId: String(pharmacyId),
+        }),
+
         Order.deleteMany({ pharmacyId }),
         StockMovement.deleteMany({ productId, pharmacyId }),
         ProductOffer.deleteMany({ productId, pharmacyId }),

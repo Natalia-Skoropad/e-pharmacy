@@ -11,41 +11,59 @@ import { USER_ROLES } from '../../../constants/auth/auth';
 import { AdminAuditLog } from '../../../models/audit/adminAuditLog.model';
 import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
 import { User } from '../../../models/accounts/user.model';
+import { ProductRequest } from '../../../models/catalog/productRequest.model';
 
 import type {
   AdminAuditActorDto,
   AdminAuditActorsResponseDto,
 } from '../../../types/admin/audit/admin-audit';
 
+import { buildIdAwareSearchConditions } from '../owners/admin-pharmacy-owner-filters';
+
 import {
   applyAuditSectionFilter,
   buildExactAuditScopeFilter,
   buildAdminAuditVisibilityFilter,
+  buildAdminAuditOwnerFilter,
   type ExactAuditScope,
 } from './admin-audit-filters';
 
 //===============================================================
 
 export async function listAdminAuditActorsService(
-  exactScope?: ExactAuditScope | Readonly<{ ownerId: string }>
+  exactScope?:
+    | ExactAuditScope
+    | Readonly<{ ownerId: string }>
+    | Readonly<{ ownerUserId: string }>,
+  includeOrders = true
 ): Promise<AdminAuditActorsResponseDto> {
   // Derive the allowed IDs from the exact pharmacy scope first. Resolve their
   // profiles using the same global audit context as /admin/settings/activity,
   // so role, photo and status don't depend on which action was logged here.
   const scopeFilter: Record<string, unknown> = {};
 
+  const visibility = {
+    ...buildAdminAuditVisibilityFilter(),
+    ...(!includeOrders ? { entityType: { $ne: 'order' } } : {}),
+  };
+
   if (exactScope) {
     if ('ownerId' in exactScope) {
       scopeFilter.scopeEntityType = ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER;
       scopeFilter.scopeEntityId = exactScope.ownerId;
       applyAuditSectionFilter(scopeFilter, 'pharmacyOwners');
-    } else Object.assign(scopeFilter, buildExactAuditScopeFilter(exactScope));
+    } else if ('ownerUserId' in exactScope)
+      Object.assign(
+        scopeFilter,
+
+        await buildAdminAuditOwnerFilter(exactScope.ownerUserId)
+      );
+    else Object.assign(scopeFilter, buildExactAuditScopeFilter(exactScope));
   }
 
   const scopedActorIds = exactScope
     ? await AdminAuditLog.distinct('actorUserId', {
-        ...buildAdminAuditVisibilityFilter(),
-        ...scopeFilter,
+        $and: [visibility, scopeFilter],
       })
     : null;
 
@@ -67,7 +85,7 @@ export async function listAdminAuditActorsService(
   }>([
     {
       $match: {
-        ...buildAdminAuditVisibilityFilter(),
+        ...visibility,
         ...(scopedActorIds ? { actorUserId: { $in: scopedActorIds } } : {}),
       },
     },
@@ -120,9 +138,12 @@ export async function listAdminAuditActorsService(
     {
       $match: {
         'users.role': {
-          $in: exactScope
-            ? [USER_ROLES.ADMIN, USER_ROLES.PHARMACY]
-            : [USER_ROLES.ADMIN, USER_ROLES.PHARMACY, USER_ROLES.CLIENT],
+          $in:
+            exactScope &&
+            !('orderId' in exactScope) &&
+            !('ownerUserId' in exactScope)
+              ? [USER_ROLES.ADMIN, USER_ROLES.PHARMACY]
+              : [USER_ROLES.ADMIN, USER_ROLES.PHARMACY, USER_ROLES.CLIENT],
         },
       },
     },
@@ -225,7 +246,7 @@ export async function listAdminAuditActorsService(
       ? await AdminAuditLog.aggregate<{ _id: Types.ObjectId; name: string }>([
           {
             $match: {
-              ...buildAdminAuditVisibilityFilter(),
+              ...visibility,
 
               ...(exactScope
                 ? {
@@ -326,4 +347,139 @@ export async function getAuditActorIdsByType(
     role: USER_ROLES.PHARMACY,
     _id: { $in: ownerIds },
   }).distinct('_id');
+}
+
+//===============================================================
+
+export async function listAdminAuditOwnerOptionsService(
+  query: { actorUserId?: string; search?: string; page: number; limit: number },
+  includeOrders = true
+) {
+  const match = {
+    ...buildAdminAuditVisibilityFilter(),
+    ...(!includeOrders ? { entityType: { $ne: 'order' } } : {}),
+
+    ...(query.actorUserId
+      ? { actorUserId: new Types.ObjectId(query.actorUserId) }
+      : {}),
+  };
+
+  const [
+    owners,
+    directOwners,
+    pharmacyIds,
+    pharmacyEntities,
+    pharmacyScopes,
+    requestEntities,
+    requestScopes,
+  ] = await Promise.all([
+    AdminAuditLog.distinct('scopeEntityId', {
+      ...match,
+      scopeEntityType: 'pharmacyOwner',
+    }),
+
+    AdminAuditLog.distinct('entityId', {
+      $and: [match, { entityType: 'pharmacyOwner' }],
+    }),
+
+    AdminAuditLog.distinct('pharmacyId', {
+      ...match,
+      scopeEntityType: { $ne: 'pharmacyOwner' },
+    }),
+
+    AdminAuditLog.distinct('entityId', {
+      $and: [
+        match,
+        { entityType: 'pharmacy', scopeEntityType: { $ne: 'pharmacyOwner' } },
+      ],
+    }),
+
+    AdminAuditLog.distinct('scopeEntityId', {
+      ...match,
+      scopeEntityType: 'pharmacy',
+    }),
+
+    AdminAuditLog.distinct('entityId', {
+      $and: [
+        match,
+        {
+          entityType: 'productRequest',
+          scopeEntityType: { $ne: 'pharmacyOwner' },
+        },
+      ],
+    }),
+
+    AdminAuditLog.distinct('scopeEntityId', {
+      ...match,
+      scopeEntityType: 'productRequest',
+    }),
+  ]);
+
+  const validIds = (values: readonly unknown[]) =>
+    values
+      .filter(
+        (id): id is string =>
+          typeof id === 'string' && Types.ObjectId.isValid(id)
+      )
+      .map((id) => new Types.ObjectId(id));
+
+  const requests = await ProductRequest.find({
+    _id: { $in: validIds([...requestEntities, ...requestScopes]) },
+  })
+    .select('ownerId pharmacyId')
+    .lean<Array<{ ownerId?: Types.ObjectId; pharmacyId?: Types.ObjectId }>>();
+
+  const legacyPharmacies = requests
+    .filter((request) => !request.ownerId)
+    .flatMap((request) => (request.pharmacyId ? [request.pharmacyId] : []));
+
+  const pharmacyOwners = await Pharmacy.distinct('ownerId', {
+    _id: {
+      $in: [
+        ...validIds([...pharmacyIds, ...pharmacyEntities, ...pharmacyScopes]),
+        ...legacyPharmacies,
+      ],
+    },
+  });
+
+  const ownerIds = [
+    ...validIds([...owners, ...directOwners]),
+    ...pharmacyOwners,
+
+    ...requests.flatMap((request) =>
+      request.ownerId ? [request.ownerId] : []
+    ),
+  ];
+
+  const items = await User.find({
+    role: USER_ROLES.PHARMACY,
+    _id: { $in: ownerIds },
+
+    ...(query.search
+      ? {
+          $or: buildIdAwareSearchConditions(query.search, [
+            'name',
+            'email',
+            'phone',
+          ]),
+        }
+      : {}),
+  })
+    .sort({ name: 1, _id: 1 })
+    .skip((query.page - 1) * query.limit)
+    .limit(query.limit)
+    .select('_id name email phone pictureUrl')
+    .lean<
+      Array<{
+        _id: Types.ObjectId;
+        name: string;
+        email: string;
+        phone: string;
+        pictureUrl?: string;
+      }>
+    >();
+
+  return {
+    items: items.map(({ _id, ...owner }) => ({ id: String(_id), ...owner })),
+  };
 }

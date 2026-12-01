@@ -15,6 +15,9 @@ import { User } from '../../models/accounts/user.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { PharmacyNote } from '../../models/pharmacies/pharmacyNote.model';
 
+import { getAdminAuditLogService } from '../admin/audit/admin-audit-read.service';
+import { getOwnerAuditLogService } from '../owners/owner-audit-read.service';
+
 import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
 
 import {
@@ -153,7 +156,29 @@ test(
       );
 
       for (const row of audit) {
-        assert.equal(JSON.stringify(row).includes(text), false);
+        const admin = await getAdminAuditLogService(String(row._id));
+
+        assert.equal(JSON.stringify(admin).includes(text), false);
+
+        const own = await getOwnerAuditLogService(
+          String(ownerId),
+          String(row._id),
+          {}
+        );
+
+        assert.equal(
+          (row.action.endsWith('.created') ? own.after : own.before).text,
+          text
+        );
+
+        assert.equal(own.changedFields.includes('exists'), false);
+
+        await assert.rejects(
+          () =>
+            getOwnerAuditLogService(String(otherOwnerId), String(row._id), {}),
+          { status: 404 }
+        );
+
         assert.equal(row.pharmacyId, undefined);
         assert.equal(row.section, 'clients');
       }
@@ -188,7 +213,13 @@ test(
         `integration-pharmacy-${ownerId.toHexString()}@example.com`
       );
 
-      assert.equal(JSON.stringify(legacyAudit).includes(legacyText), false);
+      assert.ok(legacyAudit);
+
+      const adminLegacy = await getAdminAuditLogService(
+        String(legacyAudit._id)
+      );
+
+      assert.equal(JSON.stringify(adminLegacy).includes(legacyText), false);
 
       await deleteClientCardNoteService(
         actor,

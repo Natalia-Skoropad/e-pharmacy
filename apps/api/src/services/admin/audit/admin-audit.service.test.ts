@@ -1,15 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import type { LeanAuditLog } from './admin-audit-projection';
-import { normalizeAdminAuditSnapshot } from './admin-audit-normalization';
-
 import {
   buildOwnerAuditScopeFilter,
   buildOwnerAuditVisibilityFilter,
   ownerAuditSectionsForActions,
   redactOwnerAuditLog,
 } from '../../owners/owner-audit-policy';
+
+import {
+  serializeAuditDetails,
+  serializeAuditListItem,
+  type LeanAuditLog,
+} from './admin-audit-projection';
+
+import { snapshotAuditComment } from './comment-audit';
+import { normalizeAdminAuditSnapshot } from './admin-audit-normalization';
 
 //===============================================================
 
@@ -304,4 +310,246 @@ test('owner position logs require immutable matching owner scope and expose only
       'owner'
     )
   );
+});
+
+//===============================================================
+
+test('comment audit rows use one order, correct target, and original author; private text is owner-only', () => {
+  const date = new Date('2026-12-01T10:00:00Z');
+
+  const snapshot = {
+    ...snapshotAuditComment({
+      authorName: 'Original author',
+      createdBy: 'author',
+      createdAt: date,
+      text: 'private note',
+      ownerUserId: 'owner',
+    }),
+  };
+
+  for (const [prefix, section, entityType, field, scopeEntityType] of [
+    ['order.comment', 'orders', 'order', 'orderId', 'pharmacyOwner'],
+    ['client.comment', 'clients', 'clientComment', 'clientId', 'pharmacyOwner'],
+    [
+      'pharmacy.pharmacyComment',
+      'pharmacies',
+      'pharmacyPharmacyComment',
+      'pharmacyId',
+      'pharmacy',
+    ],
+    [
+      'productRequest.pharmacyComment',
+      'productRequests',
+      'productRequestPharmacyComment',
+      'productRequestId',
+      'productRequest',
+    ],
+    [
+      'pharmacy.comment',
+      'pharmacies',
+      'pharmacyAdminComment',
+      'pharmacyId',
+      'pharmacy',
+    ],
+    [
+      'productRequest.comment',
+      'productRequests',
+      'productRequestAdminComment',
+      'productRequestId',
+      'productRequest',
+    ],
+  ] as const) {
+    for (const created of [true, false]) {
+      const metadata = { ...snapshot, [field]: 'target' };
+
+      const log = {
+        _id: 'audit',
+        actorUserId: 'deleter',
+        actorNameSnapshot: 'Deleter',
+        action: `${prefix}.${created ? 'created' : 'deleted'}`,
+        section,
+        entityType,
+        entityId: 'target',
+        entityLabelSnapshot: 'Example',
+        scopeEntityType,
+        scopeEntityId: scopeEntityType === 'pharmacyOwner' ? 'owner' : 'target',
+        before: created ? { exists: false } : metadata,
+        after: created ? metadata : { exists: false },
+        changedFields: Object.keys(metadata),
+        createdAt: date,
+        requestId: 'request',
+      } as unknown as LeanAuditLog;
+
+      const owner = serializeAuditDetails(log, 'owner');
+      const admin = serializeAuditDetails(log);
+
+      assert.deepEqual(owner.changedFields, [
+        'authorName',
+        'createdAt',
+        'createdBy',
+        'ownerUserId',
+        field,
+        'text',
+      ]);
+
+      assert.deepEqual(
+        serializeAuditListItem(log, 'owner').changedFields,
+        owner.changedFields
+      );
+
+      assert.deepEqual(created ? owner.before : owner.after, {});
+
+      const active = created ? owner.after : owner.before;
+
+      assert.equal(active.createdBy, 'author');
+      assert.equal(active.authorName, 'Original author');
+      assert.equal(active.createdAt, date.toISOString());
+      assert.equal(active[field], 'target');
+      assert.equal(active.text, 'private note');
+
+      assert.equal(
+        (created ? admin.after : admin.before).text,
+        prefix === 'pharmacy.comment' || prefix === 'productRequest.comment'
+          ? 'private note'
+          : 'Private comment'
+      );
+
+      assert.equal(log.changedFields.includes('exists'), true);
+    }
+  }
+});
+
+//===============================================================
+
+test('legacy order comment deletion does not invent the original author or text', () => {
+  const log = {
+    _id: 'audit',
+    actorUserId: 'deleter',
+    actorNameSnapshot: 'Deleter',
+    action: 'order.comment.deleted',
+    section: 'orders',
+    entityType: 'order',
+    entityId: 'order',
+    entityLabelSnapshot: 'Order',
+    scopeEntityType: 'pharmacyOwner',
+    scopeEntityId: 'owner',
+    before: { exists: true, commentId: 'comment' },
+    after: { exists: false },
+    changedFields: ['exists', 'commentId'],
+    createdAt: new Date(),
+    requestId: 'request',
+  } as unknown as LeanAuditLog;
+
+  const details = serializeAuditDetails(log, 'owner');
+
+  assert.equal(details.before.authorName, null);
+  assert.equal(details.before.createdBy, null);
+  assert.equal(details.before.createdAt, null);
+  assert.equal(details.before.text, null);
+  assert.equal(details.before.orderId, 'order');
+  assert.equal(details.before.ownerUserId, 'owner');
+});
+
+//===============================================================
+
+test('order rejection reason is a separate reason, not a changed field', () => {
+  const log = {
+    _id: 'audit',
+    actorUserId: 'author',
+    actorNameSnapshot: 'Author',
+    action: 'order.status.changed',
+    section: 'orders',
+    entityType: 'order',
+    entityId: 'order',
+    entityLabelSnapshot: 'Order',
+    before: { orderStatus: 'in_progress' },
+
+    after: {
+      orderStatus: 'rejected',
+      rejectionReason: 'Duplicate order created',
+      rejectedByType: 'client',
+    },
+
+    changedFields: ['orderStatus', 'rejectionReason', 'rejectedByType'],
+    scopeEntityType: 'pharmacyOwner',
+    scopeEntityId: 'owner',
+    createdAt: new Date(),
+    requestId: 'request',
+  } as unknown as LeanAuditLog;
+
+  for (const audience of ['admin', 'owner'] as const) {
+    const visibleLog =
+      audience === 'owner' ? redactOwnerAuditLog(log, 'owner') : log;
+
+    const details = serializeAuditDetails(visibleLog, audience);
+
+    assert.equal(details.after.rejectedByType, 'client');
+    assert.equal(details.reason, 'Duplicate order created');
+    assert.deepEqual(details.changedFields, ['orderStatus']);
+    assert.equal(details.statusAfter, 'rejected');
+  }
+
+  assert.deepEqual(log.changedFields, [
+    'orderStatus',
+    'rejectionReason',
+    'rejectedByType',
+  ]);
+
+  const legacy = serializeAuditDetails({
+    ...log,
+
+    after: {
+      orderStatus: 'rejected',
+      rejectionReason: 'Duplicate order created',
+    },
+
+    changedFields: ['orderStatus', 'rejectionReason'],
+  });
+
+  assert.equal(legacy.after.rejectedByType, undefined);
+  assert.deepEqual(legacy.changedFields, ['orderStatus']);
+});
+
+//===============================================================
+
+test('owner comment uses a single owner row and legacy Admin author IDs keep their value', () => {
+  const log = {
+    _id: 'audit',
+    actorUserId: 'deleter',
+    actorNameSnapshot: 'Deleter',
+    action: 'pharmacyOwner.comment.deleted',
+    section: 'pharmacyOwners',
+    entityType: 'pharmacyOwnerComment',
+    entityId: 'comment',
+    entityLabelSnapshot: 'Comment',
+    scopeEntityType: 'pharmacyOwner',
+    scopeEntityId: 'owner',
+
+    before: {
+      exists: true,
+      createdByAdminUserId: 'original',
+      authorName: 'Original',
+      ownerUserId: 'owner',
+      text: 'Admin text',
+    },
+
+    after: { exists: false },
+    changedFields: ['exists', 'text'],
+    createdAt: new Date(),
+    requestId: 'request',
+  } as unknown as LeanAuditLog;
+
+  const details = serializeAuditDetails(log);
+
+  assert.deepEqual(details.changedFields, [
+    'authorName',
+    'createdAt',
+    'createdBy',
+    'ownerUserId',
+    'text',
+  ]);
+
+  assert.equal(details.before.createdBy, 'original');
+  assert.equal(details.before.ownerUserId, 'owner');
+  assert.equal(details.before.text, 'Admin text');
 });

@@ -45,8 +45,6 @@ import { getProductImageSrc } from '@/lib/products/product-images';
 
 import { useScopedActivityUrl } from '@/hooks/useScopedActivityUrl';
 
-import { OwnedPharmacySearch } from '@/components/pharmacies/OwnedPharmacySearch/OwnedPharmacySearch';
-
 //===================================================================
 
 // Each response is tied to the complete request identity. A late response from
@@ -169,28 +167,31 @@ export function ScopedOwnerActivity({
 
 //===================================================================
 
-function OwnerActivityHistory({
+export function OwnerActivityHistory({
   state,
   onNavigate,
   pharmacyId,
   productRequestId,
+  orderId,
 }: Readonly<{
   state: OwnerActivityUrlState;
   onNavigate: (state: OwnerActivityUrlState) => void;
 }> &
   OwnerActivityScope) {
   const { user } = useAuth();
-  const isScoped = Boolean(pharmacyId || productRequestId);
+  const isScoped = Boolean(pharmacyId || productRequestId || orderId);
   const accountId = user?.id;
 
   const scope = useMemo<OwnerActivityScope>(
     () =>
-      productRequestId
-        ? { productRequestId }
-        : pharmacyId || state.pharmacyId
-          ? { pharmacyId: pharmacyId || state.pharmacyId }
-          : {},
-    [pharmacyId, productRequestId, state.pharmacyId]
+      orderId
+        ? { orderId }
+        : productRequestId
+          ? { productRequestId }
+          : pharmacyId
+            ? { pharmacyId }
+            : {},
+    [pharmacyId, productRequestId, orderId]
   );
 
   const [reload, setReload] = useState(0);
@@ -345,17 +346,6 @@ function OwnerActivityHistory({
       actorType: employeeUserId ? '' : state.actorType,
     });
 
-  const updatePharmacy = (pharmacyId: string) =>
-    navigate({
-      ...state,
-      pharmacyId,
-      section: '',
-      action: '',
-      changeType: '',
-      employeeUserId: '',
-      page: 1,
-    });
-
   const retryList = () => setReload((value) => value + 1);
 
   const openDetails = useCallback(
@@ -367,7 +357,6 @@ function OwnerActivityHistory({
   );
 
   const activeFiltersCount = [
-    state.pharmacyId,
     state.dateFrom || state.dateTo,
     state.action,
     state.changeType,
@@ -383,18 +372,6 @@ function OwnerActivityHistory({
       isScoped={isScoped}
       pharmacyScoped={Boolean(pharmacyId)}
       productRequestScoped={Boolean(productRequestId)}
-      extraSearch={
-        isScoped ? undefined : (
-          <OwnedPharmacySearch
-            id="activity-pharmacy-search"
-            label="Select pharmacy"
-            value={state.pharmacyId}
-            onChange={updatePharmacy}
-            explainStatistics
-            statisticsContext="activity"
-          />
-        )
-      }
       filters={state}
       perPage={state.perPage}
       data={list.data}
@@ -406,11 +383,22 @@ function OwnerActivityHistory({
       actorError={actorResult.error}
       activeFiltersCount={activeFiltersCount}
       availableActions={list.data?.availableActions ?? []}
-      availableSections={list.data?.availableSections ?? []}
+      availableSections={
+        orderId
+          ? ['orders']
+          : [
+              ...new Set([
+                ...(list.data?.availableSections ?? []),
+                ...(!isScoped ? ['orders' as const] : []),
+              ]),
+            ]
+      }
       availableActorTypes={
-        productRequestId || pharmacyId
-          ? ['pharmacyEmployee', 'employee']
-          : ['pharmacyEmployee', 'employee', 'client']
+        orderId
+          ? ['pharmacyEmployee', 'client']
+          : productRequestId || pharmacyId
+            ? ['pharmacyEmployee', 'employee']
+            : ['pharmacyEmployee', 'employee', 'client']
       }
       sectionLabel={ownerActivitySectionLabel}
       selectedAuditId={selectedAuditId}

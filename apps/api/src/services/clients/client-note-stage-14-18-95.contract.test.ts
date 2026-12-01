@@ -31,7 +31,7 @@ test('S14.18.95 real runtime validators recognize both owner-scoped client comme
 
 //===============================================================
 
-test('S14.18.95 append uses canonical audit event and owner scope without client text or pharmacy ID', () => {
+test('S14.18.95 append uses canonical audit event and owner scope with owner-private snapshot and without pharmacy ID', () => {
   const service = read('services/clients/client-note.service.ts');
 
   const activity = service.slice(
@@ -49,7 +49,8 @@ test('S14.18.95 append uses canonical audit event and owner scope without client
   );
 
   assert.match(activity, /scopeEntityId: input\.ownerId/);
-  assert.doesNotMatch(activity, /input\.text|note\.text|^\s*pharmacyId\s*:/m);
+  assert.match(activity, /text: input\.note\.text/);
+  assert.doesNotMatch(activity, /^\s*pharmacyId\s*:/m);
 });
 
 //===============================================================

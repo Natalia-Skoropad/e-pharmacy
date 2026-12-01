@@ -175,7 +175,10 @@ test('S10.9 exact pharmacy audit scope cannot match another pharmacy or an owner
 
   assert.doesNotMatch(scope, /PHARMACY_OWNER/);
 
-  assert.match(history, /filter\.\$and = \[exactPharmacyFilter\]/);
+  assert.match(
+    history,
+    /const constraints = \[exactPharmacyFilter, ownerFilter,[\s\S]*?filter\.\$and = constraints/
+  );
 
   assert.match(
     history,
@@ -199,10 +202,7 @@ test('S10.9 exact pharmacy audit scope cannot match another pharmacy or an owner
     /_id: new Types.ObjectId\(auditLogId\),\s*\.\.\.buildAdminAuditVisibilityFilter\(\)/
   );
 
-  assert.match(
-    actors,
-    /\$match: \{\s*\.\.\.buildAdminAuditVisibilityFilter\(\)/
-  );
+  assert.match(actors, /\$match: \{\s*\.\.\.visibility/);
 
   assert.match(
     filters,
@@ -238,8 +238,17 @@ test('S10.9 preserves legacy audit projection, filtering and paging metadata', (
 
   // Historical Mixed snapshots may contain nested metadata or dates. Keep the
   // audit record immutable and expose only sanitized, parseable read DTOs.
-  assert.match(projection, /before: serializeAuditSnapshot\(log\.before\)/);
-  assert.match(projection, /after: serializeAuditSnapshot\(log\.after\)/);
+  assert.match(
+    projection,
+    /before: serializeAuditSnapshot\(comment\?\.before \?\? log\.before\)/
+  );
+
+  assert.match(
+    projection,
+    /after: serializeAuditSnapshot\(comment\?\.after \?\? log\.after\)/
+  );
+
+  assert.match(projection, /projectCommentAudit\(log, audience\)/);
   assert.match(projection, /Object\.entries\(snapshot\)\.map/);
   assert.match(projection, /Number\.isFinite\(value\)/);
 

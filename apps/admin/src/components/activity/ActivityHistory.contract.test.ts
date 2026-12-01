@@ -76,7 +76,7 @@ test('all Admin activity pages use the unified author search and current actor-t
 
   assert.match(
     historySource,
-    /getAdminAuditActors\(\{ signal: controller.signal, scopeOwnerId \}\)/
+    /getAdminAuditActors\(\{\s*signal: controller.signal,\s*scopeOwnerId,\s*ownerUserId: filters.ownerUserId \|\| undefined,\s*orderId: scopeOrderId\s*\}\)/
   );
 
   assert.match(historySource, /isOptionsLoading=\{areActorsLoading\}/);
@@ -105,7 +105,16 @@ test('all Admin activity pages use the unified author search and current actor-t
 
   assert.ok(employeeUpdater);
   assert.doesNotMatch(employeeUpdater, /actorType:\s*'employee'/);
-  assert.doesNotMatch(historySource, /const updateOwner =/);
+
+  assert.match(
+    historySource,
+    /<PharmacyOwnerSearch[\s\S]*?value=\{filters.ownerUserId\}/
+  );
+
+  assert.match(
+    historySource,
+    /actorUserId: filters.employeeUserId \|\| undefined/
+  );
 });
 
 //===================================================================

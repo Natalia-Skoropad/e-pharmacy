@@ -60,6 +60,7 @@ export type ActivityUrlContext = Readonly<{
   cabinet?: 'Admin' | 'Pharmacy';
   productRequestScoped?: boolean;
   pharmacyScoped?: boolean;
+  orderScoped?: boolean;
 }>;
 
 //===================================================================
@@ -142,6 +143,16 @@ const pharmacyActionSlugs: Partial<Record<AdminAuditAction, string>> = {
 
 //===================================================================
 
+export const ORDER_ACTIVITY_ACTIONS = [
+  'order.created',
+  'order.updated',
+  'order.status.changed',
+  'order.comment.created',
+  'order.comment.deleted',
+] as const satisfies readonly AdminAuditAction[];
+
+//===================================================================
+
 function normalizeActivityFilters(
   state: ActivityUrlState,
   context: ActivityUrlContext
@@ -150,7 +161,9 @@ function normalizeActivityFilters(
     ? 'productRequests'
     : context.pharmacyScoped
       ? 'pharmacies'
-      : undefined;
+      : context.orderScoped
+        ? 'orders'
+        : undefined;
 
   const section =
     scopedSection && state.section !== scopedSection ? '' : state.section;
@@ -161,22 +174,37 @@ function normalizeActivityFilters(
           ...state,
 
           actorType:
-            scopedSection && state.actorType === 'client'
+            (context.orderScoped && state.actorType === 'employee') ||
+            (scopedSection &&
+              !context.orderScoped &&
+              state.actorType === 'client')
               ? ('' as const)
               : state.actorType === 'pharmacyOwner'
                 ? ('pharmacyEmployee' as const)
                 : state.actorType,
 
-          employeeUserId: state.employeeUserId || state.ownerUserId,
-          ownerUserId: '',
+          employeeUserId: state.employeeUserId,
+          ownerUserId: scopedSection ? '' : state.ownerUserId,
         }
       : state;
+
+  if (section === 'orders') {
+    return {
+      ...normalized,
+      section,
+      changeType: '',
+
+      action:
+        ORDER_ACTIVITY_ACTIONS.find((action) => action === state.action) ?? '',
+    };
+  }
 
   if (section !== 'productRequests' && section !== 'pharmacies') {
     if (
       scopedSection ||
       state.action.startsWith('productRequest.') ||
       state.action.startsWith('pharmacy.') ||
+      state.action.startsWith('order.') ||
       state.changeType
     )
       return { ...normalized, section, action: '', changeType: '' };
@@ -305,8 +333,6 @@ export function parseActivityUrl(
     next.dateTo = '';
   }
 
-  if (next.employeeUserId && next.ownerUserId) next.ownerUserId = '';
-
   if (selectedActionSlug !== undefined) {
     const requestAction =
       next.section === 'productRequests'
@@ -351,9 +377,13 @@ export function buildActivityUrl(
     segments.push(`date-to-${state.dateTo}`);
 
   // Both entity sections precede their exact action.
-  if (state.section === 'productRequests' || state.section === 'pharmacies')
+  if (
+    state.section === 'productRequests' ||
+    state.section === 'pharmacies' ||
+    state.section === 'orders'
+  )
     segments.push(
-      `section-${state.section === 'productRequests' ? 'product-requests' : 'pharmacies'}`
+      `section-${state.section === 'productRequests' ? 'product-requests' : state.section}`
     );
 
   if (state.action && ADMIN_AUDIT_ACTIONS.includes(state.action))
@@ -372,6 +402,7 @@ export function buildActivityUrl(
     state.section &&
     state.section !== 'productRequests' &&
     state.section !== 'pharmacies' &&
+    state.section !== 'orders' &&
     ADMIN_AUDIT_SECTIONS.includes(state.section)
   )
     segments.push(
@@ -382,7 +413,8 @@ export function buildActivityUrl(
     segments.push(
       `${unifiedActorSearch ? 'actor' : 'employee'}-id-${state.employeeUserId}`
     );
-  else if (isValidObjectId(state.ownerUserId))
+
+  if (isValidObjectId(state.ownerUserId))
     segments.push(`owner-id-${state.ownerUserId}`);
 
   if (Number.isSafeInteger(state.page) && state.page > 1)

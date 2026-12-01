@@ -43,6 +43,7 @@ import type { UserRole } from '../../types/accounts/user';
 
 import { hasCompleteBankDetails } from '../pharmacies/bank-details';
 import { canTransitionOrderStatus } from './order-status';
+import { appendOrderAudit, snapshotOrder } from './order-audit';
 
 import type {
   ProductDocument,
@@ -65,7 +66,8 @@ import { assertCanEditPharmacyOrder } from './order-access';
 export async function updateOrderDetailsService(
   actor: { id: string; role: UserRole },
   orderId: string,
-  input: UpdateOrderDetailsInput
+  input: UpdateOrderDetailsInput,
+  requestId?: string
 ): Promise<{ order: OrderResponseDto }> {
   const session = await mongoose.startSession();
 
@@ -348,11 +350,24 @@ export async function updateOrderDetailsService(
           : {}),
       };
 
-      return Order.findByIdAndUpdate(orderId, update, {
+      const changedOrder = await Order.findByIdAndUpdate(orderId, update, {
         returnDocument: 'after',
         runValidators: true,
         session,
       }).lean<OrderDocument | null>();
+
+      if (changedOrder)
+        await appendOrderAudit({
+          order: changedOrder,
+          actorUserId: actor.id,
+          action: 'order.updated',
+          before: snapshotOrder(order),
+          after: snapshotOrder(changedOrder),
+          requestId,
+          session,
+        });
+
+      return changedOrder;
     });
 
     if (!updatedOrder) {
@@ -396,7 +411,8 @@ export async function updateOrderDetailsService(
 export async function updateOrderStatusService(
   actor: { id: string; role: UserRole },
   orderId: string,
-  input: UpdateOrderStatusInput
+  input: UpdateOrderStatusInput,
+  requestId?: string
 ): Promise<{ order: OrderResponseDto }> {
   const session = await mongoose.startSession();
 
@@ -498,7 +514,7 @@ export async function updateOrderStatusService(
         if (actor.role === 'client') set.rejectedByType = 'client';
       }
 
-      return Order.findByIdAndUpdate(
+      const changedOrder = await Order.findByIdAndUpdate(
         orderId,
 
         {
@@ -521,6 +537,19 @@ export async function updateOrderStatusService(
 
         { returnDocument: 'after', runValidators: true, session }
       ).lean<OrderDocument | null>();
+
+      if (changedOrder)
+        await appendOrderAudit({
+          order: changedOrder,
+          actorUserId: actor.id,
+          action: 'order.status.changed',
+          before: snapshotOrder(order),
+          after: snapshotOrder(changedOrder),
+          requestId,
+          session,
+        });
+
+      return changedOrder;
     });
 
     if (!updatedOrder) {

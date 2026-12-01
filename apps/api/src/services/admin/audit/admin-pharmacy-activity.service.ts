@@ -4,6 +4,7 @@ import { HTTP_STATUS } from '../../../constants/http/httpStatus';
 import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
 
 import type { AdminAuditListQuery } from '../../../schemas/admin/audit/admin-audit.schema';
+import { httpError } from '../../../utils/http/httpError';
 
 import {
   getAdminAuditLogService,
@@ -11,8 +12,6 @@ import {
 } from './admin-audit-read.service';
 
 import { listAdminAuditActorsService } from './admin-audit-actors.service';
-
-import { httpError } from '../../../utils/http/httpError';
 
 //===============================================================
 

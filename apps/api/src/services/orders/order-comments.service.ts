@@ -12,9 +12,12 @@ import type {
 
 import type { OrderManagerCommentEntity } from '../../types/orders/order';
 import type { UserRole } from '../../types/accounts/user';
-import type { OrderDocument, UserDocument } from './order-shared';
+
+import { snapshotAuditComment } from '../admin/audit/comment-audit';
 
 import { serializeManagerComments } from './order-shared';
+import { appendOrderAudit } from './order-audit';
+import type { OrderDocument, UserDocument } from './order-shared';
 
 import {
   assertCanAccessPharmacyOrder,
@@ -78,6 +81,25 @@ function serializeCreatedManagerComment(
         ...(pictureUrl?.trim() ? { pictureUrl: pictureUrl.trim() } : {}),
       },
     },
+  };
+}
+
+//===============================================================
+
+function orderCommentSnapshot(
+  orderId: string,
+  comment: OrderManagerCommentEntity
+) {
+  return {
+    ...snapshotAuditComment({
+      authorName: comment.authorDisplayName,
+      createdAt: comment.createdAt,
+      createdBy: String(comment.createdBy),
+      text: comment.text,
+    }),
+
+    commentId: String(comment._id),
+    orderId,
   };
 }
 
@@ -150,7 +172,8 @@ export async function getOrderManagerCommentsService(
 export async function createOrderManagerCommentService(
   actor: { id: string; role: UserRole },
   orderId: string,
-  input: CreateOrderManagerCommentInput
+  input: CreateOrderManagerCommentInput,
+  requestId?: string
 ) {
   const session = await mongoose.startSession();
   const normalizedText = input.text.trim();
@@ -213,6 +236,16 @@ export async function createOrderManagerCommentService(
         { session, runValidators: true }
       );
 
+      await appendOrderAudit({
+        order,
+        actorUserId: actor.id,
+        action: 'order.comment.created',
+        before: { exists: false },
+        after: orderCommentSnapshot(orderId, comment),
+        requestId,
+        session,
+      });
+
       resultComment = comment;
     });
 
@@ -240,7 +273,8 @@ export async function createOrderManagerCommentService(
 export async function deleteOrderManagerCommentService(
   actor: { id: string; role: UserRole },
   orderId: string,
-  commentId: string
+  commentId: string,
+  requestId?: string
 ) {
   const session = await mongoose.startSession();
 
@@ -270,6 +304,22 @@ export async function deleteOrderManagerCommentService(
           { session }
         );
 
+        await appendOrderAudit({
+          order,
+          actorUserId: actor.id,
+          action: 'order.comment.deleted',
+
+          before: {
+            ...snapshotAuditComment({ text: order.managerComment }),
+            commentId,
+            orderId,
+          },
+
+          after: { exists: false },
+          requestId,
+          session,
+        });
+
         return;
       }
 
@@ -277,11 +327,11 @@ export async function deleteOrderManagerCommentService(
         throw httpError(HTTP_STATUS.NOT_FOUND, 'Comment was not found');
       }
 
-      const commentExists = (order.managerComments ?? []).some(
+      const comment = (order.managerComments ?? []).find(
         (comment) => comment._id?.toString() === commentId
       );
 
-      if (!commentExists) {
+      if (!comment) {
         throw httpError(HTTP_STATUS.NOT_FOUND, 'Comment was not found');
       }
 
@@ -290,6 +340,16 @@ export async function deleteOrderManagerCommentService(
         { $pull: { managerComments: { _id: new Types.ObjectId(commentId) } } },
         { session }
       );
+
+      await appendOrderAudit({
+        order,
+        actorUserId: actor.id,
+        action: 'order.comment.deleted',
+        before: orderCommentSnapshot(orderId, comment),
+        after: { exists: false },
+        requestId,
+        session,
+      });
     });
 
     return { message: 'Comment deleted successfully.' };

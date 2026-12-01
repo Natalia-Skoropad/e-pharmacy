@@ -7,6 +7,12 @@ import { isApiError } from '@e-pharmacy/api-client/transport';
 import { type RowsPerPageValue } from '@e-pharmacy/ui/forms';
 
 import {
+  ActivityHistoryView,
+  DEFAULT_ACTIVITY_HISTORY_FILTERS,
+  type ActivityHistoryFilters,
+} from '@e-pharmacy/ui/cabinet';
+
+import {
   type AuditNavigation,
   type AdminAuditActor,
   type AdminAuditActorsResponse,
@@ -15,14 +21,11 @@ import {
   type AdminAuditQueryParams,
 } from '@e-pharmacy/validation/audit';
 
-import {
-  ActivityHistoryView,
-  DEFAULT_ACTIVITY_HISTORY_FILTERS,
-  type ActivityHistoryFilters,
-} from '@e-pharmacy/ui/cabinet';
+import { ADMIN_AUDIT_SECTIONS } from '@e-pharmacy/validation/audit';
 
 import {
   getAdminAuditActors,
+  getAdminAuditOwnerOptions,
   getAdminAuditLogDetails,
   getAdminAuditLogs,
 } from '@/lib/api/browser/admin-audit.api';
@@ -59,7 +62,14 @@ import {
 import { buildAdminPharmacyDetailUrl } from '@/lib/pharmacies/admin-pharmacy-url';
 import { getProductRequestImageSrc } from '@/lib/product-requests/product-request-images';
 
+import { canAdmin } from '@/lib/permissions/can-admin';
+import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
+
 import { ADMIN_ROUTES } from '@/lib/routes';
+
+import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
+
+import { PharmacyOwnerSearch } from '@/components/pharmacy-owners/PharmacyOwnerSearch/PharmacyOwnerSearch';
 
 //===================================================================
 
@@ -119,19 +129,28 @@ export function ActivityHistory({
   scopeOwnerId,
   scopePharmacyId,
   scopeRequestId,
+  scopeOrderId,
 }: Readonly<{
   initialState?: ActivityUrlState;
   scopeOwnerId?: string;
   scopePharmacyId?: string;
   scopeRequestId?: string;
+  scopeOrderId?: string;
 }>) {
   const router = useRouter();
+  const { access } = useAdminAuthorization();
+  const canViewOrders = canAdmin(access, ADMIN_PERMISSIONS.orders.view);
+
+  const isScoped = Boolean(
+    scopeOwnerId || scopePharmacyId || scopeRequestId || scopeOrderId
+  );
 
   const initialStateKey = JSON.stringify({
     initialState,
     scopeOwnerId,
     scopePharmacyId,
     scopeRequestId,
+    scopeOrderId,
   });
 
   const [syncedInitialStateKey, setSyncedInitialStateKey] =
@@ -148,8 +167,8 @@ export function ActivityHistory({
           ? ''
           : initialState.actorType,
 
-    employeeUserId: initialState.employeeUserId || initialState.ownerUserId,
-    ownerUserId: '',
+    employeeUserId: initialState.employeeUserId,
+    ownerUserId: isScoped ? '' : initialState.ownerUserId,
   };
 
   const [filters, setFilters] =
@@ -170,6 +189,8 @@ export function ActivityHistory({
     scopeOwnerId,
     scopePharmacyId,
     scopeRequestId,
+    scopeOrderId,
+    filters.ownerUserId,
     reloadVersion,
   ]);
 
@@ -241,19 +262,22 @@ export function ActivityHistory({
       true,
 
       Boolean(scopeRequestId),
-      Boolean(scopePharmacyId)
+      Boolean(scopePharmacyId),
+      Boolean(scopeOrderId)
     );
 
     const filterSuffix = globalUrl.slice(ADMIN_ROUTES.SETTINGS_ACTIVITY.length);
 
     router.replace(
-      scopeRequestId
-        ? `/admin/product-requests/${scopeRequestId}/activity${filterSuffix}`
-        : scopePharmacyId
-          ? `${buildAdminPharmacyDetailUrl(scopePharmacyId, 'activity')}${filterSuffix}`
-          : scopeOwnerId
-            ? `/admin/pharmacy-owners/${scopeOwnerId}/activity${filterSuffix}`
-            : globalUrl,
+      scopeOrderId
+        ? `/admin/orders/${scopeOrderId}/history${filterSuffix}`
+        : scopeRequestId
+          ? `/admin/product-requests/${scopeRequestId}/activity${filterSuffix}`
+          : scopePharmacyId
+            ? `${buildAdminPharmacyDetailUrl(scopePharmacyId, 'activity')}${filterSuffix}`
+            : scopeOwnerId
+              ? `/admin/pharmacy-owners/${scopeOwnerId}/activity${filterSuffix}`
+              : globalUrl,
       { scroll: false }
     );
   };
@@ -270,7 +294,12 @@ export function ActivityHistory({
           ? getAdminPharmacyActivityActors(scopePharmacyId, {
               signal: controller.signal,
             })
-          : getAdminAuditActors({ signal: controller.signal, scopeOwnerId })
+          : getAdminAuditActors({
+              signal: controller.signal,
+              scopeOwnerId,
+              ownerUserId: filters.ownerUserId || undefined,
+              orderId: scopeOrderId,
+            })
     )
       .then((response) => {
         if (!controller.signal.aborted)
@@ -296,7 +325,14 @@ export function ActivityHistory({
       });
 
     return () => controller.abort();
-  }, [scopeOwnerId, scopePharmacyId, scopeRequestId, actorScopeKey]);
+  }, [
+    scopeOwnerId,
+    scopePharmacyId,
+    scopeRequestId,
+    scopeOrderId,
+    filters.ownerUserId,
+    actorScopeKey,
+  ]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -324,9 +360,15 @@ export function ActivityHistory({
 
       ...(filters.actorType ? { actorType: filters.actorType } : {}),
 
-      ...(filters.employeeUserId || filters.ownerUserId
-        ? { actorUserId: filters.employeeUserId || filters.ownerUserId }
+      ...(filters.employeeUserId
+        ? { actorUserId: filters.employeeUserId }
         : {}),
+
+      ...(filters.ownerUserId && !isScoped
+        ? { ownerUserId: filters.ownerUserId }
+        : {}),
+
+      ...(scopeOrderId ? { orderId: scopeOrderId } : {}),
 
       ...(scopeOwnerId
         ? { scopeEntityType: 'pharmacyOwner', scopeEntityId: scopeOwnerId }
@@ -368,6 +410,8 @@ export function ActivityHistory({
     scopeOwnerId,
     scopePharmacyId,
     scopeRequestId,
+    scopeOrderId,
+    isScoped,
   ]);
 
   useEffect(() => {
@@ -385,6 +429,7 @@ export function ActivityHistory({
               signal: controller.signal,
             })
           : getAdminAuditLogDetails(selectedAuditId, {
+              orderId: scopeOrderId,
               signal: controller.signal,
             })
     )
@@ -415,7 +460,13 @@ export function ActivityHistory({
       });
 
     return () => controller.abort();
-  }, [detailsReloadVersion, selectedAuditId, scopePharmacyId, scopeRequestId]);
+  }, [
+    detailsReloadVersion,
+    selectedAuditId,
+    scopePharmacyId,
+    scopeRequestId,
+    scopeOrderId,
+  ]);
 
   useEffect(() => {
     const page = details ? getAdminAuditPageLocation(details) : null;
@@ -605,10 +656,21 @@ export function ActivityHistory({
     updateFilters({
       ...filters,
       employeeUserId,
-      ownerUserId: '',
       actorType: employeeUserId ? '' : filters.actorType,
     });
   };
+
+  const loadOwnerOptions = useCallback(
+    (
+      params: Readonly<{ search?: string; limit?: number; page?: number }>,
+      options?: Readonly<{ signal?: AbortSignal }>
+    ) =>
+      getAdminAuditOwnerOptions(
+        { ...params, actorUserId: filters.employeeUserId || undefined },
+        options
+      ),
+    [filters.employeeUserId]
+  );
 
   const updatePerPage = (value: RowsPerPageValue) => {
     beginListRefresh();
@@ -634,13 +696,27 @@ export function ActivityHistory({
     <ActivityHistoryView
       navigation={auditNavigation}
       cabinetLabel="Admin"
-      isScoped={Boolean(scopeOwnerId || scopePharmacyId || scopeRequestId)}
+      isScoped={isScoped}
+      extraSearch={
+        !isScoped ? (
+          <PharmacyOwnerSearch
+            key={filters.employeeUserId}
+            value={filters.ownerUserId}
+            onChange={(ownerUserId) =>
+              updateFilters({ ...filters, ownerUserId })
+            }
+            loadOptions={loadOwnerOptions}
+          />
+        ) : undefined
+      }
       pharmacyScoped={Boolean(scopePharmacyId)}
       productRequestScoped={Boolean(scopeRequestId)}
       availableActorTypes={
-        scopeRequestId || scopePharmacyId || scopeOwnerId
-          ? ['pharmacyEmployee', 'employee']
-          : ['pharmacyEmployee', 'employee', 'client']
+        scopeOrderId
+          ? ['pharmacyEmployee', 'client']
+          : scopeRequestId || scopePharmacyId || scopeOwnerId
+            ? ['pharmacyEmployee', 'employee']
+            : ['pharmacyEmployee', 'employee', 'client']
       }
       filters={filters}
       perPage={perPage}
@@ -658,9 +734,15 @@ export function ActivityHistory({
           : undefined
       }
       availableSections={
-        scopeOwnerId || scopePharmacyId || scopeRequestId || filters.ownerUserId
-          ? data?.availableSections
-          : undefined
+        scopeOrderId
+          ? ['orders']
+          : isScoped
+            ? data?.availableSections
+            : ADMIN_AUDIT_SECTIONS.filter(
+                (section) =>
+                  section !== 'profile' &&
+                  (canViewOrders || section !== 'orders')
+              )
       }
       selectedAuditId={selectedAuditId}
       details={details}

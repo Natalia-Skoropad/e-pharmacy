@@ -32,6 +32,8 @@ import type { OrderResponseDto } from '../../types/orders/order';
 import type { UserRole } from '../../types/accounts/user';
 import { hasCompleteBankDetails } from '../pharmacies/bank-details';
 
+import { appendOrderAudit, snapshotOrder } from './order-audit';
+
 import type {
   ProductDocument,
   ProductOfferDocument,
@@ -110,7 +112,8 @@ async function findManagerOrderReplay(
 
 export async function createManagerOrderService(
   actor: { id: string; role: UserRole },
-  input: CreateManagerOrderInput
+  input: CreateManagerOrderInput,
+  requestId?: string
 ): Promise<{ order: OrderResponseDto }> {
   if (actor.role !== USER_ROLES.PHARMACY) {
     throw httpError(
@@ -375,11 +378,23 @@ export async function createManagerOrderService(
         { session }
       );
 
+      const createdOrder = order.toObject() as OrderDocument;
+
+      await appendOrderAudit({
+        order: createdOrder,
+        actorUserId: actor.id,
+        action: 'order.created',
+        before: {},
+        after: snapshotOrder(createdOrder),
+        requestId,
+        session,
+      });
+
       return {
         kind: 'created' as const,
 
         created: {
-          order: order.toObject() as OrderDocument,
+          order: createdOrder,
           client,
         },
       };

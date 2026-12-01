@@ -14,6 +14,8 @@ import {
   type AdminAuditQueryParams,
 } from '@e-pharmacy/validation/audit';
 
+import { parseAdminPharmacyOwnerOptionsResponse } from '@/lib/pharmacy-owners/admin-pharmacy-owner';
+
 import { adminApiRoutes as ADMIN_API_ROUTES } from '@/lib/api/routes/admin-api-routes';
 
 //===================================================================
@@ -34,10 +36,17 @@ export async function getAdminAuditLogs(
 //===================================================================
 
 export async function getAdminAuditActors(
-  options?: Readonly<{ signal?: AbortSignal; scopeOwnerId?: string }>
+  options?: Readonly<{
+    signal?: AbortSignal;
+    scopeOwnerId?: string;
+    ownerUserId?: string;
+    orderId?: string;
+  }>
 ): Promise<AdminAuditActorsResponse> {
   const path = appendQueryParams(ADMIN_API_ROUTES.audit.actors, {
     scopeOwnerId: options?.scopeOwnerId,
+    ownerUserId: options?.ownerUserId,
+    orderId: options?.orderId,
   });
 
   return parseApiResponseData(
@@ -51,13 +60,39 @@ export async function getAdminAuditActors(
 
 export async function getAdminAuditLogDetails(
   auditLogId: string,
-  options?: Readonly<{ signal?: AbortSignal }>
+  options?: Readonly<{ signal?: AbortSignal; orderId?: string }>
 ): Promise<AdminAuditDetailsResponse> {
-  const path = ADMIN_API_ROUTES.audit.details(auditLogId);
+  const path = appendQueryParams(ADMIN_API_ROUTES.audit.details(auditLogId), {
+    orderId: options?.orderId,
+  });
 
   return parseApiResponseData(
     await localApiRequest(path, { signal: options?.signal }),
     parseAdminAuditDetailsResponse,
+    { url: path, method: 'GET' }
+  );
+}
+
+//===================================================================
+
+export async function getAdminAuditOwnerOptions(
+  params: Readonly<{
+    actorUserId?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }>,
+
+  options?: Readonly<{ signal?: AbortSignal }>
+) {
+  const path = appendQueryParams(ADMIN_API_ROUTES.audit.actors, {
+    ...params,
+    ownerOptions: 'true',
+  });
+
+  return parseApiResponseData(
+    await localApiRequest(path, { signal: options?.signal }),
+    parseAdminPharmacyOwnerOptionsResponse,
     { url: path, method: 'GET' }
   );
 }

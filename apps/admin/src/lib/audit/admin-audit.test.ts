@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   parseAdminAuditActorsResponse,
   getAdminAuditActorTypeLabel,
+  getAuditOrderRejectionSource,
   parseAdminAuditDetailsResponse,
   parseAdminAuditListResponse,
 } from '@e-pharmacy/validation/audit';
@@ -752,4 +753,31 @@ test('comment labels match across cabinets without merging event identities', ()
     getAdminAuditActionLabel('pharmacy.pharmacyComment.deleted'),
     'Pharmacy comment deleted'
   );
+});
+
+//===================================================================
+
+// Rejection provenance is historical metadata, not a new status.
+test('order rejection source prefers the snapshot and only known legacy actor roles', () => {
+  assert.equal(
+    getAuditOrderRejectionSource('client', 'pharmacyOwner'),
+    'client'
+  );
+
+  assert.equal(getAuditOrderRejectionSource('manager', 'client'), 'manager');
+  assert.equal(getAuditOrderRejectionSource(undefined, 'client'), 'client');
+
+  assert.equal(
+    getAuditOrderRejectionSource(undefined, 'pharmacyOwner'),
+    'manager'
+  );
+
+  assert.equal(
+    getAuditOrderRejectionSource(undefined, 'pharmacyEmployee'),
+    'manager'
+  );
+
+  assert.equal(getAuditOrderRejectionSource(undefined, 'employee'), undefined);
+  assert.equal(getAuditOrderRejectionSource(undefined), undefined);
+  assert.equal(getAuditOrderRejectionSource('unknown', 'client'), undefined);
 });

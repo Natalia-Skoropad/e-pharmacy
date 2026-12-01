@@ -50,7 +50,12 @@ export async function checkoutOrder(
   res: ValidatedResponse<CheckoutOrderInput>
 ): Promise<void> {
   const { body } = res.locals.validated;
-  const data = await checkoutOrderService(req.user?.id ?? '', body);
+
+  const data = await checkoutOrderService(
+    req.user?.id ?? '',
+    body,
+    res.locals.requestId
+  );
 
   sendSuccessResponse({ res, statusCode: HTTP_STATUS.CREATED, data });
 }
@@ -68,7 +73,8 @@ export async function createManagerOrder(
 
   const data = await createManagerOrderService(
     { id: user.id, role: user.role },
-    body
+    body,
+    res.locals.requestId
   );
 
   sendSuccessResponse({ res, statusCode: HTTP_STATUS.CREATED, data });
@@ -176,7 +182,8 @@ export async function createOrderManagerComment(
     { id: user.id, role: user.role },
 
     params.orderId,
-    body
+    body,
+    res.locals.requestId
   );
 
   sendSuccessResponse({ res, statusCode: HTTP_STATUS.CREATED, data });
@@ -197,7 +204,8 @@ export async function deleteOrderManagerComment(
     { id: user.id, role: user.role },
 
     orderId,
-    commentId
+    commentId,
+    res.locals.requestId
   );
 
   sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
@@ -218,7 +226,8 @@ export async function updateOrderDetails(
     { id: user.id, role: user.role },
 
     params.orderId,
-    body
+    body,
+    res.locals.requestId
   );
 
   sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
@@ -239,7 +248,8 @@ export async function updateOrderStatus(
     { id: user.id, role: user.role },
 
     params.orderId,
-    body
+    body,
+    res.locals.requestId
   );
 
   sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
@@ -274,7 +284,8 @@ export async function cancelClientOrder(
         body.reasonCode === 'other' ? (body.otherReason ?? '') : reason.label,
 
       rejectionReasonCode: body.reasonCode,
-    }
+    },
+    res.locals.requestId
   );
 
   sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });

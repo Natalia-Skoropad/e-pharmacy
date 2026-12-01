@@ -81,8 +81,9 @@ export const adminAuditListQuerySchema = z
       .optional(),
 
     actorUserId: mongoIdSchema.optional(),
+    ownerUserId: mongoIdSchema.optional(),
+    orderId: mongoIdSchema.optional(),
     actorType: auditActorTypeSchema.optional(),
-
     scopeEntityType: auditEntityTypeSchema.optional(),
 
     scopeEntityId: z
@@ -122,7 +123,24 @@ export const adminAuditListQuerySchema = z
 
 export const adminAuditActorsQuerySchema = z.object({
   scopeOwnerId: mongoIdSchema.optional(),
+  ownerUserId: mongoIdSchema.optional(),
+  orderId: mongoIdSchema.optional(),
+  actorUserId: mongoIdSchema.optional(),
+  ownerOptions: z.literal('true').optional(),
+  search: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
 });
+
+//===============================================================
+
+export const adminAuditDetailsQuerySchema = z.object({
+  orderId: mongoIdSchema.optional(),
+});
+
+export type AdminAuditDetailsQuery = z.infer<
+  typeof adminAuditDetailsQuerySchema
+>;
 
 export type AdminAuditActorsQuery = z.infer<typeof adminAuditActorsQuerySchema>;
 

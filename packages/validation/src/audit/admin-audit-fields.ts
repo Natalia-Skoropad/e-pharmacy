@@ -15,6 +15,9 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   categoryId: 'Product category ID',
   cancelledBy: 'Cancellation source',
   productRequestId: 'Product request ID',
+  orderId: 'Order ID',
+  pharmacyId: 'Pharmacy ID',
+  clientId: 'Client ID',
   documentList: 'Pharmacy documents',
   reviewState: 'Review status',
   reviewFeedback: 'Administrator feedback',
@@ -47,6 +50,10 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   type: 'File type',
   status: 'Status',
   orderStatus: 'Status',
+  orderProducts: 'Order products',
+  deliveryMethod: 'Delivery method',
+  paymentMethod: 'Payment method',
+  orderComment: 'Comment',
   unitPrice: 'Unit price (₴)',
   quantity: 'Quantity',
   productName: 'Product',
@@ -71,6 +78,8 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
 //===================================================================
 
 export function getAdminAuditFieldLabel(field: string): string {
+  if (/^orderProducts(?:\.\d+)?$/.test(field)) return 'Order products';
+
   const known = FIELD_LABELS[field];
 
   if (known) return known;
@@ -112,6 +121,9 @@ export function getAdminAuditChangedFieldLabel(
   field: string,
   entityType: string
 ): string {
+  if (entityType === 'order' && /^orderProducts(?:\.\d+)?$/.test(field))
+    return 'Order products';
+
   if (entityType === 'pharmacy') {
     const pharmacyDataFields: Record<string, string> = {
       name: 'Pharmacy name (Pharmacy data)',

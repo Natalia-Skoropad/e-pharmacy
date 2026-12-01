@@ -5,6 +5,7 @@ import mongoose, { Types } from 'mongoose';
 
 import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
 
+import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 import { Order } from '../../models/orders/order.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { Product } from '../../models/catalog/product.model';
@@ -13,8 +14,10 @@ import { User } from '../../models/accounts/user.model';
 
 import type { HttpError } from '../../types/http/errors';
 
+import { getAdminAuditLogService } from '../admin/audit/admin-audit-read.service';
+import { getOwnerAuditLogService } from '../owners/owner-audit-read.service';
+
 import { getTestProductCategoryId } from '../catalog/__tests__/product-category-test.helper';
-import { createManagerOrderService } from './order-manager-orders.service';
 
 import {
   createOrderManagerCommentService,
@@ -23,6 +26,7 @@ import {
 } from './order-comments.service';
 
 import { getOrderByIdService } from './order-query.service';
+import { createManagerOrderService } from './order-manager-orders.service';
 
 import {
   updateOrderDetailsService,
@@ -341,6 +345,85 @@ test(
         400
       );
 
+      const createdAudits = await AdminAuditLog.find({
+        action: 'order.comment.created',
+        entityId: created.order.id,
+        'after.commentId': firstComment.comment.id,
+      }).lean();
+
+      assert.equal(createdAudits.length, 1);
+
+      const firstAudit = createdAudits[0]!;
+
+      const creation = await getOwnerAuditLogService(
+        String(ownerA),
+        String(firstAudit._id),
+        { orderId: created.order.id }
+      );
+
+      assert.equal(creation.after.authorName, 'Tenant Owner Original');
+      assert.equal(creation.after.createdBy, String(ownerA));
+      assert.equal(creation.after.createdAt, firstComment.comment.createdAt);
+      assert.equal(creation.after.text, 'Owner idempotent comment');
+
+      assert.deepEqual(creation.changedFields, [
+        'authorName',
+        'createdAt',
+        'createdBy',
+        'ownerUserId',
+        'orderId',
+        'text',
+      ]);
+
+      assert.equal(
+        (await getAdminAuditLogService(String(firstAudit._id))).after.text,
+        'Private comment'
+      );
+
+      await expectHttpStatus(
+        () =>
+          getOwnerAuditLogService(String(ownerB), String(firstAudit._id), {}),
+        404
+      );
+
+      const second = await createOrderManagerCommentService(
+        ownerActor,
+        created.order.id,
+        {
+          text: 'Private deletion snapshot',
+          clientRequestId: '0819324c-51ce-4e3c-9d82-5ffebed034a1',
+        }
+      );
+
+      await deleteOrderManagerCommentService(
+        ownerActor,
+        created.order.id,
+        second.comment.id
+      );
+
+      const deletionLog = await AdminAuditLog.findOne({
+        action: 'order.comment.deleted',
+        entityId: created.order.id,
+        'before.commentId': second.comment.id,
+      }).lean();
+
+      assert.ok(deletionLog);
+
+      const deletion = await getOwnerAuditLogService(
+        String(ownerA),
+        String(deletionLog._id),
+        { orderId: created.order.id }
+      );
+
+      assert.equal(deletion.before.authorName, 'Tenant Owner Renamed');
+      assert.equal(deletion.before.text, 'Private deletion snapshot');
+      assert.deepEqual(deletion.after, {});
+
+      assert.equal(
+        (await getAdminAuditLogService(String(deletionLog._id))).before.text,
+        'Private comment'
+      );
+
       // The immutable author snapshot survives deleting the account.
       await User.deleteOne({ _id: ownerA });
 
@@ -354,6 +437,11 @@ test(
       );
     } finally {
       await Promise.all([
+        AdminAuditLog.deleteMany({
+          entityType: 'order',
+          pharmacyId: { $in: [String(pharmacyA), String(pharmacyB)] },
+        }),
+
         Order.deleteMany({ pharmacyId: { $in: [pharmacyA, pharmacyB] } }),
         ProductOffer.deleteOne({ _id: offerId }),
         Product.deleteOne({ _id: productId }),

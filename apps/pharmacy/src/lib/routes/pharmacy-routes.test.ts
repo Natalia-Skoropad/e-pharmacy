@@ -202,10 +202,10 @@ test('new order URL is explicitly bound to the chosen pharmacy', () => {
 //===================================================================
 
 // Owner activity retains only supported URL filters and never accepts an owner ID.
-test('owner activity filters round-trip without exposing an owner selector', () => {
+test('owner activity filters round-trip without an owner or pharmacy selector', () => {
   const state = {
     ...DEFAULT_OWNER_ACTIVITY_URL_STATE,
-    pharmacyId: ENTITY_IDS.request,
+    pharmacyId: '',
     section: 'pharmacies' as const,
     action: 'pharmacy.status.changed' as const,
     dateFrom: '2026-11-01',
@@ -219,7 +219,7 @@ test('owner activity filters round-trip without exposing an owner selector', () 
 
   assert.equal(
     path,
-    `/pharmacy/settings/activity/pharmacy-id-${ENTITY_IDS.request}/date-from-2026-11-01/date-to-2026-11-28/section-pharmacies/change-type-pharmacy-status-changed/changed-by-admin-employee/page-2/per-page-50`
+    `/pharmacy/settings/activity/date-from-2026-11-01/date-to-2026-11-28/section-pharmacies/change-type-pharmacy-status-changed/changed-by-admin-employee/page-2/per-page-50`
   );
 
   assert.deepEqual(parseOwnerActivityUrl(path.split('/').slice(4)), state);
@@ -384,7 +384,7 @@ test('scoped history URL keeps fixed entity, excludes owner/pharmacy selectors, 
       `owner-id-${ENTITY_IDS.client}`,
       `pharmacy-id-${ENTITY_IDS.request}`,
       `employee-id-${ENTITY_IDS.client}`,
-      'change-type-order-product-removed',
+      'change-type-order-updated',
       'section-orders',
       'date-from-2026-11-01',
       'page-2',
@@ -395,7 +395,7 @@ test('scoped history URL keeps fixed entity, excludes owner/pharmacy selectors, 
 
   assert.equal(state.pharmacyId, '');
   assert.equal(state.ownerUserId, '');
-  assert.equal(state.action, 'order.product.removed');
+  assert.equal(state.action, 'order.updated');
 
   const canonical = buildScopedActivityUrl(state, orderBase, 'orders');
 
@@ -634,5 +634,59 @@ test('Pharmacy activity uses identical exact action URLs in Settings and pharmac
       action: 'productRequest.deleted',
     }),
     '/pharmacy/settings/activity/section-product-requests/change-type-request-deleted'
+  );
+});
+
+//===================================================================
+
+test('all five order actions share the same scoped and global URL contract', () => {
+  const orderBase = `${getPharmacyOrderPath(ENTITY_IDS.order)}/history`;
+
+  for (const action of [
+    'order.created',
+    'order.updated',
+    'order.status.changed',
+    'order.comment.created',
+    'order.comment.deleted',
+  ] as const) {
+    for (const scoped of [false, true]) {
+      const state: OwnerActivityUrlState = {
+        ...DEFAULT_OWNER_ACTIVITY_URL_STATE,
+        section: 'orders',
+        action,
+        actorType: 'client',
+      };
+
+      const base = scoped ? orderBase : PHARMACY_ROUTES.SETTINGS_ACTIVITY;
+
+      const url: string = scoped
+        ? buildScopedActivityUrl(state, base, 'orders')
+        : buildOwnerActivityUrl(state);
+
+      assert.ok(
+        url.includes(
+          `/section-orders/change-type-${action.replaceAll('.', '-')}`
+        )
+      );
+
+      const segments = url.slice(base.length + 1).split('/');
+
+      assert.deepEqual(
+        scoped
+          ? parseScopedActivityUrl(segments, 'orders')
+          : parseOwnerActivityUrl(segments),
+        state
+      );
+    }
+  }
+
+  assert.equal(
+    parseScopedActivityUrl(['changed-by-admin-employee'], 'orders').actorType,
+    ''
+  );
+
+  assert.equal(
+    parseOwnerActivityUrl([`pharmacy-id-${ENTITY_IDS.request}`]).pharmacyId,
+    ''
   );
 });

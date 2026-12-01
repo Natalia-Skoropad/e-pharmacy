@@ -71,6 +71,10 @@ const ACTION_LABELS: Record<AdminAuditAction, string> = {
   'position.created': 'Position created',
   'position.updated': 'Position updated',
   'position.deleted': 'Position deleted',
+  'order.created': 'Order created',
+  'order.updated': 'Order data updated',
+  'order.comment.created': 'Order comment created',
+  'order.comment.deleted': 'Order comment deleted',
   'order.status.changed': 'Order status changed',
   'order.product.added': 'Product added',
   'order.product.removed': 'Product removed',
@@ -116,6 +120,8 @@ const CREATE_ACTIONS: ReadonlySet<AdminAuditAction> = new Set([
   'client.comment.created',
   'productCategory.created',
   'position.created',
+  'order.created',
+  'order.comment.created',
   'order.product.added',
 ]);
 
@@ -133,6 +139,7 @@ const DELETE_ACTIONS: ReadonlySet<AdminAuditAction> = new Set([
   'client.comment.deleted',
   'productCategory.deleted',
   'position.deleted',
+  'order.comment.deleted',
   'order.product.removed',
   'order.quantity.decreased',
 ]);
@@ -155,6 +162,7 @@ const UPDATE_ACTIONS: ReadonlySet<AdminAuditAction> = new Set([
   'adminEmployee.document.replaced',
   'productCategory.updated',
   'position.updated',
+  'order.updated',
   'order.quantity.increased',
 ]);
 
@@ -327,6 +335,28 @@ export function getAuditOrderStatusPresentation(status: string) {
         status as keyof typeof ORDER_STATUS_PRESENTATION
       ]
     : null;
+}
+
+//===================================================================
+
+/** Prefer the recorded rejection source. Legacy status events may use their
+ * actual actor's known role; unknown actors must not receive a guessed badge. */
+export function getAuditOrderRejectionSource(
+  value: AdminAuditValue | undefined,
+  legacyActorType?: AdminAuditActorType
+): 'manager' | 'client' | undefined {
+  if (value === 'manager' || value === 'client') return value;
+  if (value !== undefined && value !== null) return undefined;
+  if (legacyActorType === 'client') return 'client';
+
+  if (
+    legacyActorType === 'pharmacyOwner' ||
+    legacyActorType === 'pharmacyEmployee'
+  ) {
+    return 'manager';
+  }
+
+  return undefined;
 }
 
 //===================================================================

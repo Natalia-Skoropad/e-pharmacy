@@ -88,7 +88,7 @@ test('new client-card comments are owner-scoped; legacy pharmacy notes remain re
 
 //===============================================================
 
-test('create and delete are audited as owner activity without comments or pharmacy IDs', () => {
+test('create and delete are audited as owner activity with private comment snapshots and without pharmacy IDs', () => {
   const service = read('services/clients/client-note.service.ts');
 
   const activity = service.slice(
@@ -107,13 +107,10 @@ test('create and delete are audited as owner activity without comments or pharma
   );
 
   assert.match(activity, /scopeEntityId: input\.ownerId/);
-
-  assert.doesNotMatch(
-    activity,
-    /text:|input\.text|note\.text|pharmacyId: input\.pharmacyId/
-  );
-
-  assert.match(activity, /changedFields: \['exists', 'clientId', 'actorId'\]/);
+  assert.match(activity, /text: input\.note\.text/);
+  assert.match(activity, /snapshotAuditComment/);
+  assert.doesNotMatch(activity, /pharmacyId: input\.pharmacyId/);
+  assert.match(activity, /changedFields: Object\.keys\(snapshot\)/);
 });
 
 //===============================================================

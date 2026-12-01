@@ -81,7 +81,7 @@ test('owner activity uses only owner BFF routes and scopes every details request
 
   assert.doesNotMatch(source, /ADMIN_API_ROUTES|adminApiRoutes|ownerUserId/);
   assert.match(view, /<ActivityHistoryView/);
-  assert.match(view, /statisticsContext="activity"/);
+  assert.doesNotMatch(view, /OwnedPharmacySearch|Select pharmacy/);
 
   assert.match(
     view,
@@ -90,12 +90,12 @@ test('owner activity uses only owner BFF routes and scopes every details request
 
   assert.match(view, /getOwnerAuditActors\(scope, \{ signal \}\)/);
   assert.match(view, /JSON\.stringify\(\[accountId, scope\]\)/);
-  assert.match(view, /extraSearch=\{\s*isScoped \? undefined/);
+  assert.doesNotMatch(view, /extraSearch=/);
   assert.doesNotMatch(view, /showOwnerSearch|employeeActorType|updateOwner=/);
 
   assert.match(
     view,
-    /availableActorTypes=\{\s*productRequestId \|\| pharmacyId\s*\? \['pharmacyEmployee', 'employee'\]\s*:\s*\['pharmacyEmployee', 'employee', 'client'\]\s*\}/
+    /availableActorTypes=\{\s*orderId \? \['pharmacyEmployee', 'client'\]\s*:\s*productRequestId \|\| pharmacyId/
   );
 
   assert.match(view, /productRequestId\s*\?\s*\{ productRequestId \}/);

@@ -17,6 +17,8 @@ import type {
   AdminAuditValue,
 } from '../../../types/admin/audit/admin-audit';
 
+import { projectCommentAudit } from './comment-audit';
+
 //===============================================================
 
 export type LeanAuditLog = {
@@ -65,7 +67,8 @@ function getLegacyAuditSection(
 //===============================================================
 
 export function serializeAuditListItem(
-  log: LeanAuditLog
+  log: LeanAuditLog,
+  audience: 'admin' | 'owner' = 'admin'
 ): AdminAuditListItemDto {
   const action = normalizeStoredAdminAuditAction(log.action);
 
@@ -82,6 +85,7 @@ export function serializeAuditListItem(
 
   const hasStatusChange =
     log.changedFields.includes('status') ||
+    log.changedFields.includes('orderStatus') ||
     ((log.entityType === ADMIN_AUDIT_ENTITY_TYPES.PHARMACY ||
       log.entityType === ADMIN_AUDIT_ENTITY_TYPES.PRODUCT_REQUEST) &&
       log.changedFields.includes('reviewState'));
@@ -97,17 +101,35 @@ export function serializeAuditListItem(
 
   const statusBefore = hasStatusChange
     ? (reviewContext?.previousStatus ??
-      (typeof log.before.status === 'string' ? log.before.status : undefined))
+      (typeof log.before.orderStatus === 'string'
+        ? log.before.orderStatus
+        : typeof log.before.status === 'string'
+          ? log.before.status
+          : undefined))
     : undefined;
 
   const statusAfter = hasStatusChange
     ? (reviewContext?.nextStatus ??
-      (typeof log.after.status === 'string' ? log.after.status : undefined))
+      (typeof log.after.orderStatus === 'string'
+        ? log.after.orderStatus
+        : typeof log.after.status === 'string'
+          ? log.after.status
+          : undefined))
     : undefined;
 
   if (!isAdminAuditSection(section)) {
     throw new TypeError('Stored admin audit section is invalid.');
   }
+
+  const comment = projectCommentAudit(log, audience);
+  const orderStatusChange = action === 'order.status.changed';
+
+  const reason = comment
+    ? undefined
+    : (log.reason ??
+      (orderStatusChange && typeof log.after?.rejectionReason === 'string'
+        ? log.after.rejectionReason
+        : undefined));
 
   return {
     id: String(log._id),
@@ -128,11 +150,17 @@ export function serializeAuditListItem(
 
     ...(log.pharmacyId ? { pharmacyId: log.pharmacyId } : {}),
 
-    changedFields: [...log.changedFields],
+    changedFields:
+      comment?.changedFields ??
+      log.changedFields.filter(
+        (field) =>
+          !orderStatusChange ||
+          (field !== 'rejectionReason' && field !== 'rejectedByType')
+      ),
 
     ...(statusBefore ? { statusBefore } : {}),
     ...(statusAfter ? { statusAfter } : {}),
-    ...(log.reason ? { reason: log.reason } : {}),
+    ...(reason ? { reason } : {}),
 
     requestId: log.requestId,
     createdAt: log.createdAt.toISOString(),
@@ -188,11 +216,15 @@ function serializeAuditSnapshot(
 
 //===============================================================
 
-export function serializeAuditDetails(log: LeanAuditLog): AdminAuditDetailsDto {
-  return {
-    ...serializeAuditListItem(log),
+export function serializeAuditDetails(
+  log: LeanAuditLog,
+  audience: 'admin' | 'owner' = 'admin'
+): AdminAuditDetailsDto {
+  const comment = projectCommentAudit(log, audience);
 
-    before: serializeAuditSnapshot(log.before),
-    after: serializeAuditSnapshot(log.after),
+  return {
+    ...serializeAuditListItem(log, audience),
+    before: serializeAuditSnapshot(comment?.before ?? log.before),
+    after: serializeAuditSnapshot(comment?.after ?? log.after),
   };
 }

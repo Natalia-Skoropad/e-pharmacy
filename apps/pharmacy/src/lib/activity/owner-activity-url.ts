@@ -5,8 +5,6 @@ import {
   type ActivityUrlState,
 } from '@e-pharmacy/validation/audit';
 
-import { isValidObjectId } from '@e-pharmacy/validation/url';
-
 import { PHARMACY_ROUTES } from '@/lib/routes';
 
 //===================================================================
@@ -28,21 +26,11 @@ export function parseOwnerActivityUrl(
 ): OwnerActivityUrlState {
   const filters = parseActivityUrl(segments, { cabinet: 'Pharmacy' });
 
-  let pharmacyId = '';
-
-  for (const segment of segments) {
-    if (segment.startsWith('pharmacy-id-')) {
-      const id = segment.slice('pharmacy-id-'.length);
-
-      if (isValidObjectId(id)) pharmacyId = id.toLowerCase();
-    }
-  }
-
   return {
     ...filters,
 
     ownerUserId: '',
-    pharmacyId,
+    pharmacyId: '',
 
     actorType:
       filters.actorType === 'pharmacyOwner'
@@ -54,13 +42,14 @@ export function parseOwnerActivityUrl(
 //===================================================================
 
 export function buildOwnerActivityUrl(state: OwnerActivityUrlState): string {
-  const basePath = isValidObjectId(state.pharmacyId)
-    ? `${PHARMACY_ROUTES.SETTINGS_ACTIVITY}/pharmacy-id-${state.pharmacyId.toLowerCase()}`
-    : PHARMACY_ROUTES.SETTINGS_ACTIVITY;
-
-  return buildActivityUrl({ ...state, ownerUserId: '' }, basePath, true, {
-    cabinet: 'Pharmacy',
-  });
+  return buildActivityUrl(
+    { ...state, ownerUserId: '' },
+    PHARMACY_ROUTES.SETTINGS_ACTIVITY,
+    true,
+    {
+      cabinet: 'Pharmacy',
+    }
+  );
 }
 
 //===================================================================
@@ -95,7 +84,8 @@ function normalizeScopedActivityState(
     changeType: section === 'orders' ? '' : state.changeType,
 
     actorType:
-      section === 'orders' || state.actorType === 'client'
+      (section === 'orders' && state.actorType === 'employee') ||
+      (section !== 'orders' && state.actorType === 'client')
         ? ''
         : state.actorType === 'pharmacyOwner'
           ? 'pharmacyEmployee'
@@ -114,6 +104,7 @@ export function parseScopedActivityUrl(
       cabinet: 'Pharmacy',
       productRequestScoped: section === 'productRequests',
       pharmacyScoped: section === 'pharmacies',
+      orderScoped: section === 'orders',
     }),
 
     section
@@ -136,6 +127,7 @@ export function buildScopedActivityUrl(
       cabinet: 'Pharmacy',
       productRequestScoped: section === 'productRequests',
       pharmacyScoped: section === 'pharmacies',
+      orderScoped: section === 'orders',
     }
   );
 }

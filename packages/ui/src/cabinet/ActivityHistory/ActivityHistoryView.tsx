@@ -440,7 +440,7 @@ export function ActivityHistoryView({
                     {
                       title: 'Find the records you need',
                       description: extraSearch
-                        ? 'Search by author or select a pharmacy, then narrow the history by actor type, date, change type, or section.'
+                        ? 'Search by author or select a pharmacy owner, then narrow the history by actor type, date, change type, or section.'
                         : 'Search by author, then narrow the history by actor type, date, change type, or section.',
                       icon: <ListFilter size={17} aria-hidden="true" />,
                     },
@@ -483,7 +483,7 @@ export function ActivityHistoryView({
                 ]}
               />
             }
-            value={filters.employeeUserId || filters.ownerUserId}
+            value={filters.employeeUserId}
             options={historicalActorOptions ?? changedByOptions}
             placeholder={
               historicalActorOptions
@@ -493,7 +493,7 @@ export function ActivityHistoryView({
                   : 'Name, ID, or role'
             }
             emptyMessage="No authors found"
-            isActive={Boolean(filters.employeeUserId || filters.ownerUserId)}
+            isActive={Boolean(filters.employeeUserId)}
             isLoading={areActorsLoading}
             isOptionsLoading={areActorsLoading}
             loadMoreError={actorError ?? undefined}

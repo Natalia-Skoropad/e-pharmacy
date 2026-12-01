@@ -8,6 +8,8 @@ import test from 'node:test';
 const sourceRoot = resolve(process.cwd(), 'src');
 const read = (file: string) => readFileSync(resolve(sourceRoot, file), 'utf8');
 
+//===================================================================
+
 const orderModuleNames = [
   'order-access',
   'order-checkout.service',
@@ -19,6 +21,8 @@ const orderModuleNames = [
   'order-shared',
   'order-status',
 ] as const;
+
+//===================================================================
 
 const modules = new Map<string, string>(
   orderModuleNames.map((name): [string, string] => [
@@ -179,4 +183,46 @@ test('order comment responses include author photos without exposing unrelated u
   assert.match(comments, /authorPictures\.get\(comment\.author\.userId\)/);
   assert.match(comments, /\.\.\.\(pictureUrl \? \{ pictureUrl \} : \{\}\)/);
   assert.match(pharmacy, /\.select\('_id pictureUrl'\)/);
+});
+
+//===================================================================
+
+// Order mutations and their immutable audit records share the transaction.
+test('order audit records cover the five canonical operations and retain tenant scope', () => {
+  const audit = read('services/orders/order-audit.ts');
+
+  assert.match(audit, /scopeEntityType: 'pharmacyOwner'/);
+  assert.match(audit, /scopeEntityId: String\(pharmacy.ownerId\)/);
+  assert.match(audit, /pharmacyId: String\(input.order.pharmacyId\)/);
+  assert.match(audit, /session: input.session/);
+  assert.match(audit, /if \(!changedFields.length\) return/);
+  assert.match(audit, /rejectedByType: order\.rejectedByType/);
+
+  const comments = modules.get('order-comments.service')!;
+
+  assert.match(comments, /after: orderCommentSnapshot\(orderId, comment\)/);
+  assert.match(comments, /before: orderCommentSnapshot\(orderId, comment\)/);
+  assert.match(comments, /text: comment\.text/);
+
+  for (const field of [
+    'orderProducts',
+    'deliveryMethod',
+    'paymentMethod',
+    'orderStatus',
+  ])
+    assert.ok(audit.includes(field));
+
+  for (const [name, action] of [
+    ['order-checkout.service', 'order.created'],
+    ['order-manager-orders.service', 'order.created'],
+    ['order-mutations.service', 'order.updated'],
+    ['order-mutations.service', 'order.status.changed'],
+    ['order-comments.service', 'order.comment.created'],
+    ['order-comments.service', 'order.comment.deleted'],
+  ]) {
+    const source = modules.get(name)!;
+
+    assert.ok(source.includes(`action: '${action}'`));
+    assert.match(source, /appendOrderAudit\([\s\S]*?session\s*,?\s*\}\)/);
+  }
 });

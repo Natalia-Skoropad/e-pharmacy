@@ -175,6 +175,7 @@ import {
 import {
   adminAuditListQuerySchema,
   adminAuditActorsQuerySchema,
+  adminAuditDetailsQuerySchema,
   adminAuditLogParamsSchema,
   adminAuditPhotoParamsSchema,
   adminPharmacyAuditPhotoParamsSchema,
@@ -398,7 +399,12 @@ adminRoutes.get(
 adminRoutes.get(
   '/audit/:auditLogId',
   requireAdminPermission(ADMIN_PERMISSIONS.audit.view),
-  validate({ params: adminAuditLogParamsSchema }),
+
+  validate({
+    params: adminAuditLogParamsSchema,
+    query: adminAuditDetailsQuerySchema,
+  }),
+
   ctrlWrapper(getAdminAuditLogDetails)
 );
 

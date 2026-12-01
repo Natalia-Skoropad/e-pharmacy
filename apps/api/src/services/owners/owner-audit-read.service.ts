@@ -12,6 +12,8 @@ import {
 import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 import { User } from '../../models/accounts/user.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
+import { Order } from '../../models/orders/order.model';
+import { PharmacyNote } from '../../models/pharmacies/pharmacyNote.model';
 import { ProductRequest } from '../../models/catalog/productRequest.model';
 
 import type {
@@ -22,6 +24,7 @@ import type {
 import { sharedPictureUrlSchema } from '../../schemas/shared/shared-validation.schema';
 
 import { httpError } from '../../utils/http/httpError';
+import type { OrderManagerCommentEntity } from '../../types/orders/order';
 
 import {
   buildPharmacyAuditScopeFilter,
@@ -35,7 +38,10 @@ import {
   type LeanAuditLog,
 } from '../admin/audit/admin-audit-projection';
 
+import { snapshotAuditComment } from '../admin/audit/comment-audit';
 import { resolveProductRequestAuditCategoryNames } from '../admin/audit/admin-audit-product-request-category';
+
+import { requirePharmacyCapability } from '../pharmacies/pharmacy-membership.service';
 
 import {
   buildOwnerAuditScopeFilter,
@@ -73,6 +79,38 @@ async function authorizedScope(userId: string, query: OwnerAuditScopeQuery) {
     );
 
   const ownerId = new Types.ObjectId(userId);
+
+  if (query.orderId) {
+    const order = await Order.findById(query.orderId)
+      .select('pharmacyId')
+      .lean<{ pharmacyId: Types.ObjectId } | null>();
+
+    if (!order) throw httpError(HTTP_STATUS.NOT_FOUND, 'Order was not found.');
+
+    const { pharmacy } = await requirePharmacyCapability(
+      userId,
+      'read_orders',
+      { pharmacyId: String(order.pharmacyId) }
+    );
+
+    return {
+      ownerId: String(pharmacy.ownerId),
+
+      filter: {
+        $and: [
+          buildOwnerAuditVisibilityFilter(),
+          {
+            section: 'orders',
+            entityType: 'order',
+            entityId: query.orderId.toLowerCase(),
+            scopeEntityType: 'pharmacyOwner',
+            scopeEntityId: String(pharmacy.ownerId),
+            pharmacyId: String(order.pharmacyId),
+          },
+        ],
+      },
+    };
+  }
 
   const user = await User.findOne({
     _id: ownerId,
@@ -151,7 +189,7 @@ async function authorizedScope(userId: string, query: OwnerAuditScopeQuery) {
     });
   }
 
-  return { $and: filters };
+  return { ownerId: String(ownerId), filter: { $and: filters } };
 }
 
 //===================================================================
@@ -254,9 +292,9 @@ export async function listOwnerAuditActorsService(
   userId: string,
   query: OwnerAuditScopeQuery
 ) {
-  const scope = await authorizedScope(userId, query);
+  const { filter: scope, ownerId } = await authorizedScope(userId, query);
 
-  return scopedActors(scope, userId.toLowerCase());
+  return scopedActors(scope, ownerId);
 }
 
 //===================================================================
@@ -265,7 +303,7 @@ export async function listOwnerAuditLogsService(
   userId: string,
   query: OwnerAuditListQuery
 ) {
-  const scope = await authorizedScope(userId, query);
+  const { filter: scope, ownerId } = await authorizedScope(userId, query);
   const filters: Record<string, unknown>[] = [scope];
 
   if (query.action)
@@ -287,7 +325,7 @@ export async function listOwnerAuditLogsService(
     filters.push({ actorUserId: new Types.ObjectId(query.actorUserId) });
 
   if (query.actorType) {
-    const { items: actors } = await scopedActors(scope, userId.toLowerCase());
+    const { items: actors } = await scopedActors(scope, ownerId);
 
     filters.push({
       actorUserId: {
@@ -333,7 +371,7 @@ export async function listOwnerAuditLogsService(
 
   return {
     items: logs.map((log) =>
-      serializeAuditListItem(redactOwnerAuditLog(log, userId.toLowerCase()))
+      serializeAuditListItem(redactOwnerAuditLog(log, ownerId), 'owner')
     ),
 
     total,
@@ -349,7 +387,16 @@ export async function listOwnerAuditLogsService(
           action !== null
       ),
 
-    availableSections: ownerAuditSectionsForActions(actions),
+    availableSections: query.orderId
+      ? ['orders']
+      : [
+          ...new Set([
+            ...ownerAuditSectionsForActions(actions),
+            ...(!query.pharmacyId && !query.productRequestId
+              ? ['orders' as const]
+              : []),
+          ]),
+        ],
   };
 }
 
@@ -363,7 +410,7 @@ export async function getOwnerAuditLogService(
   if (!Types.ObjectId.isValid(auditLogId))
     throw httpError(HTTP_STATUS.NOT_FOUND, 'Audit record was not found.');
 
-  const scope = await authorizedScope(userId, query);
+  const { filter: scope, ownerId } = await authorizedScope(userId, query);
 
   const log = await AdminAuditLog.findOne({
     $and: [scope, { _id: new Types.ObjectId(auditLogId) }],
@@ -372,9 +419,93 @@ export async function getOwnerAuditLogService(
   if (!log)
     throw httpError(HTTP_STATUS.NOT_FOUND, 'Audit record was not found.');
 
-  const details = serializeAuditDetails(
-    redactOwnerAuditLog(log, userId.toLowerCase())
-  );
+  let safeLog = redactOwnerAuditLog(log, ownerId);
+  // Earlier order/client audit entries stored only IDs. Recover an existing
+  // immutable comment on demand, only after owner authorization. Deleted
+  // historical notes without a snapshot remain unknown.
+  if (
+    typeof safeLog.after.text !== 'string' &&
+    safeLog.scopeEntityId === ownerId
+  ) {
+    if (
+      safeLog.action === 'order.comment.created' &&
+      typeof safeLog.after.commentId === 'string' &&
+      Types.ObjectId.isValid(safeLog.after.commentId) &&
+      Types.ObjectId.isValid(safeLog.entityId) &&
+      safeLog.pharmacyId &&
+      Types.ObjectId.isValid(safeLog.pharmacyId)
+    ) {
+      const order = await Order.findOne({
+        _id: safeLog.entityId,
+        pharmacyId: safeLog.pharmacyId,
+      })
+        .select('managerComments')
+        .lean<{ managerComments?: OrderManagerCommentEntity[] } | null>();
+
+      const comment = order?.managerComments?.find(
+        (item) =>
+          String(item._id) === safeLog.after.commentId &&
+          String(item.createdBy) === String(safeLog.actorUserId)
+      );
+
+      if (comment)
+        safeLog = redactOwnerAuditLog(
+          {
+            ...safeLog,
+
+            after: {
+              ...safeLog.after,
+              ...snapshotAuditComment({
+                authorName: comment.authorDisplayName,
+                createdAt: comment.createdAt,
+                createdBy: String(comment.createdBy),
+                text: comment.text,
+              }),
+            },
+          },
+          ownerId
+        );
+    } else if (
+      safeLog.action === 'client.comment.created' &&
+      Types.ObjectId.isValid(safeLog.entityId) &&
+      typeof safeLog.after.clientId === 'string' &&
+      Types.ObjectId.isValid(safeLog.after.clientId)
+    ) {
+      const note = await PharmacyNote.findOne({
+        _id: safeLog.entityId,
+        ownerId,
+        entityType: 'client',
+        entityId: safeLog.after.clientId,
+        createdBy: safeLog.actorUserId,
+      })
+        .select('authorDisplayName createdAt createdBy text')
+        .lean<{
+          authorDisplayName?: string;
+          createdAt: Date;
+          createdBy: Types.ObjectId;
+          text: string;
+        } | null>();
+
+      if (note)
+        safeLog = redactOwnerAuditLog(
+          {
+            ...safeLog,
+            after: {
+              ...safeLog.after,
+              ...snapshotAuditComment({
+                authorName: note.authorDisplayName,
+                createdAt: note.createdAt,
+                createdBy: String(note.createdBy),
+                text: note.text,
+              }),
+            },
+          },
+          ownerId
+        );
+    }
+  }
+
+  const details = serializeAuditDetails(safeLog, 'owner');
 
   if (
     details.entityType === 'productRequest' &&

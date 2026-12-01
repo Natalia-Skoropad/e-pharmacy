@@ -23,6 +23,7 @@ import {
   getAdminAuditDisplayType,
   getAdminAuditChangeTone,
   getAdminAuditStatusPresentation,
+  getAuditOrderRejectionSource,
 } from '@e-pharmacy/validation/audit';
 
 import { getAdminAuditChangedFieldLabel } from '@e-pharmacy/validation/audit';
@@ -70,6 +71,7 @@ type AuditDetailsModalProps = Readonly<{
 
 type AuditChangeRow = Readonly<{
   field: string;
+  orderProductHref?: AuditNavigation['orderProductHref'];
   label: string;
   before: AdminAuditValue | undefined;
   after: AdminAuditValue | undefined;
@@ -78,6 +80,8 @@ type AuditChangeRow = Readonly<{
   afterStatus?: string;
   beforeBlockSource?: 'owner_deactivated' | 'admin_blocked';
   afterBlockSource?: 'owner_deactivated' | 'admin_blocked';
+  beforeRejectedByType?: 'manager' | 'client';
+  afterRejectedByType?: 'manager' | 'client';
   beforePhotoUrl?: string | null;
   afterPhotoUrl?: string | null;
 }>;
@@ -123,9 +127,11 @@ const CHANGE_COLUMNS: readonly DataTableColumn<AuditChangeRow>[] = [
       ) : (
         <RenderAuditValue
           value={item.before}
+          rejectedByType={item.beforeRejectedByType}
           photoUrl={item.beforePhotoUrl}
           blockSource={item.beforeBlockSource}
           field={item.field}
+          orderProductHref={item.orderProductHref}
           isStatus={item.field === 'status' || item.field.endsWith('.status')}
         />
       ),
@@ -153,9 +159,11 @@ const CHANGE_COLUMNS: readonly DataTableColumn<AuditChangeRow>[] = [
       ) : (
         <RenderAuditValue
           value={item.after}
+          rejectedByType={item.afterRejectedByType}
           photoUrl={item.afterPhotoUrl}
           blockSource={item.afterBlockSource}
           field={item.field}
+          orderProductHref={item.orderProductHref}
           isStatus={item.field === 'status' || item.field.endsWith('.status')}
         />
       ),
@@ -348,6 +356,7 @@ export function AuditDetailsModal({
   const changeRows: AuditChangeRow[] = details
     ? visibleFields.map((field) => ({
         field,
+        orderProductHref: navigation.orderProductHref,
 
         label:
           field === 'reviewState' && details.entityType === 'pharmacy'
@@ -370,6 +379,24 @@ export function AuditDetailsModal({
           : inferredAfterBlockSource
             ? { afterBlockSource: inferredAfterBlockSource }
             : {}),
+
+        ...(field === 'orderStatus' && details.entityType === 'order'
+          ? {
+              beforeRejectedByType: getAuditOrderRejectionSource(
+                details.before.rejectedByType
+              ),
+
+              afterRejectedByType: getAuditOrderRejectionSource(
+                details.after.rejectedByType,
+
+                details.action === 'order.status.changed' &&
+                  details.after.orderStatus === 'rejected' &&
+                  details.before.orderStatus !== 'rejected'
+                  ? actor?.actorType
+                  : undefined
+              ),
+            }
+          : {}),
 
         before: details.before[field],
         after: details.after[field],
@@ -408,15 +435,20 @@ export function AuditDetailsModal({
 
   if (
     details?.action === 'pharmacy.comment.created' &&
-    !details.changedFields.includes('text') &&
+    typeof details.after.text !== 'string' &&
     commentText?.auditId === details.id
   ) {
-    changeRows.push({
+    const index = changeRows.findIndex((row) => row.field === 'text');
+
+    const row: AuditChangeRow = {
       field: 'text',
       label: 'Comment text',
       before: null,
       after: commentText.text,
-    });
+    };
+
+    if (index >= 0) changeRows[index] = row;
+    else changeRows.push(row);
   }
 
   return (

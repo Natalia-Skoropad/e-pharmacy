@@ -39,6 +39,7 @@ import {
   applyAuditSectionFilter,
   buildAdminAuditVisibilityFilter,
   buildExactAuditScopeFilter,
+  buildAdminAuditOwnerFilter,
   type ExactAuditScope,
   endOfUtcDay,
   startOfUtcDay,
@@ -58,9 +59,16 @@ type AuditListScope = ExactAuditScope;
 
 export async function listAdminAuditLogsService(
   query: AdminAuditListQuery,
-  exactScope?: AuditListScope
+  exactScope?: AuditListScope,
+  includeOrders = true
 ): Promise<AdminAuditListResponseDto> {
   const filter: Record<string, unknown> = buildAdminAuditVisibilityFilter();
+
+  if (!exactScope && query.orderId) exactScope = { orderId: query.orderId };
+
+  const ownerFilter = query.ownerUserId
+    ? await buildAdminAuditOwnerFilter(query.ownerUserId)
+    : null;
 
   if (query.action) {
     filter.action = { $in: getAdminAuditFilterActionValues(query.action) };
@@ -126,10 +134,13 @@ export async function listAdminAuditLogsService(
     ? buildExactAuditScopeFilter(exactScope)
     : null;
 
-  if (exactPharmacyFilter) {
-    // AND rather than replacing section/action filters (which use $or).
-    filter.$and = [exactPharmacyFilter];
-  }
+  const constraints = [
+    exactPharmacyFilter,
+    ownerFilter,
+    ...(!includeOrders ? [{ entityType: { $ne: 'order' } }] : []),
+  ].filter(Boolean);
+
+  if (constraints.length) filter.$and = constraints;
 
   const skip = (query.page - 1) * query.perPage;
 
@@ -137,7 +148,7 @@ export async function listAdminAuditLogsService(
   // but independent of pagination and the currently selected filters.
   const scopeFilter: Record<string, unknown> = {
     ...buildAdminAuditVisibilityFilter(),
-    ...(exactPharmacyFilter ? { $and: [exactPharmacyFilter] } : {}),
+    ...(constraints.length ? { $and: constraints } : {}),
   };
 
   if (query.scopeEntityType)
@@ -172,7 +183,7 @@ export async function listAdminAuditLogsService(
     ]);
 
   return {
-    items: items.map(serializeAuditListItem),
+    items: items.map((item) => serializeAuditListItem(item)),
     page: query.page,
     perPage: query.perPage,
     total,
@@ -197,7 +208,8 @@ export async function listAdminAuditLogsService(
 
 export async function getAdminAuditLogService(
   auditLogId: string,
-  exactScope?: AuditListScope
+  exactScope?: AuditListScope,
+  includeOrders = true
 ): Promise<AdminAuditDetailsDto> {
   if (!Types.ObjectId.isValid(auditLogId)) {
     throw httpError(HTTP_STATUS.NOT_FOUND, 'Audit record was not found.');
@@ -206,7 +218,15 @@ export async function getAdminAuditLogService(
   const auditLog = await AdminAuditLog.findOne({
     _id: new Types.ObjectId(auditLogId),
     ...buildAdminAuditVisibilityFilter(),
-    ...(exactScope ? buildExactAuditScopeFilter(exactScope) : {}),
+
+    ...(exactScope || !includeOrders
+      ? {
+          $and: [
+            ...(exactScope ? [buildExactAuditScopeFilter(exactScope)] : []),
+            ...(!includeOrders ? [{ entityType: { $ne: 'order' } }] : []),
+          ],
+        }
+      : {}),
   }).lean<LeanAuditLog | null>();
 
   if (!auditLog) {

@@ -310,7 +310,8 @@ test(
       );
 
       assert.equal(details.before.text, 'Manager A shared note');
-      assert.equal(details.after.exists, false);
+      assert.equal(details.after.exists, undefined);
+      assert.equal(details.changedFields.includes('exists'), false);
 
       const admin = await listAdminAuditLogsService(query, {
         pharmacyId: String(pharmacyId),

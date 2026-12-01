@@ -30,6 +30,7 @@ import {
   getAdminAuditSectionLabel,
   getProductRequestActivityActions,
   getPharmacyActivityActions,
+  ORDER_ACTIVITY_ACTIONS,
 } from '@e-pharmacy/validation/audit';
 
 import { DateFilter, SelectField, type SelectOption } from '../../forms';
@@ -265,13 +266,20 @@ export function ActivityFiltersDrawer({
               content: withIcon('pharmacies', getAdminAuditActionLabel(action)),
             })),
           ]
-        : ACTION_OPTIONS.filter(
-            (option) =>
-              !option.value ||
-              (filters.section &&
-                getActionSection(option.value) === filters.section &&
-                (!availableActions || availableActions.includes(option.value)))
-          );
+        : filters.section === 'orders'
+          ? ACTION_OPTIONS.filter(
+              (option) =>
+                !option.value ||
+                ORDER_ACTIVITY_ACTIONS.some((action) => action === option.value)
+            )
+          : ACTION_OPTIONS.filter(
+              (option) =>
+                !option.value ||
+                (filters.section &&
+                  getActionSection(option.value) === filters.section &&
+                  (!availableActions ||
+                    availableActions.includes(option.value)))
+            );
 
   return (
     <FilterDrawer
@@ -363,7 +371,6 @@ export function ActivityFiltersDrawer({
             onChange({
               ...filters,
               actorType,
-              ownerUserId: '',
               employeeUserId: '',
             })
           }

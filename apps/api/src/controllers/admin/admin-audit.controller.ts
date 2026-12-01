@@ -1,11 +1,13 @@
 import type { Request, Response } from 'express';
 
+import { ADMIN_PERMISSIONS } from '../../constants/admin/access/admin-permissions';
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 
 import type {
   AdminAuditListQuery,
   AdminAuditActorsQuery,
   AdminAuditLogParams,
+  AdminAuditDetailsQuery,
   AdminAuditPhotoParams,
   AdminPharmacyAuditPhotoParams,
 } from '../../schemas/admin/audit/admin-audit.schema';
@@ -15,8 +17,13 @@ import {
   listAdminAuditLogsService,
 } from '../../services/admin/audit/admin-audit-read.service';
 
-import { listAdminAuditActorsService } from '../../services/admin/audit/admin-audit-actors.service';
+import {
+  listAdminAuditActorsService,
+  listAdminAuditOwnerOptionsService,
+} from '../../services/admin/audit/admin-audit-actors.service';
+
 import { getAdminAuditPhotoService } from '../../services/admin/audit/admin-audit-photo.service';
+import { hasAdminPermission } from '../../services/admin/access/admin-permission-evaluator';
 
 import type { ValidatedResponse } from '../../types/http/validated-request';
 import { sendSuccessResponse } from '../../utils/http/apiResponse';
@@ -27,7 +34,11 @@ export async function getAdminAuditLogs(
   _req: Request,
   res: ValidatedResponse<unknown, unknown, AdminAuditListQuery>
 ): Promise<void> {
-  const data = await listAdminAuditLogsService(res.locals.validated.query);
+  const data = await listAdminAuditLogsService(
+    res.locals.validated.query,
+    undefined,
+    hasAdminPermission(_req.adminAuthorization, ADMIN_PERMISSIONS.orders.view)
+  );
 
   res.setHeader('Cache-Control', 'no-store');
 
@@ -44,11 +55,25 @@ export async function getAdminAuditActors(
   _req: Request,
   res: ValidatedResponse<unknown, unknown, AdminAuditActorsQuery>
 ): Promise<void> {
-  const { scopeOwnerId } = res.locals.validated.query;
+  const query = res.locals.validated.query;
 
-  const data = await listAdminAuditActorsService(
-    scopeOwnerId ? { ownerId: scopeOwnerId } : undefined
+  const includeOrders = hasAdminPermission(
+    _req.adminAuthorization,
+    ADMIN_PERMISSIONS.orders.view
   );
+
+  const data = query.ownerOptions
+    ? await listAdminAuditOwnerOptionsService(query, includeOrders)
+    : await listAdminAuditActorsService(
+        query.orderId
+          ? { orderId: query.orderId }
+          : query.ownerUserId
+            ? { ownerUserId: query.ownerUserId }
+            : query.scopeOwnerId
+              ? { ownerId: query.scopeOwnerId }
+              : undefined,
+        includeOrders
+      );
 
   res.setHeader('Cache-Control', 'no-store');
 
@@ -63,10 +88,16 @@ export async function getAdminAuditActors(
 
 export async function getAdminAuditLogDetails(
   _req: Request,
-  res: ValidatedResponse<unknown, AdminAuditLogParams>
+  res: ValidatedResponse<unknown, AdminAuditLogParams, AdminAuditDetailsQuery>
 ): Promise<void> {
   const auditLog = await getAdminAuditLogService(
-    res.locals.validated.params.auditLogId
+    res.locals.validated.params.auditLogId,
+
+    res.locals.validated.query.orderId
+      ? { orderId: res.locals.validated.query.orderId }
+      : undefined,
+
+    hasAdminPermission(_req.adminAuthorization, ADMIN_PERMISSIONS.orders.view)
   );
 
   res.setHeader('Cache-Control', 'no-store');

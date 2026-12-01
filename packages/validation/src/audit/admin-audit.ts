@@ -52,6 +52,10 @@ export const ADMIN_AUDIT_ACTIONS = [
   'position.created',
   'position.updated',
   'position.deleted',
+  'order.created',
+  'order.updated',
+  'order.comment.created',
+  'order.comment.deleted',
   // Read-model actions for existing order history entries.
   'order.status.changed',
   'order.product.added',
@@ -209,6 +213,8 @@ export type AdminAuditQueryParams = Readonly<{
   section?: AdminAuditSection;
   entityId?: string;
   actorUserId?: string;
+  ownerUserId?: string;
+  orderId?: string;
   actorType?: AdminAuditActorType;
   scopeEntityType?: AdminAuditEntityType;
   scopeEntityId?: string;

@@ -13,13 +13,19 @@ export const ownerAuditScopeQuerySchema = z
   .object({
     pharmacyId: mongoIdSchema.optional(),
     productRequestId: mongoIdSchema.optional(),
+    orderId: mongoIdSchema.optional(),
   })
 
   .strict()
 
-  .refine((query) => !(query.pharmacyId && query.productRequestId), {
-    message: 'Select only one activity scope.',
-  });
+  .refine(
+    (query) =>
+      [query.pharmacyId, query.productRequestId, query.orderId].filter(Boolean)
+        .length <= 1,
+    {
+      message: 'Select only one activity scope.',
+    }
+  );
 
 //===============================================================
 
@@ -27,6 +33,7 @@ export const ownerAuditListQuerySchema = z
   .object({
     pharmacyId: mongoIdSchema.optional(),
     productRequestId: mongoIdSchema.optional(),
+    orderId: mongoIdSchema.optional(),
     page: fields.page,
     perPage: fields.perPage,
     dateFrom: fields.dateFrom,
@@ -42,7 +49,10 @@ export const ownerAuditListQuerySchema = z
   .strict()
 
   .superRefine((query, context) => {
-    if (query.pharmacyId && query.productRequestId) {
+    if (
+      [query.pharmacyId, query.productRequestId, query.orderId].filter(Boolean)
+        .length > 1
+    ) {
       context.addIssue({
         code: 'custom',
         path: ['pharmacyId'],

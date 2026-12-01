@@ -6,6 +6,29 @@ import type { LeanAuditLog } from '../admin/audit/admin-audit-projection';
 // Explicit action/entity pairs. New Admin events are private by default.
 const policies = [
   {
+    entityType: 'order',
+    section: 'orders',
+
+    actions: [
+      'order.created',
+      'order.updated',
+      'order.status.changed',
+      'order.comment.created',
+      'order.comment.deleted',
+    ],
+
+    fields: [
+      'orderProducts',
+      'deliveryMethod',
+      'paymentMethod',
+      'orderStatus',
+      'rejectionReason',
+      'rejectedByType',
+      'exists',
+      'commentId',
+    ],
+  },
+  {
     entityType: 'position',
     section: 'positions',
     actions: ['position.created', 'position.updated', 'position.deleted'],
@@ -178,7 +201,17 @@ const policies = [
     entityType: 'clientComment',
     section: 'clients',
     actions: ['client.comment.created', 'client.comment.deleted'],
-    fields: ['exists', 'clientId', 'actorId'],
+
+    fields: [
+      'exists',
+      'clientId',
+      'actorId',
+      'ownerUserId',
+      'authorName',
+      'createdBy',
+      'createdAt',
+      'text',
+    ],
   },
 ] as const;
 
@@ -189,6 +222,10 @@ export function buildOwnerAuditVisibilityFilter(): Record<string, unknown> {
     $or: policies.map((policy) => ({
       entityType: policy.entityType,
       action: { $in: [...policy.actions] },
+
+      ...(policy.entityType === 'order'
+        ? { scopeEntityType: 'pharmacyOwner', scopeEntityId: { $exists: true } }
+        : {}),
 
       ...(policy.entityType === 'position'
         ? { scopeEntityType: 'pharmacyOwner', scopeEntityId: { $exists: true } }
@@ -315,7 +352,7 @@ function safeValue(value: unknown): value is AdminAuditValue {
 //===============================================================
 
 /** Never serialize the Admin DTO wholesale. Unknown fields and nested legacy
- * objects are omitted, including payment identifiers and private comments. */
+ * objects are omitted, including payment identifiers and comments belonging to Admin or another owner. */
 export function redactOwnerAuditLog(
   log: LeanAuditLog,
   ownerId: string
@@ -328,6 +365,9 @@ export function redactOwnerAuditLog(
 
   if (
     !policy ||
+    ((log.entityType === 'order' || log.entityType === 'clientComment') &&
+      (log.scopeEntityType !== 'pharmacyOwner' ||
+        log.scopeEntityId !== ownerId)) ||
     (log.entityType === 'position' &&
       (log.scopeEntityType !== 'pharmacyOwner' ||
         log.scopeEntityId !== ownerId)) ||
@@ -345,10 +385,27 @@ export function redactOwnerAuditLog(
 
   const fields = new Set<string>(policy.fields);
 
+  if (log.entityType === 'order' && log.action.startsWith('order.comment.')) {
+    for (const field of [
+      'orderId',
+      'ownerUserId',
+      'authorName',
+      'createdBy',
+      'createdAt',
+      'text',
+    ]) {
+      fields.add(field);
+    }
+  }
+
+  const allowedField = (key: string) =>
+    fields.has(key) ||
+    (log.entityType === 'order' && /^orderProducts\.\d+$/.test(key));
+
   const snapshot = (value: Record<string, AdminAuditValue> | undefined) =>
     Object.fromEntries(
       Object.entries(value ?? {}).filter(
-        ([key, item]) => fields.has(key) && safeValue(item)
+        ([key, item]) => allowedField(key) && safeValue(item)
       )
     );
 
@@ -374,7 +431,7 @@ export function redactOwnerAuditLog(
 
     changedFields: log.changedFields.filter(
       (field) =>
-        fields.has(field) &&
+        allowedField(field) &&
         (Object.hasOwn(before, field) || Object.hasOwn(after, field))
     ),
 

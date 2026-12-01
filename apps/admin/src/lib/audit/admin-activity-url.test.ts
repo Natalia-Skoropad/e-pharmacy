@@ -89,7 +89,7 @@ test('legacy profile URL maps to Employees and invalid IDs are discarded', () =>
 
 //===================================================================
 
-test('legacy owner search becomes the same canonical actor filter', () => {
+test('owner scope and change author are independent canonical filters', () => {
   const state = {
     ...DEFAULT_ACTIVITY_URL_STATE,
     ownerUserId: '507f1f77bcf86cd799439011',
@@ -97,12 +97,12 @@ test('legacy owner search becomes the same canonical actor filter', () => {
 
   assert.equal(
     buildAdminActivityUrl(state),
-    '/admin/settings/activity/actor-id-507f1f77bcf86cd799439011'
+    '/admin/settings/activity/owner-id-507f1f77bcf86cd799439011'
   );
 
   assert.deepEqual(
     parseAdminActivityUrl(['owner-id-507f1f77bcf86cd799439011']),
-    { ...state, ownerUserId: '', employeeUserId: state.ownerUserId }
+    state
   );
 
   assert.equal(
@@ -243,7 +243,7 @@ test('pharmacy audit uses exact actions, short URLs and identical scoped filters
   assert.equal(
     parseAdminActivityUrl(['owner-id-507f1f77bcf86cd799439011'], false, true)
       .employeeUserId,
-    '507f1f77bcf86cd799439011'
+    ''
   );
 
   assert.equal(
@@ -349,5 +349,49 @@ test('Admin product request filters use the same exact actions and short URLs in
       action: 'productRequest.deleted',
     }),
     '/admin/settings/activity/section-product-requests/change-type-request-deleted'
+  );
+});
+
+//===================================================================
+
+test('order actions round-trip with the same canonical URLs and independent owner scope', () => {
+  for (const [action, slug] of [
+    ['order.created', 'created'],
+    ['order.updated', 'updated'],
+    ['order.status.changed', 'status-changed'],
+    ['order.comment.created', 'comment-created'],
+    ['order.comment.deleted', 'comment-deleted'],
+  ] as const) {
+    for (const scoped of [false, true]) {
+      const state: ActivityUrlState = {
+        ...DEFAULT_ACTIVITY_URL_STATE,
+        section: 'orders',
+        action,
+        actorType: 'client',
+        employeeUserId: '507f191e810c19729de860ea',
+        ownerUserId: scoped ? '' : '507f1f77bcf86cd799439011',
+      };
+
+      const url: string = buildAdminActivityUrl(
+        state,
+        true,
+        false,
+        false,
+        scoped
+      );
+
+      assert.ok(url.includes(`/section-orders/change-type-order-${slug}`));
+
+      assert.deepEqual(
+        parseAdminActivityUrl(url.split('/').slice(4), false, false, scoped),
+        state
+      );
+    }
+  }
+
+  assert.equal(
+    parseAdminActivityUrl(['changed-by-admin-employee'], false, false, true)
+      .actorType,
+    ''
   );
 });

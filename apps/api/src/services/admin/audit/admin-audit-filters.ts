@@ -1,5 +1,8 @@
 import { Types } from 'mongoose';
 
+import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
+import { ProductRequest } from '../../../models/catalog/productRequest.model';
+
 import {
   ADMIN_AUDIT_ENTITY_TYPES,
   ADMIN_AUDIT_SECTIONS,
@@ -106,6 +109,8 @@ export function buildPharmacyAuditScopeFilter(
   const id = pharmacyId.toLowerCase();
 
   return {
+    entityType: { $ne: 'order' },
+
     $or: [
       { pharmacyId: id },
       { entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY, entityId: id },
@@ -144,7 +149,7 @@ export function buildProductRequestAuditScopeFilter(
 //===============================================================
 
 export type ExactAuditScope = Readonly<
-  { pharmacyId: string } | { productRequestId: string }
+  { pharmacyId: string } | { productRequestId: string } | { orderId: string }
 >;
 
 //===============================================================
@@ -152,5 +157,61 @@ export type ExactAuditScope = Readonly<
 export function buildExactAuditScopeFilter(scope: ExactAuditScope) {
   return 'pharmacyId' in scope
     ? buildPharmacyAuditScopeFilter(scope.pharmacyId)
-    : buildProductRequestAuditScopeFilter(scope.productRequestId);
+    : 'productRequestId' in scope
+      ? buildProductRequestAuditScopeFilter(scope.productRequestId)
+      : {
+          section: 'orders',
+          entityType: 'order',
+          entityId: scope.orderId.toLowerCase(),
+        };
+}
+
+//===============================================================
+
+/** Owner filter refers to the affected tenant, not the author of a change. */
+export async function buildAdminAuditOwnerFilter(
+  ownerUserId: string
+): Promise<Record<string, unknown>> {
+  const id = ownerUserId.toLowerCase();
+
+  const pharmacyIds = await Pharmacy.distinct('_id', {
+    ownerId: new Types.ObjectId(id),
+  });
+
+  const requestIds = await ProductRequest.distinct('_id', {
+    $or: [
+      { ownerId: new Types.ObjectId(id) },
+      { ownerId: { $exists: false }, pharmacyId: { $in: pharmacyIds } },
+    ],
+  });
+
+  const pharmacies = pharmacyIds.map(String);
+  const requests = requestIds.map(String);
+
+  return {
+    $or: [
+      { scopeEntityType: 'pharmacyOwner', scopeEntityId: id },
+      { entityType: 'pharmacyOwner', entityId: id },
+      {
+        $and: [
+          { scopeEntityType: { $ne: 'pharmacyOwner' } },
+          {
+            $or: [
+              { pharmacyId: { $in: pharmacies } },
+              { entityType: 'pharmacy', entityId: { $in: pharmacies } },
+              {
+                scopeEntityType: 'pharmacy',
+                scopeEntityId: { $in: pharmacies },
+              },
+              { entityType: 'productRequest', entityId: { $in: requests } },
+              {
+                scopeEntityType: 'productRequest',
+                scopeEntityId: { $in: requests },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
 }

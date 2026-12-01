@@ -11,6 +11,7 @@ import {
 } from '../../constants/orders/order';
 
 import { Cart } from '../../models/cart/cart.model';
+import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 import { Order } from '../../models/orders/order.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { ProductCategory } from '../../models/catalog/productCategory.model';
@@ -20,6 +21,7 @@ import { User } from '../../models/accounts/user.model';
 
 import { createCheckoutGroupFingerprint } from './checkout-group-fingerprint';
 import { getTestProductCategoryId } from '../catalog/__tests__/product-category-test.helper';
+import { getAdminAuditLogService } from '../admin/audit/admin-audit-read.service';
 
 import { checkoutOrderService } from './order-checkout.service';
 import { createManagerOrderService } from './order-manager-orders.service';
@@ -237,6 +239,11 @@ async function createCheckoutFixture(options?: {
 
 async function removeFixture(fixture: CheckoutFixture): Promise<void> {
   await Promise.all([
+    AdminAuditLog.deleteMany({
+      entityType: 'order',
+      pharmacyId: String(fixture.pharmacyId),
+    }),
+
     Order.deleteMany({ userId: fixture.clientUserId }),
     Cart.deleteOne({ _id: fixture.cartId }),
     ProductOffer.deleteOne({ _id: fixture.offerId }),
@@ -389,6 +396,21 @@ test(
         result.order.statusHistory.at(-1)?.comment,
         'Ordered from another pharmacy'
       );
+
+      const rejectionAudit = await AdminAuditLog.findOne({
+        entityId: checkout.order.id,
+        action: 'order.status.changed',
+      }).lean();
+
+      assert.ok(rejectionAudit);
+
+      const rejectionDetails = await getAdminAuditLogService(
+        String(rejectionAudit._id)
+      );
+
+      assert.equal(rejectionDetails.reason, 'Ordered from another pharmacy');
+      assert.equal(rejectionDetails.after.rejectedByType, 'client');
+      assert.deepEqual(rejectionDetails.changedFields, ['orderStatus']);
 
       await assert.rejects(
         updateOrderStatusService(actor, checkout.order.id, {

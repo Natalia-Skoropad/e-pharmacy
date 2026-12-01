@@ -13,13 +13,16 @@ import {
 } from '../../constants/auth/auth';
 
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
+import type { CreatePharmacyNoteInput } from '../../schemas/pharmacies/pharmacy-note.schema';
 
 import { Order } from '../../models/orders/order.model';
 import { PharmacyNote } from '../../models/pharmacies/pharmacyNote.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { User } from '../../models/accounts/user.model';
 
-import type { CreatePharmacyNoteInput } from '../../schemas/pharmacies/pharmacy-note.schema';
+import { hasMongoDuplicateKeyCode } from '../../utils/database/mongoError';
+import { httpError } from '../../utils/http/httpError';
+
 import type { PharmacyInternalNotesActor } from '../pharmacies/pharmacy-membership.service';
 
 import {
@@ -28,9 +31,7 @@ import {
 } from '../pharmacies/pharmacy-membership.service';
 
 import { appendAdminAuditLog } from '../admin/audit/admin-audit-write.service';
-
-import { hasMongoDuplicateKeyCode } from '../../utils/database/mongoError';
-import { httpError } from '../../utils/http/httpError';
+import { snapshotAuditComment } from '../admin/audit/comment-audit';
 
 //===============================================================
 
@@ -278,10 +279,18 @@ export async function getClientCardNotesService(
 
 //===============================================================
 
-/** Metadata-only activity. Comment text never enters an administrator-visible audit. */
+/** Owner-private comment snapshot. Admin read projection never exposes its text. */
 async function appendClientCommentActivity(input: {
   actorId: string;
   noteId: string;
+
+  note: {
+    authorDisplayName?: string;
+    createdAt: Date;
+    createdBy: unknown;
+    text: string;
+  };
+
   clientId: string;
   ownerId: string;
   created: boolean;
@@ -289,9 +298,15 @@ async function appendClientCommentActivity(input: {
   session?: ClientSession;
 }) {
   const snapshot = {
-    exists: true,
+    ...snapshotAuditComment({
+      ownerUserId: input.ownerId,
+      authorName: input.note.authorDisplayName,
+      createdAt: input.note.createdAt,
+      createdBy: String(input.note.createdBy),
+      text: input.note.text,
+    }),
+
     clientId: input.clientId,
-    actorId: input.actorId,
   };
 
   // The action, section and entity type are a single registered contract.
@@ -311,7 +326,7 @@ async function appendClientCommentActivity(input: {
     // No pharmacyId: these notes are shared across the owner's Clients section.
     before: input.created ? { exists: false } : snapshot,
     after: input.created ? snapshot : { exists: false },
-    changedFields: ['exists', 'clientId', 'actorId'],
+    changedFields: Object.keys(snapshot),
     requestId: input.requestId,
     session: input.session,
   });
@@ -501,6 +516,7 @@ export async function createClientCardNoteService(
         await appendClientCommentActivity({
           actorId: actor.id,
           noteId: String(note._id),
+          note,
           clientId,
           ownerId: String(scope.ownerObjectId),
           created: true,
@@ -582,6 +598,7 @@ export async function deleteClientCardNoteService(
         await appendClientCommentActivity({
           actorId: actor.id,
           noteId,
+          note: deleted,
           clientId,
           ownerId: String(scope.ownerObjectId),
           created: false,
