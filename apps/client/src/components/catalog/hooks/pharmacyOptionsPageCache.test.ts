@@ -8,6 +8,8 @@ import {
   createPharmacyOptionsPageCache,
 } from './pharmacyOptionsPageCache';
 
+import { createCatalogOptionRequestScope } from './catalogOptionRequestScope';
+
 //===================================================================
 
 const response: PharmacySearchOptionsResponse = {
@@ -104,4 +106,64 @@ test('keeps dependent catalog searches separate for product and category', () =>
 
   assert.equal(cache.get({ ...context, category: 'medicine' }, 1), null);
   assert.equal(cache.get({ ...context, productId }, 1), null);
+});
+
+//===================================================================
+
+test('remote option scopes cancel stale first pages on rapid query changes and cleanup', () => {
+  const scope = createCatalogOptionRequestScope();
+  const first = scope.begin();
+  const second = scope.begin();
+  const latest = scope.begin();
+
+  assert.equal(first.controller.signal.aborted, true);
+  assert.equal(second.controller.signal.aborted, true);
+  assert.equal(scope.isCurrent(first.token), false);
+  assert.equal(scope.isCurrent(latest.token), true);
+  assert.equal(latest.controller.signal.aborted, false);
+  scope.invalidate();
+  scope.invalidate();
+  assert.equal(latest.controller.signal.aborted, true);
+  assert.equal(scope.isCurrent(latest.token), false);
+});
+
+//===================================================================
+
+test('changing remote search during load-more releases the lock without letting stale completion unlock a new page', () => {
+  const scope = createCatalogOptionRequestScope();
+  const first = scope.begin();
+
+  assert.equal(scope.startNext(), null);
+  assert.equal(scope.finishFirst(first.token, first.controller), true);
+
+  const oldPage = scope.startNext();
+
+  assert.ok(oldPage);
+  assert.equal(scope.startNext(), null);
+  assert.equal(scope.isLoadingMore, true);
+
+  const current = scope.begin();
+
+  assert.equal(oldPage.controller.signal.aborted, true);
+  assert.equal(scope.isCurrent(first.token), false);
+  assert.equal(scope.isCurrent(current.token), true);
+  assert.equal(scope.isLoadingMore, false);
+  assert.equal(scope.startNext(), null);
+  assert.equal(scope.finishFirst(first.token, first.controller), false);
+  assert.equal(scope.finishFirst(current.token, current.controller), true);
+
+  const newPage = scope.startNext();
+
+  assert.ok(newPage);
+  assert.equal(scope.finishNext(oldPage.token, oldPage.controller), false);
+  assert.equal(scope.isLoadingMore, true);
+  assert.equal(scope.finishNext(newPage.token, newPage.controller), true);
+  assert.equal(scope.isLoadingMore, false);
+
+  const anotherPage = scope.startNext();
+
+  assert.ok(anotherPage);
+  scope.invalidate();
+  assert.equal(anotherPage.controller.signal.aborted, true);
+  assert.equal(scope.isLoadingMore, false);
 });

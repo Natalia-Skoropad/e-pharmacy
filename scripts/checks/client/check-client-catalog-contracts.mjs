@@ -167,8 +167,8 @@ requirePattern(
 
 forbidPattern(
   productCard,
-  /product\.offers/,
-  'ProductCard must not inspect details offers.'
+  /(?<!latest\.)\bproduct\.offers/,
+  'ProductCard must not inspect full offers from its summary prop.'
 );
 
 forbidPattern(

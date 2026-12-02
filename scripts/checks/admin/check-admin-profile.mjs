@@ -316,7 +316,7 @@ assert.equal(
 
 //===================================================================
 
-for (const scriptName of ['check:admin', 'check:before-deploy']) {
+for (const scriptName of ['check:source:admin']) {
   const steps = rootPackage.scripts[scriptName].split(/\s*&&\s*/);
 
   assert.equal(

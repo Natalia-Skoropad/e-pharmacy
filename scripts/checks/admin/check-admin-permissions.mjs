@@ -491,7 +491,7 @@ assert.equal(
   'node scripts/checks/admin/check-admin-permissions.mjs'
 );
 
-for (const scriptName of ['check:admin', 'check:before-deploy']) {
+for (const scriptName of ['check:source:admin']) {
   const steps = rootPackage.scripts[scriptName].split(/\s*&&\s*/);
 
   assert.equal(steps.filter((step) => step === check).length, 1);

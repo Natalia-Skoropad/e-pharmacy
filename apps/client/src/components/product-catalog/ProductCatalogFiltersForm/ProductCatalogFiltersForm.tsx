@@ -435,7 +435,6 @@ export default function ProductCatalogFiltersForm({
           fullWidthOnMobile
         />
       }
-      filterButton={null}
       desktopSort={
         <SelectField
           id="catalog-sort"
@@ -448,7 +447,6 @@ export default function ProductCatalogFiltersForm({
           onChange={(sort: ProductSortFilter) => updateFilters({ sort })}
         />
       }
-      drawer={null}
     />
   );
 }

@@ -9,6 +9,8 @@ import type {
 
 import { getProducts } from '@/lib/api/browser';
 
+import { createCatalogOptionRequestScope } from './catalogOptionRequestScope';
+
 //===================================================================
 
 const PAGE_SIZE = 50;
@@ -33,21 +35,14 @@ export function useRemoteProductOptions(
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
-  const generation = useRef(0);
-  const loadingMore = useRef(false);
-  const activeController = useRef<AbortController | null>(null);
+  const requestScope = useRef(createCatalogOptionRequestScope());
 
   useEffect(() => {
-    const token = ++generation.current;
-
-    activeController.current?.abort();
-
-    const controller = new AbortController();
-
-    activeController.current = controller;
+    const scope = requestScope.current;
+    const { token, controller } = scope.begin();
 
     const resetTimer = setTimeout(() => {
-      if (token !== generation.current) return;
+      if (!scope.isCurrent(token)) return;
 
       setItems([]);
       setPage(0);
@@ -72,17 +67,16 @@ export function useRemoteProductOptions(
                 { signal: controller.signal }
               );
 
-              if (token !== generation.current || controller.signal.aborted)
-                return;
+              if (!scope.finishFirst(token, controller)) return;
 
               setItems(response.items);
               setPage(1);
               setHasMore(response.totalPages > 1);
             } catch {
-              if (token === generation.current && !controller.signal.aborted)
+              if (scope.isCurrent(token) && !controller.signal.aborted)
                 setError('Could not load products. Try again.');
             } finally {
-              if (token === generation.current && !controller.signal.aborted)
+              if (scope.isCurrent(token) && !controller.signal.aborted)
                 setIsOptionsLoading(false);
             }
           },
@@ -95,13 +89,14 @@ export function useRemoteProductOptions(
 
       if (requestTimer !== null) clearTimeout(requestTimer);
 
-      controller.abort();
-      generation.current = token + 1;
+      scope.invalidate();
     };
   }, [isOpen, query, category, pharmacyId, retry]);
 
   const loadMore = useCallback(async () => {
-    if (!isOpen || loadingMore.current || isOptionsLoading) return;
+    const scope = requestScope.current;
+
+    if (!isOpen || scope.isLoadingMore || isOptionsLoading) return;
 
     if (page === 0) {
       setRetry((current) => current + 1);
@@ -110,12 +105,12 @@ export function useRemoteProductOptions(
 
     if (!hasMore) return;
 
-    loadingMore.current = true;
+    const request = scope.startNext();
 
-    const token = generation.current;
-    const controller = new AbortController();
+    if (!request) return;
 
-    activeController.current = controller;
+    const { token, controller } = request;
+
     setError('');
     setIsLoadingMore(true);
 
@@ -133,7 +128,7 @@ export function useRemoteProductOptions(
         { signal: controller.signal }
       );
 
-      if (token !== generation.current || controller.signal.aborted) return;
+      if (!scope.isCurrent(token) || controller.signal.aborted) return;
 
       setItems((existing) => {
         const ids = new Set(existing.map((product) => product.id));
@@ -147,13 +142,10 @@ export function useRemoteProductOptions(
       setPage(nextPage);
       setHasMore(nextPage < response.totalPages);
     } catch {
-      if (token === generation.current && !controller.signal.aborted)
+      if (scope.isCurrent(token) && !controller.signal.aborted)
         setError('Could not load more products.');
     } finally {
-      if (token === generation.current) {
-        loadingMore.current = false;
-        setIsLoadingMore(false);
-      }
+      if (scope.finishNext(token, controller)) setIsLoadingMore(false);
     }
   }, [hasMore, isOpen, isOptionsLoading, page, query, category, pharmacyId]);
 

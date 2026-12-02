@@ -125,8 +125,8 @@ requirePattern(
 
 requirePattern(
   filtersShell,
-  /role="status"/,
-  'Catalog filters require an update status.'
+  /CatalogCardSkeleton[\s\S]*?label=/,
+  'Catalog filters must delegate pending status to the shared skeleton.'
 );
 
 requirePattern(
@@ -204,6 +204,22 @@ forbidPattern(
   ),
   /aria-live="polite"/,
   'Pharmacy detail panels must not be broad live regions.'
+);
+
+requirePattern(
+  await read(
+    'apps/client/src/components/catalog/CatalogCardSkeleton/CatalogCardSkeleton.tsx'
+  ),
+  /role="status"/,
+  'Pending skeleton must expose an accessible status.'
+);
+
+requirePattern(
+  await read(
+    'apps/client/src/components/product-catalog/ProductDetailsPageContent/ProductOfferResultsSkeleton.tsx'
+  ),
+  /role="status"/,
+  'Pending offers skeleton must expose an accessible status.'
 );
 
 if (violations.length > 0) {

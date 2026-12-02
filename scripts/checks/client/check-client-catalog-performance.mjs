@@ -85,7 +85,7 @@ forbidPattern(
 
 forbidPattern(
   productCard,
-  /product\.offers|offers\s*\./,
+  /(?<!latest\.)\bproduct\.offers/,
   'ProductCard must not derive presentation from full offers.'
 );
 
@@ -171,7 +171,7 @@ requirePattern(
 
 forbidPattern(
   productDetails,
-  /getProductDetails|loadCart|setTimeout/,
+  /\b(?:getProductDetails|loadCart|setTimeout)\s*\(/,
   'Product Details must not repeat the full SSR fetch, own cart bootstrap, or fake local loading.'
 );
 
@@ -180,11 +180,37 @@ for (const [label, source] of [
   ['PharmacyCard', pharmacyCard],
 ]) {
   forbidPattern(
-    source,
+    label === 'ProductCard'
+      ? source.replace(
+          /import \{ getProductDetails \} from ['"]@\/lib\/api\/browser\/products\.api['"];?/,
+          ''
+        )
+      : source,
     /from ['"]@\/lib\/api\/(?:browser|server)|getFavorite(?:Product|Pharmacy|Ids)|fetchFavorite/,
     `${label} must not issue per-card API or favorite collection requests.`
   );
 }
+
+//===================================================================
+
+// The only ProductCard detail read is a recovery request after a rejected
+// cart mutation, never a mount-time or per-card collection request.
+requirePattern(
+  productCard,
+  /error\.backendCode === STOCK_CHANGED_ERROR_CODE[\s\S]*?await getProductDetails\(product\.id, \{\s*cache: 'no-store',?\s*\}\)/,
+  'Stock conflict must refresh authoritative availability.'
+);
+
+if ([...productCard.matchAll(/\bgetProductDetails\s*\(/g)].length !== 1)
+  violations.push(
+    'ProductCard must have exactly one stock-conflict detail request.'
+  );
+
+forbidPattern(
+  productCard,
+  /\buseEffect\s*\(/,
+  'ProductCard must not fetch detail or collection data on mount.'
+);
 
 //===================================================================
 

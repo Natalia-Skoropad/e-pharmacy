@@ -131,11 +131,14 @@ assert.equal(
   'pnpm --filter @e-pharmacy/api seed:admin-owner'
 );
 
-assert.match(rootPackage.scripts['check:admin'], /check:admin-auth-foundation/);
+assert.match(
+  rootPackage.scripts['check:source:admin'],
+  /check:admin-auth-foundation/
+);
 
 assert.match(
   rootPackage.scripts['check:before-deploy'],
-  /check:admin-auth-foundation/
+  /pnpm check:source:admin(?: &&|$)/
 );
 
 assert.equal(

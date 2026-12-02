@@ -77,7 +77,7 @@ for (const file of cssFiles) {
   for (const selector of new Set(selectors)) {
     if (
       !new RegExp(
-        `\\bcss\\.${selector}\\b|\\bcss\\[['\"]${selector}['\"]\\]`
+        `\\b(?:css|\\w+Css)\\.${selector}\\b|\\b(?:css|\\w+Css)\\[['\"]${selector}['\"]\\]`
       ).test(sourceText)
     ) {
       violations.push(

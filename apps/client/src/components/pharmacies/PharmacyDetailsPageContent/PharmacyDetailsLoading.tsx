@@ -1,5 +1,6 @@
 import { Container } from '@e-pharmacy/ui/layout';
 
+import shimmerCss from '@/components/catalog/DetailSkeleton.module.css';
 import css from './PharmacyDetailsLoading.module.css';
 
 //===================================================================
@@ -9,7 +10,7 @@ export type PharmacyLoadingTab = 'details' | 'payment' | 'about' | 'reviews';
 //===================================================================
 
 function Placeholder({ className = '' }: Readonly<{ className?: string }>) {
-  return <span className={`${css.shimmer} ${className}`} />;
+  return <span className={`${shimmerCss.shimmer} ${className}`} />;
 }
 
 //===================================================================

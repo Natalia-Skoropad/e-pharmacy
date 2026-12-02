@@ -7,6 +7,8 @@ import { test } from 'node:test';
 
 const root = process.cwd();
 
+//===================================================================
+
 const source = (file) => readFileSync(path.join(root, file), 'utf8');
 const readJson = (file) => JSON.parse(source(file));
 
@@ -93,16 +95,59 @@ test('the existing twelve-gate QA sequence is preserved without a replacement ru
   for (const name of expected)
     assert.equal(typeof scripts[name], 'string', `${name} is missing`);
 
-  assert.equal(typeof scripts['check:before-deploy'], 'string');
+  assert.deepEqual(
+    scripts['check:before-deploy'].split(' && '),
+    expected.map((name) => `pnpm ${name}`)
+  );
 
   for (const check of [
     'check:api-client-routes',
     'check:config-public-api',
     'check:config-unused-exports',
     'check:ui-styles',
+    'check:hooks-public-api',
+    'check:hooks-lifecycle',
+    'check:profile-contracts',
   ]) {
     assert.ok(
       scripts['check:source:shared'].split(' && ').includes(`pnpm ${check}`)
     );
+  }
+
+  for (const [gate, checks] of [
+    [
+      'check:source:admin',
+      [
+        'admin-app-shell',
+        'admin-providers',
+        'admin-status-pages',
+        'admin-auth-foundation',
+        'admin-protected-route',
+        'admin-shell',
+        'admin-permissions',
+        'admin-auth-ui',
+        'admin-profile',
+      ],
+    ],
+    [
+      'check:source:client',
+      [
+        'client-catalog-components',
+        'client-catalog-contracts',
+        'client-catalog-performance',
+        'client-catalog-a11y',
+        'client-catalog-styles',
+        'client-detail-components',
+      ],
+    ],
+  ]) {
+    const steps = scripts[gate].split(' && ');
+
+    for (const check of checks) {
+      assert.equal(
+        steps.filter((step) => step === `pnpm check:${check}`).length,
+        1
+      );
+    }
   }
 });

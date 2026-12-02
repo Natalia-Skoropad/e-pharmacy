@@ -162,7 +162,7 @@ for (const [label, source, budget] of [
   // The pharmacy detail shell additionally coordinates the protected payment tab.
   ['PharmacyDetailsPageContent', pharmacyPage, 230],
 ]) {
-  const lines = source.split(/\r?\n/).length;
+  const lines = source.trimEnd().split(/\r?\n/).length;
 
   if (lines > budget)
     violations.push(`${label} exceeds ${budget} lines (${lines}).`);
@@ -178,14 +178,20 @@ for (const [label, source, budget] of [
 
 forbidPattern(
   productPage,
-  /getProductDetails|loadCart|setTimeout/,
+  /\b(?:getProductDetails|loadCart|setTimeout)\s*\(/,
   'Product Details must not refetch the full entity, own cart bootstrap, or fake async load-more.'
 );
 
 requirePattern(
-  productHero,
-  /<h1[^>]*>\{product\.name\}<\/h1>/,
+  productPage,
+  /initialTab === ['"]details['"][\s\S]*?<h1[^>]*>\s*\{product\.name\}\s*<\/h1>/,
   'Product Details must expose the visible product name as H1.'
+);
+
+forbidPattern(
+  productHero,
+  /<h1\b/,
+  'Product hero must not duplicate the active tab heading.'
 );
 
 requirePattern(

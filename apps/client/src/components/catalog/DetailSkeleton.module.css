@@ -1,0 +1,36 @@
+/* Common detail skeleton paint; layout-specific classes override it. */
+:where(.shimmer) {
+  position: relative;
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  background-color: var(--color-background-soft);
+  border-radius: var(--radius-md);
+}
+
+.shimmer::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--color-shimmer-highlight),
+    transparent
+  );
+  transform: translateX(-100%);
+  animation: detail-shimmer var(--detail-shimmer-duration, 1.35s) ease-in-out
+    infinite;
+}
+
+@keyframes detail-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shimmer::after {
+    animation: none;
+  }
+}

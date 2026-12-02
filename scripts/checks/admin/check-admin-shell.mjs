@@ -249,10 +249,22 @@ const registryPage = await read(
 assert.match(registryPage, /AdminPermissionGate/);
 assert.match(registryPage, /ADMIN_PERMISSIONS\.pharmacies\.view/);
 
+const requestsPage = await read(
+  'apps',
+  'admin',
+  'src',
+  'app',
+  'admin',
+  'product-requests',
+  'page.tsx'
+);
+
+assert.match(requestsPage, /AdminPermissionGate/);
+assert.match(requestsPage, /ADMIN_PERMISSIONS\.productRequests\.view/);
+
 for (const futurePage of [
   ['dashboard', 'page.tsx'],
   ['products', 'page.tsx'],
-  ['product-requests', 'page.tsx'],
   ['clients', 'page.tsx'],
   ['orders', 'page.tsx'],
   ['reviews', 'pharmacies', 'page.tsx'],
@@ -278,7 +290,7 @@ assert.equal(
   'node scripts/checks/admin/check-admin-shell.mjs'
 );
 
-for (const scriptName of ['check:admin', 'check:before-deploy']) {
+for (const scriptName of ['check:source:admin']) {
   const steps = rootPackage.scripts[scriptName].split(/\s*&&\s*/);
 
   assert.equal(
@@ -297,8 +309,10 @@ for (const scriptName of ['check:admin', 'check:before-deploy']) {
 //===================================================================
 
 assert.ok(
-  rootPackage.scripts['check:admin'].split(/\s*&&\s*/).indexOf(stage7Check) <
-    rootPackage.scripts['check:admin']
+  rootPackage.scripts['check:source:admin']
+    .split(/\s*&&\s*/)
+    .indexOf(stage7Check) <
+    rootPackage.scripts['check:source:admin']
       .split(/\s*&&\s*/)
       .indexOf('pnpm --filter @e-pharmacy/admin lint')
 );

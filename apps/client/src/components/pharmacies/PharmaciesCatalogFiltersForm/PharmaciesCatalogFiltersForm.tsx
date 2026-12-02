@@ -475,9 +475,7 @@ function PharmaciesCatalogFiltersForm({
           />
         )
       }
-      filterButton={null}
       desktopSort={sortControl('pharmacies-sort-desktop')}
-      drawer={null}
     />
   );
 }

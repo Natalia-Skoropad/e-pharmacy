@@ -139,18 +139,30 @@ assert.match(read('pnpm-lock.yaml'), /^  apps\/admin:\s*$/m);
 
 const scripts = JSON.parse(read('package.json')).scripts;
 const deploy = scripts['check:before-deploy'].split(/\s*&&\s*/);
+const sourceAdmin = scripts['check:source:admin'].split(/\s*&&\s*/);
+
+assert.equal(
+  deploy.filter((step) => step === 'pnpm check:source:admin').length,
+  1
+);
+
+assert.ok(
+  deploy.indexOf('pnpm check:source:admin') <
+    deploy.indexOf('pnpm check:lint:serial')
+);
 
 for (const name of ['admin-app-shell', 'admin-providers']) {
   const command = `pnpm check:${name}`;
 
   assert.equal(
-    deploy.filter((step) => step === command).length,
+    sourceAdmin.filter((step) => step === command).length,
     1,
     `${command} must run once as a separate command`
   );
 
   assert.ok(
-    deploy.indexOf(command) < deploy.indexOf('pnpm lint'),
+    sourceAdmin.indexOf(command) <
+      sourceAdmin.indexOf('pnpm --filter @e-pharmacy/admin lint'),
     `${command} must run before workspace checks`
   );
 }

@@ -425,12 +425,12 @@ assert.equal(
   'node scripts/checks/admin/check-admin-protected-route.mjs'
 );
 
-const adminCheck = rootPackage.scripts['check:admin'].split(/\s*&&\s*/);
+const adminCheck = rootPackage.scripts['check:source:admin'].split(/\s*&&\s*/);
 
 assert.equal(
   adminCheck.filter((step) => step === protectedCheck).length,
   1,
-  'check:admin-protected-route must run exactly once in check:admin'
+  'check:admin-protected-route must run exactly once in check:source:admin'
 );
 
 assert.ok(
@@ -448,13 +448,14 @@ assert.ok(
 const deploy = rootPackage.scripts['check:before-deploy'].split(/\s*&&\s*/);
 
 assert.equal(
-  deploy.filter((step) => step === protectedCheck).length,
+  deploy.filter((step) => step === 'pnpm check:source:admin').length,
   1,
-  'check:admin-protected-route must run exactly once in check:before-deploy'
+  'check:admin-protected-route must run through check:source:admin exactly once in check:before-deploy'
 );
 
 assert.ok(
-  deploy.indexOf(protectedCheck) < deploy.indexOf('pnpm lint'),
+  deploy.indexOf('pnpm check:source:admin') <
+    deploy.indexOf('pnpm check:lint:serial'),
   'Admin protected/auth UI check must run before workspace lint'
 );
 

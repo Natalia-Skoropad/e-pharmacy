@@ -469,7 +469,6 @@ export function ProductOffersToolbar({
           fullWidthOnMobile
         />
       }
-      filterButton={null}
       stackOnTablet
       pendingContent={<ProductOfferResultsSkeleton count={3} />}
       desktopSort={
@@ -512,7 +511,6 @@ export function ProductOffersToolbar({
           onChange={(sort: ProductOfferSort) => update({ sort })}
         />
       }
-      drawer={null}
     />
   );
 }

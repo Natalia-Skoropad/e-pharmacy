@@ -1,6 +1,6 @@
 # E-PHARMACY
 
-E-PHARMACY is a full-stack e-commerce project for an online pharmacy. The project is organized as a monorepo with a client storefront, a pharmacy cabinet, a shared backend API, shared workspace packages, and an admin application shell.
+E-PHARMACY is a full-stack e-commerce project for an online pharmacy. The project is organized as a monorepo with a client storefront, a pharmacy cabinet, a shared backend API, shared workspace packages, and an admin cabinet.
 
 ## Live Demo
 
@@ -14,10 +14,10 @@ Implemented:
 - `apps/client` — client storefront
 - `apps/pharmacy` — pharmacy cabinet
 - `apps/api` — shared Express/MongoDB API
-- `apps/admin` — admin application shell (stage 1; business modules pending)
+- `apps/admin` — admin cabinet with authentication, permission-gated navigation, owner and pharmacy registries, product requests, settings and activity history
 - `packages/*` — shared types, utilities, validation, config, auth, API helpers, hooks, and UI contracts
 
-Admin auth, cabinet navigation and business modules will be implemented in later stages.
+Admin and Pharmacy employee management and the remaining Admin business modules are subsequent stages; existing navigation does not imply that every module is implemented.
 
 ## Main Features
 
@@ -41,7 +41,7 @@ Admin auth, cabinet navigation and business modules will be implemented in later
 - Zod validation
 - Centralized error handling
 - Rate limiting, Helmet, CORS, and Origin/Referer validation for cookie-based mutations
-- Role middleware foundation for future pharmacy/admin work
+- Role, permission and owner/pharmacy-scope middleware for private resources
 
 ### SEO and routing
 
@@ -98,10 +98,13 @@ apps/
   client/    # client storefront
   pharmacy/  # pharmacy cabinet
   api/       # shared backend API
-  admin/     # admin application shell
+  admin/     # admin cabinet
 
 packages/
   api-client/
+  auth/
+  hooks/
+  next-api/
   config/
   types/
   ui/
@@ -202,14 +205,13 @@ Run the pharmacy cabinet:
 pnpm dev:pharmacy
 ```
 
-Run the admin application shell:
+Run the admin cabinet:
 
 ```bash
 pnpm dev:admin
 ```
 
-Admin: http://localhost:3001. `/` redirects to `/admin/dashboard`, which currently
-returns 404 as expected for stage 1.
+Admin: http://localhost:3001. Private cabinet routes require an authenticated, authorized administrator.
 
 Seed the database when needed:
 
@@ -227,6 +229,27 @@ pnpm build
 pnpm check:before-deploy
 ```
 
+
+`check:before-deploy` runs the following 12 gates in order and stops at the first failure:
+
+1. `check:source:api`
+2. `check:source:shared`
+3. `check:source:client`
+4. `check:source:pharmacy`
+5. `check:source:admin`
+6. `check:lint:serial`
+7. `check:type-check:serial`
+8. `check:test:serial`
+9. `check:react:serial`
+10. `check:integration:serial`
+11. `check:build:serial`
+12. `check:deploy-artifact`
+
+The source gates include backend independence, BFF route parity, shared UI/style contracts, catalog structure/accessibility/performance, hook lifecycles, profile transitions and Admin access/shell contracts. Additional standalone structural checks under `scripts/checks` are useful for focused audits; the full set is not identical to the 12 gates. Keep regression coverage in existing tests when feasible; remove obsolete tests only when their production contract is retired or their useful assertions are covered elsewhere.
+
+## Responsive UI contract
+
+Mobile-first styles use the base rules, then only `min-width: 768px` (Tablet) and `min-width: 1440px` (Desktop) for viewport-width breakpoints. Shared container tokens define maximum outer widths of 375 / 768 / 1440 px with inline padding of 20 / 32 / 64 px and border-box sizing. Other viewport sizes used in QA are test points, not additional breakpoints. Prefer shared responsive photo components and CSS intrinsic layout; preserve reduced-motion rules. Browser applications use the same-origin BFF, while the API remains independent of all `@e-pharmacy/*` imports.
 
 ## Clean Source Archive
 
@@ -268,8 +291,7 @@ pnpm check:api
 
 The strongest completed parts of the project are the client storefront, pharmacy cabinet, backend API, SEO routing, cookie-based auth flow, cart/checkout/order logic, and shared monorepo structure.
 
-The admin application shell uses shared UI styles and a Toast provider boundary,
-with no auth or business logic yet. It disables indexing and intentionally has no sitemap.
+The Admin cabinet uses shared cabinet UI, auth lifecycle, permission gates and private BFF routes. It disables indexing and intentionally has no sitemap.
 
 ## Canonical cart, stock, and order rules
 
@@ -280,4 +302,4 @@ with no auth or business logic yet. It disables indexing and intentionally has n
 - Cart items reference `ProductOffer` and display its current price. Price becomes immutable only when an Order is confirmed.
 - Order stock stays reserved while the Order is `new` or `in_progress`; it is committed on `successful` and released on `rejected`.
 - Canonical types are `PaymentMethod` and `DeliveryMethod`; postal delivery uses `postal_delivery`.
-- Product categories come from the shared `PRODUCT_CATEGORIES` constant.
+- Product categories are dynamic database records managed through the authorized Admin settings API.

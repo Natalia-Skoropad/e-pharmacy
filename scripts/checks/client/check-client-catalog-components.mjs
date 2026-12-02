@@ -34,7 +34,6 @@ const requiredPaths = [
   'apps/client/src/components/pharmacies/server/PharmacyDetailPage.tsx',
   'apps/client/src/components/catalog/catalog-foundation.react.test.tsx',
   'apps/client/src/components/catalog/catalog-resource-state.react.test.tsx',
-  'apps/client/src/lib/catalog/catalog-search-scheduler.test.ts',
   'apps/client/src/components/detail-components-contracts.test.ts',
   'apps/client/src/components/detail-panels.react.test.tsx',
   'apps/client/src/components/product-catalog/ProductDetailsPageContent/product-offer-card.react.test.tsx',
@@ -162,7 +161,7 @@ for (const [label, source] of [
   if (label === 'ProductCatalogFiltersForm') {
     requirePattern(
       source,
-      /useCatalogSearchDraft/,
+      /useRemoteProductOptions\(/,
       `${label} must use the shared catalog search lifecycle.`
     );
   } else {
@@ -180,7 +179,7 @@ for (const [label, source] of [
   );
 }
 
-if (productDetails.split(/\r?\n/).length > 220) {
+if (productDetails.trimEnd().split(/\r?\n/).length > 220) {
   violations.push(
     'ProductDetailsPageContent exceeds the 220-line coordinator budget.'
   );
@@ -190,7 +189,7 @@ if (productDetails.split(/\r?\n/).length > 220) {
 
 // The pharmacy detail coordinator also handles the protected bank-details tab
 // and location header, so its bounded presentation budget is slightly larger.
-if (pharmacyDetails.split(/\r?\n/).length > 230) {
+if (pharmacyDetails.trimEnd().split(/\r?\n/).length > 230) {
   violations.push(
     'PharmacyDetailsPageContent exceeds the 230-line coordinator budget.'
   );

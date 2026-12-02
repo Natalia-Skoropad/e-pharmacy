@@ -16,12 +16,6 @@
   gap: 16px;
 }
 
-.desktopFilters,
-.desktopResetSlot,
-.desktopSort {
-  display: none;
-}
-
 .catalogToolbar {
   display: flex;
   gap: 16px;
@@ -29,43 +23,6 @@
   justify-content: space-between;
   margin-bottom: 24px;
 }
-
-.filterButton {
-  flex-shrink: 0;
-}
-
-.pendingStatus {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  min-height: 44px;
-  margin: -8px 0 24px;
-  font-size: var(--fz-14);
-  font-weight: var(--fw-medium);
-  line-height: var(--lh-base);
-  color: var(--color-text-secondary);
-  text-align: center;
-}
-
-.pendingSpinner {
-  width: 16px;
-  height: 16px;
-  border: 2px solid currentcolor;
-  border-right-color: transparent;
-  border-radius: 50%;
-  animation: catalog-filter-spin 0.75s linear infinite;
-}
-
-@keyframes catalog-filter-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-/* Pharmacy-only layout: both selectors are available at every viewport.
-   With the old filter drawer removed, Location and Reset must not be hidden. */
 
 .pharmacyLayout .desktopFilters {
   display: block;
@@ -78,17 +35,9 @@
   min-width: 0;
 }
 
-/* Match the 48px SearchableSelect trigger without changing shared buttons. */
-
 .pharmacyLayout .desktopResetSlot > * {
   width: 100%;
   height: 48px;
-}
-
-/* Pharmacy-only layout: keep the product catalog's responsive toolbar intact. */
-
-.mobileFilterSlot {
-  display: none;
 }
 
 .pharmacyLayout .catalogToolbar {
@@ -102,21 +51,12 @@
   text-align: center;
 }
 
-/* Pharmacy sort remains visible on mobile instead of living in the drawer. */
-
 .pharmacyLayout .desktopSort {
   display: block;
   order: -1;
   width: 100%;
   min-width: 0;
 }
-
-.pharmacyLayout .catalogToolbar .filterButton {
-  display: none;
-}
-
-/* Product catalog: mobile and tablet use a comfortable single-column
-   stack; the three-column arrangement is reserved for wide desktops. */
 
 .productLayout .desktopFilters {
   display: contents;
@@ -134,21 +74,6 @@
 }
 
 .productLayout .desktopResetSlot > * {
-  width: 100%;
-}
-
-.productLayout .catalogToolbar {
-  flex-direction: column;
-  align-items: stretch;
-}
-
-.productLayout .catalogToolbar > :first-child {
-  width: 100%;
-  text-align: center;
-}
-
-.productLayout .desktopSort {
-  order: -1;
   width: 100%;
 }
 
@@ -212,21 +137,6 @@
   .productLayout .desktopResetSlot > * {
     width: 100%;
   }
-
-  .productLayout .catalogToolbar {
-    flex-direction: row;
-    align-items: end;
-  }
-
-  .productLayout .catalogToolbar > :first-child {
-    width: fit-content;
-    text-align: left;
-  }
-
-  .productLayout .desktopSort {
-    order: 0;
-    width: 292px;
-  }
 }
 
 @media only screen and (min-width: 1440px) {
@@ -238,45 +148,15 @@
     align-items: end;
   }
 
-  .searchGridWide {
-    grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
-  }
-
-  .searchGridCompact {
-    grid-template-columns: repeat(3, minmax(220px, 240px)) auto;
-    justify-content: start;
-  }
-
-  .desktopFilters {
-    display: contents;
-  }
-
   .desktopResetSlot {
     display: flex;
     min-height: 44px;
     margin-top: 4px;
   }
 
-  .searchGridWide .desktopResetSlot {
-    justify-content: flex-end;
-  }
-
-  .searchGridCompact .desktopResetSlot {
-    justify-content: flex-start;
-  }
-
   .catalogToolbar {
     align-items: end;
     margin-bottom: 28px;
-  }
-
-  .filterButton {
-    display: none;
-  }
-
-  .desktopSort {
-    display: block;
-    width: 240px;
   }
 
   .pharmacyLayout .desktopFilters {
@@ -334,11 +214,5 @@
   .productLayout .desktopResetSlot {
     width: auto;
     margin-top: 4px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pendingSpinner {
-    animation: none;
   }
 }

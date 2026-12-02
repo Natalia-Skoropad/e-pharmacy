@@ -1,5 +1,6 @@
 /* Mirrors the public product details shell without decorative HTML landmarks. */
 .page {
+  --detail-shimmer-duration: 1.4s;
   min-height: 100svh;
   padding-bottom: 72px;
   background: var(--color-background);
@@ -20,29 +21,6 @@
 .crumbWide {
   width: min(200px, 38vw);
   height: 15px;
-}
-
-.shimmer {
-  position: relative;
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  background: var(--color-background-soft);
-  border-radius: var(--radius-md);
-}
-
-.shimmer::after {
-  position: absolute;
-  inset: 0;
-  content: '';
-  background: linear-gradient(
-    90deg,
-    transparent,
-    var(--color-shimmer-highlight),
-    transparent
-  );
-  transform: translateX(-100%);
-  animation: product-detail-shimmer 1.4s ease-in-out infinite;
 }
 
 .card {
@@ -161,54 +139,6 @@
   border-radius: var(--radius-pill);
 }
 
-.filters {
-  display: grid;
-  gap: 16px;
-  margin: 0 10px 28px;
-  padding: 20px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xl);
-}
-
-.filter {
-  width: 100%;
-  height: 44px;
-  border-radius: var(--radius-pill);
-}
-
-.offerCards {
-  display: grid;
-  gap: 18px;
-  padding: 0 10px 10px;
-}
-
-.offerCard {
-  display: grid;
-  gap: 20px;
-  padding: 18px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xl);
-}
-
-.offerPhoto {
-  min-height: 180px;
-  border-radius: var(--radius-lg);
-  background: var(--color-accent-light);
-}
-
-.offerInfo,
-.offerPrice {
-  display: grid;
-  align-content: start;
-  gap: 16px;
-  min-width: 0;
-}
-
-.offerLine {
-  width: 90%;
-  height: 16px;
-}
-
 .sectionCard {
   display: grid;
   gap: 16px;
@@ -249,18 +179,6 @@
     width: min(290px, 100%);
     justify-self: end;
   }
-
-  .filters {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .offerCard {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .offerPhoto {
-    min-height: 260px;
-  }
 }
 
 @media only screen and (min-width: 1440px) {
@@ -271,28 +189,5 @@
 
   .image {
     min-height: 430px;
-  }
-
-  .filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .offerCard {
-    grid-template-columns: minmax(220px, 320px) minmax(0, 1fr) minmax(
-        260px,
-        300px
-      );
-  }
-}
-
-@keyframes product-detail-shimmer {
-  to {
-    transform: translateX(100%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .shimmer::after {
-    animation: none;
   }
 }

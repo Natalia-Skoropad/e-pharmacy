@@ -40,10 +40,12 @@ const imageContract = admin('src/lib/status-pages/status-page-image.ts');
 
 //===================================================================
 
-assert.doesNotMatch(
+assert.match(loading, /^\s*['"]use client['"];?/);
+assert.match(loading, /usePathname\(\)/);
+
+assert.match(
   loading,
-  /['"]use client['"]/,
-  'loading.tsx must remain a Server Component'
+  /if \(pathname === ['"]\/admin\/profile['"]\)\s*return <ProfilePageSkeleton label="Loading admin profile" \/>/
 );
 
 assert.match(
@@ -190,7 +192,7 @@ assert.equal(
   'node scripts/checks/admin/check-admin-status-pages.mjs'
 );
 
-const adminCheck = scripts['check:admin'].split(/\s*&&\s*/);
+const adminCheck = scripts['check:source:admin'].split(/\s*&&\s*/);
 const statusCommand = 'pnpm check:admin-status-pages';
 const providersCommand = 'pnpm check:admin-providers';
 const adminLint = 'pnpm --filter @e-pharmacy/admin lint';
@@ -198,7 +200,7 @@ const adminLint = 'pnpm --filter @e-pharmacy/admin lint';
 assert.equal(
   adminCheck.filter((step) => step === statusCommand).length,
   1,
-  'check:admin-status-pages must run exactly once in check:admin'
+  'check:admin-status-pages must run exactly once in check:source:admin'
 );
 
 assert.ok(
@@ -214,13 +216,14 @@ assert.ok(
 const deploy = scripts['check:before-deploy'].split(/\s*&&\s*/);
 
 assert.equal(
-  deploy.filter((step) => step === statusCommand).length,
+  deploy.filter((step) => step === 'pnpm check:source:admin').length,
   1,
-  'check:admin-status-pages must run exactly once in check:before-deploy'
+  'check:admin-status-pages must run through check:source:admin exactly once in check:before-deploy'
 );
 
 assert.ok(
-  deploy.indexOf(statusCommand) < deploy.indexOf('pnpm lint'),
+  deploy.indexOf('pnpm check:source:admin') <
+    deploy.indexOf('pnpm check:lint:serial'),
   'Status-page check must run in the structural section before workspace lint'
 );
 

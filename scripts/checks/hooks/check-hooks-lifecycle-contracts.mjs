@@ -29,16 +29,14 @@ const sourceRoots = {
 //===================================================================
 
 const sharedDebounceConsumers = [
-  'apps/pharmacy/src/components/orders/OrdersPageContent/OrdersPageContent.tsx',
-  'apps/pharmacy/src/components/clients/ClientsPageContent/ClientsPageContent.tsx',
-  'apps/pharmacy/src/components/product-requests/ProductRequestsPageContent/ProductRequestsPageContent.tsx',
+  'apps/pharmacy/src/components/orders/OrderScopeSearch/OrderScopeSearch.tsx',
+  'apps/pharmacy/src/components/clients/OwnerClientSearch/OwnerClientSearch.tsx',
+  'apps/pharmacy/src/components/product-requests/OwnerProductRequestSearch.tsx',
   'apps/pharmacy/src/components/products/OwnProductsPageContent/OwnProductsPageContent.tsx',
   'apps/pharmacy/src/components/all-products/AllProductsPageContent/AllProductsPageContent.tsx',
 ];
 
-const catalogDebounceConsumers = [
-  'apps/client/src/components/product-catalog/ProductCatalogFiltersForm/ProductCatalogFiltersForm.tsx',
-];
+//===================================================================
 
 const mutationContracts = [
   [
@@ -290,53 +288,49 @@ for (const relativePath of sharedDebounceConsumers) {
 
 //===================================================================
 
-for (const relativePath of catalogDebounceConsumers) {
-  const source = await readRepositoryFile(relativePath);
-
-  if (
-    !source.includes(
-      "from '@/components/catalog/hooks/useCatalogSearchDraft'"
-    ) ||
-    !source.includes('useCatalogSearchDraft(')
-  ) {
-    failures.push(
-      `${relativePath} must use the shared catalog search-draft lifecycle.`
-    );
-  }
-}
-
-const catalogSearchDraftHook = await readRepositoryFile(
-  'apps/client/src/components/catalog/hooks/useCatalogSearchDraft.ts'
+const catalogFilters = await readRepositoryFile(
+  'apps/client/src/components/product-catalog/ProductCatalogFiltersForm/ProductCatalogFiltersForm.tsx'
 );
 
-for (const contract of [
-  'createCatalogSearchScheduler',
-  'scheduler.schedule(',
-  'scheduler.cancel()',
-  'hasCommittedCatalogSearchChanged',
+for (const [hook, state] of [
+  ['useRemoteProductOptions', 'productSearch'],
+  ['useRemotePharmacyOptions', 'pharmacySearch'],
 ]) {
-  if (!catalogSearchDraftHook.includes(contract)) {
-    failures.push(
-      `Catalog search draft lifecycle is missing cancellation contract: ${contract}.`
-    );
+  const source = await readRepositoryFile(
+    `apps/client/src/components/catalog/hooks/${hook}.ts`
+  );
+
+  for (const contract of [
+    `${hook}(`,
+    `onQueryChange={${state}.setQuery}`,
+    `onOpenChange={${state}.setIsOpen}`,
+    `onLoadMore={${state}.loadMore}`,
+  ]) {
+    if (!catalogFilters.includes(contract))
+      failures.push(`Catalog selector missing ${contract}.`);
   }
-}
 
-const catalogSearchSchedulerTest = await readRepositoryFile(
-  'apps/client/src/lib/catalog/catalog-search-scheduler.test.ts'
-);
+  const lifecycleContracts =
+    hook === 'useRemoteProductOptions'
+      ? [
+          'scope.begin()',
+          'scope.invalidate()',
+          'scope.isCurrent(token)',
+          'scope.startNext()',
+          'scope.finishFirst(token, controller)',
+          'scope.finishNext(token, controller)',
+        ]
+      : ['new AbortController()', 'controller.abort()', 'generation.current'];
 
-for (const requiredBehavior of [
-  'rapid typing commits only the latest draft',
-  'reset or unmount cancels a stale pending search',
-  'a later search can be scheduled after cancellation',
-  'detects committed route changes from Back or server navigation',
-  'cleanup remains idempotent under Strict Mode effect replay',
-]) {
-  if (!catalogSearchSchedulerTest.includes(requiredBehavior)) {
-    failures.push(
-      `Catalog search scheduler behavior test is missing: ${requiredBehavior}.`
-    );
+  for (const contract of [
+    ...lifecycleContracts,
+    'clearTimeout(',
+    'signal: controller.signal',
+    'controller.signal.aborted',
+    'setRetry',
+  ]) {
+    if (!source.includes(contract))
+      failures.push(`${hook} missing cancellation/retry contract ${contract}.`);
   }
 }
 
@@ -424,14 +418,18 @@ if (hooksPackage.scripts?.build !== 'tsc -p tsconfig.build.json') {
 
 const rootPackage = JSON.parse(await readRepositoryFile('package.json'));
 const beforeDeploy = rootPackage.scripts?.['check:before-deploy'] ?? '';
+const sharedGate = rootPackage.scripts?.['check:source:shared'] ?? '';
+
+if (!beforeDeploy.split(' && ').includes('pnpm check:source:shared'))
+  failures.push('Missing shared source gate.');
 
 for (const checkName of [
   'check:hooks-boundaries',
   'check:hooks-public-api',
   'check:hooks-lifecycle',
 ]) {
-  if (!beforeDeploy.includes(checkName)) {
-    failures.push(`check:before-deploy must include ${checkName}.`);
+  if (!sharedGate.split(' && ').includes(`pnpm ${checkName}`)) {
+    failures.push(`check:source:shared must include ${checkName}.`);
   }
 }
 

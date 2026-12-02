@@ -43,99 +43,6 @@
   min-width: 0;
 }
 
-.favoriteBadge {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  z-index: 1;
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  max-width: calc(100% - 24px);
-  padding: 6px 10px;
-  overflow: hidden;
-  font-size: var(--fz-12);
-  font-weight: var(--fw-medium);
-  line-height: 1.2;
-  color: var(--color-accent);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  background-color: var(--color-accent-light);
-  border: 1px solid var(--color-accent);
-  border-radius: var(--radius-pill);
-}
-
-.favoriteIcon {
-  flex-shrink: 0;
-}
-
-.title {
-  font-size: var(--fz-18);
-  font-weight: var(--fw-bold);
-  line-height: var(--lh-heading);
-  color: var(--color-text-primary);
-  overflow-wrap: break-word;
-  word-break: normal;
-}
-
-.location {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 8px;
-  font-size: var(--fz-12);
-  font-weight: var(--fw-medium);
-  line-height: 1.3;
-  letter-spacing: var(--ls-wide);
-  text-transform: uppercase;
-  color: var(--color-accent);
-}
-
-.contacts {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-  margin-top: 14px;
-}
-
-.contactRow {
-  display: grid;
-  grid-template-columns: minmax(90px, 80px) minmax(0, 1fr);
-  gap: 8px;
-  font-size: var(--fz-14);
-  line-height: var(--lh-base);
-  padding-block: 6px;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.contactRow dt {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--color-text-muted);
-}
-
-.contactRow dt svg {
-  flex-shrink: 0;
-}
-
-.contactRow dd {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  text-align: right;
-  color: var(--color-text-primary);
-  margin: 0;
-}
-
-.contactRow dd a:hover,
-.contactRow dd a:focus-visible {
-  color: var(--color-accent);
-}
-
-.rating {
-  margin-top: 8px;
-}
-
 .aside {
   display: grid;
   gap: 12px;
@@ -144,93 +51,14 @@
   min-width: 0;
 }
 
-.price {
-  font-size: var(--fz-32);
-  font-weight: var(--fw-bold);
-  line-height: var(--lh-heading);
-  color: var(--color-accent);
-}
-
-.quantityBlock {
-  display: grid;
-  gap: 8px;
-}
-
-.unavailable {
-  display: inline-flex;
-  align-items: flex-start;
-  gap: 9px;
-  width: 100%;
-  max-width: 360px;
-  padding: 12px 14px;
-  font-size: var(--fz-14);
-  font-weight: var(--fw-medium);
-  line-height: var(--lh-base);
-  color: var(--color-error);
-  background-color: var(--color-error-soft);
-  border: 1px solid var(--color-error-border);
-  border-radius: var(--radius-lg);
-}
-
-.unavailable svg {
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.totalLine,
-.cartNote {
-  margin-top: 8px;
-  font-size: var(--fz-14);
-  line-height: var(--lh-base);
-  color: var(--color-text-secondary);
-}
-
-.cartNote {
-  max-width: 360px;
-}
-
-.stockLine {
-  font-size: var(--fz-14);
-  line-height: var(--lh-base);
-  color: var(--color-accent);
-}
-
-.link {
-  width: 100%;
-}
-
 @media only screen and (min-width: 768px) {
-  .card {
-    grid-template-columns: minmax(0, 2fr) minmax(250px, 2fr);
-    gap: 20px;
-    align-items: stretch;
-  }
-
   .main {
     align-content: start;
   }
 
-  .info {
-    order: 1;
-  }
-
-  .imageWrap {
-    order: 2;
-    min-height: 150px;
-  }
-
-  .title {
-    font-size: var(--fz-22);
-  }
-
-  .aside {
-    align-content: start;
-    gap: 15px;
-  }
-
   /* Tablet only: the identity spans the full card. Contacts and photo remain
-   entirely in the LEFT column; price, quantity and actions start at the same
-   vertical position as the contacts in the RIGHT column. */
+     entirely in the LEFT column; price, quantity and actions start at the same
+     vertical position as the contacts in the RIGHT column. */
 
   .card {
     grid-template-columns: minmax(0, 1fr) minmax(0, 0.95fr);
@@ -247,22 +75,6 @@
   .identity {
     grid-column: 1 / -1;
     grid-row: 1;
-    min-width: 0;
-  }
-
-  .contacts {
-    grid-column: 1;
-    grid-row: 2;
-    min-width: 0;
-    margin-top: 0;
-  }
-
-  .contactRow {
-    grid-template-columns: minmax(78px, 100px) minmax(0, 1fr);
-  }
-
-  .contactRow dt,
-  .contactRow dd {
     min-width: 0;
   }
 
@@ -309,17 +121,8 @@
     aspect-ratio: 380 / 260;
   }
 
-  .link {
-    width: fit-content;
-  }
-
   .aside {
     gap: 12px;
-  }
-
-  .card {
-    column-gap: 28px;
-    row-gap: 28px;
   }
 
   .main {
@@ -339,20 +142,6 @@
   .identity {
     grid-column: auto;
     grid-row: auto;
-  }
-
-  .contacts {
-    margin-top: 14px;
-    grid-column: auto;
-    grid-row: auto;
-  }
-
-  .contactRow {
-    grid-template-columns: minmax(90px, 80px) minmax(0, 1fr);
-  }
-
-  .contactRow dt {
-    min-width: auto;
   }
 
   .aside {

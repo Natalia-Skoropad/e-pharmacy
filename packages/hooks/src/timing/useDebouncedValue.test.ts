@@ -11,15 +11,19 @@ import {
 
 function createFakeTimers() {
   let nextId = 1;
+
   const callbacks = new Map<number, () => void>();
 
   const timers: DebounceTimerApi = {
     setTimeout(callback) {
       const id = nextId;
+
       nextId += 1;
       callbacks.set(id, callback);
+
       return id;
     },
+
     clearTimeout(id) {
       callbacks.delete(id);
     },
@@ -27,11 +31,15 @@ function createFakeTimers() {
 
   return {
     timers,
+
     runAll() {
       const scheduled = [...callbacks.values()];
+
       callbacks.clear();
+
       for (const callback of scheduled) callback();
     },
+
     get size() {
       return callbacks.size;
     },
@@ -71,8 +79,19 @@ test('cleanup cancels stale values and supports delay changes', () => {
 
   cleanupFirst();
 
-  scheduleDebouncedValue({
+  cleanupFirst();
+
+  const cleanupSecond = scheduleDebouncedValue({
     value: 'second',
+    delayMs: 100,
+    commit: (value) => committed.push(value),
+    timers: fake.timers,
+  });
+
+  cleanupSecond();
+
+  scheduleDebouncedValue({
+    value: 'latest',
     delayMs: 100,
     commit: (value) => committed.push(value),
     timers: fake.timers,
@@ -80,21 +99,24 @@ test('cleanup cancels stale values and supports delay changes', () => {
 
   assert.equal(fake.size, 1);
   fake.runAll();
-  assert.deepEqual(committed, ['second']);
+  assert.deepEqual(committed, ['latest']);
 });
 
 //===================================================================
 
 test('Strict Mode-style setup, cleanup, and setup does not duplicate commits', () => {
   const fake = createFakeTimers();
+
   let commits = 0;
 
   const firstCleanup = scheduleDebouncedValue({
     value: 1,
     delayMs: 0,
+
     commit: () => {
       commits += 1;
     },
+
     timers: fake.timers,
   });
 
@@ -103,9 +125,11 @@ test('Strict Mode-style setup, cleanup, and setup does not duplicate commits', (
   scheduleDebouncedValue({
     value: 1,
     delayMs: 0,
+
     commit: () => {
       commits += 1;
     },
+
     timers: fake.timers,
   });
 

@@ -30,6 +30,7 @@ import { getRemainingCartStock } from '@/lib/cart/cart-stock';
 import { StockAvailability } from '@/components/common';
 
 import css from './ProductOfferCard.module.css';
+import contentCss from './ProductOfferCardContent.module.css';
 
 //===================================================================
 
@@ -83,9 +84,9 @@ export function ProductOfferCard({
       <div className={css.main}>
         <div className={css.imageWrap}>
           {isFavoritePharmacy ? (
-            <span className={css.favoriteBadge}>
+            <span className={contentCss.favoriteBadge}>
               <Heart
-                className={css.favoriteIcon}
+                className={contentCss.favoriteIcon}
                 size={14}
                 fill="currentColor"
                 aria-hidden="true"
@@ -109,19 +110,19 @@ export function ProductOfferCard({
         <div className={css.info}>
           <div className={css.identity}>
             {pharmacyLocation ? (
-              <p className={css.location}>{pharmacyLocation}</p>
+              <p className={contentCss.location}>{pharmacyLocation}</p>
             ) : null}
-            <h3 className={css.title}>{offer.pharmacyName}</h3>
+            <h3 className={contentCss.title}>{offer.pharmacyName}</h3>
             <RatingSummary
-              className={css.rating}
+              className={contentCss.rating}
               rating={offer.pharmacyRating ?? 0}
               reviewsCount={offer.pharmacyReviewsCount ?? 0}
               size="sm"
             />
           </div>
-          <dl className={css.contacts}>
+          <dl className={contentCss.contacts}>
             {offer.pharmacyPhone ? (
-              <div className={css.contactRow}>
+              <div className={contentCss.contactRow}>
                 <dt>
                   <Phone size={16} aria-hidden="true" /> Phone
                 </dt>
@@ -140,7 +141,7 @@ export function ProductOfferCard({
               </div>
             ) : null}
             {pharmacyAddress ? (
-              <div className={css.contactRow}>
+              <div className={contentCss.contactRow}>
                 <dt>
                   <MapPin size={16} aria-hidden="true" /> Address
                 </dt>
@@ -148,7 +149,7 @@ export function ProductOfferCard({
               </div>
             ) : null}
             {offer.pharmacyEmail ? (
-              <div className={css.contactRow}>
+              <div className={contentCss.contactRow}>
                 <dt>
                   <Mail size={16} aria-hidden="true" /> Email
                 </dt>
@@ -164,10 +165,10 @@ export function ProductOfferCard({
       </div>
 
       <div className={css.aside}>
-        <p className={css.price}>{formatMoney(offer.price) ?? '—'}</p>
+        <p className={contentCss.price}>{formatMoney(offer.price) ?? '—'}</p>
 
         {offer.inStock ? (
-          <div className={css.quantityBlock}>
+          <div className={contentCss.quantityBlock}>
             <QuantityCounter
               value={quantity}
               max={offer.availableQuantity}
@@ -178,13 +179,13 @@ export function ProductOfferCard({
               onDecrement={onDecrement}
             />
 
-            <p className={css.totalLine}>
+            <p className={contentCss.totalLine}>
               Total: <b>{formatMoney(quantity * offer.price)}</b>
             </p>
 
             {canShowStock ? (
               <StockAvailability
-                className={css.stockLine}
+                className={contentCss.stockLine}
                 stockQuantity={getRemainingCartStock(
                   offer.availableQuantity,
                   quantity
@@ -193,20 +194,20 @@ export function ProductOfferCard({
             ) : null}
           </div>
         ) : (
-          <p className={css.unavailable} role="status">
+          <p className={contentCss.unavailable} role="status">
             <CircleAlert size={17} aria-hidden="true" />
             <span>Currently unavailable in this pharmacy.</span>
           </p>
         )}
 
-        <p className={css.cartNote}>
+        <p className={contentCss.cartNote}>
           The product stays in the cart for{' '}
           {formatDaysCount(CART_ITEM_TTL_DAYS)} and is removed if the order is
           not confirmed.
         </p>
 
         <LinkButton
-          className={css.link}
+          className={contentCss.link}
           href={buildPharmacyPath(offer.pharmacyName, offer.pharmacyId)}
           variant="secondary"
         >

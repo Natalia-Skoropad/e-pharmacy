@@ -2,12 +2,14 @@ import { Container } from '@e-pharmacy/ui/layout';
 
 import type { ProductTab } from '@/lib/routes/product-detail-tabs';
 
+import shimmerCss from '@/components/catalog/DetailSkeleton.module.css';
 import css from './ProductDetailsLoading.module.css';
+import offersCss from './ProductOffersLoading.module.css';
 
 //===================================================================
 
 function Block({ className = '' }: Readonly<{ className?: string }>) {
-  return <span className={`${css.shimmer} ${className}`} />;
+  return <span className={`${shimmerCss.shimmer} ${className}`} />;
 }
 
 //===================================================================
@@ -60,21 +62,21 @@ export function ProductDetailsLoading({
             </div>
           ) : tab === 'pharmacies' ? (
             <>
-              <div className={css.filters}>
-                <Block className={css.filter} />
-                <Block className={css.filter} />
+              <div className={offersCss.filters}>
+                <Block className={offersCss.filter} />
+                <Block className={offersCss.filter} />
               </div>
-              <div className={css.offerCards}>
+              <div className={offersCss.offerCards}>
                 {Array.from({ length: 2 }, (_, index) => (
-                  <div className={css.offerCard} key={index}>
-                    <Block className={css.offerPhoto} />
-                    <div className={css.offerInfo}>
+                  <div className={offersCss.offerCard} key={index}>
+                    <Block className={offersCss.offerPhoto} />
+                    <div className={offersCss.offerInfo}>
                       <Block className={css.heading} />
                       {Array.from({ length: 3 }, (_, row) => (
-                        <Block className={css.offerLine} key={row} />
+                        <Block className={offersCss.offerLine} key={row} />
                       ))}
                     </div>
-                    <div className={css.offerPrice}>
+                    <div className={offersCss.offerPrice}>
                       <Block className={css.heading} />
                       <Block className={css.action} />
                     </div>
@@ -91,13 +93,13 @@ export function ProductDetailsLoading({
                 </div>
               ))}
               <Block className={css.description} />
-              <Block className={css.offerLine} />
+              <Block className={offersCss.offerLine} />
             </div>
           ) : (
             <div className={css.sectionCard}>
               <Block className={css.rating} />
               <Block className={css.reviewField} />
-              <Block className={css.offerLine} />
+              <Block className={offersCss.offerLine} />
             </div>
           )}
         </div>
