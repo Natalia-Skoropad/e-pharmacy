@@ -1,4 +1,5 @@
 /* The public detail tab already owns the white surface and page padding. */
+
 .panel {
   min-width: 0;
 }
@@ -59,6 +60,12 @@
   flex-shrink: 0;
 }
 
+.pagination {
+  display: flex;
+  justify-content: center;
+  margin-top: 24px;
+}
+
 @media only screen and (min-width: 768px) {
   .header {
     flex-wrap: nowrap;
@@ -70,9 +77,7 @@
     max-width: 55%;
     margin-left: auto;
   }
-}
 
-@media only screen and (min-width: 768px) and (max-width: 1439px) {
   .headerText {
     flex: 1 1 280px;
     min-width: 0;
@@ -87,8 +92,15 @@
   }
 }
 
-.pagination {
-  display: flex;
-  justify-content: center;
-  margin-top: 24px;
+@media only screen and (min-width: 1440px) {
+  .headerText {
+    flex: 1 1 200px;
+  }
+
+  .authNote {
+    width: fit-content;
+    font-size: var(--fz-14);
+    flex: 0 1 auto;
+    max-width: 55%;
+  }
 }

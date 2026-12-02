@@ -28,7 +28,6 @@ const [
   pharmacyCard,
   grid,
   filtersShell,
-  productHero,
   offerCard,
   contactPanel,
   bankPanel,
@@ -52,12 +51,9 @@ const [
   ),
 
   read(
-    'apps/client/src/components/product-catalog/ProductDetailsPageContent/ProductDetailsHero.tsx'
-  ),
-
-  read(
     'apps/client/src/components/product-catalog/ProductDetailsPageContent/ProductOfferCard.tsx'
   ),
+
   read(
     'apps/client/src/components/pharmacies/PharmacyDetailsPageContent/PharmacyContactPanel.tsx'
   ),
@@ -105,11 +101,15 @@ requirePattern(
 
 requirePattern(
   grid,
-  /<ul[^>]*aria-label=\{ariaLabel\}/,
+  /<div[^>]*role="list"[^>]*aria-label=\{ariaLabel\}/,
   'CatalogGrid must expose list semantics and an accessible name.'
 );
 
-requirePattern(grid, /<li/, 'CatalogGrid items must use list-item semantics.');
+requirePattern(
+  grid,
+  /<div[^>]*role="listitem"/,
+  'CatalogGrid items must use list-item semantics.'
+);
 
 requirePattern(
   filtersShell,
@@ -130,8 +130,8 @@ requirePattern(
 );
 
 requirePattern(
-  productHero,
-  /<h1[^>]*>\{product\.name\}<\/h1>/,
+  productDetails,
+  /initialTab === 'details' \?[\s\S]*?<h1[^>]*>\s*\{product\.name\}\s*<\/h1>/,
   'Product details need a visible product-name H1.'
 );
 

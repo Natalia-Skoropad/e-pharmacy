@@ -282,25 +282,6 @@
   white-space: pre-wrap;
 }
 
-@media only screen and (min-width: 768px) {
-  .secondaryGrid,
-  .comparisonColumns {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media only screen and (min-width: 1440px) {
-  .identityGrid {
-    grid-template-columns: minmax(230px, 0.35fr) minmax(0, 0.65fr);
-    align-items: stretch;
-  }
-
-  .photo,
-  .photoCard {
-    min-height: 340px;
-  }
-}
-
 .identityDetails {
   display: grid;
   align-content: start;
@@ -353,12 +334,6 @@
   row-gap: 5px;
 }
 
-@media only screen and (min-width: 768px) {
-  .detailsTable {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 .salesLoading,
 .salesError {
   display: grid;
@@ -383,4 +358,27 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+@media only screen and (min-width: 768px) {
+  .secondaryGrid,
+  .comparisonColumns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .detailsTable {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media only screen and (min-width: 1440px) {
+  .identityGrid {
+    grid-template-columns: minmax(230px, 0.35fr) minmax(0, 0.65fr);
+    align-items: stretch;
+  }
+
+  .photo,
+  .photoCard {
+    min-height: 340px;
+  }
 }

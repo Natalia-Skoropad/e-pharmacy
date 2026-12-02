@@ -128,15 +128,22 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
     api: SettingsDictionaryConfig<TItem>['api'];
     query: string;
     reloadVersion: number;
+    retryVersion: number;
+    error?: string;
     items: readonly TItem[];
   } | null>(null);
 
   const [data, setData] =
     useState<SettingsDictionaryListResponse<TItem> | null>(null);
 
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoadRequested, setIsLoadRequested] = useState(true);
+  const [settledListKey, setSettledListKey] = useState<string | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [reloadVersion, setReloadVersion] = useState(0);
+  const [suggestionRetryVersion, setSuggestionRetryVersion] = useState(0);
+  const listRequestKey = `${pathname}:${reloadVersion}`;
+  const isLoading = isLoadRequested || settledListKey !== listRequestKey;
+  const visibleListError = isLoading ? null : listError;
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
   const [formState, setFormState] = useState<FormState<TItem>>(null);
   const [deleteItem, setDeleteItem] = useState<TItem | null>(null);
@@ -146,7 +153,8 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
   const currentSuggestionResult =
     suggestionResult?.api === config.api &&
     suggestionResult.query === suggestionQuery &&
-    suggestionResult.reloadVersion === reloadVersion
+    suggestionResult.reloadVersion === reloadVersion &&
+    suggestionResult.retryVersion === suggestionRetryVersion
       ? suggestionResult
       : null;
 
@@ -178,7 +186,7 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
 
       if (nextPath === pathname) return;
 
-      setIsLoading(true);
+      setIsLoadRequested(true);
       router.push(nextPath);
     },
     [router, basePath, pathname, selectedSlug, filters, page, perPage]
@@ -203,16 +211,25 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
               api: config.api,
               query: suggestionQuery,
               reloadVersion,
+              retryVersion: suggestionRetryVersion,
               items: response.items,
             });
           }
         })
-        .catch(() => {
+        .catch((error: unknown) => {
           if (!controller.signal.aborted) {
             setSuggestionResult({
               api: config.api,
               query: suggestionQuery,
               reloadVersion,
+              retryVersion: suggestionRetryVersion,
+
+              error: getRequestErrorMessage(
+                error,
+                `${config.title} search could not be loaded. Please try again.`,
+                isApiError
+              ),
+
               items: [],
             });
           }
@@ -223,7 +240,14 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [config.api, suggestionQuery, reloadVersion]);
+  }, [
+    config.api,
+    config.title,
+    isApiError,
+    suggestionQuery,
+    reloadVersion,
+    suggestionRetryVersion,
+  ]);
 
   const searchOptions = useMemo<Array<SearchableSelectOption<string>>>(
     () => [
@@ -310,7 +334,8 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
       })
       .finally(() => {
         if (!controller.signal.aborted && !keepLoadingForPageCorrection) {
-          setIsLoading(false);
+          setSettledListKey(listRequestKey);
+          setIsLoadRequested(false);
         }
       });
 
@@ -324,11 +349,12 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
     page,
     perPage,
     reloadVersion,
+    listRequestKey,
     navigate,
   ]);
 
   const reload = useCallback(() => {
-    setIsLoading(true);
+    setIsLoadRequested(true);
     setReloadVersion((version) => version + 1);
   }, []);
 
@@ -404,7 +430,7 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
       setDeleteItem(null);
 
       if (shouldMoveToPreviousPage) {
-        setIsLoading(true);
+        setIsLoadRequested(true);
         navigate({ page: Math.max(1, page - 1) });
       } else {
         reload();
@@ -618,6 +644,10 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
             placeholder={config.searchPlaceholder}
             isActive={Boolean(selectedSlug)}
             isOptionsLoading={isSuggestionsLoading}
+            loadMoreError={currentSuggestionResult?.error}
+            onRetryOptions={() =>
+              setSuggestionRetryVersion((version) => version + 1)
+            }
             emptyMessage={`No ${config.pluralLabel} found`}
             loadingMessage={`Loading ${config.pluralLabel}...`}
             maxLength={100}
@@ -644,7 +674,7 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
             <RowsPerPageSelect
               value={perPage}
               options={config.rowsPerPageOptions ?? [20, 50, 100]}
-              disabled={isLoading && !data}
+              disabled={isLoading}
               onChange={(value) => {
                 navigate({ perPage: value, page: 1 });
               }}
@@ -664,17 +694,17 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
 
           <CountLabel
             className={css.countLabel}
-            shown={items.length}
-            total={data?.total ?? 0}
+            shown={isLoading || visibleListError ? 0 : items.length}
+            total={isLoading || visibleListError ? 0 : (data?.total ?? 0)}
             label={config.pluralLabel}
           />
         </div>
 
-        {listError ? (
+        {visibleListError ? (
           <ProfileResourceState
             variant="error"
             title={`${config.title} could not be loaded`}
-            description={listError}
+            description={visibleListError}
             retryLabel="Try again"
             sideActionOnDesktop
             onRetry={reload}
@@ -685,7 +715,7 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
             columns={columns}
             items={items}
             getItemKey={(item) => item.id}
-            isLoading={isLoading && !data}
+            isLoading={isLoading}
             minWidth={config.color ? 900 : 840}
             ariaLabel={`${config.title} table`}
             labels={{
@@ -695,7 +725,7 @@ export function SettingsDictionaryPage<TItem extends SettingsDictionaryItem>({
           />
         )}
 
-        {!listError ? (
+        {!visibleListError ? (
           <PaginationView
             currentPage={data?.page ?? page}
             totalPages={data?.totalPages ?? 0}

@@ -64,12 +64,6 @@
   box-shadow: var(--shadow-card-soft);
 }
 
-/* Card-specific responsive actions must follow the actual product summary
-   width, not the viewport (the cabinet/sidebar can leave a narrow card). */
-.card {
-  container-type: inline-size;
-}
-
 .visualCard {
   display: grid;
   align-self: stretch;
@@ -222,6 +216,7 @@
 }
 
 /* Reuse the full-width owner registry pharmacy selector within each tab. */
+
 .pharmacySelector {
   min-width: 0;
 }
@@ -254,68 +249,9 @@
   min-width: 0;
 }
 
-@media only screen and (min-width: 768px) {
-  .contentCard,
-  .card,
-  .sectionCard {
-    padding: 20px;
-  }
-
-  .actions {
-    grid-template-columns: minmax(0, 1fr) minmax(300px, auto);
-    align-items: center;
-  }
-
-  .searchGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(150px, auto);
-  }
-
-  .relatedStatistics {
-    display: grid;
-  }
-
-  .tableToolbar {
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: end;
-  }
-
-  .countLabel {
-    grid-column: 2;
-    grid-row: 1;
-    justify-self: end;
-    width: unset;
-  }
-
-  .rowsControl {
-    grid-column: 1;
-    grid-row: 1;
-    width: auto;
-  }
-}
-
-@media only screen and (min-width: 1440px) {
-  .detailsGrid {
-    grid-template-columns: minmax(280px, 0.44fr) minmax(0, 0.56fr);
-    align-items: start;
-  }
-
-  .visualCard {
-    height: auto;
-    min-height: 250px;
-  }
-
-  .imageFrame {
-    min-height: 250px;
-  }
-
-  .actions {
-    grid-template-columns: minmax(0, 1fr) minmax(250px, auto);
-    align-items: center;
-  }
-}
-
 /* All products presents the canonical Admin attributes like client profile
    information: two columns with a stable row-major reading order. */
+
 .adminMetadata {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -354,30 +290,23 @@
   width: 100%;
 }
 
-@media only screen and (min-width: 600px) {
-  .adminMetadata {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 /* Match the single-column client information cards on phone-sized screens.
    Do not change the existing tablet/desktop two-column Admin layout. */
-@media only screen and (max-width: 767px) {
-  .adminMetadata {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-  }
 
-  .adminMetadataItem {
-    gap: 6px;
-    padding: 10px 12px;
-  }
+.adminMetadata {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
 
-  .adminMetadataItem dd {
-    font-weight: var(--fw-medium);
-    line-height: var(--lh-base);
-    text-align: left;
-  }
+.adminMetadataItem {
+  gap: 6px;
+  padding: 10px 12px;
+}
+
+.adminMetadataItem dd {
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-base);
+  text-align: left;
 }
 
 .productCategoryDisplay {
@@ -405,6 +334,7 @@
 
 /* The own-product card starts with metadata; the global catalog card
    keeps its introductory notice above that metadata. */
+
 .card > .adminMetadata:first-child {
   margin-top: 0;
 }
@@ -417,29 +347,16 @@
   max-width: 100%;
 }
 
-/* Keep the existing two-column tablet/desktop appearance only when the
-   summary card itself has enough space. A narrow card always stacks the CTA. */
-@container (min-width: 400px) {
-  .ownProductLink {
-    justify-self: stretch;
-  }
-}
-
 /* Two equally sized actions within the own-product card, matching the
    metadata columns when the actual card is wide enough. */
-.ownProductActions {
-  grid-template-columns: minmax(0, 1fr);
-}
 
-@container (min-width: 400px) {
-  .actions.ownProductActions {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: center;
-  }
+.actions.ownProductActions {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* Stock movement uses the same contained statistics and resource states as
    the pharmacy Clients tab, while the selector can open above this card. */
+
 .stockStatisticsCard {
   display: grid;
   gap: 16px;
@@ -479,6 +396,7 @@
 }
 
 /* Stock movement has one searchable order field, then the filter button. */
+
 .stockSearchGrid {
   display: grid;
   gap: 12px;
@@ -486,18 +404,74 @@
   align-items: end;
 }
 
-@media only screen and (max-width: 767px) {
-  .countLabel {
-    justify-self: center;
-    width: 100%;
-    text-align: center;
-    border-radius: var(--radius-pill);
-    background: var(--color-accent-light);
-    color: var(--color-accent);
-  }
+.countLabel {
+  justify-self: center;
+  width: 100%;
+}
+
+/* Match embedded pharmacy Clients: hide its statistics on mobile only. */
+
+.productClientsStatisticsCard {
+  display: none;
+}
+
+/* Stock movement statistics are useful on tablet/desktop, not in the mobile tab. */
+
+.stockStatisticsCard {
+  display: none;
+}
+
+/* Keep Rejected and its cancellation source together without inventing a status. */
+
+.stockOrderStatusBadges {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 @media only screen and (min-width: 768px) {
+  .contentCard,
+  .card,
+  .sectionCard {
+    padding: 20px;
+  }
+
+  .actions {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, auto);
+    align-items: center;
+  }
+
+  .searchGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(150px, auto);
+  }
+
+  .relatedStatistics {
+    display: grid;
+  }
+
+  .tableToolbar {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: end;
+  }
+
+  .countLabel {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    width: unset;
+  }
+
+  .rowsControl {
+    grid-column: 1;
+    grid-row: 1;
+    width: auto;
+  }
+
+  .adminMetadata {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .stockStatisticsCard {
     padding: 20px;
   }
@@ -505,26 +479,49 @@
   .stockSearchGrid {
     grid-template-columns: minmax(0, 1fr) minmax(150px, auto);
   }
-}
 
-/* Match embedded pharmacy Clients: hide its statistics on mobile only. */
-@media only screen and (max-width: 767px) {
-  .productClientsStatisticsCard {
-    display: none;
+  .adminMetadataItem {
+    gap: 9px;
+    padding: 14px;
   }
-}
 
-/* Stock movement statistics are useful on tablet/desktop, not in the mobile tab. */
-@media only screen and (max-width: 767px) {
+  .adminMetadataItem dd {
+    font-weight: inherit;
+    line-height: inherit;
+    text-align: inherit;
+  }
+
   .stockStatisticsCard {
-    display: none;
+    display: grid;
+  }
+
+  .productClientsStatisticsCard {
+    display: grid;
+  }
+
+  .actions.ownProductActions {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+    align-items: center;
   }
 }
 
-/* Keep Rejected and its cancellation source together without inventing a status. */
-.stockOrderStatusBadges {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
+@media only screen and (min-width: 1440px) {
+  .detailsGrid {
+    grid-template-columns: minmax(280px, 0.44fr) minmax(0, 0.56fr);
+    align-items: start;
+  }
+
+  .visualCard {
+    height: auto;
+    min-height: 250px;
+  }
+
+  .imageFrame {
+    min-height: 250px;
+  }
+
+  .actions {
+    grid-template-columns: minmax(0, 1fr) minmax(250px, auto);
+    align-items: center;
+  }
 }

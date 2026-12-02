@@ -1,6 +1,7 @@
 'use client';
 
 import { type ReactNode, useId, useRef } from 'react';
+import clsx from 'clsx';
 
 import Button, {
   type ButtonSize,
@@ -74,7 +75,7 @@ function ConfirmationModal({
     <ModalRoot>
       <ModalBase
         isOpen={isOpen}
-        dialogClassName={dialogClassName}
+        dialogClassName={clsx(css.confirmationDialog, dialogClassName)}
         labelledBy={titleId}
         describedBy={modalDescription ? descriptionId : undefined}
         initialFocusRef={cancelButtonRef}

@@ -244,8 +244,44 @@ test('shared confirmation modal wraps long names without truncating the accessib
 
   assert.match(
     source,
+    /dialogClassName=\{clsx\(css\.confirmationDialog, dialogClassName\)\}/
+  );
+
+  assert.match(styles, /--modal-max-height:\s*calc\(100dvh - 40px\)/);
+  assert.match(styles, /--modal-overflow:\s*auto/);
+
+  assert.match(
+    source,
     /<h2 className=\{css.title\} id=\{titleId\}>[\s\S]*?\{title\}/
   );
 
   assert.match(dictionary, /title=\{`Delete “\$\{deleteItem.name\}”\?`\}/);
+});
+
+//===================================================================
+
+test('shared dictionary distinguishes failed searches from empty results and loading from stale rows', async () => {
+  const source = await readSource(
+    '../cabinet/SettingsDictionary/SettingsDictionaryPage.tsx'
+  );
+
+  assert.match(source, /settledListKey !== listRequestKey/);
+  assert.match(source, /setSettledListKey\(listRequestKey\)/);
+  assert.match(source, /visibleListError = isLoading \? null : listError/);
+  assert.match(source, /isLoading=\{isLoading\}/);
+
+  assert.match(
+    source,
+    /shown=\{isLoading \|\| visibleListError \? 0 : items\.length\}/
+  );
+
+  assert.match(source, /loadMoreError=\{currentSuggestionResult\?\.error\}/);
+  assert.match(source, /onRetryOptions=\{\(\) =>\s*setSuggestionRetryVersion/);
+
+  assert.match(
+    source,
+    /suggestionResult\.retryVersion === suggestionRetryVersion/
+  );
+
+  assert.match(source, /controller\.abort\(\)/);
 });

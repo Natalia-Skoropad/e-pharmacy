@@ -75,6 +75,7 @@
 }
 
 /* Cabinet links must not inherit TextActionButton's animated underline. */
+
 .pathNav .link::after,
 .pathNav .link:hover::after,
 .pathNav .link:focus-visible::after {
@@ -145,6 +146,28 @@
   margin-left: auto;
 }
 
+/* The page title already identifies the entity. Keep the section link and menu visible. */
+
+.compactOnMobile .pathItem:not(:first-child),
+.compactOnMobile .separator,
+.compactOnMobile .actions {
+  display: none;
+}
+
+.compactOnMobile .pathItem:first-child {
+  flex: 1 1 auto;
+}
+
+.compactOnMobile .pathItem:first-child .link,
+.compactOnMobile .pathItem:first-child .current {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.compactOnMobile .leadingIcon {
+  flex-shrink: 0;
+}
+
 @media only screen and (min-width: 768px) {
   .topbar {
     gap: 8px;
@@ -175,18 +198,11 @@
     height: 30px;
     border-radius: 9px;
   }
-}
 
-@media only screen and (min-width: 1440px) {
-  .topbar {
-    gap: 0;
-  }
-}
-
-/* Long pharmacy names must not displace profile actions or the menu toggle.
+  /* Long pharmacy names must not displace profile actions or the menu toggle.
    The full label remains in the accessible breadcrumb item; only its visible
    presentation is ellipsized. */
-@media (min-width: 768px) {
+
   .pathItem:not(:first-child) {
     max-width: min(25ch, 38vw);
   }
@@ -201,27 +217,26 @@
     min-width: 0;
     max-width: 100%;
   }
-}
 
-/* The page title already identifies the entity. Keep the section link and menu visible. */
-@media (max-width: 767px) {
-  .compactOnMobile .pathItem:not(:first-child),
-  .compactOnMobile .separator,
+  .compactOnMobile .pathItem:not(:first-child) {
+    display: inline-flex;
+  }
+
+  .compactOnMobile .separator {
+    display: block;
+  }
+
   .compactOnMobile .actions {
-    display: none;
+    display: inline-flex;
   }
 
   .compactOnMobile .pathItem:first-child {
-    flex: 1 1 auto;
+    flex: 0 1 auto;
   }
+}
 
-  .compactOnMobile .pathItem:first-child .link,
-  .compactOnMobile .pathItem:first-child .current {
-    max-width: 100%;
-    min-width: 0;
-  }
-
-  .compactOnMobile .leadingIcon {
-    flex-shrink: 0;
+@media only screen and (min-width: 1440px) {
+  .topbar {
+    gap: 0;
   }
 }

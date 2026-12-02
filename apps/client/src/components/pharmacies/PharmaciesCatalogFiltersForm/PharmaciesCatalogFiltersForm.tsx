@@ -40,7 +40,7 @@ import CatalogFiltersShell from '@/components/catalog/CatalogFiltersShell/Catalo
 import { useCatalogNavigation } from '@/components/catalog/hooks/useCatalogNavigation';
 import { useRemotePharmacyOptions } from '@/components/catalog/hooks/useRemotePharmacyOptions';
 
-import css from './PharmaciesCatalogFiltersForm.module.css';
+import css from '@/components/catalog/CatalogSortOptions.module.css';
 
 //===================================================================
 

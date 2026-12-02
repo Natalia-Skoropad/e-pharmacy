@@ -142,21 +142,9 @@
   .card {
     padding: 24px;
   }
-}
 
-@media only screen and (min-width: 1440px) {
-  .choiceGrid {
-    grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
-    align-items: start;
-  }
+  /* Keep the public bank-details alignment at tablet and desktop widths. */
 
-  .optionsGrid {
-    max-width: 340px;
-  }
-}
-
-/* Keep the public bank-details alignment at tablet and desktop widths. */
-@media only screen and (min-width: 768px) {
   .bankRow {
     grid-template-columns: minmax(140px, 0.42fr) minmax(0, 1fr) 44px;
     grid-template-rows: auto;
@@ -180,5 +168,16 @@
 
   .copyAction {
     grid-column: 3;
+  }
+}
+
+@media only screen and (min-width: 1440px) {
+  .choiceGrid {
+    grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .optionsGrid {
+    max-width: 340px;
   }
 }

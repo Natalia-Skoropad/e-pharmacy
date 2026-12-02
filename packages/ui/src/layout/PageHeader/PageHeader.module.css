@@ -52,21 +52,9 @@
   min-height: 35px;
 }
 
-@media only screen and (min-width: 768px) {
-  .title {
-    font-size: var(--fz-32);
-  }
-}
-
-@media only screen and (min-width: 1440px) {
-  .actions {
-    width: 100%;
-    min-width: 0;
-  }
-}
-
 /* Opt-in layout for long entity titles with a status action. Both product
    request cabinets use the same desktop/tablet/mobile behavior. */
+
 .header.responsiveActions {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -80,7 +68,11 @@
   min-width: 0;
 }
 
-@media (min-width: 768px) {
+@media only screen and (min-width: 768px) {
+  .title {
+    font-size: var(--fz-32);
+  }
+
   .header.responsiveActions:has(> .actions) {
     grid-template-columns: minmax(0, 1fr) fit-content(55%);
   }
@@ -94,5 +86,12 @@
     max-width: 100%;
     justify-content: flex-end;
     margin-left: auto;
+  }
+}
+
+@media only screen and (min-width: 1440px) {
+  .actions {
+    width: 100%;
+    min-width: 0;
   }
 }

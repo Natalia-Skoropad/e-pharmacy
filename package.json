@@ -133,7 +133,7 @@
     "migrate:session-history-retention": "pnpm --filter @e-pharmacy/api migrate:session-history-retention",
     "check:source:client": "pnpm check:client-components-boundaries && pnpm check:client-lib-boundaries && pnpm check:client-noop-wrappers",
     "check:source:pharmacy": "pnpm check:pharmacy-lib",
-    "check:source:shared": "pnpm check:auth-boundaries && pnpm check:api-client-boundaries && pnpm check:api-client-routes && pnpm check:hooks-boundaries && pnpm check:next-api-boundaries && pnpm check:config-boundaries && pnpm check:config-public-api && pnpm check:config-unused-exports && pnpm check:ui-boundaries && pnpm check:validation-contracts && pnpm check:type-contracts",
+    "check:source:shared": "pnpm check:auth-boundaries && pnpm check:api-client-boundaries && pnpm check:api-client-routes && pnpm check:hooks-boundaries && pnpm check:next-api-boundaries && pnpm check:config-boundaries && pnpm check:config-public-api && pnpm check:config-unused-exports && pnpm check:ui-boundaries && pnpm check:ui-styles && pnpm check:validation-contracts && pnpm check:type-contracts",
     "check:source:api": "pnpm check:api-boundaries && pnpm check:dynamic-product-categories && pnpm check:pharmacy-location",
     "check:source:admin": "pnpm --filter @e-pharmacy/admin lint && pnpm --filter @e-pharmacy/admin type-check && pnpm --filter @e-pharmacy/admin test",
     "check:lint:serial": "pnpm exec turbo lint --concurrency=1",

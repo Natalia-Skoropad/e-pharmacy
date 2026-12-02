@@ -49,7 +49,7 @@ import { PRODUCT_OFFER_SORT_OPTIONS } from '@/components/product-catalog/config/
 
 import { ProductOfferResultsSkeleton } from './ProductOfferResultsSkeleton';
 
-import css from './ProductOffersToolbar.module.css';
+import css from '@/components/catalog/CatalogSortOptions.module.css';
 
 //===================================================================
 

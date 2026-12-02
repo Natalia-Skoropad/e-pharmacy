@@ -67,6 +67,53 @@
   padding-top: 4px;
 }
 
+.card {
+  padding: 16px;
+}
+
+/* Same responsive metrics visibility as the Owners registry. */
+
+.statistics {
+  display: none;
+}
+
+/* The summary cards are hidden on phones; do not reserve grid rows for them. */
+
+.headerStack {
+  gap: 0;
+}
+
+.pageHeader {
+  margin: 0;
+  padding: 0;
+}
+
+/* The moderation component can return null even when PageHeader receives
+   an actions element. Do not keep its empty 35px wrapper at any width. */
+
+.pageHeader > :last-child:empty {
+  display: none;
+}
+
+/* Public storefront link in Pharmacy information only. */
+
+.publicPharmacyLink {
+  display: inline-flex;
+  white-space: nowrap;
+}
+
+.publicPharmacyLink {
+  display: flex;
+  width: 100%;
+  justify-content: center;
+}
+
+.salesChartStack {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
 @media only screen and (min-width: 768px) {
   .headerStack {
     gap: 12px;
@@ -84,60 +131,10 @@
     min-width: 0;
     margin-left: auto;
   }
-}
 
-@media only screen and (max-width: 640px) {
-  .card {
-    padding: 16px;
-  }
-}
-
-/* Same responsive metrics visibility as the Owners registry. */
-@media only screen and (max-width: 767px) {
-  .statistics {
-    display: none;
-  }
-}
-
-/* The summary cards are hidden on phones; do not reserve grid rows for them. */
-@media only screen and (max-width: 767px) {
-  .headerStack {
-    gap: 0;
-  }
-
-  .statistics {
-    display: none;
-  }
-
-  .pageHeader {
-    margin: 0;
-    padding: 0;
-  }
-}
-
-/* The moderation component can return null even when PageHeader receives
-   an actions element. Do not keep its empty 35px wrapper at any width. */
-.pageHeader > :last-child:empty {
-  display: none;
-}
-
-/* Public storefront link in Pharmacy information only. */
-.publicPharmacyLink {
-  display: inline-flex;
-  white-space: nowrap;
-}
-
-@media (max-width: 767px) {
-  .publicPharmacyLink {
-    display: flex;
-    width: 100%;
-    justify-content: center;
-  }
-}
-
-/* Long names wrap inside their own column; keep the status action anchored.
+  /* Long names wrap inside their own column; keep the status action anchored.
    Scope to this detail page so other PageHeader layouts are unaffected. */
-@media (min-width: 768px) {
+
   .pageHeader {
     display: grid;
     grid-template-columns: minmax(0, 1fr) max-content;
@@ -158,10 +155,18 @@
     align-self: start;
     justify-self: end;
   }
-}
 
-.salesChartStack {
-  display: grid;
-  gap: 16px;
-  min-width: 0;
+  .card {
+    padding: 20px;
+  }
+
+  .statistics {
+    display: block;
+  }
+
+  .publicPharmacyLink {
+    display: inline-flex;
+    width: fit-content;
+    justify-content: flex-start;
+  }
 }

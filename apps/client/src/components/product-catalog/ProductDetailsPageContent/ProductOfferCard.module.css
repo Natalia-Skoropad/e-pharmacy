@@ -227,46 +227,11 @@
     align-content: start;
     gap: 15px;
   }
-}
 
-@media only screen and (min-width: 1440px) {
-  .card {
-    grid-template-columns: minmax(0, 1fr) minmax(360px, 400px);
-    gap: 28px;
-    align-items: center;
-  }
-
-  .main {
-    grid-template-columns: 380px minmax(0, 1fr);
-    gap: 30px;
-    align-items: center;
-  }
-
-  .imageWrap,
-  .info {
-    order: initial;
-  }
-
-  .imageWrap {
-    width: 100%;
-    height: auto;
-    min-height: 280px;
-    aspect-ratio: 380 / 260;
-  }
-
-  .link {
-    width: fit-content;
-  }
-
-  .aside {
-    gap: 12px;
-  }
-}
-
-/* Tablet only: the identity spans the full card. Contacts and photo remain
+  /* Tablet only: the identity spans the full card. Contacts and photo remain
    entirely in the LEFT column; price, quantity and actions start at the same
    vertical position as the contacts in the RIGHT column. */
-@media only screen and (min-width: 768px) and (max-width: 1439px) {
+
   .card {
     grid-template-columns: minmax(0, 1fr) minmax(0, 0.95fr);
     column-gap: 22px;
@@ -316,5 +281,83 @@
     align-self: start;
     align-content: start;
     gap: 14px;
+  }
+}
+
+@media only screen and (min-width: 1440px) {
+  .card {
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 400px);
+    gap: 28px;
+    align-items: center;
+  }
+
+  .main {
+    grid-template-columns: 380px minmax(0, 1fr);
+    gap: 30px;
+    align-items: center;
+  }
+
+  .imageWrap,
+  .info {
+    order: initial;
+  }
+
+  .imageWrap {
+    width: 100%;
+    height: auto;
+    min-height: 280px;
+    aspect-ratio: 380 / 260;
+  }
+
+  .link {
+    width: fit-content;
+  }
+
+  .aside {
+    gap: 12px;
+  }
+
+  .card {
+    column-gap: 28px;
+    row-gap: 28px;
+  }
+
+  .main {
+    display: grid;
+  }
+
+  .imageWrap {
+    grid-column: auto;
+    grid-row: auto;
+    align-self: auto;
+  }
+
+  .info {
+    display: block;
+  }
+
+  .identity {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .contacts {
+    margin-top: 14px;
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .contactRow {
+    grid-template-columns: minmax(90px, 80px) minmax(0, 1fr);
+  }
+
+  .contactRow dt {
+    min-width: auto;
+  }
+
+  .aside {
+    grid-column: auto;
+    grid-row: auto;
+    align-self: auto;
   }
 }

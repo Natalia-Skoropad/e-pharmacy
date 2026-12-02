@@ -82,6 +82,7 @@
   --color-status-beauty: #a21caf;
   --color-status-beauty-soft: rgba(162, 28, 175, 0.12);
   --color-status-beauty-border: rgba(162, 28, 175, 0.28);
+  --color-status-mustard: #986209;
 
   /* Gradients */
   --gradient-accent: linear-gradient(

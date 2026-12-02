@@ -68,6 +68,28 @@
   justify-content: flex-start;
 }
 
+.mustard {
+  background-color: #fff5d4;
+  border-color: #b9820f;
+}
+
+.badgeGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+/* Optional created-at metadata beside the status, with mobile-first order. */
+
+.headerTrailing {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
 @media only screen and (min-width: 768px) {
   .inlineMeta {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -90,30 +112,7 @@
     justify-content: flex-end;
     text-align: right;
   }
-}
 
-.mustard {
-  background-color: #fff5d4;
-  border-color: #b9820f;
-}
-
-.badgeGroup {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-
-/* Optional created-at metadata beside the status, with mobile-first order. */
-.headerTrailing {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  align-items: flex-start;
-  min-width: 0;
-}
-
-@media only screen and (min-width: 768px) {
   .headerTrailing {
     flex-direction: row;
     flex-wrap: wrap;
@@ -121,12 +120,11 @@
     align-items: center;
     justify-content: flex-end;
   }
-}
 
-/* Keep the date and the whole status badge group together on tablets.
+  /* Keep the date and the whole status badge group together on tablets.
    Move the metadata group beneath the title when space is tight;
    never split the primary and supplementary status badges apart. */
-@media only screen and (min-width: 768px) and (max-width: 1439px) {
+
   .inlineMeta.withHeaderMeta .header {
     display: flex;
     flex-wrap: wrap;
@@ -152,5 +150,25 @@
     flex-wrap: nowrap;
     white-space: nowrap;
     justify-content: flex-end;
+  }
+}
+
+@media only screen and (min-width: 1440px) {
+  .inlineMeta.withHeaderMeta .header {
+    column-gap: 10px;
+    row-gap: 10px;
+  }
+
+  .inlineMeta.withHeaderMeta .headerTrailing {
+    flex: 0 1 auto;
+    width: auto;
+    max-width: none;
+    gap: 12px;
+  }
+
+  .inlineMeta.withHeaderMeta .badgeGroup {
+    flex-wrap: wrap;
+    white-space: normal;
+    justify-content: normal;
   }
 }

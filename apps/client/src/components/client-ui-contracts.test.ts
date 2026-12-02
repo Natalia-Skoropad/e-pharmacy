@@ -23,7 +23,6 @@ test('keeps cart confirmations accessible and uses shared action icons', async (
   ]);
 
   assert.equal((modal.match(/<Button\b/g) ?? []).length, 1);
-
   assert.match(modal, /describedBy=\{descriptionId\}/);
   assert.match(modal, /initialFocusRef=\{dismissButtonRef\}/);
   assert.match(modal, /CART ORDER LIMIT/);
@@ -194,6 +193,18 @@ test('catalog routes use six-card skeleton loading states with reduced-motion su
   assert.match(skeletonStyles, /prefers-reduced-motion:\s*reduce/);
   assert.match(catalogLoading, /<CatalogCardSkeleton count=\{6\}/);
   assert.match(catalogLoading, /filterCount = variant === 'product' \? 3 : 2/);
+  assert.match(catalogLoading, /CatalogFiltersShell\.module\.css/);
+  assert.match(catalogLoading, /layoutCss\.searchGridProduct/);
+  assert.match(catalogLoading, /layoutCss\.searchGridPharmacy/);
+  assert.match(catalogLoading, /layoutCss\.catalogToolbar/);
+  assert.match(catalogLoading, /layoutCss\.desktopSort/);
+
+  const loadingStyles = await readComponent(
+    './catalog/CatalogPageLoading/CatalogPageLoading.module.css'
+  );
+
+  assert.doesNotMatch(loadingStyles, /grid-template-columns|\.filtersWide/);
+  assert.match(loadingStyles, /\.sortControl\s*\{[^}]*height: 48px/);
   assert.match(productLoading, /label="Loading products" variant="product"/);
 
   assert.match(
@@ -484,6 +495,7 @@ test('successful checkout navigates directly to the created order before reveali
 
   assert.match(submit, /setIsRedirecting\(true\)/);
   assert.match(checkout, /shouldShowPageSkeleton \|\| isRedirecting/);
+
   assert.match(
     checkout,
     /!shouldShowPageSkeleton\s*&&\s*!isRedirecting\s*&&\s*!error\s*&&\s*cart\.items\.length === 0/
@@ -523,7 +535,6 @@ test('stock conflicts use an actionable modal, refresh offers and preserve sold-
     ),
 
     readComponent('./checkout/CheckoutPageContent/CheckoutPageContent.tsx'),
-
     readComponent('./cart/CartItemCard/CartItemCard.tsx'),
 
     readFile(
@@ -558,7 +569,17 @@ test('stock conflicts use an actionable modal, refresh offers and preserve sold-
     /variant="secondary"\s+fullWidth\s+iconLeft=\{<PencilLine/
   );
 
-  assert.match(stockModalCss, /@media \(max-width: 767px\)/);
+  assert.match(
+    stockModalCss.split('@media only screen and (min-width: 768px)')[0],
+    /\.actions\s*\{[^}]*grid-template-columns:\s*1fr/
+  );
+
+  assert.match(
+    stockModalCss,
+    /@media only screen and \(min-width: 768px\)[\s\S]*?\.actions\s*\{[^}]*grid-template-columns:/
+  );
+
+  assert.doesNotMatch(stockModalCss, /@media[^{}]*max-width/);
   assert.match(stockModalCss, /\.actions > button \{/);
   assert.match(checkout, /ClientStockConflictModal/);
   assert.match(cartItem, /className=\{css\.stockWarning\}/);

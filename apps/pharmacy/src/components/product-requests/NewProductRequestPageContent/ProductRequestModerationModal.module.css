@@ -24,6 +24,7 @@
 }
 
 /* Real, visible list markers with badges and explanations on one centered row. */
+
 .reviewJourneyList {
   display: grid;
   gap: 0;
@@ -70,7 +71,7 @@
   line-height: var(--lh-base);
 }
 
-@media only screen and (min-width: 520px) {
+@media only screen and (min-width: 768px) {
   .reviewJourneyItem {
     grid-template-columns: 8px max-content minmax(0, 1fr);
     column-gap: 10px;

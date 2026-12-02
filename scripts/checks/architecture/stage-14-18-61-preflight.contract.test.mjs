@@ -99,6 +99,7 @@ test('the existing twelve-gate QA sequence is preserved without a replacement ru
     'check:api-client-routes',
     'check:config-public-api',
     'check:config-unused-exports',
+    'check:ui-styles',
   ]) {
     assert.ok(
       scripts['check:source:shared'].split(' && ').includes(`pnpm ${check}`)

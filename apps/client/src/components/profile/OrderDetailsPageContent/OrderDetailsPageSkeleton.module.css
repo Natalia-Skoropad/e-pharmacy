@@ -92,23 +92,15 @@
   min-height: 360px;
 }
 
-@media (min-width: 1440px) {
-  .grid {
-    grid-template-columns: minmax(0, 1fr) 360px;
-  }
+.image {
+  flex-basis: 92px;
+  width: 92px;
+  height: 92px;
 }
 
-@media (max-width: 767px) {
-  .image {
-    flex-basis: 92px;
-    width: 92px;
-    height: 92px;
-  }
-
-  .main,
-  .summary {
-    padding: 16px;
-  }
+.main,
+.summary {
+  padding: 16px;
 }
 
 @keyframes orderShimmer {
@@ -117,6 +109,28 @@
   }
   to {
     background-position: -80% 0;
+  }
+}
+
+@media only screen and (min-width: 768px) {
+  .main {
+    padding: 20px;
+  }
+
+  .summary {
+    padding: 20px;
+  }
+
+  .image {
+    width: 140px;
+    height: 140px;
+    flex-basis: 140px;
+  }
+}
+
+@media only screen and (min-width: 1440px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr) 360px;
   }
 }
 

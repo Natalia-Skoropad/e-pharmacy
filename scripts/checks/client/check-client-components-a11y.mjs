@@ -38,7 +38,6 @@ const [
   catalogCardSemantics,
   catalogGrid,
   productDetails,
-  productHero,
   productOfferCard,
   pharmacyDetails,
   pharmacyContact,
@@ -83,10 +82,6 @@ const [
 
   read(
     'apps/client/src/components/product-catalog/ProductDetailsPageContent/ProductDetailsPageContent.tsx'
-  ),
-
-  read(
-    'apps/client/src/components/product-catalog/ProductDetailsPageContent/ProductDetailsHero.tsx'
   ),
 
   read(
@@ -255,19 +250,19 @@ requirePattern(
 
 requirePattern(
   catalogGrid,
-  /<ul[^>]*aria-label=/,
+  /<div[^>]*role="list"[^>]*aria-label=\{ariaLabel\}/,
   'CatalogGrid: catalog collections must use list semantics.'
 );
 
 requirePattern(
   catalogGrid,
-  /<li className=/,
+  /<div[^>]*role="listitem"/,
   'CatalogGrid: catalog items must use list-item semantics.'
 );
 
 requirePattern(
-  productHero,
-  /<h1 className=\{css\.title\}>\{product\.name\}<\/h1>/,
+  productDetails,
+  /initialTab === 'details' \?[\s\S]*?<h1[^>]*>\s*\{product\.name\}\s*<\/h1>/,
   'ProductDetails: visible product-name H1 is missing.'
 );
 

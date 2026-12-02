@@ -19,6 +19,7 @@
 }
 
 /* The status dropdown must remain visible outside the header card on mobile. */
+
 .page > .card:first-child {
   overflow: visible;
 }
@@ -63,6 +64,7 @@
 }
 
 /* The name can wrap freely, but its help icon stays with the last word. */
+
 .titleEnding {
   display: inline;
   overflow-wrap: anywhere;
@@ -189,6 +191,7 @@
 .contact > svg {
   color: var(--color-accent);
 }
+
 .contact a {
   color: var(--color-text-primary);
   text-decoration: none;
@@ -349,6 +352,7 @@
 }
 
 /* Owner-specific actions and per-tab moderation comparisons. */
+
 .sectionActions {
   display: flex;
   justify-content: flex-end;
@@ -390,6 +394,7 @@
 }
 
 /* Match the shared section-header icon treatment at a compact modal size. */
+
 .moderationTabIcon {
   display: inline-flex;
   align-items: center;
@@ -539,6 +544,7 @@
 }
 
 /* Consistent with the profile action layout on mobile and tablet. */
+
 .reviewPhoto {
   position: relative;
   width: 112px;
@@ -580,6 +586,7 @@
 }
 
 /* Same destructive-action language as the shared document controls. */
+
 .reviewRemoveButton {
   color: var(--color-error);
   background: #fff0ef;
@@ -594,6 +601,7 @@
 }
 
 /* Mobile-first controls: show the action directly below the header copy. */
+
 .reviewItemHeading > button {
   width: 100%;
 }
@@ -614,85 +622,8 @@
   width: 100%;
 }
 
-/* Tablet and desktop preserve the same action proportions as Profile. */
-@media (min-width: 768px) {
-  .card {
-    padding: 20px;
-  }
-
-  .statistics {
-    display: grid;
-  }
-
-  .actions,
-  .actions > button {
-    width: auto;
-  }
-
-  .pendingSection {
-    padding: 16px;
-  }
-
-  .pageHeader {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-
-  .pageHeader > :nth-child(2) {
-    justify-content: flex-end;
-    width: auto;
-    min-width: 0;
-    margin-left: auto;
-  }
-
-  .details {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .compareRow {
-    grid-template-columns: minmax(125px, 1fr) repeat(2, minmax(0, 1fr));
-  }
-
-  .reviewValues {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .reviewItemHeading {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .reviewItemHeading > button {
-    width: auto;
-  }
-
-  .sectionActions > button,
-  .statusMenu,
-  .statusMenu > button {
-    width: auto;
-  }
-
-  .statusMenuOptions {
-    left: auto;
-    right: 0;
-  }
-}
-
-@media (min-width: 1440px) {
-  .identityGrid {
-    grid-template-columns: minmax(230px, 0.35fr) minmax(0, 0.65fr);
-    align-items: stretch;
-  }
-
-  .photo,
-  .photoCard {
-    min-height: 340px;
-  }
-}
-
 /* Keep the Admin correction state next to its pharmacy status. */
+
 .statusWithReview {
   display: inline-flex;
   align-items: center;
@@ -711,6 +642,7 @@
 }
 
 /* Activity timeline uses the same compact card language as pharmacy fields. */
+
 .activityHeading {
   margin: 0;
   font-size: var(--fz-18);
@@ -776,6 +708,7 @@
 }
 
 /* Status choices remain visible but disabled when the lifecycle disallows them. */
+
 .statusMenuOptions {
   max-height: min(420px, 65vh);
   overflow-y: auto;
@@ -827,6 +760,7 @@
 }
 
 /* Creation is an event, not a previous New status. */
+
 .createdStatus {
   color: #2778c4;
   background: #eaf4ff;
@@ -873,6 +807,7 @@
 }
 
 /* Real, visible list markers with badges and explanations on one centered row. */
+
 .reviewJourneyList {
   display: grid;
   gap: 0;
@@ -919,26 +854,8 @@
   line-height: var(--lh-base);
 }
 
-@media only screen and (min-width: 520px) {
-  .reviewJourneyItem {
-    grid-template-columns: 8px max-content minmax(0, 1fr);
-    column-gap: 10px;
-    padding: 5px;
-  }
-
-  .reviewJourneyBadges {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .reviewJourneyItem > span {
-    grid-column: 3;
-    grid-row: 1;
-    align-self: center;
-  }
-}
-
 /* One stable section heading and a separate content boundary, as in Profile. */
+
 .tabSectionDivider {
   width: 100%;
   border-top: 1px solid var(--color-border);
@@ -946,6 +863,7 @@
 }
 
 /* A hidden help tooltip must never reserve a phantom second column. */
+
 .statusActionRow:not(:has(.statusActionTooltip)) {
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
@@ -962,34 +880,20 @@
   width: 100%;
 }
 
-@media (min-width: 768px) {
-  .headerActionTarget {
-    width: auto;
-  }
-
-  .headerActionTarget .sectionActions {
-    width: auto;
-  }
-
-  .headerActionTarget .sectionActions > button {
-    width: auto;
-  }
-}
-
 /* External public link belongs to the information header, never the edit toolbar. */
+
 .publicPharmacyLink {
   display: inline-flex;
   white-space: nowrap;
 }
 
-@media (max-width: 767px) {
-  .publicPharmacyLink {
-    width: 100%;
-    justify-content: center;
-  }
+.publicPharmacyLink {
+  width: 100%;
+  justify-content: center;
 }
 
 /* Reactivation request shares the mustard palette with Reactivation requested. */
+
 .reactivationAction {
   display: flex;
   align-items: center;
@@ -1016,9 +920,125 @@
   opacity: 0.55;
 }
 
-/* Long names wrap inside their own column; keep the status action anchored.
+/* The Clients tab loads its statistics and table independently of the overview. */
+
+.clientsLoadingPreview {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+/* On phones the pharmacy Clients tab shows only search and table while
+   access is being resolved, matching its loaded mobile layout. */
+
+.clientsLoadingStatistics {
+  display: none;
+}
+
+.reviewDocumentAdded {
+  font-size: var(--fz-12);
+  font-weight: var(--fw-semi-bold);
+  color: var(--color-accent);
+}
+
+@media only screen and (min-width: 768px) {
+  /* Tablet and desktop preserve the same action proportions as Profile. */
+
+  .card {
+    padding: 20px;
+  }
+
+  .statistics {
+    display: grid;
+  }
+
+  .actions,
+  .actions > button {
+    width: auto;
+  }
+
+  .pendingSection {
+    padding: 16px;
+  }
+
+  .pageHeader {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .pageHeader > :nth-child(2) {
+    justify-content: flex-end;
+    width: auto;
+    min-width: 0;
+    margin-left: auto;
+  }
+
+  .details {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .compareRow {
+    grid-template-columns: minmax(125px, 1fr) repeat(2, minmax(0, 1fr));
+  }
+
+  .reviewValues {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .reviewItemHeading {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .reviewItemHeading > button {
+    width: auto;
+  }
+
+  .sectionActions > button,
+  .statusMenu,
+  .statusMenu > button {
+    width: auto;
+  }
+
+  .statusMenuOptions {
+    left: auto;
+    right: 0;
+  }
+
+  .reviewJourneyItem {
+    grid-template-columns: 8px max-content minmax(0, 1fr);
+    column-gap: 10px;
+    padding: 5px;
+  }
+
+  .reviewJourneyBadges {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .reviewJourneyItem > span {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: center;
+  }
+
+  .headerActionTarget {
+    width: auto;
+  }
+
+  .headerActionTarget .sectionActions {
+    width: auto;
+  }
+
+  .headerActionTarget .sectionActions > button {
+    width: auto;
+  }
+
+  /* Long names wrap inside their own column; keep the status action anchored.
    Scope to this detail page so other PageHeader layouts are unaffected. */
-@media (min-width: 768px) {
+
   .pageHeader {
     display: grid;
     grid-template-columns: minmax(0, 1fr) max-content;
@@ -1039,25 +1059,25 @@
     align-self: start;
     justify-self: end;
   }
-}
 
-/* The Clients tab loads its statistics and table independently of the overview. */
-.clientsLoadingPreview {
-  display: grid;
-  gap: 20px;
-  min-width: 0;
-}
+  .publicPharmacyLink {
+    width: fit-content;
+    justify-content: flex-start;
+  }
 
-/* On phones the pharmacy Clients tab shows only search and table while
-   access is being resolved, matching its loaded mobile layout. */
-@media only screen and (max-width: 767px) {
   .clientsLoadingStatistics {
-    display: none;
+    display: block;
   }
 }
 
-.reviewDocumentAdded {
-  font-size: var(--fz-12);
-  font-weight: var(--fw-semi-bold);
-  color: var(--color-accent);
+@media only screen and (min-width: 1440px) {
+  .identityGrid {
+    grid-template-columns: minmax(230px, 0.35fr) minmax(0, 0.65fr);
+    align-items: stretch;
+  }
+
+  .photo,
+  .photoCard {
+    min-height: 340px;
+  }
 }

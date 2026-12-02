@@ -94,7 +94,7 @@
 }
 
 .reactivationCounter {
-  background-color: #986209;
+  background-color: var(--color-status-mustard);
 }
 
 .quickLinks {
@@ -197,7 +197,7 @@
   }
 
   .reactivationCounter {
-    background-color: #986209;
+    background-color: var(--color-status-mustard);
   }
 
   .quickLinks {

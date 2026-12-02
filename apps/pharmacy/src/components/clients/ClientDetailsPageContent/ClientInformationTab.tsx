@@ -33,7 +33,7 @@ export function ClientInformationTab({
                 src={clientImageSrc}
                 alt={getClientDisplayName(client)}
                 className={css.clientImage}
-                sizes="(max-width: 767px) calc(100vw - 72px), (max-width: 1439px) 360px, 44vw"
+                sizes="(min-width: 1440px) 44vw, (min-width: 768px) 360px, min(303px, calc(100vw - 72px))"
                 unoptimized
               />
             </span>

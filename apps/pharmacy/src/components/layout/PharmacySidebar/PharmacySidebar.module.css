@@ -40,7 +40,7 @@
 }
 
 .reactivationCounter {
-  background-color: var(--color-status-mustard, #986209);
+  background-color: var(--color-status-mustard);
 }
 
 .moderationCounter {
@@ -96,7 +96,7 @@
 }
 
 .collapsedReactivationDot {
-  background-color: var(--color-status-mustard, #986209);
+  background-color: var(--color-status-mustard);
 }
 
 /* Both order statuses remain visible in collapsed navigation. */

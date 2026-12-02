@@ -88,6 +88,25 @@
   align-items: center;
 }
 
+/* Shared skeleton owns its internal responsive grid; never grid the wrapper. */
+
+.statisticsSkeleton {
+  min-width: 0;
+  width: 100%;
+}
+
+/* On mobile, hide only the owner statistics body (keep the page heading);
+   embedded Clients tabs have no heading here, so hide the whole statistics card. */
+
+.embeddedStatisticsCard,
+.ownerStatisticsCard .statisticsBody {
+  display: none;
+}
+
+.ownerStatisticsCard {
+  gap: 0;
+}
+
 @media only screen and (min-width: 768px) {
   .ownerSearchGrid {
     grid-template-columns: minmax(0, 1fr) minmax(140px, max-content);
@@ -122,30 +141,23 @@
     gap: 14px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .embeddedStatisticsCard {
+    display: grid;
+  }
+
+  .ownerStatisticsCard .statisticsBody {
+    display: block;
+  }
+
+  .ownerStatisticsCard {
+    gap: 20px;
+  }
 }
 
 @media only screen and (min-width: 1440px) {
   .clientStatistics {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-/* Shared skeleton owns its internal responsive grid; never grid the wrapper. */
-.statisticsSkeleton {
-  min-width: 0;
-  width: 100%;
-}
-
-/* On mobile, hide only the owner statistics body (keep the page heading);
-   embedded Clients tabs have no heading here, so hide the whole statistics card. */
-@media only screen and (max-width: 767px) {
-  .embeddedStatisticsCard,
-  .ownerStatisticsCard .statisticsBody {
-    display: none;
-  }
-
-  .ownerStatisticsCard {
-    gap: 0;
   }
 }

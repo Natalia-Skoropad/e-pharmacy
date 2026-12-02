@@ -58,14 +58,12 @@ test('owner moderation and verification live in one accessible Admin-style dropd
 
 test('editable detail tabs use one Save changes action, without duplicate page headings', () => {
   assert.match(editor, /Save changes/);
-
   assert.match(detail, /visibleTab !== 'comments'/);
 
   // The loading skeleton must not render an extra heading above the editor.
   assert.doesNotMatch(detail, /loading && activeTab !== 'comments'\) \|\|/);
-
   assert.match(styles, /\.sectionActions > button,\s*\.statusMenu/);
-  assert.match(styles, /@media \(min-width: 768px\)/);
+  assert.match(styles, /@media only screen and \(min-width: 768px\)/);
 });
 
 //===================================================================

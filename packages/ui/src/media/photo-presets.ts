@@ -18,36 +18,36 @@ export const PHOTO_PRESETS = {
 
   compact: {
     mediaSize: 'medium',
-    sizes: '(max-width: 767px) 108px, 180px',
+    sizes: '(min-width: 768px) 180px, 108px',
   },
 
   panel: {
     mediaSize: 'medium',
-    sizes: '(max-width: 767px) 90vw, 400px',
+    sizes: '(min-width: 768px) 400px, 90vw',
   },
 
   card: {
     mediaSize: 'medium',
     sizes:
-      '(max-width: 374px) calc(100vw - 40px), (max-width: 767px) 335px, (max-width: 1439px) 340px, 422px',
+      '(min-width: 1440px) 422px, (min-width: 768px) 340px, min(335px, calc(100vw - 40px))',
   },
 
   offer: {
     mediaSize: 'medium',
     sizes:
-      '(max-width: 374px) calc(100vw - 80px), (max-width: 767px) 295px, (max-width: 1439px) 322px, 380px',
+      '(min-width: 1440px) 380px, (min-width: 768px) 322px, min(295px, calc(100vw - 80px))',
   },
 
   detail: {
     mediaSize: 'large',
     sizes:
-      '(max-width: 767px) calc(100vw - 32px), (max-width: 1439px) 704px, 720px',
+      '(min-width: 1440px) 720px, (min-width: 768px) 704px, min(343px, calc(100vw - 32px))',
   },
 
   hero: {
     mediaSize: 'large',
     sizes:
-      '(max-width: 374px) calc(100vw - 40px), (max-width: 767px) 335px, (max-width: 1439px) 704px, 520px',
+      '(min-width: 1440px) 520px, (min-width: 768px) 704px, min(335px, calc(100vw - 40px))',
   },
 } as const satisfies Record<
   string,

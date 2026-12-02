@@ -309,7 +309,7 @@
   border-color: var(--color-error);
 }
 
-@media (min-width: 768px) {
+@media only screen and (min-width: 768px) {
   .linkModalActions {
     flex-direction: row;
     justify-content: flex-end;

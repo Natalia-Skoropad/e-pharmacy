@@ -25,19 +25,7 @@ type Props = Omit<ImageProps, 'fill' | 'alt'> & {
 
 //===============================================================
 
-function ShimmerImage({
-  className,
-  wrapClassName,
-  onLoad,
-  onError,
-  alt,
-  as = 'div',
-  mediaSize = 'medium',
-  ...props
-}: Props) {
-  const [loaded, setLoaded] = useState(false);
-  const [failedSeedUrl, setFailedSeedUrl] = useState<string | null>(null);
-
+function ShimmerImage({ mediaSize = 'medium', ...props }: Props) {
   const originalSource = normalizeImageSource(
     typeof props.src === 'string'
       ? chooseManagedPhotoSize(props.src, mediaSize)
@@ -48,6 +36,48 @@ function ShimmerImage({
     typeof originalSource === 'string'
       ? chooseSeedImageSize(originalSource, mediaSize)
       : originalSource;
+
+  const sourceKey =
+    typeof originalSource === 'string'
+      ? JSON.stringify([originalSource, seedSource])
+      : 'default' in originalSource
+        ? originalSource.default.src
+        : originalSource.src;
+
+  // A reused table row or preview must not retain the previous photo's load
+  // state or failed derivative. Remount only when the resolved source changes.
+  return (
+    <ShimmerImageContent
+      key={sourceKey}
+      {...props}
+      originalSource={originalSource}
+      seedSource={seedSource}
+    />
+  );
+}
+
+//===============================================================
+
+type ContentProps = Omit<Props, 'mediaSize'> & {
+  originalSource: ImageProps['src'];
+  seedSource: ImageProps['src'];
+};
+
+//===============================================================
+
+function ShimmerImageContent({
+  className,
+  wrapClassName,
+  onLoad,
+  onError,
+  alt,
+  as = 'div',
+  originalSource,
+  seedSource,
+  ...props
+}: ContentProps) {
+  const [loaded, setLoaded] = useState(false);
+  const [failedSeedUrl, setFailedSeedUrl] = useState<string | null>(null);
 
   const imageSource =
     seedSource === failedSeedUrl ? originalSource : seedSource;

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 
 import { chooseSeedImageSize, normalizeImageSource } from './image-source';
 import { chooseManagedPhotoSize } from './managed-photo-url';
@@ -107,13 +108,43 @@ test('shared photo presets select compact sources for table/search and large sou
   assert.equal(PHOTO_PRESETS.offer.mediaSize, 'medium');
   assert.equal(PHOTO_PRESETS.detail.mediaSize, 'large');
   assert.equal(PHOTO_PRESETS.hero.mediaSize, 'large');
-
   assert.equal(PHOTO_PRESETS.table.sizes, '48px');
   assert.equal(PHOTO_PRESETS.search.sizes, '64px');
 
-  for (const preset of ['card', 'offer', 'hero'] as const) {
-    assert.match(PHOTO_PRESETS[preset].sizes, /max-width: 767px/);
-    assert.match(PHOTO_PRESETS[preset].sizes, /max-width: 1439px/);
-    assert.match(PHOTO_PRESETS[preset].sizes, /\d+px$/);
+  for (const preset of ['card', 'offer', 'detail', 'hero'] as const) {
+    assert.match(
+      PHOTO_PRESETS[preset].sizes,
+      /^\(min-width: 1440px\) \d+px, \(min-width: 768px\) \d+px, min\(\d+px, calc\(100vw - \d+px\)\)$/
+    );
   }
+
+  for (const preset of Object.values(PHOTO_PRESETS)) {
+    assert.doesNotMatch(preset.sizes, /max-width/);
+  }
+});
+
+//===================================================================
+
+test('image loading and derivative fallback state are isolated by resolved photo identity', () => {
+  const source = readFileSync(
+    new URL('./ShimmerImage/ShimmerImage.tsx', import.meta.url),
+    'utf8'
+  );
+
+  const styles = readFileSync(
+    new URL('./ShimmerImage/ShimmerImage.module.css', import.meta.url),
+    'utf8'
+  );
+
+  assert.match(source, /JSON\.stringify\(\[originalSource, seedSource\]\)/);
+  assert.match(source, /<ShimmerImageContent\s+key=\{sourceKey\}/);
+  assert.match(source, /function ShimmerImageContent[\s\S]*?useState\(false\)/);
+
+  assert.match(
+    source,
+    /seedSource === failedSeedUrl \? originalSource : seedSource/
+  );
+
+  assert.match(source, /setFailedSeedUrl\(seedSource\)/);
+  assert.match(styles, /\.skeletonOff::after\s*\{[^}]*animation:\s*none/);
 });

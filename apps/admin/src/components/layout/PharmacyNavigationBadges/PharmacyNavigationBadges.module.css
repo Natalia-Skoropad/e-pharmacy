@@ -34,7 +34,7 @@
 }
 
 .reactivation {
-  background-color: var(--color-status-mustard, #986209);
+  background-color: var(--color-status-mustard);
 }
 
 .collapsedBadges {

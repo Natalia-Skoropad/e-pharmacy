@@ -60,18 +60,6 @@
   text-align: left;
 }
 
-@media only screen and (min-width: 768px) {
-  .price {
-    font-size: var(--fz-20);
-  }
-}
-
-@media only screen and (min-width: 1440px) {
-  .footer {
-    gap: 16px;
-  }
-}
-
 .detailsLink,
 .metaLabel {
   display: inline-flex;
@@ -85,6 +73,7 @@
 }
 
 /* Keep the category symbol and its label optically centered. */
+
 .category > span {
   display: inline-flex;
   align-items: center;
@@ -107,23 +96,49 @@
   font-weight: var(--fw-medium);
   color: var(--color-text-secondary);
 }
-@media only screen and (max-width: 1439px) {
-  .price {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-  }
 
-  .priceSeparator {
-    display: none;
-  }
+.price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
 
-  .priceBoundary {
-    display: inline;
-  }
+.priceSeparator {
+  display: none;
+}
+
+.priceBoundary {
+  display: inline;
 }
 
 .pharmaciesCount {
   white-space: nowrap;
+}
+
+@media only screen and (min-width: 768px) {
+  .price {
+    font-size: var(--fz-20);
+  }
+}
+
+@media only screen and (min-width: 1440px) {
+  .footer {
+    gap: 16px;
+  }
+
+  .price {
+    display: block;
+    flex-direction: row;
+    align-items: normal;
+    gap: normal;
+  }
+
+  .priceBoundary {
+    display: none;
+  }
+
+  .priceSeparator {
+    display: inline;
+  }
 }

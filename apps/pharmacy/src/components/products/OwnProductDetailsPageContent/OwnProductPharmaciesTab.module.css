@@ -106,46 +106,13 @@
   flex: 0 0 auto;
 }
 
-@media only screen and (max-width: 767px) {
-  .countLabel {
-    justify-self: center;
-    width: 100%;
-    text-align: center;
-    border-radius: var(--radius-pill);
-    background: var(--color-accent-light);
-    color: var(--color-accent);
-  }
-}
-
-@media only screen and (min-width: 768px) {
-  .card {
-    padding: 20px;
-  }
-
-  .searchGrid {
-    grid-template-columns: minmax(0, 1fr) minmax(140px, max-content);
-  }
-
-  .tableToolbar {
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: end;
-  }
-
-  .rowsControl {
-    grid-column: 1;
-    grid-row: 1;
-    width: auto;
-  }
-
-  .countLabel {
-    grid-column: 2;
-    grid-row: 1;
-    justify-self: end;
-    width: unset;
-  }
+.countLabel {
+  justify-self: center;
+  width: 100%;
 }
 
 /* The table has ten columns; keep identifiers compact and wrap safely. */
+
 .pharmacyIdLink {
   display: inline-block;
   width: 116px;
@@ -200,4 +167,32 @@
   display: grid;
   justify-items: start;
   gap: 5px;
+}
+
+@media only screen and (min-width: 768px) {
+  .card {
+    padding: 20px;
+  }
+
+  .searchGrid {
+    grid-template-columns: minmax(0, 1fr) minmax(140px, max-content);
+  }
+
+  .tableToolbar {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: end;
+  }
+
+  .rowsControl {
+    grid-column: 1;
+    grid-row: 1;
+    width: auto;
+  }
+
+  .countLabel {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    width: unset;
+  }
 }

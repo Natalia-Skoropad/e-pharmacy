@@ -17,24 +17,21 @@ test('tablet and desktop top bar keep the current breadcrumb rendered', async ()
 
   // Long names are constrained on tablet/desktop, not hidden. The former
   // blanket selector ban mistook max-width for a visibility regression.
-  assert.match(
-    css,
-    /@media\s*\(min-width:\s*768px\)\s*\{\s*\.pathItem:not\(:first-child\)/
+  const tablet = css.slice(
+    css.indexOf('@media only screen and (min-width: 768px)')
   );
 
-  const nonFirstItemRules = [
-    ...css.matchAll(/\.pathItem:not\(:first-child\)\s*\{([^}]*)\}/g),
-  ];
+  assert.match(tablet, /\.pathItem:not\(:first-child\)\s*\{[^}]*max-width:/);
 
-  assert.ok(nonFirstItemRules.length > 0);
+  assert.match(
+    tablet,
+    /\.compactOnMobile \.pathItem:not\(:first-child\)\s*\{[^}]*display:\s*inline-flex/
+  );
 
-  for (const [, declarations] of nonFirstItemRules) {
-    assert.match(declarations, /max-width:\s*[^;]+;/);
-    assert.doesNotMatch(
-      declarations,
-      /(?:display:\s*none|visibility:\s*hidden|opacity:\s*0(?:;|\s))/
-    );
-  }
+  assert.doesNotMatch(
+    tablet,
+    /\.pathItem:not\(:first-child\)\s*\{[^}]*(?:display:\s*none|visibility:\s*hidden|opacity:\s*0(?:;|\s))/
+  );
 
   assert.match(css, /\.pathItem:last-child\s*\{\s*flex:\s*0\s+1\s+auto/);
   assert.match(css, /text-overflow:\s*ellipsis/);
@@ -56,10 +53,14 @@ test('compact mobile breadcrumbs keep only the first section and preserve deskto
 
   assert.match(source, /compactOnMobile = false/);
 
+  const mobile = styles.split('@media only screen and (min-width: 768px)')[0];
+
   assert.match(
-    styles,
-    /@media \(max-width: 767px\) \{[\s\S]*?\.compactOnMobile \.pathItem:not\(:first-child\)/
+    mobile,
+    /\.compactOnMobile \.pathItem:not\(:first-child\)[^{]*\{[^}]*display:\s*none/
   );
+
+  assert.doesNotMatch(styles, /@media[^{}]*max-width/);
 
   assert.match(
     styles,

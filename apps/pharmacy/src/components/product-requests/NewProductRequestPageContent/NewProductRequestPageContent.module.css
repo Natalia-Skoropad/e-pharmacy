@@ -111,18 +111,6 @@
   border-radius: 50%;
 }
 
-@media (min-width: 768px) {
-  .headerActions {
-    justify-content: flex-end;
-  }
-
-  .headerActions,
-  .headerActions > button,
-  .headerActions > a {
-    width: auto;
-  }
-}
-
 .statusMenu {
   position: relative;
   display: inline-grid;
@@ -235,7 +223,21 @@
   width: 100%;
 }
 
+.form .saveAction {
+  width: 100%;
+}
+
 @media only screen and (min-width: 768px) {
+  .headerActions {
+    justify-content: flex-end;
+  }
+
+  .headerActions,
+  .headerActions > button,
+  .headerActions > a {
+    width: auto;
+  }
+
   .statusMenu {
     width: auto;
   }
@@ -245,10 +247,8 @@
     right: 0;
     width: max(100%, 260px);
   }
-}
 
-@media (max-width: 767px) {
   .form .saveAction {
-    width: 100%;
+    width: fit-content;
   }
 }

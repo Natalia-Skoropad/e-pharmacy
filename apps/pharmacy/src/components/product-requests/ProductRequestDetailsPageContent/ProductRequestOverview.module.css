@@ -68,28 +68,6 @@
   gap: 6px;
 }
 
-@media only screen and (min-width: 768px) {
-  .card {
-    padding: 20px;
-  }
-}
-
-@media only screen and (min-width: 1440px) {
-  .detailsGrid {
-    grid-template-columns: minmax(280px, 0.44fr) minmax(0, 0.56fr);
-    align-items: stretch;
-  }
-
-  .visualCard {
-    height: auto;
-    min-height: 250px;
-  }
-
-  .imageFrame {
-    min-height: 250px;
-  }
-}
-
 .metadata {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -131,33 +109,27 @@
   margin-top: 20px;
 }
 
-@media only screen and (min-width: 600px) {
-  .metadata {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 /* Match the single-column client information cards on phone-sized screens.
    Do not change the existing tablet/desktop two-column Admin layout. */
-@media only screen and (max-width: 767px) {
-  .metadata {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-  }
 
-  .metadataItem {
-    gap: 6px;
-    padding: 10px 12px;
-  }
+.metadata {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
 
-  .metadataItem dd {
-    font-weight: var(--fw-medium);
-    line-height: var(--lh-base);
-    text-align: left;
-  }
+.metadataItem {
+  gap: 6px;
+  padding: 10px 12px;
+}
+
+.metadataItem dd {
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-base);
+  text-align: left;
 }
 
 /* Match the compact Pharmacy status activity card. */
+
 .activityCard {
   display: grid;
   gap: 14px;
@@ -169,6 +141,7 @@
 }
 
 /* Activity timeline uses the same compact card language as pharmacy fields. */
+
 .activityHeading {
   margin: 0;
   font-size: var(--fz-18);
@@ -235,4 +208,41 @@
   border-radius: var(--radius-lg);
   color: var(--color-text-secondary);
   background: var(--color-background);
+}
+
+@media only screen and (min-width: 768px) {
+  .card {
+    padding: 20px;
+  }
+
+  .metadata {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .metadataItem {
+    gap: 9px;
+    padding: 14px;
+  }
+
+  .metadataItem dd {
+    font-weight: inherit;
+    line-height: inherit;
+    text-align: inherit;
+  }
+}
+
+@media only screen and (min-width: 1440px) {
+  .detailsGrid {
+    grid-template-columns: minmax(280px, 0.44fr) minmax(0, 0.56fr);
+    align-items: stretch;
+  }
+
+  .visualCard {
+    height: auto;
+    min-height: 250px;
+  }
+
+  .imageFrame {
+    min-height: 250px;
+  }
 }

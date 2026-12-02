@@ -311,7 +311,7 @@ function OrderDetailsPageContent({ orderId }: OrderDetailsPageContentProps) {
                             className={css.image}
                             src={item.imageUrl}
                             alt={item.name}
-                            sizes="(max-width: 767px) 120px, 140px"
+                            sizes="(min-width: 768px) 140px, 120px"
                           />
                         ) : (
                           <div className={css.imageFallback} aria-hidden="true">

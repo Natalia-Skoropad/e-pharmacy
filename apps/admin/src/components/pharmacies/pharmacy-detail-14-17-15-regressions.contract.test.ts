@@ -84,8 +84,13 @@ test('pharmacy statistics hide the entire wrapper on mobile, including loading',
   );
 
   assert.match(
+    css.split('@media only screen and (min-width: 768px)')[0],
+    /\.statistics\s*\{\s*display: none/
+  );
+
+  assert.match(
     css,
-    /max-width: 767px[\s\S]*?\.statistics\s*\{\s*display: none/
+    /@media only screen and \(min-width: 768px\)[\s\S]*?\.statistics\s*\{\s*display: block/
   );
 });
 

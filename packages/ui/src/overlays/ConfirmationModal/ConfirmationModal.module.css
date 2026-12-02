@@ -1,3 +1,14 @@
+.confirmationDialog {
+  --modal-max-height: calc(100vh - 40px);
+  --modal-overflow: auto;
+}
+
+@supports (height: 100dvh) {
+  .confirmationDialog {
+    --modal-max-height: calc(100dvh - 40px);
+  }
+}
+
 .eyebrow {
   display: block;
   margin-bottom: 4px;

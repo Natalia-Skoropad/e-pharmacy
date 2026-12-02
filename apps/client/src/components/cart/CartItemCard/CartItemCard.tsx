@@ -50,7 +50,7 @@ function CartItemCard({
             className={css.image}
             src={item.product.imageUrl}
             alt={item.product.name}
-            sizes="(max-width: 767px) calc(100vw - 88px), 140px"
+            sizes="(min-width: 768px) 140px, min(287px, calc(100vw - 88px))"
           />
         ) : (
           <div className={css.imageFallback} aria-hidden="true">

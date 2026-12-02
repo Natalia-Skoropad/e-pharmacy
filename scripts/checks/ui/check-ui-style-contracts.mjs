@@ -9,6 +9,7 @@ const ROOT = resolve(import.meta.dirname, '..', '..', '..');
 
 const STYLE_ROOTS = [
   'packages/ui/src',
+  'apps/admin/src',
   'apps/client/src',
   'apps/pharmacy/src',
 ].map((path) => resolve(ROOT, path));
@@ -92,12 +93,33 @@ function readDeclarations(source) {
 
 //===================================================================
 
-function getMediaBreakpoints(source) {
-  return [
-    ...source.matchAll(
-      /@media\s+only\s+screen\s+and\s+\(min-width:\s*(\d+)px\)/g
-    ),
-  ].map((match) => Number(match[1]));
+function getMediaBreakpoints(source, path, errors) {
+  const breakpoints = [];
+
+  for (const [, rawQuery] of source.matchAll(/@media\s+([^{}]+)\{/g)) {
+    const query = rawQuery.trim();
+
+    if (!/\bwidth\b/i.test(query)) continue;
+
+    const match = /^only screen and \(min-width: (768|1440)px\)$/.exec(query);
+
+    if (!match) {
+      errors.push(`${path} uses unsupported width media query: ${query}`);
+      continue;
+    }
+
+    breakpoints.push(Number(match[1]));
+  }
+
+  for (const [, rawQuery] of source.matchAll(/@container\s+([^{}]+)\{/g)) {
+    if (/\b(?:width|inline-size)\b/i.test(rawQuery)) {
+      errors.push(
+        `${path} uses a separate width container query: ${rawQuery.trim()}`
+      );
+    }
+  }
+
+  return breakpoints;
 }
 
 //===================================================================
@@ -115,7 +137,11 @@ function assertContainerContract(source, selector, file, errors) {
     `@media only screen and \\(min-width: 1440px\\)[\\s\\S]*?\\.${selector}\\s*\\{[\\s\\S]*?max-width:\\s*var\\(--container-max-desktop\\);[\\s\\S]*?padding-inline:\\s*var\\(--container-padding-desktop\\);[\\s\\S]*?\\}`
   );
 
+  const containerPattern =
+    /\.container\s*\{[^}]*box-sizing:\s*border-box;[^}]*width:\s*100%;[^}]*margin-inline:\s*auto;[^}]*\}/;
+
   if (
+    !containerPattern.test(source) ||
     !basePattern.test(source) ||
     !tabletPattern.test(source) ||
     !desktopPattern.test(source)
@@ -155,6 +181,20 @@ const usedVariables = new Map();
 for (const file of sourceFiles) {
   const source = await readFile(file, 'utf8');
 
+  if (/\.tsx?$/.test(file) && !/\.(?:test|contract)\./.test(file)) {
+    // Image sizes and JS media queries share the exact viewport breakpoints.
+    // Pixel widths elsewhere (e.g. table minWidth, photo dimensions) are not breakpoints.
+    for (const [query, direction, width] of source.matchAll(
+      /\((min|max)-width:\s*(\d+(?:\.\d+)?)px\)/g
+    )) {
+      if (direction !== 'min' || !['768', '1440'].includes(width)) {
+        errors.push(
+          `${formatPath(file)} uses unsupported width condition: ${query}`
+        );
+      }
+    }
+  }
+
   for (const [, name] of source.matchAll(/(--[a-z0-9-]+)\s*:/gi)) {
     definedVariables.add(name);
   }
@@ -165,24 +205,7 @@ for (const file of sourceFiles) {
 for (const file of cssFiles) {
   const source = await readFile(file, 'utf8');
   const path = formatPath(file);
-
-  if (
-    /(@media[^\n{]*(max-width|767(?:\.98)?px|1439(?:\.98)?px))/i.test(source)
-  ) {
-    errors.push(
-      `${path} uses a forbidden max-width or legacy 767/1439 breakpoint`
-    );
-  }
-
-  const breakpoints = getMediaBreakpoints(source);
-
-  for (const breakpoint of breakpoints) {
-    if (breakpoint !== 768 && breakpoint !== 1440) {
-      errors.push(
-        `${path} uses unsupported min-width breakpoint ${breakpoint}px`
-      );
-    }
-  }
+  const breakpoints = getMediaBreakpoints(source, path, errors);
 
   for (let index = 1; index < breakpoints.length; index += 1) {
     if (breakpoints[index] < breakpoints[index - 1]) {

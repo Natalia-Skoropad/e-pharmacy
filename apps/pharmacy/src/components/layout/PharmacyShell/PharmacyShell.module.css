@@ -62,7 +62,7 @@
   height: 12px;
 }
 
-@media (min-width: 1440px) {
+@media only screen and (min-width: 1440px) {
   .loadingHeaderMenu {
     display: none;
   }

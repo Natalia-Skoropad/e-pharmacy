@@ -355,7 +355,34 @@
   }
 }
 
-@media (min-width: 768px) {
+.productItem {
+  grid-template-columns: 54px minmax(0, 1fr) 92px;
+  gap: 8px;
+}
+
+.productImageWrap,
+.productImageFallback {
+  width: 54px;
+  min-height: 54px;
+}
+
+.productActions {
+  width: 92px;
+}
+
+.productPrice {
+  font-size: var(--fz-14);
+}
+
+.productName {
+  font-size: var(--fz-14);
+}
+
+.productMeta {
+  font-size: var(--fz-13);
+}
+
+@media only screen and (min-width: 768px) {
   .dialog {
     padding: 24px;
   }
@@ -389,40 +416,23 @@
   .inCartButton {
     width: 100%;
   }
+
+  .productName {
+    font-size: var(--fz-16);
+  }
+
+  .productMeta {
+    font-size: var(--fz-14);
+  }
+
+  .productPrice {
+    font-size: var(--fz-16);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .categorySkeleton::after,
   .addSpinner {
     animation: none;
-  }
-}
-
-@media (max-width: 420px) {
-  .productItem {
-    grid-template-columns: 54px minmax(0, 1fr) 92px;
-    gap: 8px;
-  }
-
-  .productImageWrap,
-  .productImageFallback {
-    width: 54px;
-    min-height: 54px;
-  }
-
-  .productActions {
-    width: 92px;
-  }
-
-  .productPrice {
-    font-size: var(--fz-14);
-  }
-
-  .productName {
-    font-size: var(--fz-14);
-  }
-
-  .productMeta {
-    font-size: var(--fz-13);
   }
 }

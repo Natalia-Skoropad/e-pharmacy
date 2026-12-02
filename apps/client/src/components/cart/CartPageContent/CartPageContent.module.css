@@ -280,6 +280,29 @@
   width: 100%;
 }
 
+.pharmacyLocation {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 5px;
+  font-size: var(--fz-12);
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-base);
+  color: var(--color-accent);
+  text-transform: uppercase;
+  letter-spacing: var(--ls-wide);
+}
+
+/* The profile resource card owns empty, error and loading layout. */
+
+.hero {
+  gap: 14px;
+}
+
+.hero > :last-child {
+  width: 100%;
+}
+
 @media only screen and (min-width: 768px) {
   .section {
     padding-block: 20px 96px;
@@ -334,6 +357,14 @@
     grid-template-columns: repeat(2, auto);
     justify-content: end;
   }
+
+  .hero {
+    gap: 18px;
+  }
+
+  .hero > :last-child {
+    width: auto;
+  }
 }
 
 @media only screen and (min-width: 1440px) {
@@ -348,29 +379,5 @@
   .orderGrid {
     grid-template-columns: minmax(0, 1fr) 360px;
     align-items: start;
-  }
-}
-
-.pharmacyLocation {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-bottom: 5px;
-  font-size: var(--fz-12);
-  font-weight: var(--fw-medium);
-  line-height: var(--lh-base);
-  color: var(--color-accent);
-  text-transform: uppercase;
-  letter-spacing: var(--ls-wide);
-}
-
-/* The profile resource card owns empty, error and loading layout. */
-@media (max-width: 767px) {
-  .hero {
-    gap: 14px;
-  }
-
-  .hero > :last-child {
-    width: 100%;
   }
 }

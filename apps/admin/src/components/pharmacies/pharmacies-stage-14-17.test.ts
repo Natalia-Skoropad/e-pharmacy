@@ -266,7 +266,18 @@ test('14.17: error, conflict, A11y and mobile styles are available without proxy
   assert.match(activity, /minWidth=\{960\}/);
   assert.match(moderation, /event\.key === 'Escape'/);
   assert.match(moderation, /aria-expanded=\{menuOpen\}/);
-  assert.match(docsCss + tabsCss + actionCss, /max-width: (?:640|767)px/);
+
+  assert.match(
+    actionCss.split('@media only screen and (min-width: 768px)')[0],
+    /\.menuWrapper,\s*\.menuWrapper > button\s*\{[^}]*width:\s*100%/
+  );
+
+  assert.match(
+    actionCss,
+    /@media only screen and \(min-width: 768px\)[\s\S]*?\.menuWrapper\s*\{[^}]*width:\s*auto/
+  );
+
+  assert.doesNotMatch(docsCss + tabsCss + actionCss, /@media[^{}]*max-width/);
 
   assert.doesNotMatch(
     docsCss + tabsCss + actionCss,

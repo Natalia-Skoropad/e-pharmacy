@@ -1,7 +1,5 @@
 'use client';
 
-import { ADMIN_OWNER_BLOCK_REASONS } from '@e-pharmacy/config/reasons';
-
 import { useCallback, useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 
@@ -28,6 +26,7 @@ import {
 } from 'lucide-react';
 
 import { isApiError } from '@e-pharmacy/api-client/transport';
+import { ADMIN_OWNER_BLOCK_REASONS } from '@e-pharmacy/config/reasons';
 
 import {
   PHARMACY_STATUS_PRESENTATION,
@@ -639,7 +638,7 @@ function PharmacyOwnerDetailsPageContent({
                           src={detail.pictureUrl}
                           alt={detail.name}
                           className={css.ownerImage}
-                          sizes="(max-width: 767px) calc(100vw - 72px), (max-width: 1439px) 360px, 44vw"
+                          sizes="(min-width: 1440px) 44vw, (min-width: 768px) 360px, min(303px, calc(100vw - 72px))"
                           unoptimized
                         />
                       </span>

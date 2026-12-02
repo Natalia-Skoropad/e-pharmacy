@@ -131,6 +131,6 @@ test('dashboard fallback preserves descriptions, action slots, period filters an
 
   assert.match(
     styles,
-    /@media \(min-width: 1440px\)\s*\{\s*\.loadingHeaderMenu\s*\{\s*display: none/
+    /@media only screen and \(min-width: 1440px\)\s*\{\s*\.loadingHeaderMenu\s*\{\s*display: none/
   );
 });

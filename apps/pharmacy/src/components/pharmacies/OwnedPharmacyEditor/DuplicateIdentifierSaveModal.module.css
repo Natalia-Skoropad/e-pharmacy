@@ -199,14 +199,23 @@
   overscroll-behavior-y: contain;
 }
 
-@media (max-width: 640px) {
+.title {
+  font-size: clamp(1.25rem, 4.5vw, 1.5rem);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  grid-template-columns: 1fr;
+}
+
+@media only screen and (min-width: 768px) {
   .title {
-    font-size: clamp(1.25rem, 4.5vw, 1.5rem);
-    line-height: 1.15;
-    overflow-wrap: anywhere;
+    font-size: clamp(1.75rem, 1.4rem + 0.8vw, 2.25rem);
+    line-height: 1.05;
   }
 
   .actions {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

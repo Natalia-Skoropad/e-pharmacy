@@ -211,6 +211,13 @@
   border: 0;
 }
 
+.stockConflictList {
+  padding-left: 22px;
+  margin-top: 12px;
+  display: grid;
+  gap: 6px;
+}
+
 @media only screen and (min-width: 768px) {
   .section {
     padding-block: 20px 96px;
@@ -230,6 +237,14 @@
 
   .selectOrderButton {
     width: fit-content;
+  }
+
+  .emptyActions {
+    width: auto;
+  }
+
+  .emptyActions > * {
+    width: auto;
   }
 }
 
@@ -254,22 +269,5 @@
 
   .deliveryOptionsGrid {
     max-width: 340px;
-  }
-}
-
-.stockConflictList {
-  padding-left: 22px;
-  margin-top: 12px;
-  display: grid;
-  gap: 6px;
-}
-
-@media only screen and (min-width: 768px) {
-  .emptyActions {
-    width: auto;
-  }
-
-  .emptyActions > * {
-    width: auto;
   }
 }

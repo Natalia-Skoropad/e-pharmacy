@@ -64,12 +64,6 @@
   box-shadow: var(--shadow-card-soft);
 }
 
-/* Card-specific responsive actions must follow the actual product summary
-   width, not the viewport (the cabinet/sidebar can leave a narrow card). */
-.card {
-  container-type: inline-size;
-}
-
 .visualCard {
   display: grid;
   align-self: stretch;
@@ -198,40 +192,9 @@
   border-radius: var(--radius-lg);
 }
 
-@media only screen and (min-width: 768px) {
-  .contentCard,
-  .card,
-  .sectionCard {
-    padding: 20px;
-  }
-
-  .characteristicItem {
-    flex-wrap: nowrap;
-  }
-
-  .characteristicItem dd {
-    text-align: right;
-  }
-}
-
-@media only screen and (min-width: 1440px) {
-  .detailsGrid {
-    grid-template-columns: minmax(280px, 0.44fr) minmax(0, 0.56fr);
-    align-items: start;
-  }
-
-  .visualCard {
-    height: auto;
-    min-height: 250px;
-  }
-
-  .imageFrame {
-    min-height: 250px;
-  }
-}
-
 /* All products presents the canonical Admin attributes like client profile
    information: two columns with a stable row-major reading order. */
+
 .adminMetadata {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -277,30 +240,23 @@
   width: 100%;
 }
 
-@media only screen and (min-width: 600px) {
-  .adminMetadata {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 /* Match the single-column client information cards on phone-sized screens.
    Do not change the existing tablet/desktop two-column Admin layout. */
-@media only screen and (max-width: 767px) {
-  .adminMetadata {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-  }
 
-  .adminMetadataItem {
-    gap: 6px;
-    padding: 10px 12px;
-  }
+.adminMetadata {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
 
-  .adminMetadataItem dd {
-    font-weight: var(--fw-medium);
-    line-height: var(--lh-base);
-    text-align: left;
-  }
+.adminMetadataItem {
+  gap: 6px;
+  padding: 10px 12px;
+}
+
+.adminMetadataItem dd {
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-base);
+  text-align: left;
 }
 
 .productCategoryDisplay {
@@ -328,12 +284,14 @@
 
 /* The own-product card starts with metadata; the global catalog card
    keeps its introductory notice above that metadata. */
+
 .card > .adminMetadata:first-child {
   margin-top: 0;
 }
 
 /* Catalog cards link to the owner-managed version instead of showing a
    pharmacy-specific price or an inactive Add button. */
+
 .addedProductNotice {
   display: flex;
   flex-direction: column;
@@ -355,25 +313,11 @@
   max-width: 100%;
 }
 
-/* Keep the existing two-column tablet/desktop appearance only when the
-   summary card itself has enough space. A narrow card always stacks the CTA. */
-@container (min-width: 400px) {
-  .addedProductNotice {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px 18px;
-    align-items: center;
-  }
-
-  .ownProductLink {
-    justify-self: stretch;
-  }
-}
-
 /* Two equally sized actions within the own-product card, matching the
    metadata columns when the actual card is wide enough. */
 
 /* Same framed Characteristics layout as the public product catalog. */
+
 .characteristicsPanel {
   display: grid;
   gap: 14px;
@@ -397,7 +341,59 @@
 }
 
 @media only screen and (min-width: 768px) {
+  .contentCard,
+  .card,
+  .sectionCard {
+    padding: 20px;
+  }
+
+  .characteristicItem {
+    flex-wrap: nowrap;
+  }
+
+  .characteristicItem dd {
+    text-align: right;
+  }
+
+  .adminMetadata {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .characteristicsPanel {
     padding: 24px;
+  }
+
+  .adminMetadataItem {
+    gap: 9px;
+    padding: 14px;
+  }
+
+  .adminMetadataItem dd {
+    font-weight: inherit;
+    line-height: inherit;
+    text-align: inherit;
+  }
+
+  .addedProductNotice {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+    gap: 12px 18px;
+    align-items: center;
+  }
+}
+
+@media only screen and (min-width: 1440px) {
+  .detailsGrid {
+    grid-template-columns: minmax(280px, 0.44fr) minmax(0, 0.56fr);
+    align-items: start;
+  }
+
+  .visualCard {
+    height: auto;
+    min-height: 250px;
+  }
+
+  .imageFrame {
+    min-height: 250px;
   }
 }

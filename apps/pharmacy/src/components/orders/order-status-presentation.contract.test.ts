@@ -93,7 +93,7 @@ test('orders share one status summary layout across draft and persisted states',
 
   assert.match(
     styles,
-    /@media only screen and \(min-width: 768px\)[\s\S]{0,1200}\.clientStatusRowWithActions\s*\{[\s\S]{0,180}grid-template-areas:\s*'client actions'/
+    /@media only screen and \(min-width: 768px\)[\s\S]*?\.clientStatusRowWithActions\s*\{[^}]*grid-template-areas:\s*'client actions'/
   );
 
   assert.match(
@@ -209,7 +209,18 @@ test('tablet order banners keep final status metadata next to titles and pharmac
   );
 
   assert.match(banner, /headerMeta && css\.withHeaderMeta/);
-  assert.match(bannerStyles, /min-width: 768px\) and \(max-width: 1439px/);
+
+  assert.match(
+    bannerStyles,
+    /@media only screen and \(min-width: 768px\)[\s\S]*?\.inlineMeta\.withHeaderMeta \.badgeGroup\s*\{[^}]*flex-wrap:\s*nowrap/
+  );
+
+  assert.match(
+    bannerStyles,
+    /@media only screen and \(min-width: 1440px\)[\s\S]*?\.inlineMeta\.withHeaderMeta \.badgeGroup\s*\{[^}]*flex-wrap:\s*wrap/
+  );
+
+  assert.doesNotMatch(bannerStyles, /@media[^{}]*max-width/);
 
   assert.match(
     bannerStyles,
