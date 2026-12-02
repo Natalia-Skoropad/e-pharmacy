@@ -3,6 +3,12 @@ import test from 'node:test';
 import mongoose, { Types } from 'mongoose';
 
 import {
+  getBusinessCalendarDate,
+  getStartOfBusinessDay,
+  getEndOfBusinessDay,
+} from '../../../utils/dates/date-range';
+
+import {
   ADMIN_AUDIT_ACTIONS,
   ADMIN_AUDIT_SECTIONS,
   type AdminAuditAction,
@@ -10,6 +16,7 @@ import {
 } from '../../../constants/admin/audit/admin-audit';
 
 import type { AdminAuditLogEntity } from '../../../types/admin/audit/admin-audit';
+import { listOwnerAuditLogsService } from '../../owners/owner-audit-read.service';
 
 import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
 import { User } from '../../../models/accounts/user.model';
@@ -22,7 +29,6 @@ import {
 } from './admin-pharmacy-activity.service';
 
 import { listAdminAuditLogsService } from './admin-audit-read.service';
-import { listOwnerAuditLogsService } from '../../owners/owner-audit-read.service';
 
 //===============================================================
 
@@ -155,6 +161,18 @@ test(
         action: ADMIN_AUDIT_ACTIONS.PHARMACY_COMMENT_CREATED,
       });
 
+      // Records on either side of Kyiv midnight must agree with the table date,
+      // not the UTC calendar day. Use recent fixtures so TTL cannot remove them.
+      const businessDay = getBusinessCalendarDate(
+        new Date(Date.now() - 24 * 60 * 60 * 1000)
+      )!;
+
+      const midnight = getStartOfBusinessDay(businessDay).getTime();
+
+      auditA.createdAt = new Date(midnight + 30 * 60 * 1000);
+      commentA.createdAt = new Date(midnight - 1);
+      modernA.createdAt = getEndOfBusinessDay(businessDay);
+
       await AdminAuditLog.collection.insertMany([
         auditA,
         auditB,
@@ -215,7 +233,66 @@ test(
       assert.equal(a.total, 3);
       assert.equal(a.totalPages, 1);
       assert.equal(a.availableSections.includes('pharmacyOwners'), false);
-      assert.equal(a.earliestCreatedAt, new Date().toISOString().slice(0, 10));
+
+      assert.equal(
+        a.earliestCreatedAt,
+        getBusinessCalendarDate(commentA.createdAt)
+      );
+
+      const dateQuery = {
+        page: 1,
+        perPage: 20 as const,
+        dateFrom: businessDay,
+        dateTo: businessDay,
+      };
+
+      const [adminDay, ownerDay, adminSettingsDay, ownerSettingsDay] =
+        await Promise.all([
+          listAdminPharmacyActivityService(String(pharmacyA), dateQuery),
+
+          listOwnerAuditLogsService(String(ownerId), {
+            ...dateQuery,
+            pharmacyId: String(pharmacyA),
+          }),
+
+          listAdminAuditLogsService({
+            ...dateQuery,
+            ownerUserId: String(ownerId),
+            actorUserId: String(reviewerId),
+          }),
+
+          listOwnerAuditLogsService(String(ownerId), dateQuery),
+        ]);
+
+      assert.deepEqual(
+        new Set(adminDay.items.map((item) => item.id)),
+        new Set([String(auditA._id), String(modernA._id)])
+      );
+
+      assert.equal(adminDay.total, 2);
+      assert.equal(adminDay.earliestCreatedAt, a.earliestCreatedAt);
+
+      assert.deepEqual(
+        ownerDay.items.map((item) => item.id),
+        [String(auditA._id)]
+      );
+
+      assert.equal(ownerDay.total, 1);
+      assert.equal(ownerDay.earliestCreatedAt, businessDay);
+
+      assert.deepEqual(
+        new Set(adminSettingsDay.items.map((item) => item.id)),
+        new Set([String(auditA._id), String(modernA._id)])
+      );
+
+      assert.equal(adminSettingsDay.total, 2);
+
+      assert.deepEqual(
+        ownerSettingsDay.items.map((item) => item.id),
+        [String(auditA._id)]
+      );
+
+      assert.equal(ownerSettingsDay.total, 1);
 
       const filtered = await listAdminPharmacyActivityService(
         String(pharmacyA),

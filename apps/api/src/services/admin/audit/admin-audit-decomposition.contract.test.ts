@@ -259,8 +259,24 @@ test('S10.9 preserves legacy audit projection, filtering and paging metadata', (
 
   assert.doesNotMatch(projection, /before: \{ \.\.\.log\.before \}/);
   assert.doesNotMatch(projection, /after: \{ \.\.\.log\.after \}/);
-  assert.match(filters, /T00:00:00\.000Z/);
-  assert.match(filters, /T23:59:59\.999Z/);
+
+  const ownerHistory = readFileSync(
+    resolve(SRC, 'services/owners/owner-audit-read.service.ts'),
+    'utf8'
+  );
+
+  for (const reader of [history, ownerHistory]) {
+    assert.match(reader, /\$gte: getStartOfBusinessDay\(query.dateFrom\)/);
+    assert.match(reader, /\$lte: getEndOfBusinessDay\(query.dateTo\)/);
+
+    assert.match(
+      reader,
+      /earliestCreatedAt:[\s\S]*?getBusinessCalendarDate\(earliest(?:Log)?\.createdAt\)/
+    );
+
+    assert.doesNotMatch(reader, /startOfUtcDay|endOfUtcDay/);
+  }
+
   assert.match(filters, /section: \{ \$exists: false \}/);
   assert.match(history, /AdminAuditLog\.countDocuments\(filter\)/);
   assert.match(history, /\.sort\(\{ createdAt: -1, _id: -1 \}\)/);

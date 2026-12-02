@@ -64,7 +64,7 @@ function getErrorMessage(error: unknown): string {
       return 'You do not have permission to view Activity history.';
 
     if (error.httpStatus === 404)
-      return 'The selected pharmacy or audit record is no longer available.';
+      return 'The selected resource or audit record is no longer available.';
 
     if (error.transportCode === 'TIMEOUT')
       return 'The request took too long. Please try again.';
@@ -403,8 +403,10 @@ export function OwnerActivityHistory({
 
         if (
           location &&
-          (item.entityType === 'clientComment' ||
-            item.entityType === 'ownProductComment') &&
+          (location.section === 'pharmacies' ||
+            location.section === 'productRequests' ||
+            location.section === 'clients' ||
+            location.section === 'ownProducts') &&
           !preview.data
         ) {
           return { ...location, href: undefined };

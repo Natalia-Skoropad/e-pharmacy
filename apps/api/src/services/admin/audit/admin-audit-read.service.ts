@@ -27,6 +27,12 @@ import type {
 
 import { httpError } from '../../../utils/http/httpError';
 
+import {
+  getBusinessCalendarDate,
+  getEndOfBusinessDay,
+  getStartOfBusinessDay,
+} from '../../../utils/dates/date-range';
+
 import { resolveProductRequestAuditCategoryNames } from './admin-audit-product-request-category';
 import { getAuditActorIdsByType } from './admin-audit-actors.service';
 
@@ -41,8 +47,6 @@ import {
   buildExactAuditScopeFilter,
   buildAdminAuditOwnerFilter,
   type ExactAuditScope,
-  endOfUtcDay,
-  startOfUtcDay,
 } from './admin-audit-filters';
 
 import {
@@ -125,8 +129,11 @@ export async function listAdminAuditLogsService(
 
   if (query.dateFrom || query.dateTo) {
     filter.createdAt = {
-      ...(query.dateFrom ? { $gte: startOfUtcDay(query.dateFrom) } : {}),
-      ...(query.dateTo ? { $lte: endOfUtcDay(query.dateTo) } : {}),
+      ...(query.dateFrom
+        ? { $gte: getStartOfBusinessDay(query.dateFrom) }
+        : {}),
+
+      ...(query.dateTo ? { $lte: getEndOfBusinessDay(query.dateTo) } : {}),
     };
   }
 
@@ -190,7 +197,7 @@ export async function listAdminAuditLogsService(
     totalPages: Math.ceil(total / query.perPage),
 
     earliestCreatedAt: earliestLog
-      ? earliestLog.createdAt.toISOString().slice(0, 10)
+      ? getBusinessCalendarDate(earliestLog.createdAt)
       : null,
 
     availableSections: storedSections.filter(

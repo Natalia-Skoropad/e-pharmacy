@@ -117,4 +117,12 @@ test('owner activity uses only owner BFF routes and scopes every details request
   assert.match(view, /productRequestId\s*\?\s*\{ productRequestId \}/);
   assert.match(view, /result\?\.key === key/);
   assert.match(view, /controller\.abort\(\)/);
+
+  // Historical parent links are not evidence that a resource still exists.
+  assert.match(
+    view,
+    /location\.section === 'pharmacies'[\s\S]*?location\.section === 'productRequests'[\s\S]*?location\.section === 'clients'[\s\S]*?location\.section === 'ownProducts'\) &&\s*!preview\.data[\s\S]*?href: undefined/
+  );
+
+  assert.match(view, /product\.isAddedToOwner/);
 });

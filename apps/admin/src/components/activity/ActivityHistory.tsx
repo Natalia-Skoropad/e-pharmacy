@@ -590,7 +590,9 @@ export function ActivityHistory({
           (location.section === 'productRequests' &&
             requestPagePreview?.id !== location.entityId) ||
           (location.section === 'pharmacies' &&
-            pharmacyPagePreview?.id !== location.entityId)
+            pharmacyPagePreview?.id !== location.entityId) ||
+          (location.section === 'pharmacyOwners' &&
+            ownerPagePreview?.id !== location.entityId)
         ) {
           return { ...location, href: undefined };
         }
@@ -598,7 +600,7 @@ export function ActivityHistory({
         return location;
       },
     }),
-    [requestPagePreview?.id, pharmacyPagePreview?.id]
+    [requestPagePreview?.id, pharmacyPagePreview?.id, ownerPagePreview?.id]
   );
 
   const activeFiltersCount = [

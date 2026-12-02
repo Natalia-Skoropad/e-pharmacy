@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   getEndOfDay,
   getStartOfDay,
+  getBusinessCalendarDate,
   getEndOfBusinessDay,
   getStartOfBusinessDay,
 } from './date-range';
@@ -63,4 +64,19 @@ test('Kyiv calendar-day boundaries follow winter and summer offsets', () => {
     getEndOfBusinessDay('2026-03-29').toISOString(),
     '2026-03-29T20:59:59.999Z'
   );
+
+  for (const day of ['2026-01-12', '2026-07-12', '2026-03-29', '2026-10-25']) {
+    const start = getStartOfBusinessDay(day);
+    const end = getEndOfBusinessDay(day);
+
+    assert.equal(getBusinessCalendarDate(start), day);
+    assert.equal(getBusinessCalendarDate(end), day);
+
+    assert.notEqual(
+      getBusinessCalendarDate(new Date(start.getTime() - 1)),
+      day
+    );
+
+    assert.notEqual(getBusinessCalendarDate(new Date(end.getTime() + 1)), day);
+  }
 });

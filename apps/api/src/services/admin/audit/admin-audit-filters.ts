@@ -48,18 +48,6 @@ export function buildAdminAuditVisibilityFilter(): Record<string, unknown> {
 
 //===============================================================
 
-export function startOfUtcDay(value: string): Date {
-  return new Date(`${value}T00:00:00.000Z`);
-}
-
-//===============================================================
-
-export function endOfUtcDay(value: string): Date {
-  return new Date(`${value}T23:59:59.999Z`);
-}
-
-//===============================================================
-
 const LEGACY_AUDIT_SECTION_ENTITY_TYPES: Readonly<
   Record<AdminAuditSection, readonly AdminAuditEntityType[]>
 > = {

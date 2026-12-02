@@ -23,14 +23,16 @@ import type {
 
 import { sharedPictureUrlSchema } from '../../schemas/shared/shared-validation.schema';
 
+import {
+  getBusinessCalendarDate,
+  getEndOfBusinessDay,
+  getStartOfBusinessDay,
+} from '../../utils/dates/date-range';
+
 import { httpError } from '../../utils/http/httpError';
 import type { OrderManagerCommentEntity } from '../../types/orders/order';
 
-import {
-  buildPharmacyAuditScopeFilter,
-  endOfUtcDay,
-  startOfUtcDay,
-} from '../admin/audit/admin-audit-filters';
+import { buildPharmacyAuditScopeFilter } from '../admin/audit/admin-audit-filters';
 
 import {
   serializeAuditDetails,
@@ -416,8 +418,11 @@ export async function listOwnerAuditLogsService(
   if (query.dateFrom || query.dateTo)
     filters.push({
       createdAt: {
-        ...(query.dateFrom ? { $gte: startOfUtcDay(query.dateFrom) } : {}),
-        ...(query.dateTo ? { $lte: endOfUtcDay(query.dateTo) } : {}),
+        ...(query.dateFrom
+          ? { $gte: getStartOfBusinessDay(query.dateFrom) }
+          : {}),
+
+        ...(query.dateTo ? { $lte: getEndOfBusinessDay(query.dateTo) } : {}),
       },
     });
 
@@ -449,7 +454,10 @@ export async function listOwnerAuditLogsService(
     page: query.page,
     perPage: query.perPage,
     totalPages: Math.ceil(total / query.perPage),
-    earliestCreatedAt: earliest?.createdAt.toISOString().slice(0, 10) ?? null,
+
+    earliestCreatedAt: earliest
+      ? getBusinessCalendarDate(earliest.createdAt)
+      : null,
 
     availableActions: actions
       .map(normalizeStoredAdminAuditAction)

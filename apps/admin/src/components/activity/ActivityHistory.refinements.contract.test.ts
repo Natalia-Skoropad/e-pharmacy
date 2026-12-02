@@ -226,6 +226,16 @@ test('change color help escapes the table and scrolls; request page link uses th
 
   assert.match(
     history,
+    /location\.section === 'pharmacyOwners' &&\s*ownerPagePreview\?\.id !== location\.entityId[\s\S]*?href: undefined/
+  );
+
+  assert.match(
+    link,
+    /location\.section === 'clients' \|\|\s*location\.section === 'ownProducts'[\s\S]*?<TableImagePreview\s+src=\{photoUrl\}/
+  );
+
+  assert.match(
+    history,
     /pagePhotoUrl=\{[\s\S]*?matchingRequestPreview\?\.pictureUrl/
   );
 
