@@ -156,7 +156,7 @@ test('owner dictionary reuses settings contracts and transactions without accept
   assert.equal(
     (
       owner.match(
-        /PharmacyPosition\.findOne\(\{ _id: positionIdOrNotFound\(positionId\), ownerUserId \}\)/g
+        /PharmacyPosition\.findOne\(\{\s*_id: positionIdOrNotFound\(positionId\),\s*ownerUserId,?\s*\}\)\.session\(session\)/g
       ) ?? []
     ).length,
     2
@@ -164,7 +164,7 @@ test('owner dictionary reuses settings contracts and transactions without accept
 
   assert.match(
     owner,
-    /PharmacyPosition\.deleteOne\(\{ _id: position\._id, ownerUserId \}\)/
+    /PharmacyPosition\.deleteOne\(\{\s*_id: position\._id,\s*ownerUserId,?\s*\}\)\.session\(session\)/
   );
 
   assert.match(owner, /await PharmacyPosition\.init\(\)/);
@@ -182,21 +182,21 @@ test('owner dictionary reuses settings contracts and transactions without accept
 
   assert.match(
     routes,
-    /get\('\/me\/positions', validate\(\{ query: adminSettingsDictionaryListQuerySchema/
+    /get\(\s*'\/me\/positions',\s*validate\(\{\s*query: adminSettingsDictionaryListQuerySchema/
   );
 
   assert.match(
     routes,
-    /post\('\/me\/positions', validate\(\{ body: createAdminSettingsDictionaryItemSchema/
+    /post\(\s*'\/me\/positions',\s*validate\(\{\s*body: createAdminSettingsDictionaryItemSchema/
   );
 
   assert.match(
     routes,
-    /patch\('\/me\/positions\/:positionId', validate\(\{ params: adminPositionParamsSchema, body: updateAdminSettingsDictionaryItemSchema/
+    /patch\(\s*'\/me\/positions\/:positionId',\s*validate\(\{\s*params: adminPositionParamsSchema,\s*body: updateAdminSettingsDictionaryItemSchema/
   );
 
   assert.match(
     routes,
-    /delete\('\/me\/positions\/:positionId', validate\(\{ params: adminPositionParamsSchema/
+    /delete\(\s*'\/me\/positions\/:positionId',\s*validate\(\{\s*params: adminPositionParamsSchema/
   );
 });

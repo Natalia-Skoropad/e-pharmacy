@@ -16,14 +16,15 @@ import {
 
 import { TextActionButton } from '@e-pharmacy/ui/primitives';
 import { UserBadge } from '@e-pharmacy/ui/data-display';
+
 import { useAuth } from '@e-pharmacy/auth/react';
+import { subscribeToDesktopBreakpoint } from '@e-pharmacy/hooks/dom';
 
 import { PHARMACY_ROUTES } from '@/lib/routes';
 import { getClientAppUrl } from '@/lib/layout/external-links';
 import { getPharmacyNavigationItemByPathname } from '@/lib/layout/navigation';
 
 import { PharmacyMobileMenu } from '@/components/layout/PharmacyMobileMenu/PharmacyMobileMenu';
-import { subscribeToDesktopBreakpoint } from '@/components/layout/hooks/desktop-breakpoint-lifecycle';
 import { usePharmacyLogoutController } from '@/components/layout/hooks/usePharmacyLogoutController';
 
 import css from './PharmacyHeader.module.css';

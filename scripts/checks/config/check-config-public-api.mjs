@@ -15,6 +15,7 @@ const CONFIG_SRC_DIR = path.join(CONFIG_DIR, 'src');
 const EXPECTED_EXPORTS = {
   './auth': './src/auth/index.ts',
   './cart': './src/cart/index.ts',
+  './reasons': './src/reasons/index.ts',
   './orders': './src/orders/index.ts',
   './pharmacies': './src/pharmacies/index.ts',
   './products': './src/products/index.ts',

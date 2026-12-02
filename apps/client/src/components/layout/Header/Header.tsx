@@ -12,12 +12,13 @@ import { Logo } from '@e-pharmacy/ui/media';
 import { UserBadge } from '@e-pharmacy/ui/data-display';
 import { Container } from '@e-pharmacy/ui/layout';
 import { BurgerButton } from '@e-pharmacy/ui/cabinet';
+
 import { formatCountLabel } from '@e-pharmacy/utils/numbers';
+import { subscribeToDesktopBreakpoint } from '@e-pharmacy/hooks/dom';
 
 import { ROUTES, isActiveRoute } from '@/lib/routes';
 import { useCart } from '@/providers/CartProvider';
 
-import { subscribeToDesktopBreakpoint } from '@/components/layout/hooks/desktop-breakpoint-lifecycle';
 import { usePublicHeaderController } from '@/components/layout/hooks/usePublicHeaderController';
 import { CLIENT_NAV_LINKS } from '@/components/layout/config/navigation';
 import MobileOffcanvas from '@/components/layout/MobileOffcanvas/MobileOffcanvas';

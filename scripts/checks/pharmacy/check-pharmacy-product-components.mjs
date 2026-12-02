@@ -214,7 +214,20 @@ for (const name of [
 }
 
 assert.match(detailsSource, /<OwnerAddProductConfirmation/);
-assert.match(ownDetailsSource, /Remove product from pharmacy\?/);
+assert.match(ownDetailsSource, /<RemoveOwnProductConfirmation\b/);
+
+const removeConfirmation = await readFile(
+  path.join(
+    root,
+    'apps/pharmacy/src/components/products/RemoveOwnProductConfirmation/RemoveOwnProductConfirmation.tsx'
+  ),
+  'utf8'
+);
+
+assert.match(removeConfirmation, /<ConfirmationModal\b/);
+assert.match(removeConfirmation, /title="Remove product from my pharmacies\?"/);
+assert.match(removeConfirmation, /\bdestructive\b/);
+assert.match(removeConfirmation, /onConfirm=\{onConfirm\}/);
 
 const productsIndex = await readFile(
   path.join(root, 'apps/pharmacy/src/components/products/index.ts'),
@@ -282,14 +295,50 @@ const attachmentRulesSource = validationConstants.slice(
   validationConstants.indexOf('export const PRODUCT_REQUEST_ATTACHMENT_RULES')
 );
 
-const attachmentsMaxFiles = readNumericProperty(
-  attachmentRulesSource,
-  'maxFiles'
+// Attachments now share pharmacy document rules and are uploaded individually.
+const sharedDocumentRules = await readFile(
+  path.join(
+    root,
+    'packages/validation/src/files/pharmacy-document-validation.ts'
+  ),
+  'utf8'
 );
 
-const attachmentsMaxTotalBytes = readNumericProperty(
-  attachmentRulesSource,
-  'maxTotalSizeBytes'
+for (const property of ['maxFiles', 'maxSizeBytes', 'maxTotalSizeBytes']) {
+  assert.match(
+    attachmentRulesSource,
+    new RegExp(`${property}: PHARMACY_DOCUMENT_RULES\\.${property}`)
+  );
+}
+
+const attachmentMaxSizeBytes = readNumericProperty(
+  sharedDocumentRules,
+  'maxSizeBytes'
+);
+
+const uploadRoute = await readFile(
+  path.join(
+    root,
+    'apps/pharmacy/src/app/api/product-requests/documents/route.ts'
+  ),
+  'utf8'
+);
+
+const documentUpload = await readFile(
+  path.join(
+    root,
+    'apps/pharmacy/src/components/product-requests/NewProductRequestPageContent/product-request-document-upload.ts'
+  ),
+  'utf8'
+);
+
+assert.match(documentUpload, /for \(const file of files\)/);
+assert.match(documentUpload, /const stored = await store\(file\)/);
+assert.match(documentUpload, /if \(file\.documentId \|\|/);
+
+assert.match(
+  uploadRoute,
+  /method:\s*'POST'[\s\S]*bodyPreset:\s*'documentUpload'/
 );
 
 const documentUploadLimitBytes = readNumericProperty(
@@ -302,17 +351,17 @@ const documentUploadLimitBytes = readNumericProperty(
 const DATA_URL_PREFIX_BUDGET_BYTES = 128;
 const JSON_AND_TEXT_METADATA_BUDGET_BYTES = 256 * 1024;
 
-const maximumEncodedFilesBytes =
-  getBase64Length(imageMaxBytes) +
-  DATA_URL_PREFIX_BUDGET_BYTES +
-  getBase64Length(attachmentsMaxTotalBytes) +
-  attachmentsMaxFiles * (DATA_URL_PREFIX_BUDGET_BYTES + 4);
-
-assert.ok(
-  maximumEncodedFilesBytes + JSON_AND_TEXT_METADATA_BUDGET_BYTES <
-    documentUploadLimitBytes,
-  'The maximum valid product-request base64 payload must fit inside the Next.js documentUpload proxy budget'
-);
+// The editor uploads each attachment independently and saves document IDs.
+// The aggregate 30 MB storage limit is not a single HTTP request body limit.
+for (const maxBytes of [imageMaxBytes, attachmentMaxSizeBytes]) {
+  assert.ok(
+    getBase64Length(maxBytes) +
+      DATA_URL_PREFIX_BUDGET_BYTES +
+      JSON_AND_TEXT_METADATA_BUDGET_BYTES <
+      documentUploadLimitBytes,
+    'Each permitted file must fit inside the documentUpload proxy budget'
+  );
+}
 
 assert.match(
   apiBodyLimits,

@@ -20,6 +20,7 @@ const backendRouteFiles = {
   '/cart': 'apps/api/src/routes/cart/cart.routes.ts',
   '/clients': 'apps/api/src/routes/clients/client.routes.ts',
   '/health': 'apps/api/src/routes/health/health.routes.ts',
+  '/media': 'apps/api/src/routes/media/managed-photo.routes.ts',
   '/orders': 'apps/api/src/routes/orders/order.routes.ts',
   '/pharmacies': 'apps/api/src/routes/pharmacies/pharmacy.routes.ts',
   '/pharmacy-owners': 'apps/api/src/routes/owners/pharmacy-owner.routes.ts',
@@ -110,7 +111,7 @@ function inferBackendAccessMode(source, method, localPath) {
   const beforeRoute = source.slice(0, match.index);
 
   const hasRouterAuthGuard = new RegExp(
-    `\\b${routerName}\\.use\\(\\s*authenticate\\s*\\)`
+    `\\b${routerName}\\.use\\(\\s*authenticate\\s*(?:,|\\))`
   ).test(beforeRoute);
 
   if (

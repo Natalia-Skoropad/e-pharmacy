@@ -17,6 +17,11 @@ import {
   ProfileSectionHeader,
 } from '@e-pharmacy/ui/profile';
 
+import {
+  loadCompletePharmacyLocations,
+  type PharmacyLocationRow,
+} from '@e-pharmacy/utils/collections';
+
 import { getAdminPharmacyOwnerPharmacies } from '@/lib/api/browser/admin-pharmacy-owners.api';
 
 import {
@@ -28,14 +33,10 @@ import {
 import { subscribeToPharmacyModerationRefresh } from '@/lib/pharmacies/pharmacy-moderation-refresh';
 import { getPharmacyLocationFilterOptions } from '@/lib/pharmacies/pharmacy-location-filter-options';
 
-import {
-  loadCompletePharmacyLocations,
-  type PharmacyLocationRow,
-} from '@/lib/pharmacies/load-complete-pharmacy-locations';
+import { PharmacySearch } from '../../pharmacies/PharmacySearch/PharmacySearch';
 
 import { LinkedPharmaciesTable } from './LinkedPharmaciesTable';
 import { LinkedPharmaciesFiltersDrawer } from './LinkedPharmaciesFiltersDrawer';
-import { PharmacySearch } from '../../pharmacies/PharmacySearch/PharmacySearch';
 
 import css from './PharmacyOwnerDetailsPageContent.module.css';
 

@@ -91,7 +91,19 @@ test('URL filters use shared timing hooks and header delegates dropdown lifecycl
 
   assert.match(header, /@e-pharmacy\/ui\/cabinet/);
   assert.match(header, /UserDropdown/);
-  assert.doesNotMatch(header, /@e-pharmacy\/hooks\/dom/);
+
+  // The mobile menu shares the desktop breakpoint subscription with Client.
+  // UserDropdown still owns its own outside-pointer and disclosure lifecycle.
+  assert.match(
+    header,
+    /import\s*\{\s*subscribeToDesktopBreakpoint\s*\}\s*from\s*['"]@e-pharmacy\/hooks\/dom['"]/
+  );
+
+  assert.match(
+    header,
+    /return\s+subscribeToDesktopBreakpoint\(mediaQuery,\s*\(\)\s*=>\s*\{\s*setIsMenuOpen\(false\);?\s*\}\)/
+  );
+
   assert.doesNotMatch(header, /useOutsidePointerDown/);
 });
 

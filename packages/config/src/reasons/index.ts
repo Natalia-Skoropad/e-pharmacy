@@ -1,5 +1,5 @@
 // Stable reason codes are suitable for future reporting; labels are UI copy.
-export type ReasonOption = Readonly<{ code: string; label: string }>;
+type ReasonOption = Readonly<{ code: string; label: string }>;
 
 //===================================================================
 

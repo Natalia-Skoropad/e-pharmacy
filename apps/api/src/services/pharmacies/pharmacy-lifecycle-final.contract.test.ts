@@ -123,10 +123,79 @@ test('status log is drawn from canonical audit with member-only read and field p
 
   assert.match(ownerUI, /getOwnedPharmacyLifecycleHistory\(pharmacy\.id, 1\)/);
 
+  // The information tab retains the lifecycle summary. The Activity tab now
+  // delegates to the shared owner audit table with exact pharmacy scoping.
   assert.match(
     activityUI,
-    /getOwnedPharmacyLifecycleHistory\(pharmacyId, page\)/
+    /<ScopedOwnerActivity\s+key=\{pharmacyId\}\s+pharmacyId=\{pharmacyId\}\s*\/>/
   );
 
-  assert.match(activityUI, /setHasMore\(result\.hasMore\)/);
+  const activity = read(
+    'apps/pharmacy/src/components/settings/ActivitySettings/ActivitySettings.tsx'
+  );
+
+  const scoped =
+    activity
+      .split('export function ScopedOwnerActivity(')[1]
+      ?.split('export function ScopedCommentActivity(')[0] ?? '';
+
+  assert.match(
+    scoped,
+    /useScopedActivityUrl\(\s*basePath,\s*pharmacyId \? 'pharmacies' : 'productRequests'\s*\)/
+  );
+
+  assert.match(
+    scoped,
+    /<OwnerActivityHistory[\s\S]*?pharmacyId=\{pharmacyId\}/
+  );
+
+  assert.match(activity, /: pharmacyId\s*\? \{ pharmacyId \}/);
+
+  assert.match(
+    activity,
+    /\.\.\.scope,\s*page: state\.page,\s*perPage: state\.perPage/
+  );
+
+  assert.match(activity, /getOwnerAuditLogs\(query, \{ signal \}\)/);
+  assert.match(activity, /getOwnerAuditActors\(scope, \{ signal \}\)/);
+
+  assert.match(
+    activity,
+    /getOwnerAuditDetails\(selectedAuditId, scope, \{ signal \}\)/
+  );
+
+  assert.match(
+    activity,
+    /updatePage=\{\(page\) => navigate\(\{ \.\.\.state, page \}\)\}/
+  );
+
+  assert.match(activity, /navigate\(\{ \.\.\.state, perPage, page: 1 \}\)/);
+
+  const ownerAudit = read(
+    'apps/api/src/services/owners/owner-audit-read.service.ts'
+  );
+
+  assert.match(
+    ownerAudit,
+    /!pharmacyIds\.includes\(query\.pharmacyId\.toLowerCase\(\)\)/
+  );
+
+  assert.match(
+    ownerAudit,
+    /if \(query\.pharmacyId\)\s*filters\.push\([\s\S]*?buildPharmacyAuditScopeFilter\(query\.pharmacyId\)/
+  );
+
+  assert.match(
+    ownerAudit,
+    /const \{ filter: scope, ownerId \} = await authorizedScope\(userId, query\);\s*const filters: Record<string, unknown>\[\] = \[scope\]/
+  );
+
+  assert.match(ownerAudit, /const filter = \{ \$and: filters \}/);
+
+  assert.match(
+    ownerAudit,
+    /AdminAuditLog\.find\(filter\)[\s\S]*?\.skip\(\(query\.page - 1\) \* query\.perPage\)\s*\.limit\(query\.perPage\)/
+  );
+
+  assert.match(ownerAudit, /totalPages: Math\.ceil\(total \/ query\.perPage\)/);
 });

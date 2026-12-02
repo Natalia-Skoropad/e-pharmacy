@@ -75,35 +75,28 @@ test('14.16: pharmacy deep-links reuse the canonical activity filters without ex
 
   assert.match(
     page,
-    /parseAdminActivityUrl\(route\.activitySegments,\s*false,\s*true\)/
+    /parseAdminActivityUrl\(\s*route\.activitySegments,\s*false,\s*true\s*,?\s*\)/
   );
 
   assert.match(
     page,
-    /buildAdminActivityUrl\(initialActivityState,\s*true,\s*false,\s*true\)/
+    /buildAdminActivityUrl\(\s*initialActivityState,\s*true,\s*false,\s*true\s*,?\s*\)\.slice\(ADMIN_ROUTES\.SETTINGS_ACTIVITY\.length\)/
   );
 
   assert.match(page, /redirect\(canonicalUrl\)/);
   assert.match(page, /initialActivityState=\{initialActivityState\}/);
-
-  assert.match(
-    activity,
-    /buildAdminPharmacyDetailUrl\(scopePharmacyId, 'activity'\)/
-  );
-
   assert.match(activity, /router\.replace\(/);
-  assert.match(activity, /getAdminAuditLogs\(listParams/);
 
-  // The scoped owner is an entity filter; the selected owner search remains
-  // an actor filter and must not change the entity scope of the audit query.
   assert.match(
     activity,
-    /scopeEntityType: 'pharmacyOwner', scopeEntityId: scopeOwnerId/
+    /buildAdminPharmacyDetailUrl\(scopePharmacyId, 'activity'\)\}\$\{filterSuffix\}/
   );
 
+  // Owner-entity and author filtering are covered by owner-detail-tabs.contract.test.ts.
+  // This contract keeps the pharmacy route and its exact scope independent of authors.
   assert.match(
     activity,
-    /actorUserId: filters\.employeeUserId \|\| filters\.ownerUserId/
+    /getAdminPharmacyActivity\(scopePharmacyId, listParams/
   );
 });
 

@@ -75,7 +75,7 @@ test('owner resubmission header includes neutral Needs changes before the arrow'
 
   assert.match(
     src,
-    /action === 'verification' && pharmacy\.reviewState === 'changes_requested'/
+    /\(action === 'verification' \|\|\s*action === 'moderation' \|\|\s*action === 'reactivate'\) &&\s*pharmacy\.reviewState === 'changes_requested' \? \(\s*<StatusBadge label="Needs changes" tone="neutral" \/>\s*\) : null\}\s*<span aria-hidden="true">→<\/span>/
   );
 
   assert.match(src, /cancelIconLeft={<ShieldCheck/);
@@ -84,15 +84,20 @@ test('owner resubmission header includes neutral Needs changes before the arrow'
 
 //===================================================================
 
-test('admin reviews do not show the feedback comparison after corrections', () => {
+test('admin reviews preserve proposed fields read-only after corrections', () => {
   const src = read(
     'apps/admin/src/components/pharmacies/PharmacyDetailsPageContent/PharmacyReviewSummary.tsx'
   );
 
   assert.match(
     src,
-    /if \(detail\.reviewState === 'changes_requested'\) return null/
+    /const isCorrectionRequested = detail\.reviewState === 'changes_requested'/
   );
+
+  assert.match(src, /if \(!changed\.length\) return null/);
+  assert.match(src, /!isCorrectionRequested &&/);
+  assert.match(src, /Published data remains unchanged until approval/);
+  assert.match(src, /<dt>Saved \/ published<\/dt>/);
 });
 
 //===================================================================

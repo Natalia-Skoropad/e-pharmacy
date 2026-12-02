@@ -94,4 +94,14 @@ test('the existing twelve-gate QA sequence is preserved without a replacement ru
     assert.equal(typeof scripts[name], 'string', `${name} is missing`);
 
   assert.equal(typeof scripts['check:before-deploy'], 'string');
+
+  for (const check of [
+    'check:api-client-routes',
+    'check:config-public-api',
+    'check:config-unused-exports',
+  ]) {
+    assert.ok(
+      scripts['check:source:shared'].split(' && ').includes(`pnpm ${check}`)
+    );
+  }
 });

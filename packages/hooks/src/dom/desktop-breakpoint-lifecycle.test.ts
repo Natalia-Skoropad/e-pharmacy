@@ -18,6 +18,7 @@ function createMediaQuery(matches: boolean) {
   return {
     mediaQuery: {
       matches,
+
       addEventListener: (_type: 'change', nextListener: ChangeListener) => {
         listener = nextListener;
       },
@@ -44,6 +45,7 @@ function createMediaQuery(matches: boolean) {
 
 test('closes an already-open mobile overlay when desktop is active', () => {
   const fake = createMediaQuery(true);
+
   let closeCalls = 0;
 
   const unsubscribe = subscribeToDesktopBreakpoint(fake.mediaQuery, () => {
@@ -61,6 +63,7 @@ test('closes an already-open mobile overlay when desktop is active', () => {
 
 test('closes on a mobile-to-desktop transition and ignores mobile changes', () => {
   const fake = createMediaQuery(false);
+
   let closeCalls = 0;
 
   const unsubscribe = subscribeToDesktopBreakpoint(fake.mediaQuery, () => {
@@ -71,6 +74,9 @@ test('closes on a mobile-to-desktop transition and ignores mobile changes', () =
   assert.equal(closeCalls, 0);
 
   fake.emit(true);
+  assert.equal(closeCalls, 1);
+
+  fake.emit(false);
   assert.equal(closeCalls, 1);
 
   unsubscribe();

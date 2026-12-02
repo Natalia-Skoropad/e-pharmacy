@@ -56,6 +56,7 @@ import {
 } from '@e-pharmacy/ui/statistics';
 
 import { formatAmount } from '@e-pharmacy/utils/money';
+import type { PharmacyLocationRow } from '@e-pharmacy/utils/collections';
 
 import {
   getOwnedPharmacies,
@@ -72,7 +73,6 @@ import {
 } from '@/lib/pharmacies/owned-pharmacy-url';
 
 import { getOwnedPharmacyLocationFilterOptions } from '@/lib/pharmacies/owned-pharmacy-location-options';
-import type { PharmacyLocationRow } from '@/lib/pharmacies/load-complete-pharmacy-locations';
 import { PHARMACY_ROUTES } from '@/lib/routes';
 
 import { OwnedPharmacySearch } from '../OwnedPharmacySearch/OwnedPharmacySearch';

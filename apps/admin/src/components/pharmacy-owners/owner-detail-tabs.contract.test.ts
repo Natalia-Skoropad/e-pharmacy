@@ -83,18 +83,40 @@ test('owner activity reuses global audit UI and fetches only the selected owner 
 
   // The same API query is scoped to the owner *entity*, not merely to its actor.
   assert.match(history, /getAdminAuditLogs\(/);
-  assert.match(history, /scopeEntityType:\s*'pharmacyOwner'/);
 
   assert.match(
     history,
-    /scopeEntityType: 'pharmacyOwner', scopeEntityId: scopeOwnerId/
+    /scopeOwnerId\s*\?\s*\{ scopeEntityType: 'pharmacyOwner', scopeEntityId: scopeOwnerId \}/
+  );
+
+  // The unified author search and the global owner filter are independent.
+  // A scoped owner page must never inherit an unrelated global owner selection.
+  assert.match(
+    history,
+    /ownerUserId: isScoped \? '' : initialState\.ownerUserId/
   );
 
   assert.match(
+    history,
+    /\.\.\.\(filters\.employeeUserId\s*\?\s*\{ actorUserId: filters\.employeeUserId \}\s*:\s*\{\}\)/
+  );
+
+  assert.match(
+    history,
+    /\.\.\.\(filters\.ownerUserId && !isScoped\s*\?\s*\{ ownerUserId: filters\.ownerUserId \}\s*:\s*\{\}\)/
+  );
+
+  assert.doesNotMatch(
     history,
     /actorUserId: filters\.employeeUserId \|\| filters\.ownerUserId/
   );
 
+  assert.doesNotMatch(
+    history,
+    /scopeEntityId:\s*scopeOwnerId\s*\|\|\s*filters\.ownerUserId/
+  );
+
+  assert.doesNotMatch(source, /getAdminPharmacyOwnerActivity/);
   assert.match(history, /<ActivityHistoryView/);
 
   const view = read(

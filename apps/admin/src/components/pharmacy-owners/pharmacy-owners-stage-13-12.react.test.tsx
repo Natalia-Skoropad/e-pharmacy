@@ -29,12 +29,6 @@ const commentsSource = read(
   './PharmacyOwnerDetailsPageContent/OwnerCommentsTab.tsx'
 );
 
-const activitySource = read(
-  './PharmacyOwnerDetailsPageContent/OwnerActivityTab.tsx'
-);
-
-const sharedActivitySource = read('../activity/ActivityHistory.tsx');
-
 const providerSource = read(
   '../../providers/AdminPharmacyOwnerNavigationBadgeProvider/AdminPharmacyOwnerNavigationBadgeProvider.tsx'
 );
@@ -94,30 +88,8 @@ test('Stage 13.12 keeps owner lifecycle modal and resource tabs connected withou
   assert.match(documentsSource, /editable=\{false\}/);
   assert.match(commentsSource, /The owner cannot see these notes/);
 
-  // Owner activity intentionally reuses the global audit UI with an owner scope.
-  assert.match(
-    activitySource,
-    /<ActivityHistory\s+scopeOwnerId=\{ownerId\}\s+initialState=\{initialState\}\s*\/>/
-  );
-
-  // An owner-scoped Activity view must always use the selected owner ID.
-  // The actor filter is independent and cannot broaden the entity scope.
-  assert.match(
-    sharedActivitySource,
-    /\.\.\.\(scopeOwnerId\s*\?\s*\{\s*scopeEntityType:\s*'pharmacyOwner',\s*scopeEntityId:\s*scopeOwnerId\s*\}/
-  );
-
-  assert.match(
-    sharedActivitySource,
-    /filters\.employeeUserId\s*\|\|\s*filters\.ownerUserId\s*\?\s*\{\s*actorUserId:\s*filters\.employeeUserId\s*\|\|\s*filters\.ownerUserId/
-  );
-
-  assert.doesNotMatch(
-    sharedActivitySource,
-    /scopeEntityId:\s*scopeOwnerId\s*\|\|\s*filters\.ownerUserId/
-  );
-
-  assert.doesNotMatch(activitySource, /getAdminPharmacyOwnerActivity/);
+  // Owner activity scope and independent author filters are covered in
+  // owner-detail-tabs.contract.test.ts.
 });
 
 //===================================================================

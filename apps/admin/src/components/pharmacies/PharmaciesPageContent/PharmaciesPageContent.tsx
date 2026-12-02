@@ -55,6 +55,7 @@ import {
 } from '@e-pharmacy/ui/statistics';
 
 import { formatAmount } from '@e-pharmacy/utils/money';
+import type { PharmacyLocationRow } from '@e-pharmacy/utils/collections';
 
 import {
   getAdminPharmacies,
@@ -73,8 +74,6 @@ import {
 import { subscribeToPharmacyModerationRefresh } from '@/lib/pharmacies/pharmacy-moderation-refresh';
 import { buildAdminPharmacyOwnerDetailUrl } from '@/lib/pharmacy-owners/admin-pharmacy-owner-url';
 import { getPharmacyLocationFilterOptions } from '@/lib/pharmacies/pharmacy-location-filter-options';
-
-import type { PharmacyLocationRow } from '@/lib/pharmacies/load-complete-pharmacy-locations';
 
 // Reuse the Owners registry shell classes: no parallel container CSS.
 import shellCss from '@/components/pharmacy-owners/PharmacyOwnersPageContent/PharmacyOwnersPageContent.module.css';

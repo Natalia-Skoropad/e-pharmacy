@@ -36,6 +36,11 @@ import {
 import { formatAmount } from '@e-pharmacy/utils/money';
 
 import {
+  loadCompletePharmacyLocations,
+  type PharmacyLocationRow,
+} from '@e-pharmacy/utils/collections';
+
+import {
   getClientPharmacies,
   type ClientPharmaciesResponse,
   type ClientPharmacyOrderSummary,
@@ -48,12 +53,6 @@ import {
 } from '@/lib/pharmacies/owned-pharmacy-url';
 
 import { getOwnedPharmacyLocationFilterOptions } from '@/lib/pharmacies/owned-pharmacy-location-options';
-
-import {
-  loadCompletePharmacyLocations,
-  type PharmacyLocationRow,
-} from '@/lib/pharmacies/load-complete-pharmacy-locations';
-
 import { getOwnedPharmacyPath } from '@/lib/routes';
 
 import {

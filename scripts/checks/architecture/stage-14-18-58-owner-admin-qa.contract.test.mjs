@@ -130,7 +130,7 @@ test('Audit timeline exposes creation separately, hides technical exists and use
 
   assert.match(
     drawer,
-    /withIcon\('pharmacies', getAdminAuditActionLabel\(action\)\)/
+    /withIcon\(\s*'pharmacies',\s*getAdminAuditActionLabel\(action\)\s*\)/
   );
 
   assert.match(drawer, /getPharmacyActivityActions/);

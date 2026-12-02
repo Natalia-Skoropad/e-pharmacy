@@ -885,5 +885,111 @@
     "methods": {
       "GET": "private"
     }
+  },
+  {
+    "app": "client",
+    "route": "/media/[photoId]/[size]",
+    "backend": "/media/:photoId/:size",
+    "methods": {
+      "GET": "public"
+    }
+  },
+  {
+    "app": "client",
+    "route": "/orders/[orderId]/cancel",
+    "backend": "/orders/:orderId/cancel",
+    "methods": {
+      "POST": "private"
+    }
+  },
+  {
+    "app": "pharmacy",
+    "route": "/media/[photoId]/[size]",
+    "backend": "/media/:photoId/:size",
+    "methods": {
+      "GET": "public"
+    }
+  },
+  {
+    "app": "pharmacy",
+    "route": "/media/photos",
+    "backend": "/media/photos",
+    "methods": {
+      "POST": "private"
+    }
+  },
+  {
+    "app": "pharmacy",
+    "route": "/product-requests/documents",
+    "backend": "/product-requests/documents",
+    "methods": {
+      "POST": "private"
+    }
+  },
+  {
+    "app": "pharmacy",
+    "route": "/product-requests/[requestId]/documents/[documentId]",
+    "backend": "/product-requests/:requestId/documents/:documentId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "pharmacy",
+    "route": "/product-requests/[requestId]/cancel",
+    "backend": "/product-requests/:requestId/cancel",
+    "methods": {
+      "POST": "private"
+    }
+  },
+  {
+    "app": "pharmacy",
+    "route": "/product-requests/[requestId]/submit",
+    "backend": "/product-requests/:requestId/submit",
+    "methods": {
+      "POST": "private"
+    }
+  },
+  {
+    "app": "pharmacy",
+    "route": "/pharmacy-owners/me/activity",
+    "backend": "/pharmacy-owners/me/activity",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "pharmacy",
+    "route": "/pharmacy-owners/me/activity/actors",
+    "backend": "/pharmacy-owners/me/activity/actors",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "pharmacy",
+    "route": "/pharmacy-owners/me/activity/[auditLogId]",
+    "backend": "/pharmacy-owners/me/activity/:auditLogId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "pharmacy",
+    "route": "/pharmacy-owners/me/positions",
+    "backend": "/pharmacy-owners/me/positions",
+    "methods": {
+      "GET": "private",
+      "POST": "private"
+    }
+  },
+  {
+    "app": "pharmacy",
+    "route": "/pharmacy-owners/me/positions/[positionId]",
+    "backend": "/pharmacy-owners/me/positions/:positionId",
+    "methods": {
+      "PATCH": "private",
+      "DELETE": "private"
+    }
   }
 ]

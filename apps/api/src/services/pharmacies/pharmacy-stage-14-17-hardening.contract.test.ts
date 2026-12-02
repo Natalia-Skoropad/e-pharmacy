@@ -164,24 +164,8 @@ test('14.17: registry ratings use real-value contiguous buckets and AND all filt
 
 //===================================================================
 
-test('14.17: pharmacy-scoped activity cannot leak another pharmacy from the same owner', async () => {
-  const [activity, auditScope, auditRead] = await Promise.all([
-    read('services/admin/audit/admin-pharmacy-activity.service.ts'),
-    read('services/admin/audit/admin-audit-filters.ts'),
-    read('services/admin/audit/admin-audit-read.service.ts'),
-  ]);
-
-  assert.match(
-    activity,
-    /listAdminAuditLogsService\(query, \{ pharmacyId \}\)/
-  );
-
-  assert.match(activity, /listAdminAuditActorsService\(\{ pharmacyId \}\)/);
-
-  assert.match(
-    activity,
-    /getAdminAuditLogService\(auditLogId, \{ pharmacyId \}\)/
-  );
+test('14.17: pharmacy scope cannot match another pharmacy by owner identity', async () => {
+  const auditScope = await read('services/admin/audit/admin-audit-filters.ts');
 
   const scope =
     auditScope
@@ -190,20 +174,23 @@ test('14.17: pharmacy-scoped activity cannot leak another pharmacy from the same
         '//==============================================================='
       )[0] ?? '';
 
+  assert.ok(scope, 'Exact pharmacy scope must exist');
   assert.match(scope, /pharmacyId: id/);
-  assert.match(scope, /entityId: id/);
-  assert.match(scope, /scopeEntityId: id/);
-  assert.doesNotMatch(scope, /PHARMACY_OWNER/);
 
   assert.match(
-    auditRead,
-    /const exactPharmacyFilter = exactScope\s*\? buildExactAuditScopeFilter\(exactScope\)/
+    scope,
+    /entityType: ADMIN_AUDIT_ENTITY_TYPES\.PHARMACY, entityId: id/
   );
 
   assert.match(
-    auditRead,
-    /const constraints = \[exactPharmacyFilter, ownerFilter,[\s\S]*?filter\.\$and = constraints/
+    scope,
+    /scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES\.PHARMACY,\s*scopeEntityId: id/
   );
+
+  assert.doesNotMatch(scope, /PHARMACY_OWNER|ownerUserId|ownerId/);
+
+  // List, actor, detail and constraint wiring are covered by
+  // admin-pharmacy-activity.contract.test.ts.
 });
 
 //===================================================================

@@ -208,7 +208,7 @@ assert.match(ownerRoutes, /delete\(\s*'\/me\/comments\/:commentId'/);
 
 assert.doesNotMatch(
   ownerRoutes,
-  /\/admin\/|\/pharmacy-owners\/:ownerId\/comments/
+  /(?:get|post|put|patch|delete|use)\(\s*['"]\/(?:admin(?:\/|['"])|pharmacy-owners\/:ownerId\/comments)/
 );
 
 assert.match(ownerRoutes, /post\(\s*'\/me\/documents'/);

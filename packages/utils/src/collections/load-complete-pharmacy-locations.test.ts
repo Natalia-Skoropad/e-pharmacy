@@ -3,9 +3,7 @@ import test from 'node:test';
 
 //===================================================================
 
-const { loadCompletePharmacyLocations } = (await import(
-  new URL('./load-complete-pharmacy-locations.ts', import.meta.url).href
-)) as typeof import('./load-complete-pharmacy-locations');
+import { loadCompletePharmacyLocations } from './load-complete-pharmacy-locations';
 
 //===================================================================
 

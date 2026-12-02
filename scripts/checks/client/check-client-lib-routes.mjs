@@ -76,7 +76,14 @@ const pharmacySegmentsRoute = await read(
 
 assert.match(rootDetailRoute, /parsePublicEntitySlugId/);
 assert.match(rootDetailRoute, /parsed\.entityType === 'product'/);
-assert.match(rootDetailRoute, /lookupProductBySlugId/);
+assert.match(rootDetailRoute, /const resolveProduct = resolveProductBySlugId/);
+assert.match(rootDetailRoute, /await resolveProduct\(slugId\)/);
+
+assert.match(
+  await read('apps/client/src/lib/details/server/product-detail-page.ts'),
+  /export const resolveProductBySlugId = cache\(lookupProductBySlugId\)/
+);
+
 assert.match(rootDetailRoute, /lookupPharmacyBySlugId/);
 assert.doesNotMatch(rootDetailRoute, /Promise\.all/);
 

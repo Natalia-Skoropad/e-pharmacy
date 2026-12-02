@@ -21,6 +21,7 @@ import { ownerAuditListQuerySchema } from '../../schemas/owners/owner-audit.sche
 import {
   createOwnerProductNoteService,
   deleteOwnerProductNoteService,
+  getOwnerProductNotesService,
 } from '../products/owner-product-note.service';
 
 import { getAdminAuditLogService } from '../admin/audit/admin-audit-read.service';
@@ -55,10 +56,12 @@ test(
     const otherOwnerId = new Types.ObjectId();
     const pharmacyId = new Types.ObjectId();
     const siblingPharmacyId = new Types.ObjectId();
+    const foreignPharmacyId = new Types.ObjectId();
     const clientId = new Types.ObjectId();
     const productId = new Types.ObjectId();
     const testPhone = `+38050${String(Number.parseInt(clientId.toHexString().slice(-6), 16) % 10000000).padStart(7, '0')}`;
     const actor = { id: String(ownerId), role: USER_ROLES.PHARMACY };
+    const otherActor = { id: String(otherOwnerId), role: USER_ROLES.PHARMACY };
 
     try {
       await seedIntegrationPharmacyActors([ownerId, otherOwnerId]);
@@ -75,6 +78,13 @@ test(
           _id: siblingPharmacyId,
           ownerId,
           name: 'Same-owner sibling pharmacy',
+          status: 'active',
+          documents: [],
+        },
+        {
+          _id: foreignPharmacyId,
+          ownerId: otherOwnerId,
+          name: 'Foreign-owner pharmacy',
           status: 'active',
           documents: [],
         },
@@ -129,12 +139,7 @@ test(
       assert.equal(persisted?.pharmacyId, undefined);
 
       await assert.rejects(
-        getClientCardNotesService(
-          { id: String(otherOwnerId), role: USER_ROLES.PHARMACY },
-          String(clientId),
-          1,
-          10
-        ),
+        getClientCardNotesService(otherActor, String(clientId), 1, 10),
 
         (error: unknown) => (error as { status?: number }).status === 404
       );
@@ -272,10 +277,17 @@ test(
         );
       }
 
-      // Changed by is scoped to the actual comment authors of this entity.
-      for (const scope of [
-        { clientId: String(clientId) },
-        { productId: String(productId) },
+      // Product-note authorization denies an unselected product with 403;
+      // client-note authorization hides unrelated clients with 404.
+      await assert.rejects(
+        () => getOwnerProductNotesService(otherActor, String(productId), 1, 10),
+        { status: 403 }
+      );
+
+      // Changed by and the audit list use the same exact scope as comments.
+      for (const { scope, deniedStatus } of [
+        { scope: { clientId: String(clientId) }, deniedStatus: 404 },
+        { scope: { productId: String(productId) }, deniedStatus: 403 },
       ]) {
         const authors = await listOwnerAuditActorsService(
           String(ownerId),
@@ -311,6 +323,58 @@ test(
 
         await assert.rejects(
           () => listOwnerAuditActorsService(String(otherOwnerId), scope),
+          { status: deniedStatus }
+        );
+
+        await assert.rejects(
+          () =>
+            listOwnerAuditLogsService(
+              String(otherOwnerId),
+              ownerAuditListQuerySchema.parse(scope)
+            ),
+          { status: deniedStatus }
+        );
+      }
+
+      // Even when both owners select the same global product, neither the
+      // comments nor their audit records/authors are shared across tenants.
+      await OwnerProductSelection.create({ ownerId: otherOwnerId, productId });
+
+      const productScope = { productId: String(productId) };
+
+      const foreignNotes = await getOwnerProductNotesService(
+        otherActor,
+        String(productId),
+        1,
+        10
+      );
+
+      assert.equal(foreignNotes.total, 0);
+
+      const foreignAuthors = await listOwnerAuditActorsService(
+        String(otherOwnerId),
+        productScope
+      );
+
+      assert.deepEqual(foreignAuthors.items, []);
+      assert.deepEqual(foreignAuthors.historicalActors, []);
+
+      const foreignLogs = await listOwnerAuditLogsService(
+        String(otherOwnerId),
+        ownerAuditListQuerySchema.parse(productScope)
+      );
+
+      assert.equal(foreignLogs.total, 0);
+      assert.deepEqual(foreignLogs.items, []);
+
+      for (const row of productAudit) {
+        await assert.rejects(
+          () =>
+            getOwnerAuditLogService(
+              String(otherOwnerId),
+              String(row._id),
+              productScope
+            ),
           { status: 404 }
         );
       }
@@ -369,7 +433,11 @@ test(
         },
       });
 
-      await OwnerProductSelection.deleteMany({ ownerId, productId });
+      await OwnerProductSelection.deleteMany({
+        ownerId: { $in: [ownerId, otherOwnerId] },
+        productId,
+      });
+
       await PharmacyNote.deleteMany({ $or: [{ ownerId }, { pharmacyId }] });
 
       await User.deleteMany({
@@ -377,7 +445,7 @@ test(
       });
 
       await Pharmacy.deleteMany({
-        _id: { $in: [pharmacyId, siblingPharmacyId] },
+        _id: { $in: [pharmacyId, siblingPharmacyId, foreignPharmacyId] },
       });
 
       await mongoose.disconnect();

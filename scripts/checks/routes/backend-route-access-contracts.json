@@ -107,5 +107,79 @@
     "methods": {
       "GET": "public"
     }
+  },
+  {
+    "backend": "/media/:photoId/:size",
+    "methods": {
+      "GET": "public"
+    }
+  },
+  {
+    "backend": "/orders/:orderId/cancel",
+    "methods": {
+      "POST": "private"
+    }
+  },
+  {
+    "backend": "/media/photos",
+    "methods": {
+      "POST": "private"
+    }
+  },
+  {
+    "backend": "/product-requests/documents",
+    "methods": {
+      "POST": "private"
+    }
+  },
+  {
+    "backend": "/product-requests/:requestId/documents/:documentId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/product-requests/:requestId/cancel",
+    "methods": {
+      "POST": "private"
+    }
+  },
+  {
+    "backend": "/product-requests/:requestId/submit",
+    "methods": {
+      "POST": "private"
+    }
+  },
+  {
+    "backend": "/pharmacy-owners/me/activity",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/pharmacy-owners/me/activity/actors",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/pharmacy-owners/me/activity/:auditLogId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/pharmacy-owners/me/positions",
+    "methods": {
+      "GET": "private",
+      "POST": "private"
+    }
+  },
+  {
+    "backend": "/pharmacy-owners/me/positions/:positionId",
+    "methods": {
+      "PATCH": "private",
+      "DELETE": "private"
+    }
   }
 ]
