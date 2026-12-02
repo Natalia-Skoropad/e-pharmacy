@@ -153,7 +153,7 @@ export async function createRegistrationPharmacyDocumentUploadService(
               uploadedBytes: verified.size,
             },
           },
-          { new: true, session: mongoSession }
+          { returnDocument: 'after', session: mongoSession }
         );
 
       if (!uploadSession) {
@@ -227,7 +227,7 @@ export async function claimRegistrationPharmacyDocuments(
           expiresAt: '',
         },
       },
-      { new: true, session }
+      { returnDocument: 'after', session }
     );
 
     if (!document) {

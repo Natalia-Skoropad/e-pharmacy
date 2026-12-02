@@ -430,6 +430,7 @@ export function ActivityHistory({
             })
           : getAdminAuditLogDetails(selectedAuditId, {
               orderId: scopeOrderId,
+              scopeOwnerId,
               signal: controller.signal,
             })
     )
@@ -466,6 +467,7 @@ export function ActivityHistory({
     scopePharmacyId,
     scopeRequestId,
     scopeOrderId,
+    scopeOwnerId,
   ]);
 
   useEffect(() => {

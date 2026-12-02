@@ -10,6 +10,7 @@ const root = process.cwd();
 const routeRoots = {
   client: path.join(root, 'apps/client/src/app/api'),
   pharmacy: path.join(root, 'apps/pharmacy/src/app/api'),
+  admin: path.join(root, 'apps/admin/src/app/api'),
 };
 
 //===================================================================

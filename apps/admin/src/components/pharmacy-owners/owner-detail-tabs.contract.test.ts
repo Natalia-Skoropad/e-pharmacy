@@ -86,6 +86,38 @@ test('owner activity reuses global audit UI and fetches only the selected owner 
 
   assert.match(
     history,
+    /getAdminAuditLogDetails\(selectedAuditId, \{[^}]*scopeOwnerId,/
+  );
+
+  const api = read('../../lib/api/browser/admin-audit.api.ts');
+
+  const actorsQuery = api.match(
+    /appendQueryParams\(ADMIN_API_ROUTES\.audit\.actors, \{([^}]*)\}\)/
+  )?.[1];
+
+  const detailsQuery = api.match(
+    /appendQueryParams\(ADMIN_API_ROUTES\.audit\.details\(auditLogId\), \{([^}]*)\}\)/
+  )?.[1];
+
+  assert.ok(actorsQuery);
+  assert.ok(detailsQuery);
+
+  for (const query of [actorsQuery, detailsQuery]) {
+    assert.equal(
+      [...query.matchAll(/\bscopeOwnerId\s*:/g)].length,
+      1,
+      'Forward the owner scope exactly once in each request'
+    );
+
+    assert.match(query, /scopeOwnerId:\s*options\?\.scopeOwnerId/);
+    assert.match(query, /orderId:\s*options\?\.orderId/);
+  }
+
+  assert.match(actorsQuery, /ownerUserId:\s*options\?\.ownerUserId/);
+  assert.doesNotMatch(detailsQuery, /ownerUserId\s*:/);
+
+  assert.match(
+    history,
     /scopeOwnerId\s*\?\s*\{ scopeEntityType: 'pharmacyOwner', scopeEntityId: scopeOwnerId \}/
   );
 

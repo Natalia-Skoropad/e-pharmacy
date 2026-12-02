@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 
 import { RateLimitBucket } from '../../models/infrastructure/rateLimitBucket.model';
-
 import { hasMongoDuplicateKeyCode } from '../../utils/database/mongoError';
 
 //===============================================================
@@ -68,7 +67,7 @@ async function incrementWindow(window: RateLimitWindow): Promise<number> {
         },
       },
       {
-        new: true,
+        returnDocument: 'after',
         upsert: true,
         setDefaultsOnInsert: false,
       }
@@ -84,7 +83,7 @@ async function incrementWindow(window: RateLimitWindow): Promise<number> {
     const bucket = await RateLimitBucket.findOneAndUpdate(
       { _id: window.id },
       { $inc: { hits: 1 } },
-      { new: true }
+      { returnDocument: 'after' }
     ).lean<{ hits: number } | null>();
 
     if (!bucket) throw error;

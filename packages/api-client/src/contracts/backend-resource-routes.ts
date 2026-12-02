@@ -202,6 +202,9 @@ export const backendRoutes = {
     myActivityDetails: (auditLogId: EntityId) =>
       `/pharmacy-owners/me/activity/${segment(auditLogId)}`,
 
+    myActivityPhoto: (auditLogId: EntityId, side: 'before' | 'after') =>
+      `/pharmacy-owners/me/activity/${segment(auditLogId)}/photos/${side}`,
+
     myComments: '/pharmacy-owners/me/comments',
 
     myComment: (commentId: EntityId) =>

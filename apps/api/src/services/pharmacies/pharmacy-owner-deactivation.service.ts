@@ -15,15 +15,16 @@ import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { Order } from '../../models/orders/order.model';
 import { ProductRequest } from '../../models/catalog/productRequest.model';
 
+import { httpError } from '../../utils/http/httpError';
+
 import { appendAdminAuditLog } from '../admin/audit/admin-audit-write.service';
+
 import { getPharmacyMembership } from './pharmacy-membership.service';
 
 import {
   serializePharmacyProfile,
   type PharmacyDocument,
 } from './pharmacy-profile.shared';
-
-import { httpError } from '../../utils/http/httpError';
 
 //===============================================================
 
@@ -182,7 +183,7 @@ export async function deactivateOwnedPharmacyService(
             reviewedBy: '',
           },
         },
-        { session, new: true, runValidators: true }
+        { session, returnDocument: 'after', runValidators: true }
       );
 
       if (!blocked) {

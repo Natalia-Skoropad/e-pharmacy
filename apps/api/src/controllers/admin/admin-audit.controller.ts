@@ -95,7 +95,9 @@ export async function getAdminAuditLogDetails(
 
     res.locals.validated.query.orderId
       ? { orderId: res.locals.validated.query.orderId }
-      : undefined,
+      : res.locals.validated.query.scopeOwnerId
+        ? { ownerId: res.locals.validated.query.scopeOwnerId }
+        : undefined,
 
     hasAdminPermission(_req.adminAuthorization, ADMIN_PERMISSIONS.orders.view)
   );

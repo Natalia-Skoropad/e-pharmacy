@@ -152,12 +152,26 @@ export function buildProductRequestAuditScopeFilter(
 //===============================================================
 
 export type ExactAuditScope = Readonly<
-  { pharmacyId: string } | { productRequestId: string } | { orderId: string }
+  | { pharmacyId: string }
+  | { productRequestId: string }
+  | { orderId: string }
+  | { ownerId: string }
 >;
 
 //===============================================================
 
 export function buildExactAuditScopeFilter(scope: ExactAuditScope) {
+  if ('ownerId' in scope) {
+    const filter: Record<string, unknown> = {
+      scopeEntityType: 'pharmacyOwner',
+      scopeEntityId: scope.ownerId.toLowerCase(),
+    };
+
+    applyAuditSectionFilter(filter, 'pharmacyOwners');
+
+    return filter;
+  }
+
   return 'pharmacyId' in scope
     ? buildPharmacyAuditScopeFilter(scope.pharmacyId)
     : 'productRequestId' in scope

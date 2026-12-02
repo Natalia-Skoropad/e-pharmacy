@@ -166,9 +166,9 @@ export async function discardOwnedPharmacyPendingSectionService(
         },
 
         update,
-
-        { session, new: true, runValidators: true }
+        { session, returnDocument: 'after', runValidators: true }
       );
+
       if (!updated) {
         throw httpError(
           HTTP_STATUS.CONFLICT,

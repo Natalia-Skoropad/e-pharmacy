@@ -60,10 +60,16 @@ export async function getAdminAuditActors(
 
 export async function getAdminAuditLogDetails(
   auditLogId: string,
-  options?: Readonly<{ signal?: AbortSignal; orderId?: string }>
+
+  options?: Readonly<{
+    signal?: AbortSignal;
+    orderId?: string;
+    scopeOwnerId?: string;
+  }>
 ): Promise<AdminAuditDetailsResponse> {
   const path = appendQueryParams(ADMIN_API_ROUTES.audit.details(auditLogId), {
     orderId: options?.orderId,
+    scopeOwnerId: options?.scopeOwnerId,
   });
 
   return parseApiResponseData(

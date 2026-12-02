@@ -134,9 +134,19 @@ export const adminAuditActorsQuerySchema = z.object({
 
 //===============================================================
 
-export const adminAuditDetailsQuerySchema = z.object({
-  orderId: mongoIdSchema.optional(),
-});
+export const adminAuditDetailsQuerySchema = z
+  .object({
+    orderId: mongoIdSchema.optional(),
+    scopeOwnerId: mongoIdSchema.optional(),
+  })
+
+  .strict()
+
+  .refine((query) => !(query.orderId && query.scopeOwnerId), {
+    message: 'Select only one activity scope.',
+  });
+
+//===============================================================
 
 export type AdminAuditDetailsQuery = z.infer<
   typeof adminAuditDetailsQuerySchema

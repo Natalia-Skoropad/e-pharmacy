@@ -107,7 +107,7 @@ export async function resolveProductRequestDocuments(
         },
 
         { $set: { requestId, attachedAt: now }, $unset: { expiresAt: '' } },
-        { new: true, session }
+        { returnDocument: 'after', session }
       );
 
       if (!attached) {

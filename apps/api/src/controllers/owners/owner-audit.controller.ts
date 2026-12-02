@@ -9,6 +9,7 @@ import type {
 
 import {
   getOwnerAuditLogService,
+  getOwnerAuditPhotoService,
   listOwnerAuditActorsService,
   listOwnerAuditLogsService,
 } from '../../services/owners/owner-audit-read.service';
@@ -74,4 +75,36 @@ export async function getMyOwnerAuditLog(
   );
 
   sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
+}
+
+//===============================================================
+
+export async function getMyOwnerAuditPhoto(
+  req: Request,
+
+  res: ValidatedResponse<
+    unknown,
+    { auditLogId: string; side: 'before' | 'after' },
+    OwnerAuditScopeQuery
+  >
+) {
+  const { auditLogId, side } = res.locals.validated.params;
+
+  const photo = await getOwnerAuditPhotoService(
+    userId(req),
+    auditLogId,
+    side,
+    res.locals.validated.query
+  );
+
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+
+  res.setHeader(
+    'Content-Disposition',
+    `inline; filename="audit-pharmacy-photo-${side}.${photo.mimeType.split('/')[1]}"`
+  );
+
+  res.contentType(photo.mimeType);
+  res.status(HTTP_STATUS.OK).send(photo.content);
 }

@@ -26,13 +26,6 @@ import type {
 
 import { httpError } from '../../../utils/http/httpError';
 
-import { appendAdminAuditLog } from '../audit/admin-audit-write.service';
-
-import {
-  buildPharmacyAuditChanges,
-  getPharmacyAuditPhotoSource,
-} from '../../pharmacies/pharmacy-audit-changes';
-
 import { ensureDefaultPharmacyClient } from '../../clients/default-pharmacy-client.service';
 import { ensureOwnerProductOffers } from '../../catalog/owner-product-catalog.service';
 import { activateNewPharmacyOwnerForPharmacy } from '../../owners/pharmacy-owner-lifecycle.service';
@@ -50,6 +43,13 @@ import {
   ensurePharmacyPaymentUniqueIndex,
   syncPharmacyPaymentIdentifiers,
 } from '../../pharmacies/pharmacy-payment-uniqueness.service';
+
+import {
+  buildPharmacyAuditChanges,
+  getPharmacyAuditPhotoSource,
+} from '../../pharmacies/pharmacy-audit-changes';
+
+import { appendAdminAuditLog } from '../audit/admin-audit-write.service';
 
 //===============================================================
 
@@ -521,7 +521,12 @@ export async function decidePharmacyModerationByAdminService(
       const saved = await Pharmacy.findOneAndUpdate(
         { _id: pharmacy._id, status: previousStatus, updatedAt: expectedDate },
         updateQuery,
-        { new: true, runValidators: true, session, timestamps: false }
+        {
+          returnDocument: 'after',
+          runValidators: true,
+          session,
+          timestamps: false,
+        }
       );
 
       if (!saved)

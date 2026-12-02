@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, randomInt } from 'node:crypto';
 import test from 'node:test';
-
 import mongoose, { Types } from 'mongoose';
 
 import { ADMIN_AUDIT_ACTIONS } from '../../constants/admin/audit/admin-audit';
@@ -11,21 +10,22 @@ import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 import { Client } from '../../models/clients/client.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { PharmacyPaymentIdentifier } from '../../models/pharmacies/pharmacyPaymentIdentifier.model';
-
-import type { PharmacyVerificationDocumentMetadata } from '../../types/pharmacies/pharmacy';
-
 import { PharmacyDocumentFile } from '../../models/pharmacies/pharmacyDocumentFile.model';
 import { PharmacyOwnerDocument } from '../../models/owners/pharmacyOwnerDocument.model';
 import { PharmacyRegistrationUploadSession } from '../../models/owners/pharmacyRegistrationUploadSession.model';
 import { Session } from '../../models/accounts/session.model';
 import { User } from '../../models/accounts/user.model';
 
+import type { PharmacyVerificationDocumentMetadata } from '../../types/pharmacies/pharmacy';
+import { comparePassword, hashPassword } from '../../utils/auth/password';
+
+import { moderationReadyPharmacyFields } from '../__tests__/fixtures/pharmacy-moderation-ready.helper';
+
 import {
   getPharmacyOwnerDocumentContentService,
   listPharmacyOwnerDocumentsService,
 } from '../owners/pharmacy-owner-document.service';
 
-import { comparePassword, hashPassword } from '../../utils/auth/password';
 import { updatePharmacyStatusByAdminService } from '../admin/pharmacies/admin.service';
 
 import {
@@ -52,8 +52,6 @@ import {
   revokeAllUserSessionsByRefreshTokensService,
   revokeSessionByRefreshTokenService,
 } from './auth-sessions.service';
-
-import { moderationReadyPharmacyFields } from '../__tests__/fixtures/pharmacy-moderation-ready.helper';
 
 import { registerUserService } from './auth-register.service';
 
@@ -1446,7 +1444,7 @@ test(
             activatedAt: new Date(),
           },
         },
-        { new: true }
+        { returnDocument: 'after' }
       );
 
       assert.ok(activePharmacy);
@@ -2500,7 +2498,7 @@ test(
           },
         },
 
-        { new: true }
+        { returnDocument: 'after' }
       );
 
       assert.ok(onModeration);

@@ -169,6 +169,12 @@
     }
   },
   {
+    "backend": "/pharmacy-owners/me/activity/:auditLogId/photos/:side",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
     "backend": "/pharmacy-owners/me/positions",
     "methods": {
       "GET": "private",
@@ -180,6 +186,365 @@
     "methods": {
       "PATCH": "private",
       "DELETE": "private"
+    }
+  },
+  {
+    "backend": "/admin/access/me",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/audit/:auditLogId/photos/:side",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/audit/:auditLogId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/audit/actors",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/audit",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/employees/me/comments/:commentId",
+    "methods": {
+      "DELETE": "private"
+    }
+  },
+  {
+    "backend": "/admin/employees/me/comments",
+    "methods": {
+      "GET": "private",
+      "POST": "private"
+    }
+  },
+  {
+    "backend": "/admin/employees/me/documents/:documentId",
+    "methods": {
+      "GET": "private",
+      "PUT": "private",
+      "DELETE": "private"
+    }
+  },
+  {
+    "backend": "/admin/employees/me/documents",
+    "methods": {
+      "GET": "private",
+      "POST": "private"
+    }
+  },
+  {
+    "backend": "/admin/employees/me/profile",
+    "methods": {
+      "PATCH": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacies/:pharmacyId/activity/:auditLogId/photos/:side",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacies/:pharmacyId/activity/:auditLogId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacies/:pharmacyId/activity/actors",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacies/:pharmacyId/activity",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacies/:pharmacyId/comments/:commentId",
+    "methods": {
+      "DELETE": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacies/:pharmacyId/comments",
+    "methods": {
+      "GET": "private",
+      "POST": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacies/:pharmacyId/documents/:documentId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacies/:pharmacyId/documents",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacies/:pharmacyId/moderation-decisions",
+    "methods": {
+      "POST": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacies/:pharmacyId/photo-source",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacies/:pharmacyId/review/corrections",
+    "methods": {
+      "POST": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacies/:pharmacyId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacies/:pharmacyId/sales-statistics",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacies/:pharmacyId/status",
+    "methods": {
+      "PATCH": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacies/locations",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacies/options",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacies/owner-options",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacies",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacies/summary",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacy-owners/:ownerId/activity",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacy-owners/:ownerId/comments/:commentId",
+    "methods": {
+      "DELETE": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacy-owners/:ownerId/comments",
+    "methods": {
+      "GET": "private",
+      "POST": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacy-owners/:ownerId/documents/:documentId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacy-owners/:ownerId/documents",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacy-owners/:ownerId/pharmacies",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacy-owners/:ownerId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacy-owners/:ownerId/sales-statistics",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacy-owners/:ownerId/sessions",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacy-owners/:ownerId/status",
+    "methods": {
+      "PATCH": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacy-owners/options",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacy-owners",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacy-owners/summary",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/positions/:positionId",
+    "methods": {
+      "PATCH": "private",
+      "DELETE": "private"
+    }
+  },
+  {
+    "backend": "/admin/positions",
+    "methods": {
+      "GET": "private",
+      "POST": "private"
+    }
+  },
+  {
+    "backend": "/admin/product-categories/:categoryId",
+    "methods": {
+      "PATCH": "private",
+      "DELETE": "private"
+    }
+  },
+  {
+    "backend": "/admin/product-categories",
+    "methods": {
+      "GET": "private",
+      "POST": "private"
+    }
+  },
+  {
+    "backend": "/admin/product-requests/:requestId/activity/:auditLogId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/product-requests/:requestId/activity/actors",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/product-requests/:requestId/activity",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/product-requests/:requestId/comments/:commentId",
+    "methods": {
+      "DELETE": "private"
+    }
+  },
+  {
+    "backend": "/admin/product-requests/:requestId/comments",
+    "methods": {
+      "GET": "private",
+      "POST": "private"
+    }
+  },
+  {
+    "backend": "/admin/product-requests/:requestId/documents/:documentId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/product-requests/:requestId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/product-requests/:requestId/status",
+    "methods": {
+      "PATCH": "private"
+    }
+  },
+  {
+    "backend": "/admin/product-requests/categories",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/product-requests/owner-options",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/product-requests",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/product-requests/statistics",
+    "methods": {
+      "GET": "private"
     }
   }
 ]

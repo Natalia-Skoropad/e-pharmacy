@@ -243,8 +243,7 @@ export async function submitMyPharmacyModerationService(
             reviewedBy: '',
           },
         },
-
-        { new: true, runValidators: true, session: mongoSession }
+        { returnDocument: 'after', runValidators: true, session: mongoSession }
       );
 
       if (!updatedPharmacy) throwPharmacyProfileConflict();
@@ -369,8 +368,7 @@ export async function sendMyPharmacyForVerificationService(
             reviewedBy: '',
           },
         },
-
-        { new: true, runValidators: true, session }
+        { returnDocument: 'after', runValidators: true, session }
       );
 
       if (!saved) throwPharmacyProfileConflict();

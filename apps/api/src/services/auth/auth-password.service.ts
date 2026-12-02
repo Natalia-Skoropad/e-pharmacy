@@ -1,6 +1,7 @@
 // S10.4: Canonical Auth password domain.
 import { createHash, randomBytes } from 'node:crypto';
 import mongoose from 'mongoose';
+
 import { env } from '../../config/env';
 
 import { AUTH_ERROR_CODES, USER_STATUSES } from '../../constants/auth/auth';
@@ -146,7 +147,7 @@ export async function resetPasswordService(
           },
         },
         {
-          new: true,
+          returnDocument: 'after',
           runValidators: true,
           session,
         }

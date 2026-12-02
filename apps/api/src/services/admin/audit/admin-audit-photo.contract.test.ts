@@ -78,3 +78,46 @@ test('pharmacy photo upload errors use the shared PictureCard styling from Worki
     assert.ok(hours.includes(contract), `Working hours: ${contract}`);
   }
 });
+
+//===============================================================
+
+test('owner historical photos reuse the authorized owner read and private binary transport', async () => {
+  const [owner, routes, controller, proxy] = await Promise.all([
+    read('../../owners/owner-audit-read.service.ts'),
+    read('../../../routes/owners/pharmacy-owner.routes.ts'),
+    read('../../../controllers/owners/owner-audit.controller.ts'),
+
+    read(
+      '../../../../../pharmacy/src/app/api/pharmacy-owners/me/activity/[auditLogId]/photos/[side]/route.ts'
+    ),
+  ]);
+
+  assert.match(
+    owner,
+    /function findAuthorizedOwnerAuditLog[\s\S]*?authorizedScope\(userId, query\)[\s\S]*?\$and: \[scope, \{ _id:/
+  );
+
+  assert.match(
+    owner,
+    /function getOwnerAuditPhotoService[\s\S]*?findAuthorizedOwnerAuditLog\(\s*userId,\s*auditLogId,\s*query\s*\)[\s\S]*?readAuthorizedAuditPharmacyPhoto\(auditLogId, side, log, ownerId\)/
+  );
+
+  assert.match(
+    routes,
+    /pharmacyOwnerRoutes\.use\(authenticate, authorizeRoles\(USER_ROLES\.PHARMACY\)\)/
+  );
+
+  assert.match(
+    routes,
+    /'\/me\/activity\/:auditLogId\/photos\/:side'[\s\S]*?ownerAuditPhotoParamsSchema[\s\S]*?ownerAuditScopeQuerySchema/
+  );
+
+  assert.match(
+    controller,
+    /getOwnerAuditPhotoService\(\s*userId\(req\),[\s\S]*?private, no-store/
+  );
+
+  assert.match(controller, /X-Content-Type-Options.*nosniff/);
+  assert.match(proxy, /createPrivateDownloadProxyRoute/);
+  assert.match(proxy, /API_ROUTES\.pharmacyOwners\.myActivityPhoto/);
+});

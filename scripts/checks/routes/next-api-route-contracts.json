@@ -976,6 +976,14 @@
   },
   {
     "app": "pharmacy",
+    "route": "/pharmacy-owners/me/activity/[auditLogId]/photos/[side]",
+    "backend": "/pharmacy-owners/me/activity/:auditLogId/photos/:side",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "pharmacy",
     "route": "/pharmacy-owners/me/positions",
     "backend": "/pharmacy-owners/me/positions",
     "methods": {
@@ -990,6 +998,569 @@
     "methods": {
       "PATCH": "private",
       "DELETE": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/access/me",
+    "backend": "/admin/access/me",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/audit/[auditLogId]/photos/[side]",
+    "backend": "/admin/audit/:auditLogId/photos/:side",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/audit/[auditLogId]",
+    "backend": "/admin/audit/:auditLogId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/audit/actors",
+    "backend": "/admin/audit/actors",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/audit",
+    "backend": "/admin/audit",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/employees/me/comments/[commentId]",
+    "backend": "/admin/employees/me/comments/:commentId",
+    "methods": {
+      "DELETE": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/employees/me/comments",
+    "backend": "/admin/employees/me/comments",
+    "methods": {
+      "GET": "private",
+      "POST": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/employees/me/documents/[documentId]",
+    "backend": "/admin/employees/me/documents/:documentId",
+    "methods": {
+      "GET": "private",
+      "PUT": "private",
+      "DELETE": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/employees/me/documents",
+    "backend": "/admin/employees/me/documents",
+    "methods": {
+      "GET": "private",
+      "POST": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/employees/me/profile",
+    "backend": "/admin/employees/me/profile",
+    "methods": {
+      "PATCH": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacies/[pharmacyId]/activity/[auditLogId]/photos/[side]",
+    "backend": "/admin/pharmacies/:pharmacyId/activity/:auditLogId/photos/:side",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacies/[pharmacyId]/activity/[auditLogId]",
+    "backend": "/admin/pharmacies/:pharmacyId/activity/:auditLogId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacies/[pharmacyId]/activity/actors",
+    "backend": "/admin/pharmacies/:pharmacyId/activity/actors",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacies/[pharmacyId]/activity",
+    "backend": "/admin/pharmacies/:pharmacyId/activity",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacies/[pharmacyId]/comments/[commentId]",
+    "backend": "/admin/pharmacies/:pharmacyId/comments/:commentId",
+    "methods": {
+      "DELETE": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacies/[pharmacyId]/comments",
+    "backend": "/admin/pharmacies/:pharmacyId/comments",
+    "methods": {
+      "GET": "private",
+      "POST": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacies/[pharmacyId]/documents/[documentId]",
+    "backend": "/admin/pharmacies/:pharmacyId/documents/:documentId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacies/[pharmacyId]/documents",
+    "backend": "/admin/pharmacies/:pharmacyId/documents",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacies/[pharmacyId]/moderation-decisions",
+    "backend": "/admin/pharmacies/:pharmacyId/moderation-decisions",
+    "methods": {
+      "POST": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacies/[pharmacyId]/photo",
+    "backend": "/admin/pharmacies/:pharmacyId/photo-source",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacies/[pharmacyId]/review/corrections",
+    "backend": "/admin/pharmacies/:pharmacyId/review/corrections",
+    "methods": {
+      "POST": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacies/[pharmacyId]",
+    "backend": "/admin/pharmacies/:pharmacyId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacies/[pharmacyId]/sales-statistics",
+    "backend": "/admin/pharmacies/:pharmacyId/sales-statistics",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacies/[pharmacyId]/status",
+    "backend": "/admin/pharmacies/:pharmacyId/status",
+    "methods": {
+      "PATCH": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacies/locations",
+    "backend": "/admin/pharmacies/locations",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacies/options",
+    "backend": "/admin/pharmacies/options",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacies/owner-options",
+    "backend": "/admin/pharmacies/owner-options",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacies",
+    "backend": "/admin/pharmacies",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacies/summary",
+    "backend": "/admin/pharmacies/summary",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacy-owners/[ownerId]/activity",
+    "backend": "/admin/pharmacy-owners/:ownerId/activity",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacy-owners/[ownerId]/comments/[commentId]",
+    "backend": "/admin/pharmacy-owners/:ownerId/comments/:commentId",
+    "methods": {
+      "DELETE": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacy-owners/[ownerId]/comments",
+    "backend": "/admin/pharmacy-owners/:ownerId/comments",
+    "methods": {
+      "GET": "private",
+      "POST": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacy-owners/[ownerId]/documents/[documentId]",
+    "backend": "/admin/pharmacy-owners/:ownerId/documents/:documentId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacy-owners/[ownerId]/documents",
+    "backend": "/admin/pharmacy-owners/:ownerId/documents",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacy-owners/[ownerId]/pharmacies",
+    "backend": "/admin/pharmacy-owners/:ownerId/pharmacies",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacy-owners/[ownerId]",
+    "backend": "/admin/pharmacy-owners/:ownerId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacy-owners/[ownerId]/sales-statistics",
+    "backend": "/admin/pharmacy-owners/:ownerId/sales-statistics",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacy-owners/[ownerId]/sessions",
+    "backend": "/admin/pharmacy-owners/:ownerId/sessions",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacy-owners/[ownerId]/status",
+    "backend": "/admin/pharmacy-owners/:ownerId/status",
+    "methods": {
+      "PATCH": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacy-owners/options",
+    "backend": "/admin/pharmacy-owners/options",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacy-owners",
+    "backend": "/admin/pharmacy-owners",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacy-owners/summary",
+    "backend": "/admin/pharmacy-owners/summary",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/positions/[positionId]",
+    "backend": "/admin/positions/:positionId",
+    "methods": {
+      "PATCH": "private",
+      "DELETE": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/positions",
+    "backend": "/admin/positions",
+    "methods": {
+      "GET": "private",
+      "POST": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/product-categories/[categoryId]",
+    "backend": "/admin/product-categories/:categoryId",
+    "methods": {
+      "PATCH": "private",
+      "DELETE": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/product-categories",
+    "backend": "/admin/product-categories",
+    "methods": {
+      "GET": "private",
+      "POST": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/product-requests/[requestId]/activity/[auditLogId]",
+    "backend": "/admin/product-requests/:requestId/activity/:auditLogId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/product-requests/[requestId]/activity/actors",
+    "backend": "/admin/product-requests/:requestId/activity/actors",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/product-requests/[requestId]/activity",
+    "backend": "/admin/product-requests/:requestId/activity",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/product-requests/[requestId]/comments/[commentId]",
+    "backend": "/admin/product-requests/:requestId/comments/:commentId",
+    "methods": {
+      "DELETE": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/product-requests/[requestId]/comments",
+    "backend": "/admin/product-requests/:requestId/comments",
+    "methods": {
+      "GET": "private",
+      "POST": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/product-requests/[requestId]/documents/[documentId]",
+    "backend": "/admin/product-requests/:requestId/documents/:documentId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/product-requests/[requestId]",
+    "backend": "/admin/product-requests/:requestId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/product-requests/[requestId]/status",
+    "backend": "/admin/product-requests/:requestId/status",
+    "methods": {
+      "PATCH": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/product-requests/categories",
+    "backend": "/admin/product-requests/categories",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/product-requests/owner-options",
+    "backend": "/admin/product-requests/owner-options",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/product-requests",
+    "backend": "/admin/product-requests",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/product-requests/statistics",
+    "backend": "/admin/product-requests/statistics",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/auth/login",
+    "backend": "/auth/login",
+    "methods": {
+      "POST": "auth"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/auth/logout",
+    "backend": "/auth/logout",
+    "methods": {
+      "POST": "auth"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/auth/logout-all",
+    "backend": "/auth/logout-all",
+    "methods": {
+      "POST": "auth"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/auth/me",
+    "backend": "/auth/current",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/auth/password",
+    "backend": "/auth/current/password",
+    "methods": {
+      "PATCH": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/auth/password-reset/confirm",
+    "backend": "/auth/password-reset/confirm",
+    "methods": {
+      "POST": "auth"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/auth/password-reset/request",
+    "backend": "/auth/password-reset/request",
+    "methods": {
+      "POST": "auth"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/auth/sessions/[sessionId]",
+    "backend": "/auth/sessions/:sessionId",
+    "methods": {
+      "DELETE": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/auth/sessions",
+    "backend": "/auth/sessions",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/media/[photoId]/[size]",
+    "backend": "/media/:photoId/:size",
+    "methods": {
+      "GET": "public"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/media/photos",
+    "backend": "/media/photos",
+    "methods": {
+      "POST": "private"
     }
   }
 ]

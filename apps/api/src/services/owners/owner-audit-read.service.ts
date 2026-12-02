@@ -1,5 +1,13 @@
 import { Types } from 'mongoose';
 
+import {
+  getBusinessCalendarDate,
+  getEndOfBusinessDay,
+  getStartOfBusinessDay,
+} from '../../utils/dates/date-range';
+
+import { httpError } from '../../utils/http/httpError';
+
 import { USER_ROLES, USER_STATUSES } from '../../constants/auth/auth';
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 
@@ -22,17 +30,7 @@ import type {
 } from '../../schemas/owners/owner-audit.schema';
 
 import { sharedPictureUrlSchema } from '../../schemas/shared/shared-validation.schema';
-
-import {
-  getBusinessCalendarDate,
-  getEndOfBusinessDay,
-  getStartOfBusinessDay,
-} from '../../utils/dates/date-range';
-
-import { httpError } from '../../utils/http/httpError';
 import type { OrderManagerCommentEntity } from '../../types/orders/order';
-
-import { buildPharmacyAuditScopeFilter } from '../admin/audit/admin-audit-filters';
 
 import {
   serializeAuditDetails,
@@ -40,8 +38,16 @@ import {
   type LeanAuditLog,
 } from '../admin/audit/admin-audit-projection';
 
-import { snapshotAuditComment } from '../admin/audit/comment-audit';
+import {
+  getAdminAuditPhotoSides,
+  getRecoverableLegacyAuditPhotoSides,
+  readAuthorizedAuditPharmacyPhoto,
+  type AuditPhotoSide,
+} from '../admin/audit/admin-audit-photo.service';
+
 import { resolveProductRequestAuditCategoryNames } from '../admin/audit/admin-audit-product-request-category';
+import { snapshotAuditComment } from '../admin/audit/comment-audit';
+import { buildPharmacyAuditScopeFilter } from '../admin/audit/admin-audit-filters';
 
 import { resolveClientNoteScope } from '../clients/client-note.service';
 import { resolveOwnerProductNoteScope } from '../products/owner-product-note.service';
@@ -200,11 +206,12 @@ async function authorizedScope(userId: string, query: OwnerAuditScopeQuery) {
     );
 
   // Never expand manager memberships into the owner scope.
-  const pharmacies = await Pharmacy.find({ ownerId })
-    .select('_id')
-    .lean<Array<{ _id: Types.ObjectId }>>();
+  const pharmacies = await Pharmacy.distinct('_id', {
+    ownerId,
+    ...(query.pharmacyId ? { _id: new Types.ObjectId(query.pharmacyId) } : {}),
+  });
 
-  const pharmacyIds = pharmacies.map((pharmacy) => String(pharmacy._id));
+  const pharmacyIds = pharmacies.map(String);
 
   if (
     query.pharmacyId &&
@@ -215,7 +222,7 @@ async function authorizedScope(userId: string, query: OwnerAuditScopeQuery) {
 
   const requests = query.pharmacyId
     ? []
-    : await ProductRequest.find({
+    : await ProductRequest.distinct('_id', {
         ...(query.productRequestId
           ? { _id: new Types.ObjectId(query.productRequestId) }
           : {}),
@@ -224,12 +231,10 @@ async function authorizedScope(userId: string, query: OwnerAuditScopeQuery) {
           { ownerId },
           {
             ownerId: { $exists: false },
-            pharmacyId: { $in: pharmacies.map((pharmacy) => pharmacy._id) },
+            pharmacyId: { $in: pharmacies },
           },
         ],
-      })
-        .select('_id')
-        .lean<Array<{ _id: Types.ObjectId }>>();
+      });
 
   const filters: Record<string, unknown>[] = [
     buildOwnerAuditVisibilityFilter(),
@@ -237,7 +242,7 @@ async function authorizedScope(userId: string, query: OwnerAuditScopeQuery) {
     buildOwnerAuditScopeFilter(
       String(ownerId),
       pharmacyIds,
-      requests.map((request) => String(request._id))
+      requests.map(String)
     ),
   ];
 
@@ -398,19 +403,34 @@ export async function listOwnerAuditLogsService(
     filters.push({ actorUserId: new Types.ObjectId(query.actorUserId) });
 
   if (query.actorType) {
-    const { items: actors } = await scopedActors(scope, ownerId);
+    // Only IDs are needed for filtering. Do not load actor photos or sort
+    // every audit event by timestamp when the UI selects an actor type.
+    const actorIds = await AdminAuditLog.distinct('actorUserId', scope);
 
-    filters.push({
-      actorUserId: {
-        $in: actors
-          .filter((actor) =>
-            query.actorType === 'pharmacyEmployee'
-              ? actor.role === USER_ROLES.PHARMACY
-              : actor.actorType === query.actorType
-          )
-          .map((actor) => new Types.ObjectId(actor.id)),
+    const role =
+      query.actorType === 'employee'
+        ? USER_ROLES.ADMIN
+        : query.actorType === 'client'
+          ? USER_ROLES.CLIENT
+          : USER_ROLES.PHARMACY;
+
+    const matchingIds = await User.distinct('_id', {
+      _id: {
+        $in: actorIds,
+
+        ...(query.actorType === 'pharmacyOwner'
+          ? { $eq: new Types.ObjectId(ownerId) }
+          : {}),
+      },
+
+      role,
+
+      status: {
+        $in: [USER_STATUSES.NEW, USER_STATUSES.ACTIVE, USER_STATUSES.BLOCKED],
       },
     });
+
+    filters.push({ actorUserId: { $in: matchingIds } });
   }
 
   if (query.requestId) filters.push({ requestId: query.requestId });
@@ -493,7 +513,7 @@ export async function listOwnerAuditLogsService(
 
 //===================================================================
 
-export async function getOwnerAuditLogService(
+async function findAuthorizedOwnerAuditLog(
   userId: string,
   auditLogId: string,
   query: OwnerAuditScopeQuery
@@ -509,6 +529,49 @@ export async function getOwnerAuditLogService(
 
   if (!log)
     throw httpError(HTTP_STATUS.NOT_FOUND, 'Audit record was not found.');
+
+  return { log, ownerId };
+}
+
+//===================================================================
+
+// Re-authorize each binary request, including direct URLs and stale sessions.
+export async function getOwnerAuditPhotoService(
+  userId: string,
+  auditLogId: string,
+  side: AuditPhotoSide,
+  query: OwnerAuditScopeQuery
+) {
+  const { log, ownerId } = await findAuthorizedOwnerAuditLog(
+    userId,
+    auditLogId,
+    query
+  );
+
+  if (
+    log.entityType !== 'pharmacy' ||
+    !log.changedFields.includes('photoFingerprint')
+  )
+    throw httpError(
+      HTTP_STATUS.NOT_FOUND,
+      'Historical pharmacy photo was not found.'
+    );
+
+  return readAuthorizedAuditPharmacyPhoto(auditLogId, side, log, ownerId);
+}
+
+//===================================================================
+
+export async function getOwnerAuditLogService(
+  userId: string,
+  auditLogId: string,
+  query: OwnerAuditScopeQuery
+) {
+  const { log, ownerId } = await findAuthorizedOwnerAuditLog(
+    userId,
+    auditLogId,
+    query
+  );
 
   let safeLog = redactOwnerAuditLog(log, ownerId);
   // Earlier order/client audit entries stored only IDs. Recover an existing
@@ -543,9 +606,9 @@ export async function getOwnerAuditLogService(
         safeLog = redactOwnerAuditLog(
           {
             ...safeLog,
-
             after: {
               ...safeLog.after,
+
               ...snapshotAuditComment({
                 authorName: comment.authorDisplayName,
                 createdAt: comment.createdAt,
@@ -583,6 +646,7 @@ export async function getOwnerAuditLogService(
             ...safeLog,
             after: {
               ...safeLog.after,
+
               ...snapshotAuditComment({
                 authorName: note.authorDisplayName,
                 createdAt: note.createdAt,
@@ -609,6 +673,35 @@ export async function getOwnerAuditLogService(
       details.after,
       { legacyRead: true }
     );
+  }
+
+  if (
+    safeLog.entityType === 'pharmacy' &&
+    safeLog.changedFields.includes('photoFingerprint')
+  ) {
+    const archivedSides = await getAdminAuditPhotoSides(log._id);
+
+    const legacySides = await getRecoverableLegacyAuditPhotoSides(
+      log.entityId,
+
+      {
+        before: safeLog.before.photoFingerprint,
+        after: safeLog.after.photoFingerprint,
+      },
+
+      archivedSides,
+      ownerId
+    );
+
+    const querySuffix = query.pharmacyId
+      ? `?pharmacyId=${encodeURIComponent(query.pharmacyId)}`
+      : '';
+
+    const photoBase = `/api/pharmacy-owners/me/activity/${auditLogId}/photos`;
+
+    for (const side of [...new Set([...archivedSides, ...legacySides])]) {
+      details[side].photoPreviewUrl = `${photoBase}/${side}${querySuffix}`;
+    }
   }
 
   return details;

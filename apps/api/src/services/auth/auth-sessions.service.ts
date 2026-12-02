@@ -309,7 +309,7 @@ export async function refreshAuthSessionService(
           ...sessionContextUpdate,
         },
       },
-      { new: true }
+      { returnDocument: 'after' }
     ).select(sessionSelect);
 
     if (rotated) {

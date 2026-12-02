@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import mongoose, { Types } from 'mongoose';
+import { createHash } from 'node:crypto';
 
 import {
   getBusinessCalendarDate,
@@ -16,11 +17,17 @@ import {
 } from '../../../constants/admin/audit/admin-audit';
 
 import type { AdminAuditLogEntity } from '../../../types/admin/audit/admin-audit';
-import { listOwnerAuditLogsService } from '../../owners/owner-audit-read.service';
 
 import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
 import { User } from '../../../models/accounts/user.model';
 import { AdminAuditLog } from '../../../models/audit/adminAuditLog.model';
+import { AdminAuditPhoto } from '../../../models/audit/adminAuditPhoto.model';
+
+import {
+  getOwnerAuditLogService,
+  getOwnerAuditPhotoService,
+  listOwnerAuditLogsService,
+} from '../../owners/owner-audit-read.service';
 
 import {
   getAdminPharmacyActivityDetailsService,
@@ -28,7 +35,12 @@ import {
   listAdminPharmacyActivityService,
 } from './admin-pharmacy-activity.service';
 
-import { listAdminAuditLogsService } from './admin-audit-read.service';
+import {
+  getAdminAuditLogService,
+  listAdminAuditLogsService,
+} from './admin-audit-read.service';
+
+import { getAdminAuditPhotoService } from './admin-audit-photo.service';
 
 //===============================================================
 
@@ -47,6 +59,7 @@ test(
     const pharmacyA = new Types.ObjectId();
     const pharmacyB = new Types.ObjectId();
     const reviewerId = new Types.ObjectId();
+    const otherOwnerId = new Types.ObjectId();
     const legacyCommentId = new Types.ObjectId();
     const recordedIds: Types.ObjectId[] = [];
 
@@ -454,14 +467,187 @@ test(
           }
         }
       }
+
+      // Owner account detail must match the same section and immutable scope as its list.
+      assert.equal(
+        (
+          await getAdminAuditLogService(String(ownerOnly._id), {
+            ownerId: String(ownerId),
+          })
+        ).id,
+        String(ownerOnly._id)
+      );
+
+      await assert.rejects(
+        getAdminAuditLogService(String(auditA._id), {
+          ownerId: String(ownerId),
+        }),
+        { status: 404 }
+      );
+
+      await assert.rejects(
+        getAdminAuditLogService(String(ownerOnly._id), {
+          ownerId: String(otherOwnerId),
+        }),
+        { status: 404 }
+      );
+
+      // A historical photo may be served only after exact audience/scope authorization.
+      // Reuse the existing fixture rather than adding a separate audit test file.
+      const photoBytes = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR2cAAAAASUVORK5CYII=',
+        'base64'
+      );
+
+      const dataUrl = `data:image/png;base64,${photoBytes.toString('base64')}`;
+
+      const fingerprint = createHash('sha256')
+        .update(dataUrl)
+        .digest('hex')
+        .slice(0, 16);
+
+      await AdminAuditLog.updateOne(
+        { _id: auditA._id },
+        {
+          $set: {
+            before: { photoFingerprint: fingerprint },
+            after: { photoFingerprint: null },
+            changedFields: ['photoFingerprint'],
+          },
+        }
+      );
+
+      await AdminAuditPhoto.create({
+        auditLogId: auditA._id,
+        side: 'before',
+        mimeType: 'image/png',
+        content: photoBytes,
+      });
+
+      await User.collection.insertOne({
+        _id: otherOwnerId,
+        role: 'pharmacy',
+        name: 'Other owner',
+        email: `other-${otherOwnerId}@example.com`,
+        phone: `+38063${String(Number.parseInt(otherOwnerId.toHexString().slice(-6), 16) % 10_000_000).padStart(7, '0')}`,
+        status: 'active',
+      });
+
+      const logId = String(auditA._id);
+      const scope = { pharmacyId: String(pharmacyA) };
+
+      const ownerDetails = await getOwnerAuditLogService(
+        String(ownerId),
+        logId,
+        scope
+      );
+
+      assert.equal(
+        ownerDetails.before.photoPreviewUrl,
+        `/api/pharmacy-owners/me/activity/${logId}/photos/before?pharmacyId=${pharmacyA}`
+      );
+
+      assert.equal(ownerDetails.after.photoPreviewUrl, undefined);
+
+      const frozen = await getOwnerAuditPhotoService(
+        String(ownerId),
+        logId,
+        'before',
+        scope
+      );
+
+      assert.equal(frozen.mimeType, 'image/png');
+      assert.deepEqual(frozen.content, photoBytes);
+
+      assert.deepEqual(
+        (await getAdminAuditPhotoService(logId, 'before', String(pharmacyA)))
+          .content,
+        photoBytes
+      );
+
+      await assert.rejects(
+        getOwnerAuditPhotoService(String(ownerId), logId, 'after', scope),
+        { status: 404 }
+      );
+
+      await assert.rejects(
+        getOwnerAuditPhotoService(String(ownerId), logId, 'before', {
+          pharmacyId: String(pharmacyB),
+        }),
+        { status: 404 }
+      );
+
+      await assert.rejects(
+        getOwnerAuditPhotoService(String(otherOwnerId), logId, 'before', {}),
+        { status: 404 }
+      );
+
+      await assert.rejects(
+        getOwnerAuditPhotoService(String(otherOwnerId), logId, 'before', scope),
+        { status: 404 }
+      );
+
+      await assert.rejects(
+        getOwnerAuditPhotoService(String(reviewerId), logId, 'before', {}),
+        { status: 403 }
+      );
+
+      await assert.rejects(
+        getOwnerAuditPhotoService(
+          String(ownerId),
+          String(ownerOnly._id),
+          'before',
+          {}
+        ),
+        { status: 404 }
+      );
+
+      // Legacy fallback must use matching fingerprints only, and only the current owner's data.
+      await AdminAuditPhoto.deleteMany({ auditLogId: auditA._id });
+
+      await Pharmacy.collection.updateOne(
+        { _id: pharmacyA },
+        { $set: { imageUrl: dataUrl } }
+      );
+
+      assert.deepEqual(
+        (
+          await getOwnerAuditPhotoService(
+            String(ownerId),
+            logId,
+            'before',
+            scope
+          )
+        ).content,
+        photoBytes
+      );
+
+      await Pharmacy.collection.updateOne(
+        { _id: pharmacyA },
+        { $set: { ownerId: otherOwnerId } }
+      );
+
+      await assert.rejects(
+        getOwnerAuditPhotoService(String(ownerId), logId, 'before', {}),
+        { status: 404 }
+      );
+
+      await assert.rejects(
+        getOwnerAuditPhotoService(String(otherOwnerId), logId, 'before', scope),
+        { status: 404 }
+      );
     } finally {
+      await AdminAuditPhoto.deleteMany({ auditLogId: { $in: recordedIds } });
       await AdminAuditLog.collection.deleteMany({ _id: { $in: recordedIds } });
 
       await Pharmacy.collection.deleteMany({
         _id: { $in: [pharmacyA, pharmacyB] },
       });
 
-      await User.collection.deleteMany({ _id: { $in: [ownerId, reviewerId] } });
+      await User.collection.deleteMany({
+        _id: { $in: [ownerId, reviewerId, otherOwnerId] },
+      });
+
       await mongoose.disconnect();
     }
   }

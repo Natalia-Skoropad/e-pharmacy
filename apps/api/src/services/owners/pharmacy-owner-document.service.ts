@@ -22,6 +22,7 @@ import type { PharmacyOwnerDocumentMetadataDto } from '../../types/owners/pharma
 
 import { decodeAndVerifyDocumentUpload } from '../../utils/documents/documentUpload';
 import { httpError } from '../../utils/http/httpError';
+
 import { appendAdminAuditLog } from '../admin/audit/admin-audit-write.service';
 
 //===============================================================
@@ -367,7 +368,7 @@ export async function replacePharmacyOwnerDocumentService(
       const replacement = await PharmacyOwnerDocument.findOneAndUpdate(
         { _id: documentId, ownerUserId, updatedAt: previous.updatedAt },
         { $set: { name: input.name, ...verified } },
-        { new: true, runValidators: true, session }
+        { returnDocument: 'after', runValidators: true, session }
       );
 
       if (!replacement) {

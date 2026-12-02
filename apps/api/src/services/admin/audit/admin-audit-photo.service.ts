@@ -8,7 +8,11 @@ import { AdminAuditPhoto } from '../../../models/audit/adminAuditPhoto.model';
 import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
 
 import { httpError } from '../../../utils/http/httpError';
-import { buildPharmacyAuditScopeFilter } from './admin-audit-filters';
+
+import {
+  buildAdminAuditVisibilityFilter,
+  buildPharmacyAuditScopeFilter,
+} from './admin-audit-filters';
 
 //===================================================================
 
@@ -130,11 +134,12 @@ export function matchingLegacyAuditPhoto(
 //===================================================================
 
 async function getCurrentPhotoSources(
-  pharmacyId: string
+  pharmacyId: string,
+  ownerId?: string
 ): Promise<PhotoSourceRecord | null> {
   if (!Types.ObjectId.isValid(pharmacyId)) return null;
 
-  return Pharmacy.findById(pharmacyId)
+  return Pharmacy.findOne({ _id: pharmacyId, ...(ownerId ? { ownerId } : {}) })
     .select('imageUrl pendingModeration.imageUrl')
     .lean<PhotoSourceRecord | null>();
 }
@@ -144,20 +149,19 @@ async function getCurrentPhotoSources(
 export async function getRecoverableLegacyAuditPhotoSides(
   pharmacyId: string,
   fingerprints: Readonly<{ before: unknown; after: unknown }>,
-  archivedSides: readonly AuditPhotoSide[]
+  archivedSides: readonly AuditPhotoSide[],
+  ownerId?: string
 ): Promise<AuditPhotoSide[]> {
-  if (
-    archivedSides.length === 2 ||
-    (!fingerprints.before && !fingerprints.after)
-  )
-    return [];
+  const missingSides = (['before', 'after'] as const).filter(
+    (side) => !archivedSides.includes(side) && Boolean(fingerprints[side])
+  );
 
-  const pharmacy = await getCurrentPhotoSources(pharmacyId);
+  if (!missingSides.length) return [];
 
-  return (['before', 'after'] as const).filter(
-    (side) =>
-      !archivedSides.includes(side) &&
-      matchingLegacyAuditPhoto(pharmacy, fingerprints[side]) !== null
+  const pharmacy = await getCurrentPhotoSources(pharmacyId, ownerId);
+
+  return missingSides.filter(
+    (side) => matchingLegacyAuditPhoto(pharmacy, fingerprints[side]) !== null
   );
 }
 
@@ -181,7 +185,9 @@ export async function getAdminAuditPhotoService(
   // The exact scoped audit record must exist before we read any photo bytes.
   const log = await AdminAuditLog.findOne({
     _id: new Types.ObjectId(auditLogId),
+    ...buildAdminAuditVisibilityFilter(),
     ...(pharmacyId ? buildPharmacyAuditScopeFilter(pharmacyId) : {}),
+
     entityType: 'pharmacy',
     changedFields: 'photoFingerprint',
   })
@@ -199,6 +205,23 @@ export async function getAdminAuditPhotoService(
     );
   }
 
+  return readAuthorizedAuditPharmacyPhoto(auditLogId, side, log);
+}
+
+//===================================================================
+
+// Only call after the audience-specific audit log authorization has succeeded.
+export async function readAuthorizedAuditPharmacyPhoto(
+  auditLogId: string,
+  side: AuditPhotoSide,
+
+  log: {
+    entityId: string;
+    before: Record<string, unknown>;
+    after: Record<string, unknown>;
+  },
+  ownerId?: string
+): Promise<{ mimeType: MimeType; content: Buffer }> {
   const photo = await AdminAuditPhoto.findOne({
     auditLogId: new Types.ObjectId(auditLogId),
     side,
@@ -208,11 +231,15 @@ export async function getAdminAuditPhotoService(
     return { mimeType: photo.mimeType, content: Buffer.from(photo.content) };
   }
 
-  const legacyPhoto = matchingLegacyAuditPhoto(
-    await getCurrentPhotoSources(log.entityId),
+  const fingerprint = log[side]?.photoFingerprint;
 
-    log[side]?.photoFingerprint
-  );
+  const legacyPhoto =
+    typeof fingerprint === 'string' && /^[a-f0-9]{16}$/i.test(fingerprint)
+      ? matchingLegacyAuditPhoto(
+          await getCurrentPhotoSources(log.entityId, ownerId),
+          fingerprint
+        )
+      : null;
 
   if (legacyPhoto) return legacyPhoto;
 

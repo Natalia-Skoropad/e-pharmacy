@@ -11,6 +11,7 @@ import {
 
 import {
   getMyOwnerAuditLog,
+  getMyOwnerAuditPhoto,
   listMyOwnerAuditActors,
   listMyOwnerAuditLogs,
 } from '../../controllers/owners/owner-audit.controller';
@@ -39,6 +40,7 @@ import {
 import {
   ownerAuditListQuerySchema,
   ownerAuditLogParamsSchema,
+  ownerAuditPhotoParamsSchema,
   ownerAuditScopeQuerySchema,
 } from '../../schemas/owners/owner-audit.schema';
 
@@ -118,6 +120,19 @@ pharmacyOwnerRoutes.get(
   '/me/activity/actors',
   validate({ query: ownerAuditScopeQuerySchema }),
   ctrlWrapper(listMyOwnerAuditActors)
+);
+
+//===============================================================
+
+pharmacyOwnerRoutes.get(
+  '/me/activity/:auditLogId/photos/:side',
+
+  validate({
+    params: ownerAuditPhotoParamsSchema,
+    query: ownerAuditScopeQuerySchema,
+  }),
+
+  ctrlWrapper(getMyOwnerAuditPhoto)
 );
 
 //===============================================================

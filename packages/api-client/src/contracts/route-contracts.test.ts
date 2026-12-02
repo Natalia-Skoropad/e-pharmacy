@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { apiRoutes } from './backend-routes';
-
 import { InvalidRouteSegmentError, encodeRouteSegment } from './route-segment';
 
 //===================================================================
@@ -149,6 +148,11 @@ test('uses resource-oriented backend route builders', () => {
   assert.equal(
     apiRoutes.pharmacyOwners.myActivityDetails(id),
     `/pharmacy-owners/me/activity/${id}`
+  );
+
+  assert.equal(
+    apiRoutes.pharmacyOwners.myActivityPhoto(id, 'before'),
+    `/pharmacy-owners/me/activity/${id}/photos/before`
   );
 
   assert.equal(apiRoutes.admin.audit.list, '/admin/audit');

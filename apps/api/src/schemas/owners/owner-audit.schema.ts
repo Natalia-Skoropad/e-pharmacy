@@ -91,5 +91,9 @@ export const ownerAuditLogParamsSchema = z
 
 //===============================================================
 
+export const ownerAuditPhotoParamsSchema = ownerAuditLogParamsSchema.extend({
+  side: z.enum(['before', 'after']),
+});
+
 export type OwnerAuditScopeQuery = z.infer<typeof ownerAuditScopeQuerySchema>;
 export type OwnerAuditListQuery = z.infer<typeof ownerAuditListQuerySchema>;

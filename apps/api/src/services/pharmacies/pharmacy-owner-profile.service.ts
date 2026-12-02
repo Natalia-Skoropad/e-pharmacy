@@ -10,8 +10,7 @@ import {
 } from '../../constants/pharmacies/pharmacy-profile';
 
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
-import { missingRequiredModerationFields } from './pharmacy-moderation-readiness';
-import { resolveMissingPharmacyBlockSources } from './pharmacy-block-source-read.service';
+import { httpError } from '../../utils/http/httpError';
 
 import type {
   CurrentPharmacySummaryResponseDto,
@@ -19,7 +18,8 @@ import type {
   UpdateMyPharmacyProfileInput,
 } from '../../types/pharmacies/pharmacy';
 
-import { httpError } from '../../utils/http/httpError';
+import { missingRequiredModerationFields } from './pharmacy-moderation-readiness';
+import { resolveMissingPharmacyBlockSources } from './pharmacy-block-source-read.service';
 
 import {
   resolvePrivatePharmacyDocumentSelections,
@@ -298,7 +298,11 @@ export async function updateMyPharmacyProfileService(
             ...(isReactivationDraft ? {} : { $unset: { statusReason: '' } }),
           },
 
-          { new: true, runValidators: true, session: mongoSession }
+          {
+            returnDocument: 'after',
+            runValidators: true,
+            session: mongoSession,
+          }
         );
 
         if (!updatedPharmacy) throwPharmacyProfileConflict();
@@ -393,7 +397,7 @@ export async function updateMyPharmacyProfileService(
 
         updateQuery,
 
-        { new: true, runValidators: true, session: mongoSession }
+        { returnDocument: 'after', runValidators: true, session: mongoSession }
       );
 
       if (!updatedPharmacy) throwPharmacyProfileConflict();

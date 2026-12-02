@@ -137,6 +137,7 @@ assert.equal(
 const browserApiDirectories = [
   path.join(repositoryRoot, 'apps/client/src/lib/api/browser'),
   path.join(repositoryRoot, 'apps/pharmacy/src/lib/api/browser'),
+  path.join(repositoryRoot, 'apps/admin/src/lib/api/browser'),
 ];
 
 const literalLocalCalls = [];
@@ -195,6 +196,14 @@ for (const contract of routeContracts) {
 }
 
 const routeSources = {
+  admin: await readFile(
+    path.join(
+      repositoryRoot,
+      'apps/admin/src/lib/api/routes/admin-api-routes.ts'
+    ),
+    'utf8'
+  ),
+
   client: await readFile(
     path.join(
       repositoryRoot,
@@ -249,6 +258,7 @@ assert.deepEqual(
 //===================================================================
 
 const routeHandlerFiles = [
+  ...(await collectFiles(path.join(repositoryRoot, 'apps/admin/src/app/api'))),
   ...(await collectFiles(path.join(repositoryRoot, 'apps/client/src/app/api'))),
 
   ...(await collectFiles(

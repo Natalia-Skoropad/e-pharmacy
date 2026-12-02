@@ -18,6 +18,7 @@ import { AdminAuthorizationState } from '../../../models/admin/access/adminAutho
 import { User } from '../../../models/accounts/user.model';
 
 import { httpError } from '../../../utils/http/httpError';
+
 import { appendAdminAuditLog } from '../audit/admin-audit-write.service';
 import { getAdminAuthorizationService } from '../access/admin-access.service';
 
@@ -46,7 +47,12 @@ export async function setPlatformOwnerStatusService(
           $setOnInsert: { key: 'platform-owner' },
           $inc: { ownerRevision: 1 },
         },
-        { upsert: true, new: true, session, setDefaultsOnInsert: false }
+        {
+          upsert: true,
+          returnDocument: 'after',
+          session,
+          setDefaultsOnInsert: false,
+        }
       );
 
       const actor = await getAdminAuthorizationService(actorUserId, session);

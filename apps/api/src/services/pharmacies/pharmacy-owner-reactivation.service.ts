@@ -3,12 +3,18 @@ import mongoose from 'mongoose';
 import { PHARMACY_STATUSES } from '../../constants/auth/auth';
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 
+import {
+  ADMIN_AUDIT_ACTIONS,
+  ADMIN_AUDIT_ENTITY_TYPES,
+  ADMIN_AUDIT_SECTIONS,
+} from '../../constants/admin/audit/admin-audit';
+
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { PharmacyOwnerDocument } from '../../models/owners/pharmacyOwnerDocument.model';
 
 import { httpError } from '../../utils/http/httpError';
 
-import { getPharmacyMembership } from './pharmacy-membership.service';
+import { appendAdminAuditLog } from '../admin/audit/admin-audit-write.service';
 
 import {
   serializePharmacyProfile,
@@ -16,19 +22,12 @@ import {
 } from './pharmacy-profile.shared';
 
 import { missingRequiredModerationFields } from './pharmacy-moderation-readiness';
+import { getPharmacyMembership } from './pharmacy-membership.service';
 
 import {
   ensurePharmacyPaymentUniqueIndex,
   syncPharmacyPaymentIdentifiers,
 } from './pharmacy-payment-uniqueness.service';
-
-import { appendAdminAuditLog } from '../admin/audit/admin-audit-write.service';
-
-import {
-  ADMIN_AUDIT_ACTIONS,
-  ADMIN_AUDIT_ENTITY_TYPES,
-  ADMIN_AUDIT_SECTIONS,
-} from '../../constants/admin/audit/admin-audit';
 
 //===================================================================
 
@@ -121,7 +120,7 @@ export async function requestOwnedPharmacyReactivationService(
 
           $unset: { reviewFeedback: '', reviewedAt: '', reviewedBy: '' },
         },
-        { new: true, session, runValidators: true }
+        { returnDocument: 'after', session, runValidators: true }
       );
 
       if (!updated)

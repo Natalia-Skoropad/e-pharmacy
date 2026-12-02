@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { adminAuditListQuerySchema } from './admin-audit.schema';
-
 import {
   ownerAuditListQuerySchema,
+  ownerAuditPhotoParamsSchema,
   ownerAuditScopeQuerySchema,
 } from '../../owners/owner-audit.schema';
+
+import {
+  adminAuditDetailsQuerySchema,
+  adminAuditListQuerySchema,
+} from './admin-audit.schema';
 
 //===============================================================
 
@@ -79,6 +83,45 @@ test('owner audit accepts bounded filters but rejects caller-supplied owner scop
     { pharmacyId: 'invalid' },
   ])
     assert.equal(ownerAuditListQuerySchema.safeParse(query).success, false);
+
+  assert.equal(
+    ownerAuditScopeQuerySchema.safeParse({ ownerId: id }).success,
+    false
+  );
+});
+
+//===============================================================
+
+test('audit details and photo queries reject ambiguous scopes and invalid sides', () => {
+  const id = '507f1f77bcf86cd799439011';
+
+  assert.equal(
+    adminAuditDetailsQuerySchema.parse({ scopeOwnerId: id }).scopeOwnerId,
+    id
+  );
+
+  assert.equal(
+    adminAuditDetailsQuerySchema.safeParse({ scopeOwnerId: id, orderId: id })
+      .success,
+    false
+  );
+
+  assert.equal(
+    adminAuditDetailsQuerySchema.safeParse({ scopeOwnerId: 'invalid' }).success,
+    false
+  );
+
+  assert.equal(
+    ownerAuditPhotoParamsSchema.safeParse({ auditLogId: id, side: 'before' })
+      .success,
+    true
+  );
+
+  assert.equal(
+    ownerAuditPhotoParamsSchema.safeParse({ auditLogId: id, side: 'current' })
+      .success,
+    false
+  );
 
   assert.equal(
     ownerAuditScopeQuerySchema.safeParse({ ownerId: id }).success,
