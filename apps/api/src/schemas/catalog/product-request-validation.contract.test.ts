@@ -18,6 +18,12 @@ import {
   adminProductDraftSchema,
 } from './admin-product.schema';
 
+import {
+  adminProductListQuerySchema,
+  adminProductOptionsQuerySchema,
+  adminProductParamsSchema,
+} from './admin-product-read.schema';
+
 //===============================================================
 
 const validDraft = {
@@ -28,12 +34,16 @@ const validDraft = {
   categoryId: '507f1f77bcf86cd799439011',
 };
 
+//===============================================================
+
 const validProductImage = {
   name: 'product.webp',
   type: 'image/webp' as const,
   size: 1,
   dataUrl: 'data:image/webp;base64,AA==',
 };
+
+//===============================================================
 
 const validSubmission = {
   ...validDraft,
@@ -759,6 +769,41 @@ test('Admin Product activation requires saved files, a catalog category and all 
         },
       ],
     }).success,
+    false
+  );
+});
+
+//===============================================================
+
+test('Admin Product read queries have bounded pagination, real dates and strict filters', () => {
+  assert.equal(adminProductListQuerySchema.parse({}).perPage, 10);
+  assert.equal(adminProductOptionsQuerySchema.parse({}).perPage, 50);
+
+  assert.equal(
+    adminProductListQuerySchema.parse({
+      limit: '20',
+      status: 'new',
+      withoutStock: 'true',
+    }).perPage,
+    20
+  );
+
+  for (const query of [
+    { status: 'inactive' },
+    { perPage: '101' },
+    { page: '0' },
+    { pharmacyId: 'bad' },
+    { ownerId: 'a'.repeat(24) },
+    { search: { $ne: '' } },
+    { createdFrom: '2026-02-30' },
+    { updatedFrom: '2026-12-03', updatedTo: '2026-12-02' },
+    { eligibleForDeactivation: '1' },
+  ]) {
+    assert.equal(adminProductListQuerySchema.safeParse(query).success, false);
+  }
+
+  assert.equal(
+    adminProductParamsSchema.safeParse({ productId: 'bad' }).success,
     false
   );
 });

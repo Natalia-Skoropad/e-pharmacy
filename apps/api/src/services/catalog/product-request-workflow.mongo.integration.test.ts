@@ -10,7 +10,15 @@ import { Product } from '../../models/catalog/product.model';
 import { ProductCategory } from '../../models/catalog/productCategory.model';
 import { ProductRequest } from '../../models/catalog/productRequest.model';
 import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
+import { Order } from '../../models/orders/order.model';
+import { OwnerProductSelection } from '../../models/catalog/ownerProductSelection.model';
+import { ProductOffer } from '../../models/inventory/productOffer.model';
 import { ProductRequestAdminComment } from '../../models/admin/comments/productRequestAdminComment.model';
+
+import {
+  adminProductListQuerySchema,
+  adminProductOptionsQuerySchema,
+} from '../../schemas/catalog/admin-product-read.schema';
 
 import type { HttpError } from '../../types/http/errors';
 
@@ -19,6 +27,11 @@ import {
   listProductRequestAdminCommentsService,
   deleteProductRequestAdminCommentService,
 } from '../admin/catalog/product-request-admin-comment.service';
+
+import {
+  listAdminProductsService,
+  getAdminProductDetailService,
+} from '../admin/catalog/admin-product-read.service';
 
 import {
   listAdminAuditLogsService,
@@ -1502,12 +1515,12 @@ test(
 test(
   'Product partial unique indexes allow multiple name-only drafts but reject duplicate article/source',
   { skip: shouldSkip },
-
   async (context) => {
     context.after(() => mongoose.disconnect());
 
     await mongoose.connect(getTestMongoUri());
     await Product.init();
+
     const indexes = await Product.collection.indexes();
 
     assert.ok(
@@ -1565,6 +1578,217 @@ test(
       assert.equal(await Product.countDocuments({ _id: { $in: ids } }), 3);
     } finally {
       await Product.deleteMany({ _id: { $in: ids } });
+    }
+  }
+);
+
+//===================================================================
+
+// Stage 15.4: read-only aggregation contract, with isolated test IDs.
+test(
+  'Admin Product reads include New, count global stock and unfinished orders, and preserve historical links',
+  { skip: shouldSkip },
+
+  async (context) => {
+    context.after(() => mongoose.disconnect());
+
+    await mongoose.connect(getTestMongoUri());
+    await Product.init();
+
+    const draftId = new Types.ObjectId();
+    const activeId = new Types.ObjectId();
+    const sourceId = new Types.ObjectId();
+    const pharmacyId = new Types.ObjectId();
+
+    const orderIds = [
+      new Types.ObjectId(),
+      new Types.ObjectId(),
+      new Types.ObjectId(),
+    ];
+
+    const categoryId = await getTestProductCategoryId();
+    const ownerId = new Types.ObjectId();
+    const search = `ReadTest${activeId.toHexString()}`;
+    const orders = mongoose.connection.collection(Order.collection.name);
+
+    const selections = mongoose.connection.collection(
+      OwnerProductSelection.collection.name
+    );
+
+    const offers = mongoose.connection.collection(ProductOffer.collection.name);
+
+    const requests = mongoose.connection.collection(
+      ProductRequest.collection.name
+    );
+
+    try {
+      await Product.create({
+        _id: draftId,
+        name: `${search} Draft`,
+        status: 'new',
+        sourceRequestId: sourceId,
+        noteForAdmin: 'Internal only',
+      });
+
+      await Product.create({
+        _id: activeId,
+        name: `${search} Active`,
+        status: 'active',
+        categoryId,
+        article: `READ-${activeId.toHexString().toUpperCase()}`,
+      });
+
+      // Only fields consumed by the read aggregation are needed for these isolated fixtures.
+      // Intentionally no live pharmacy: eligibility must include every offer, even orphaned/blocked pharmacies.
+      await offers.insertOne({
+        productId: activeId,
+        pharmacyId,
+        totalQuantity: 5,
+        availableQuantity: 3,
+        reservedQuantity: 2,
+        createdAt: new Date(),
+      });
+
+      await selections.insertOne({ productId: activeId, ownerId });
+
+      await requests.insertOne({
+        _id: sourceId,
+        name: `${search} source`,
+        article: `SRC-${sourceId.toHexString().toUpperCase()}`,
+        status: 'on_moderation',
+        ownerId,
+      });
+
+      const soldAt = new Date('2026-01-01T12:00:00.000Z');
+
+      await orders.insertMany([
+        {
+          _id: orderIds[0],
+          orderNumber: `READ-${orderIds[0].toHexString()}`,
+          status: 'new',
+          items: [{ productId: activeId }, { productId: activeId }],
+        },
+        {
+          _id: orderIds[1],
+          orderNumber: `READ-${orderIds[1].toHexString()}`,
+          status: 'in_progress',
+          items: [{ productId: activeId }],
+        },
+        {
+          _id: orderIds[2],
+          orderNumber: `READ-${orderIds[2].toHexString()}`,
+          status: 'successful',
+          items: [{ productId: activeId }],
+          successfulAt: soldAt,
+        },
+      ]);
+
+      const query = adminProductListQuerySchema.parse({
+        search,
+        page: '99',
+        perPage: '10',
+      });
+
+      const page = await listAdminProductsService(query);
+
+      assert.equal(page.total, 2);
+      assert.equal(page.page, 1);
+
+      const draft = await getAdminProductDetailService(String(draftId), false);
+
+      assert.equal(draft.article, null);
+      assert.equal(draft.category, null);
+      assert.equal(draft.noteForAdmin, 'Internal only');
+      assert.equal(draft.sourceRequestId, null);
+      assert.equal(draft.requestsCount, 1);
+
+      assert.equal(
+        (await getAdminProductDetailService(String(draftId), true))
+          .sourceRequestId,
+        String(sourceId)
+      );
+
+      const options = await listAdminProductsService(
+        adminProductOptionsQuerySchema.parse({ search, status: 'new' }),
+        true
+      );
+
+      assert.equal(options.total, 1);
+      assert.equal(options.items[0].id, String(draftId));
+      assert.ok(!('noteForAdmin' in options.items[0]));
+
+      const active = await getAdminProductDetailService(String(activeId), true);
+
+      assert.equal(active.stockQuantity, 5);
+      assert.equal(active.reservedQuantity, 2);
+      assert.equal(active.ownersCount, 1);
+      assert.equal(active.pharmaciesCount, 1);
+      assert.equal(active.newOrders, 1);
+      assert.equal(active.inProgressOrders, 1);
+      assert.equal(active.lastSuccessfulOrderAt, soldAt.toISOString());
+      assert.equal(active.eligibleForDeactivation, false);
+
+      await offers.updateOne(
+        { productId: activeId },
+        {
+          $set: { totalQuantity: 0, availableQuantity: 0, reservedQuantity: 0 },
+        }
+      );
+
+      assert.equal(
+        (await getAdminProductDetailService(String(activeId), true))
+          .eligibleForDeactivation,
+        false
+      );
+
+      await orders.updateMany(
+        { _id: { $in: orderIds.slice(0, 2) } },
+        { $set: { status: 'rejected' } }
+      );
+
+      const ready = await getAdminProductDetailService(String(activeId), true);
+
+      assert.equal(ready.eligibleForDeactivation, true);
+      assert.equal(ready.lastSuccessfulOrderAt, soldAt.toISOString());
+
+      assert.equal(
+        (
+          await listAdminProductsService(
+            adminProductListQuerySchema.parse({
+              search,
+              eligibleForDeactivation: 'true',
+            })
+          )
+        ).total,
+        1
+      );
+
+      // Bad legacy balance must fail closed, not appear as a deactivatable zero.
+      await offers.updateOne(
+        { productId: activeId },
+        { $unset: { totalQuantity: 1 } }
+      );
+
+      const invalid = await getAdminProductDetailService(
+        String(activeId),
+        true
+      );
+
+      assert.equal(invalid.invalidBalances, 1);
+      assert.equal(invalid.eligibleForDeactivation, false);
+
+      await assert.rejects(
+        getAdminProductDetailService(String(new Types.ObjectId()), true),
+        (error: unknown) => (error as HttpError).status === 404
+      );
+    } finally {
+      await Promise.all([
+        offers.deleteMany({ productId: activeId }),
+        selections.deleteMany({ productId: activeId }),
+        requests.deleteOne({ _id: sourceId }),
+        orders.deleteMany({ _id: { $in: orderIds } }),
+        Product.deleteMany({ _id: { $in: [draftId, activeId] } }),
+      ]);
     }
   }
 );

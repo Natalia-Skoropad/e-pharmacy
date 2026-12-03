@@ -558,5 +558,29 @@
     "methods": {
       "GET": "private"
     }
+  },
+  {
+    "backend": "/admin/products",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/products/options",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/products/statistics",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/products/:productId",
+    "methods": {
+      "GET": "private"
+    }
   }
 ]

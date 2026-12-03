@@ -7,6 +7,13 @@ import { parseApiEmptyResponse, parseApiResponseData } from './api-response';
 import { parseAdminProductAccess } from './admin-product-access-parser';
 
 import {
+  parseAdminProductOptionsResponse,
+  parseAdminProductListResponse,
+  parseAdminProductDetail,
+  parseAdminProductStatistics,
+} from './admin-product-read-parsers';
+
+import {
   parseActiveSessionsResponse,
   parseCurrentPharmacySummaryResponse,
   parseClientOrderDetailsResponse,
@@ -1230,4 +1237,164 @@ test('Admin Products access parser validates capability types and strips unrelat
   };
 
   assert.deepEqual(parseAdminProductAccess(linked), linked);
+});
+
+//===================================================================
+
+test('Admin Product options support New drafts and never expose raw private fields', () => {
+  const option = {
+    id: 'a'.repeat(24),
+    name: 'Gloves',
+    article: null,
+    category: null,
+    status: 'new',
+    imageUrl: null,
+    createdAt: '2026-12-03T00:00:00.000Z',
+    updatedAt: '2026-12-03T00:00:00.000Z',
+  };
+
+  const page = { page: 1, perPage: 50, total: 1, totalPages: 1 };
+
+  assert.deepEqual(
+    parseAdminProductOptionsResponse({
+      ...page,
+      items: [{ ...option, noteForAdmin: 'private' }],
+    }).items,
+    [option]
+  );
+
+  assert.throws(() =>
+    parseAdminProductOptionsResponse({
+      ...page,
+      items: [{ ...option, imageUrl: '/media/private' }],
+    })
+  );
+
+  assert.throws(() =>
+    parseAdminProductOptionsResponse({
+      ...page,
+      items: [{ ...option, status: 'inactive' }],
+    })
+  );
+
+  assert.throws(() =>
+    parseAdminProductOptionsResponse({
+      ...page,
+      items: [{ ...option, id: 'bad' }],
+    })
+  );
+});
+
+//===================================================================
+
+test('Admin Product reads reject inconsistent lifecycle metrics and strip raw document fields', () => {
+  const option = {
+    id: 'a'.repeat(24),
+    name: 'Gloves',
+    article: 'GLOVES',
+    category: null,
+    status: 'active',
+    imageUrl: null,
+    createdAt: '2026-12-03T00:00:00.000Z',
+    updatedAt: '2026-12-03T00:00:00.000Z',
+  };
+
+  const item = {
+    ...option,
+    rating: 0,
+    reviewsCount: 0,
+    pharmaciesCount: 1,
+    ownersCount: 1,
+    requestsCount: 0,
+    stockQuantity: 0,
+    reservedQuantity: 0,
+    pharmaciesWithStock: 0,
+    invalidBalances: 0,
+    newOrders: 0,
+    inProgressOrders: 0,
+    eligibleForDeactivation: true,
+    lastSuccessfulOrderAt: null,
+    lastAddedToPharmacyAt: null,
+  };
+
+  const page = { page: 1, perPage: 10, total: 1, totalPages: 1 };
+
+  assert.deepEqual(
+    parseAdminProductListResponse({ ...page, items: [item] }).items,
+    [item]
+  );
+
+  for (const override of [
+    { stockQuantity: 1 },
+    { reservedQuantity: 1 },
+    { invalidBalances: 1 },
+    { newOrders: 1 },
+    { inProgressOrders: 1 },
+    { status: 'blocked' },
+    { rating: 6 },
+  ]) {
+    assert.throws(() =>
+      parseAdminProductListResponse({
+        ...page,
+        items: [{ ...item, ...override }],
+      })
+    );
+  }
+
+  const detail = {
+    ...item,
+    categoryId: null,
+    sourceRequestId: null,
+    customCategory: null,
+    description: null,
+    brand: null,
+    series: null,
+    manufacturer: null,
+    releaseForm: null,
+    activeIngredients: null,
+    activeIngredientCount: null,
+    noteForAdmin: 'Private note',
+    productImage: null,
+
+    additionalFiles: [
+      {
+        name: 'info.pdf',
+        type: 'application/pdf',
+        size: 100,
+        documentId: 'b'.repeat(24),
+        dataUrl: 'private bytes',
+      },
+    ],
+
+    createdBy: null,
+    updatedBy: null,
+    lastStockMovementAt: null,
+    missingActivationFields: ['categoryId'],
+  };
+
+  const parsed = parseAdminProductDetail(detail);
+
+  assert.equal(parsed.noteForAdmin, 'Private note');
+
+  assert.deepEqual(parsed.additionalFiles, [
+    {
+      name: 'info.pdf',
+      type: 'application/pdf',
+      size: 100,
+      documentId: 'b'.repeat(24),
+    },
+  ]);
+
+  assert.throws(() =>
+    parseAdminProductDetail({ ...detail, sourceRequestId: 'bad' })
+  );
+
+  assert.deepEqual(
+    parseAdminProductStatistics({ total: 3, new: 1, active: 2, blocked: 0 }),
+    { total: 3, new: 1, active: 2, blocked: 0 }
+  );
+
+  assert.throws(() =>
+    parseAdminProductStatistics({ total: 4, new: 1, active: 2, blocked: 0 })
+  );
 });

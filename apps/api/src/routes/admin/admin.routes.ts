@@ -15,6 +15,13 @@ import {
 } from '../../controllers/admin/admin-product-request-resources.controller';
 
 import {
+  listAdminProducts,
+  getAdminProductOptions,
+  getAdminProductStatistics,
+  getAdminProductDetail,
+} from '../../controllers/admin/admin-product-read.controller';
+
+import {
   listPharmaciesByAdmin,
   getPharmacyRegistryStatisticsByAdmin,
   listPharmacyRegistryOptionsByAdmin,
@@ -151,6 +158,8 @@ import {
 import { updateMyAdminEmployeeProfileSchema } from '../../schemas/admin/employees/admin-employee-profile.schema';
 import { adminPharmacyOwnerDocumentParamsSchema } from '../../schemas/owners/pharmacy-owner-document.schema';
 import { productRequestDocumentParamsSchema } from '../../schemas/catalog/product-request-document.schema';
+import { orderSalesStatisticsQuerySchema } from '../../schemas/orders/order.schema';
+import { emptyQuerySchema } from '../../schemas/shared/index';
 
 import {
   createPharmacyAdminCommentSchema,
@@ -195,8 +204,11 @@ import {
   adminProductRequestStatisticsQuerySchema,
 } from '../../schemas/catalog/product-request.schema';
 
-import { orderSalesStatisticsQuerySchema } from '../../schemas/orders/order.schema';
-import { emptyQuerySchema } from '../../schemas/shared/index';
+import {
+  adminProductListQuerySchema,
+  adminProductOptionsQuerySchema,
+  adminProductParamsSchema,
+} from '../../schemas/catalog/admin-product-read.schema';
 
 import { ctrlWrapper } from '../../utils/http/ctrlWrapper';
 
@@ -218,7 +230,7 @@ adminRoutes.get('/access/me', ctrlWrapper(getCurrentAdminAccess));
 
 //=================================================================================
 
-// Stage 15.3: only the implemented, read-only Product foundation is mounted.
+// Stage 15.3–15.4: only read-only Product routes are mounted.
 // The parent admin router already authenticates and resolves active Admin access.
 adminRoutes.get(
   '/products/access',
@@ -234,6 +246,42 @@ adminRoutes.get(
   requireAdminProductOperation('canView'),
   validate({ query: emptyQuerySchema }),
   ctrlWrapper(getAdminProductCategoriesByAdmin)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/products',
+  requireAdminProductOperation('canView'),
+  validate({ query: adminProductListQuerySchema }),
+  ctrlWrapper(listAdminProducts)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/products/options',
+  requireAdminProductOperation('canView'),
+  validate({ query: adminProductOptionsQuerySchema }),
+  ctrlWrapper(getAdminProductOptions)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/products/statistics',
+  requireAdminProductOperation('canView'),
+  validate({ query: emptyQuerySchema }),
+  ctrlWrapper(getAdminProductStatistics)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/products/:productId',
+  requireAdminProductOperation('canView'),
+  validate({ params: adminProductParamsSchema, query: emptyQuerySchema }),
+  ctrlWrapper(getAdminProductDetail)
 );
 
 //=================================================================================

@@ -62,3 +62,83 @@ test('Admin Products foundation read routes require active Admin access and Prod
     /\.(?:post|patch|put|delete)\(\s*['"]\/products\/(?:access|categories)['"]/
   );
 });
+
+//=================================================================================
+
+test('Admin Products read endpoints are permissioned and validate inputs before dispatch', async () => {
+  const source = await readFile(
+    path.join(ROOT_DIR, 'routes', 'admin/admin.routes.ts'),
+    'utf8'
+  );
+
+  for (const [route, schema] of [
+    ['/products', 'adminProductListQuerySchema'],
+    ['/products/options', 'adminProductOptionsQuerySchema'],
+    ['/products/statistics', 'emptyQuerySchema'],
+    ['/products/:productId', 'adminProductParamsSchema'],
+  ]) {
+    const index = source.indexOf(`'${route}'`);
+
+    assert.ok(index > source.indexOf('adminRoutes.use('));
+
+    const definition = source.slice(index, source.indexOf(');', index));
+
+    assert.match(definition, /requireAdminProductOperation\('canView'\)/);
+    assert.ok(definition.includes(schema));
+  }
+
+  assert.ok(
+    source.indexOf("'/products/statistics'") <
+      source.indexOf("'/products/:productId'")
+  );
+
+  assert.doesNotMatch(
+    source,
+    /\.(?:post|patch|put|delete)\(\s*['"]\/products(?:\/|['"])/
+  );
+});
+
+//=================================================================================
+
+test('Admin Products detail and filters keep protected relation identities and global eligibility metrics', async () => {
+  const controller = await readFile(
+    path.join(ROOT_DIR, 'controllers/admin/admin-product-read.controller.ts'),
+    'utf8'
+  );
+
+  const service = await readFile(
+    path.join(ROOT_DIR, 'services/admin/catalog/admin-product-read.service.ts'),
+    'utf8'
+  );
+
+  const pipeline = await readFile(
+    path.join(
+      ROOT_DIR,
+      'services/admin/catalog/admin-product-read-pipeline.ts'
+    ),
+    'utf8'
+  );
+
+  assert.match(
+    controller,
+    /if \(query\.pharmacyId\) assertAdminProductOperation\(req\.adminAuthorization, 'canViewPharmacies'\)/
+  );
+
+  assert.match(
+    service,
+    /sourceRequestId: canViewRequests && row\.sourceRequestId/
+  );
+
+  assert.match(service, /imageUrl: row\.status === 'new' \? null/);
+  assert.match(pipeline, /foreignField: 'items\.productId'/);
+  assert.match(pipeline, /\$eq: \['\$invalidBalances', 0\]/);
+  assert.match(pipeline, /\$eq: \['\$newOrders', 0\]/);
+  assert.match(pipeline, /\$eq: \['\$inProgressOrders', 0\]/);
+  assert.match(pipeline, /\$eq: \['\$stockQuantity', 0\]/);
+  assert.match(pipeline, /\$eq: \['\$reservedQuantity', 0\]/);
+
+  assert.match(
+    service,
+    /\$facet: \{ items, total: \[\{ \$count: 'count' \}\] \}/
+  );
+});

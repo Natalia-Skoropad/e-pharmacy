@@ -1,12 +1,19 @@
 import 'client-only';
 
+import { localApiRequest } from '@e-pharmacy/next-api/browser';
+import { appendQueryParams } from '@e-pharmacy/api-client/transport';
+
 import {
   parseAdminProductAccess,
+  parseAdminProductListResponse,
+  parseAdminProductOptionsResponse,
+  parseAdminProductStatistics,
+  parseAdminProductDetail,
   parseApiResponseData,
   parseProductCategoryReferencesResponse,
 } from '@e-pharmacy/api-client/response';
 
-import { localApiRequest } from '@e-pharmacy/next-api/browser';
+import type { AdminProductQuery } from '@e-pharmacy/types/products';
 
 import { adminApiRoutes } from '@/lib/api/routes/admin-api-routes';
 
@@ -35,5 +42,61 @@ export async function getAdminProductCategories(options?: ReadOptions) {
     }),
 
     parseProductCategoryReferencesResponse
+  );
+}
+
+//===================================================================
+
+export async function getAdminProducts(
+  params: AdminProductQuery = {},
+  options?: ReadOptions
+) {
+  return parseApiResponseData(
+    await localApiRequest(
+      appendQueryParams(adminApiRoutes.products.list, params),
+      { signal: options?.signal }
+    ),
+
+    parseAdminProductListResponse
+  );
+}
+
+//===================================================================
+
+export async function getAdminProductOptions(
+  params: AdminProductQuery = {},
+  options?: ReadOptions
+) {
+  return parseApiResponseData(
+    await localApiRequest(
+      appendQueryParams(adminApiRoutes.products.options, params),
+      { signal: options?.signal }
+    ),
+
+    parseAdminProductOptionsResponse
+  );
+}
+
+//===================================================================
+
+export async function getAdminProductStatistics(options?: ReadOptions) {
+  return parseApiResponseData(
+    await localApiRequest(adminApiRoutes.products.statistics, {
+      signal: options?.signal,
+    }),
+
+    parseAdminProductStatistics
+  );
+}
+
+//===================================================================
+
+export async function getAdminProductDetail(id: string, options?: ReadOptions) {
+  return parseApiResponseData(
+    await localApiRequest(adminApiRoutes.products.details(id), {
+      signal: options?.signal,
+    }),
+
+    parseAdminProductDetail
   );
 }

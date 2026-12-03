@@ -1,0 +1,268 @@
+import type {
+  AdminProductOption,
+  AdminProductListItem,
+  AdminProductListResponse,
+  AdminProductOptionsResponse,
+  AdminProductStatistics,
+  AdminProductDetail,
+} from '@e-pharmacy/types/products';
+
+import type { ISODateTimeString } from '@e-pharmacy/types/primitives';
+
+import {
+  requirePaginatedResponse,
+  normalizePaginatedResponse,
+} from './pagination';
+
+import { parseProductCategoryReference } from './shared-dto-parsers';
+
+//===================================================================
+
+function invalid(): never {
+  throw new TypeError('Invalid Admin Products read response.');
+}
+
+//===================================================================
+
+function record(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    return invalid();
+
+  return value as Record<string, unknown>;
+}
+
+//===================================================================
+function text(value: unknown): string {
+  return typeof value === 'string' ? value : invalid();
+}
+
+//===================================================================
+
+function nonempty(value: unknown): string {
+  const result = text(value);
+
+  return result.trim() ? result : invalid();
+}
+
+//===================================================================
+
+function id(value: unknown): string {
+  const result = text(value);
+
+  return /^[a-f\d]{24}$/i.test(result) ? result : invalid();
+}
+
+//===================================================================
+
+function nullable<T>(value: unknown, read: (v: unknown) => T): T | null {
+  return value === null ? null : read(value);
+}
+
+//===================================================================
+
+function date(value: unknown): ISODateTimeString {
+  const result = text(value);
+  const parsed = new Date(result);
+
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString() !== result)
+    return invalid();
+
+  return result as ISODateTimeString;
+}
+
+//===================================================================
+
+function amount(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? value
+    : invalid();
+}
+
+//===================================================================
+
+function count(value: unknown): number {
+  const result = amount(value);
+
+  return Number.isSafeInteger(result) ? result : invalid();
+}
+
+//===================================================================
+
+function bool(value: unknown): boolean {
+  return typeof value === 'boolean' ? value : invalid();
+}
+
+//===================================================================
+
+function base(value: unknown): AdminProductOption {
+  const row = record(value);
+  const status = row.status;
+
+  if (status !== 'new' && status !== 'active' && status !== 'blocked')
+    return invalid();
+
+  const imageUrl = nullable(row.imageUrl, nonempty);
+  if (status === 'new' && imageUrl !== null) return invalid();
+
+  const category = nullable(row.category, (v) => {
+    const c = parseProductCategoryReference(v);
+
+    return {
+      id: c.id,
+      name: c.name,
+      slug: c.slug,
+      color: c.color,
+      icon: c.icon,
+    };
+  });
+
+  return {
+    id: id(row.id),
+    name: nonempty(row.name),
+    article: nullable(row.article, nonempty),
+    category,
+    status,
+    imageUrl,
+    createdAt: date(row.createdAt),
+    updatedAt: date(row.updatedAt),
+  };
+}
+
+//===================================================================
+
+function listItem(value: unknown): AdminProductListItem {
+  const row = record(value);
+
+  const result = {
+    ...base(row),
+    rating: amount(row.rating),
+    reviewsCount: count(row.reviewsCount),
+    pharmaciesCount: count(row.pharmaciesCount),
+    ownersCount: count(row.ownersCount),
+    requestsCount: count(row.requestsCount),
+    stockQuantity: amount(row.stockQuantity),
+    reservedQuantity: amount(row.reservedQuantity),
+    pharmaciesWithStock: count(row.pharmaciesWithStock),
+    invalidBalances: count(row.invalidBalances),
+    newOrders: count(row.newOrders),
+    inProgressOrders: count(row.inProgressOrders),
+    eligibleForDeactivation: bool(row.eligibleForDeactivation),
+    lastSuccessfulOrderAt: nullable(row.lastSuccessfulOrderAt, date),
+    lastAddedToPharmacyAt: nullable(row.lastAddedToPharmacyAt, date),
+  };
+
+  if (
+    result.rating > 5 ||
+    result.pharmaciesWithStock > result.pharmaciesCount ||
+    result.invalidBalances > result.pharmaciesCount ||
+    result.reservedQuantity > result.stockQuantity ||
+    result.eligibleForDeactivation !==
+      (result.status === 'active' &&
+        result.stockQuantity === 0 &&
+        result.reservedQuantity === 0 &&
+        result.invalidBalances === 0 &&
+        result.newOrders === 0 &&
+        result.inProgressOrders === 0)
+  )
+    return invalid();
+
+  return result;
+}
+
+//===================================================================
+
+export function parseAdminProductListResponse(
+  value: unknown
+): AdminProductListResponse {
+  return requirePaginatedResponse(
+    normalizePaginatedResponse(value, { normalizeItem: listItem })
+  );
+}
+
+//===================================================================
+
+export function parseAdminProductOptionsResponse(
+  value: unknown
+): AdminProductOptionsResponse {
+  return requirePaginatedResponse(
+    normalizePaginatedResponse(value, { normalizeItem: base })
+  );
+}
+
+//===================================================================
+
+export function parseAdminProductStatistics(
+  value: unknown
+): AdminProductStatistics {
+  const row = record(value);
+
+  const result = {
+    total: count(row.total),
+    new: count(row.new),
+    active: count(row.active),
+    blocked: count(row.blocked),
+  };
+
+  if (result.total !== result.new + result.active + result.blocked)
+    return invalid();
+
+  return result;
+}
+
+//===================================================================
+
+function file(value: unknown) {
+  const row = record(value);
+  const size = count(row.size);
+
+  if (size === 0) return invalid();
+
+  return { name: nonempty(row.name), type: nonempty(row.type), size };
+}
+
+//===================================================================
+
+export function parseAdminProductDetail(value: unknown): AdminProductDetail {
+  const row = record(value);
+
+  if (
+    !Array.isArray(row.additionalFiles) ||
+    !Array.isArray(row.missingActivationFields)
+  )
+    return invalid();
+
+  const result = {
+    ...listItem(row),
+    categoryId: nullable(row.categoryId, id),
+    sourceRequestId: nullable(row.sourceRequestId, id),
+    customCategory: nullable(row.customCategory, text),
+    description: nullable(row.description, text),
+    brand: nullable(row.brand, text),
+    series: nullable(row.series, text),
+    manufacturer: nullable(row.manufacturer, text),
+    releaseForm: nullable(row.releaseForm, text),
+    activeIngredients: nullable(row.activeIngredients, text),
+    activeIngredientCount: nullable(row.activeIngredientCount, text),
+    noteForAdmin: nullable(row.noteForAdmin, text),
+
+    productImage: nullable(row.productImage, (v) => ({
+      ...file(v),
+      mediaId: id(record(v).mediaId),
+    })),
+
+    additionalFiles: row.additionalFiles.map((v: unknown) => ({
+      ...file(v),
+      documentId: id(record(v).documentId),
+    })),
+
+    createdBy: nullable(row.createdBy, id),
+    updatedBy: nullable(row.updatedBy, id),
+    lastStockMovementAt: nullable(row.lastStockMovementAt, date),
+    missingActivationFields: row.missingActivationFields.map(nonempty),
+  };
+
+  if (result.category && result.category.id !== result.categoryId)
+    return invalid();
+
+  return result;
+}

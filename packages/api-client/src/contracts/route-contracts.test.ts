@@ -17,6 +17,19 @@ test('uses resource-oriented backend route builders', () => {
     '/admin/products/categories'
   );
 
+  assert.equal(apiRoutes.admin.products.list, '/admin/products');
+  assert.equal(apiRoutes.admin.products.options, '/admin/products/options');
+
+  assert.equal(
+    apiRoutes.admin.products.statistics,
+    '/admin/products/statistics'
+  );
+
+  assert.equal(
+    apiRoutes.admin.products.details('a'.repeat(24)),
+    '/admin/products/' + 'a'.repeat(24)
+  );
+
   assert.equal(
     apiRoutes.admin.employees.myProfile,
     '/admin/employees/me/profile'

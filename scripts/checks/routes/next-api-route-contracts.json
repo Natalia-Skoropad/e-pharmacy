@@ -1578,5 +1578,37 @@
     "methods": {
       "POST": "private"
     }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/products",
+    "backend": "/admin/products",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/products/options",
+    "backend": "/admin/products/options",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/products/statistics",
+    "backend": "/admin/products/statistics",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/products/[productId]",
+    "backend": "/admin/products/:productId",
+    "methods": {
+      "GET": "private"
+    }
   }
 ]

@@ -1,0 +1,74 @@
+import type { Request } from 'express';
+
+import { HTTP_STATUS } from '../../constants/http/httpStatus';
+import type { ValidatedResponse } from '../../types/http/validated-request';
+import type { AdminProductReadQuery } from '../../schemas/catalog/admin-product-read.schema';
+import { sendSuccessResponse } from '../../utils/http/apiResponse';
+
+import {
+  assertAdminProductOperation,
+  getAdminProductAccess,
+} from '../../services/admin/catalog/admin-product-access';
+
+import {
+  listAdminProductsService,
+  getAdminProductStatisticsService,
+  getAdminProductDetailService,
+} from '../../services/admin/catalog/admin-product-read.service';
+
+//=================================================================================
+
+type ReadResponse = ValidatedResponse<unknown, unknown, AdminProductReadQuery>;
+
+//=================================================================================
+
+async function readList(req: Request, res: ReadResponse, optionsOnly: boolean) {
+  const query = res.locals.validated.query;
+
+  if (query.pharmacyId)
+    assertAdminProductOperation(req.adminAuthorization, 'canViewPharmacies');
+
+  const data = await listAdminProductsService(query, optionsOnly);
+
+  res.setHeader('Cache-Control', 'no-store');
+  sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
+}
+
+//=================================================================================
+
+export async function listAdminProducts(req: Request, res: ReadResponse) {
+  await readList(req, res, false);
+}
+
+//=================================================================================
+
+export async function getAdminProductOptions(req: Request, res: ReadResponse) {
+  await readList(req, res, true);
+}
+
+//=================================================================================
+
+export async function getAdminProductStatistics(
+  _req: Request,
+  res: ValidatedResponse
+) {
+  const data = await getAdminProductStatisticsService();
+
+  res.setHeader('Cache-Control', 'no-store');
+  sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
+}
+
+//=================================================================================
+
+export async function getAdminProductDetail(
+  req: Request,
+  res: ValidatedResponse<unknown, { productId: string }>
+) {
+  const data = await getAdminProductDetailService(
+    res.locals.validated.params.productId,
+    getAdminProductAccess(req.adminAuthorization).canViewRequests
+  );
+
+  res.setHeader('Cache-Control', 'no-store');
+  sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
+}
