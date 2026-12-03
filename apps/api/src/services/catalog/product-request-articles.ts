@@ -1,4 +1,4 @@
-import { Types } from 'mongoose';
+import { Types, type ClientSession } from 'mongoose';
 
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 import { PRODUCT_REQUEST_ERROR_CODES } from '../../constants/catalog/product-request';
@@ -12,7 +12,9 @@ import { httpError } from '../../utils/http/httpError';
 
 export async function getArticleConflict(
   article: string,
-  excludeRequestId?: string
+  excludeRequestId?: string,
+  session?: ClientSession,
+  excludeProductId?: string
 ): Promise<string | null> {
   const normalizedArticle = article.trim().toUpperCase();
 
@@ -27,10 +29,24 @@ export async function getArticleConflict(
     requestFilter._id = { $ne: new Types.ObjectId(excludeRequestId) };
   }
 
-  const [existingProduct, existingRequest] = await Promise.all([
-    Product.exists({ article: normalizedArticle }),
-    ProductRequest.exists(requestFilter),
-  ]);
+  const productQuery = Product.exists({
+    article: normalizedArticle,
+
+    ...(excludeProductId
+      ? { _id: { $ne: new Types.ObjectId(excludeProductId) } }
+      : {}),
+  });
+
+  const requestQuery = ProductRequest.exists(requestFilter);
+
+  // A transaction session must not run operations concurrently.
+  const existingProduct = await (session
+    ? productQuery.session(session)
+    : productQuery);
+
+  const existingRequest = await (session
+    ? requestQuery.session(session)
+    : requestQuery);
 
   if (existingProduct) {
     return 'A product with this article already exists in the global catalog.';
@@ -47,9 +63,16 @@ export async function getArticleConflict(
 
 export async function assertArticleAvailable(
   article: string,
-  excludeRequestId?: string
+  excludeRequestId?: string,
+  session?: ClientSession,
+  excludeProductId?: string
 ): Promise<void> {
-  const conflict = await getArticleConflict(article, excludeRequestId);
+  const conflict = await getArticleConflict(
+    article,
+    excludeRequestId,
+    session,
+    excludeProductId
+  );
 
   if (conflict) {
     throw httpError(

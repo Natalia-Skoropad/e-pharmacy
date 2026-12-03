@@ -1,18 +1,13 @@
 import { Router } from 'express';
 
 import {
-  getAdminProductAccessByAdmin,
-  getAdminProductCategoriesByAdmin,
-} from '../../controllers/admin/admin-product-foundation.controller';
-
-import {
-  listRequestAdminComments,
-  createRequestAdminComment,
-  deleteRequestAdminComment,
-  listRequestActivity,
-  listRequestActivityActors,
-  getRequestActivityDetails,
-} from '../../controllers/admin/admin-product-request-resources.controller';
+  createProduct,
+  updateProduct,
+  deleteProduct,
+  uploadProductDocument,
+  downloadProductDocument,
+  downloadProductPhoto,
+} from '../../controllers/admin/admin-product-mutation.controller';
 
 import {
   listAdminProducts,
@@ -20,6 +15,11 @@ import {
   getAdminProductStatistics,
   getAdminProductDetail,
 } from '../../controllers/admin/admin-product-read.controller';
+
+import {
+  getAdminProductAccessByAdmin,
+  getAdminProductCategoriesByAdmin,
+} from '../../controllers/admin/admin-product-foundation.controller';
 
 import {
   listPharmaciesByAdmin,
@@ -49,6 +49,15 @@ import {
   getPharmacyOwnerSalesStatisticsByAdmin,
   getPharmacyOwnerSessionsByAdmin,
 } from '../../controllers/admin/admin-owner-read.controller';
+
+import {
+  listRequestAdminComments,
+  createRequestAdminComment,
+  deleteRequestAdminComment,
+  listRequestActivity,
+  listRequestActivityActors,
+  getRequestActivityDetails,
+} from '../../controllers/admin/admin-product-request-resources.controller';
 
 import {
   listPharmacyOwnerActivityByAdmin,
@@ -125,8 +134,8 @@ import {
 } from '../../middlewares/admin/admin-permission.middleware';
 
 import { authorizeRoles } from '../../middlewares/auth/role.middleware';
-import { validate } from '../../middlewares/http/validate.middleware';
 import { authenticate } from '../../middlewares/auth/auth.middleware';
+import { validate } from '../../middlewares/http/validate.middleware';
 
 import {
   adminPharmacyDocumentParamsSchema,
@@ -140,6 +149,11 @@ import {
   adminPharmacyRegistryListQuerySchema,
   adminPharmacyRegistryOptionsQuerySchema,
 } from '../../schemas/admin/pharmacies/admin-pharmacy-registry.schema';
+
+import {
+  createPharmacyAdminCommentSchema,
+  pharmacyAdminCommentParamsSchema,
+} from '../../schemas/admin/pharmacies/pharmacy-admin-comment.schema';
 
 import {
   adminPharmacyOwnerActivityQuerySchema,
@@ -156,26 +170,21 @@ import {
 } from '../../schemas/admin/employees/admin-employee-document.schema';
 
 import { updateMyAdminEmployeeProfileSchema } from '../../schemas/admin/employees/admin-employee-profile.schema';
-import { adminPharmacyOwnerDocumentParamsSchema } from '../../schemas/owners/pharmacy-owner-document.schema';
-import { productRequestDocumentParamsSchema } from '../../schemas/catalog/product-request-document.schema';
-import { orderSalesStatisticsQuerySchema } from '../../schemas/orders/order.schema';
-import { emptyQuerySchema } from '../../schemas/shared/index';
-
-import {
-  createPharmacyAdminCommentSchema,
-  pharmacyAdminCommentParamsSchema,
-} from '../../schemas/admin/pharmacies/pharmacy-admin-comment.schema';
-
-import {
-  createPharmacyOwnerAdminCommentSchema,
-  pharmacyOwnerAdminCommentParamsSchema,
-} from '../../schemas/owners/pharmacy-owner-admin-comment.schema';
 
 import {
   adminEmployeePrivateNoteParamsSchema,
   adminEmployeePrivateNotesQuerySchema,
   createAdminEmployeePrivateNoteSchema,
 } from '../../schemas/admin/employees/admin-employee-note.schema';
+
+import { orderSalesStatisticsQuerySchema } from '../../schemas/orders/order.schema';
+
+import {
+  createPharmacyOwnerAdminCommentSchema,
+  pharmacyOwnerAdminCommentParamsSchema,
+} from '../../schemas/owners/pharmacy-owner-admin-comment.schema';
+
+import { adminPharmacyOwnerDocumentParamsSchema } from '../../schemas/owners/pharmacy-owner-document.schema';
 
 import {
   adminPositionParamsSchema,
@@ -205,10 +214,23 @@ import {
 } from '../../schemas/catalog/product-request.schema';
 
 import {
+  adminProductCreateSchema,
+  adminProductUpdateSchema,
+  adminProductDeleteQuerySchema,
+  adminProductDocumentParamsSchema,
+  adminProductPhotoParamsSchema,
+} from '../../schemas/catalog/admin-product-mutation.schema';
+
+import { productRequestDocumentParamsSchema } from '../../schemas/catalog/product-request-document.schema';
+import { productRequestDocumentUploadSchema } from '../../schemas/catalog/product-request-document.schema';
+
+import {
   adminProductListQuerySchema,
   adminProductOptionsQuerySchema,
   adminProductParamsSchema,
 } from '../../schemas/catalog/admin-product-read.schema';
+
+import { emptyQuerySchema } from '../../schemas/shared/index';
 
 import { ctrlWrapper } from '../../utils/http/ctrlWrapper';
 
@@ -230,7 +252,7 @@ adminRoutes.get('/access/me', ctrlWrapper(getCurrentAdminAccess));
 
 //=================================================================================
 
-// Stage 15.3–15.4: only read-only Product routes are mounted.
+// Stage 15.3–15.5: protected Product read and standalone draft mutation routes.
 // The parent admin router already authenticates and resolves active Admin access.
 adminRoutes.get(
   '/products/access',
@@ -282,6 +304,81 @@ adminRoutes.get(
   requireAdminProductOperation('canView'),
   validate({ params: adminProductParamsSchema, query: emptyQuerySchema }),
   ctrlWrapper(getAdminProductDetail)
+);
+
+//=================================================================================
+
+adminRoutes.post(
+  '/products',
+  requireAdminProductOperation('canCreate'),
+  validate({ body: adminProductCreateSchema, query: emptyQuerySchema }),
+  ctrlWrapper(createProduct)
+);
+
+//=================================================================================
+
+adminRoutes.post(
+  '/products/documents',
+  requireAdminProductOperation('canView'),
+
+  validate({
+    body: productRequestDocumentUploadSchema,
+    query: emptyQuerySchema,
+  }),
+
+  ctrlWrapper(uploadProductDocument)
+);
+
+//=================================================================================
+
+adminRoutes.patch(
+  '/products/:productId',
+  requireAdminProductOperation('canEdit'),
+
+  validate({
+    params: adminProductParamsSchema,
+    body: adminProductUpdateSchema,
+    query: emptyQuerySchema,
+  }),
+
+  ctrlWrapper(updateProduct)
+);
+
+//=================================================================================
+
+adminRoutes.delete(
+  '/products/:productId',
+  requireAdminProductOperation('canDelete'),
+
+  validate({
+    params: adminProductParamsSchema,
+    query: adminProductDeleteQuerySchema,
+  }),
+
+  ctrlWrapper(deleteProduct)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/products/:productId/documents/:documentId',
+  requireAdminProductOperation('canView'),
+
+  validate({
+    params: adminProductDocumentParamsSchema,
+    query: emptyQuerySchema,
+  }),
+
+  ctrlWrapper(downloadProductDocument)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/products/:productId/photo/:size',
+  requireAdminProductOperation('canView'),
+  validate({ params: adminProductPhotoParamsSchema, query: emptyQuerySchema }),
+  ctrlWrapper(downloadProductPhoto)
 );
 
 //=================================================================================

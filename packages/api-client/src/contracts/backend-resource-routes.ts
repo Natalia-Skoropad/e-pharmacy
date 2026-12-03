@@ -27,6 +27,13 @@ export const backendRoutes = {
       options: '/admin/products/options',
       statistics: '/admin/products/statistics',
       details: (id: EntityId) => `/admin/products/${segment(id)}`,
+      uploadDocument: '/admin/products/documents',
+
+      document: (id: EntityId, documentId: EntityId) =>
+        `/admin/products/${segment(id)}/documents/${segment(documentId)}`,
+
+      photo: (id: EntityId, size: 'thumb' | 'medium' | 'large') =>
+        `/admin/products/${segment(id)}/photo/${segment(size)}`,
     },
 
     productRequests: {

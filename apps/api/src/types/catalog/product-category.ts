@@ -14,6 +14,7 @@ export type ProductCategoryPersistenceEntity = {
   status: ProductCategoryStatus;
   kind: ProductCategoryKind;
   sortOrder: number;
+  usageRevision?: number;
   color: string;
   icon?: string;
   createdBy: Types.ObjectId | null;
@@ -31,6 +32,8 @@ export type ProductCategoryReferenceDto = Readonly<{
   color?: string;
   icon?: string;
 }>;
+
+//===============================================================
 
 export type ProductCategorySnapshotDto = Readonly<{
   id?: string;

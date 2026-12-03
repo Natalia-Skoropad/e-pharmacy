@@ -21,12 +21,12 @@ import type { ProductRequestStatus } from '../../types/catalog/product-request';
 import { httpError } from '../../utils/http/httpError';
 import { isDuplicateProductArticleError } from '../../utils/database/mongoError';
 
+import { appendAdminAuditLog } from '../admin/audit/admin-audit-write.service';
+
 import {
   getProductRequestHistoryActorName,
   serializeProductRequestDetail,
 } from './product-request-history-actor';
-
-import { appendAdminAuditLog } from '../admin/audit/admin-audit-write.service';
 
 import {
   getProductCategoryReferenceMap,
@@ -40,6 +40,8 @@ import type {
   ProductRequestDocument,
   ProductRequestProductDocument,
 } from './product-request-projection';
+
+import { lockProductArticles } from './product-article-lock';
 
 //===============================================================
 
@@ -122,8 +124,13 @@ async function resolveApprovedProduct(
 ): Promise<ApprovedProductResolution> {
   const normalizedArticle = request.article.trim().toUpperCase();
 
+  await lockProductArticles(session, [normalizedArticle]);
+
   if (input.productId) {
-    const linkedProduct = await Product.findById(input.productId)
+    const linkedProduct = await Product.findOne({
+      _id: input.productId,
+      status: 'active',
+    })
       .select('_id article categoryId')
       .session(session)
       .lean<ProductRequestProductDocument | null>();
@@ -155,7 +162,10 @@ async function resolveApprovedProduct(
     };
   }
 
-  const existingProduct = await Product.findOne({ article: normalizedArticle })
+  const existingProduct = await Product.findOne({
+    article: normalizedArticle,
+    status: 'active',
+  })
     .session(session)
     .select('_id article categoryId')
     .lean<ProductRequestProductDocument | null>();
@@ -172,6 +182,15 @@ async function resolveApprovedProduct(
       productId: existingProduct._id,
       categoryId: existingProduct.categoryId,
     };
+  }
+
+  if (await Product.exists({ article: normalizedArticle }).session(session)) {
+    throw httpError(
+      HTTP_STATUS.CONFLICT,
+      'This article belongs to an unpublished or blocked product.',
+      undefined,
+      PRODUCT_REQUEST_ERROR_CODES.APPROVAL_PRODUCT_CONFLICT
+    );
   }
 
   const approvalCategoryId =

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import mongoose from 'mongoose';
 import sharp from 'sharp';
+
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 import { httpError } from '../../utils/http/httpError';
 
@@ -18,8 +19,12 @@ const DIMENSIONS: Readonly<Record<ManagedPhotoSize, number>> = {
   large: 1536,
 };
 
+//===================================================================
+
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const MEDIA_ID = /^[a-f0-9]{24}$/;
+
+//===================================================================
 
 const DATA_URL =
   /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/i;
@@ -87,10 +92,17 @@ async function writeFile(
   id: string,
   size: ManagedPhotoSize | 'master',
   bytes: Buffer,
-  mimeType: string
+  mimeType: string,
+  privatePhoto: boolean
 ): Promise<StoredFileId> {
   const stream = bucket().openUploadStream(mediaName(id, size), {
-    metadata: { photoId: id, size, contentType: mimeType },
+    metadata: {
+      photoId: id,
+      size,
+      contentType: mimeType,
+
+      ...(privatePhoto ? { privateProductPhoto: true } : {}),
+    },
   });
 
   await new Promise<void>((resolve, reject) => {
@@ -110,7 +122,8 @@ async function writeFile(
  * A 96-bit random ID prevents enumerable filenames for pending/unpublished art.
  */
 export async function storeManagedPhoto(
-  dataUrl: string
+  dataUrl: string,
+  privatePhoto = false
 ): Promise<{ url: string; size: number }> {
   const original = parseDataUrl(dataUrl);
 
@@ -149,7 +162,9 @@ export async function storeManagedPhoto(
           ? 'image/png'
           : 'image/webp';
 
-    uploaded.push(await writeFile(id, 'master', original, masterMime));
+    uploaded.push(
+      await writeFile(id, 'master', original, masterMime, privatePhoto)
+    );
 
     for (const size of ['thumb', 'medium', 'large'] as const) {
       const bytes = await sharp(original, { limitInputPixels: 30_000_000 })
@@ -164,7 +179,9 @@ export async function storeManagedPhoto(
         })
         .toBuffer();
 
-      uploaded.push(await writeFile(id, size, bytes, 'image/webp'));
+      uploaded.push(
+        await writeFile(id, size, bytes, 'image/webp', privatePhoto)
+      );
 
       if (size === 'large') largeBytes = bytes.length;
     }
@@ -182,14 +199,18 @@ export async function storeManagedPhoto(
 
 export async function readManagedPhoto(
   id: string,
-  size: ManagedPhotoSize
+  size: ManagedPhotoSize,
+  privatePhoto = false
 ): Promise<Buffer | null> {
   if (!MEDIA_ID.test(id) || !(size in DIMENSIONS)) return null;
 
   const mediaBucket = bucket();
 
   const [file] = await mediaBucket
-    .find({ filename: mediaName(id, size) })
+    .find({
+      filename: mediaName(id, size),
+      'metadata.privateProductPhoto': privatePhoto ? true : { $ne: true },
+    })
     .limit(1)
     .toArray();
 
@@ -208,4 +229,19 @@ export async function readManagedPhoto(
 
 export function isManagedPhotoUrl(url: string): boolean {
   return /^\/api\/media\/[a-f0-9]{24}\/(?:thumb|medium|large)$/.test(url);
+}
+
+//===================================================================
+
+/** Only private Product media can be removed by this cleanup path. */
+export async function removePrivateProductPhoto(id: string): Promise<void> {
+  if (!MEDIA_ID.test(id)) return;
+
+  const mediaBucket = bucket();
+
+  const files = await mediaBucket
+    .find({ 'metadata.photoId': id, 'metadata.privateProductPhoto': true })
+    .toArray();
+
+  for (const file of files) await mediaBucket.delete(file._id);
 }

@@ -562,7 +562,8 @@
   {
     "backend": "/admin/products",
     "methods": {
-      "GET": "private"
+      "GET": "private",
+      "POST": "private"
     }
   },
   {
@@ -579,6 +580,26 @@
   },
   {
     "backend": "/admin/products/:productId",
+    "methods": {
+      "GET": "private",
+      "PATCH": "private",
+      "DELETE": "private"
+    }
+  },
+  {
+    "backend": "/admin/products/documents",
+    "methods": {
+      "POST": "private"
+    }
+  },
+  {
+    "backend": "/admin/products/:productId/documents/:documentId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/products/:productId/photo/:size",
     "methods": {
       "GET": "private"
     }

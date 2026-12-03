@@ -245,3 +245,46 @@ test('Product draft index migration verifies replacements before dropping the le
     /\.(?:updateOne|updateMany|deleteOne|deleteMany|syncIndexes|dropIndexes)\(/
   );
 });
+
+//===================================================================
+
+test('standalone Product mutations preserve transactions, private media and article locks', async () => {
+  const read = (relative: string) =>
+    readFile(resolve(process.cwd(), relative), 'utf8');
+
+  const [mutation, documents, media, requests, approval] = await Promise.all([
+    read('src/services/admin/catalog/admin-product-mutation.service.ts'),
+    read('src/services/admin/catalog/admin-product-documents.ts'),
+    read('src/services/media/managed-photo.service.ts'),
+    read('src/services/catalog/product-request-management.service.ts'),
+    read('src/services/catalog/product-request-moderation.service.ts'),
+  ]);
+
+  assert.match(mutation, /session\.withTransaction/);
+
+  assert.match(
+    mutation,
+    /product\.status !== 'new' \|\| product\.sourceRequestId/
+  );
+
+  assert.match(mutation, /product\.updatedAt\.toISOString\(\) !== revision/);
+  assert.match(mutation, /storeManagedPhoto\(image\.dataUrl, true\)/);
+
+  assert.match(
+    media,
+    /'metadata\.privateProductPhoto': privatePhoto \? true : \{ \$ne: true \}/
+  );
+
+  assert.match(
+    documents,
+    /uploadedByUserId: actor, productId: \{ \$exists: false \}/
+  );
+
+  assert.match(documents, /decodeAndVerifyDocumentUpload/);
+  assert.match(requests, /lockProductArticles\(session, \[input\.article\]\)/);
+
+  assert.match(
+    approval,
+    /Product\.findOne\(\{ _id: input\.productId, status: 'active' \}\)/
+  );
+});

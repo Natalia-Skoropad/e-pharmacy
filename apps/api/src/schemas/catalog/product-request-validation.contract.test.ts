@@ -19,6 +19,12 @@ import {
 } from './admin-product.schema';
 
 import {
+  adminProductCreateSchema,
+  adminProductUpdateSchema,
+  adminProductDeleteQuerySchema,
+} from './admin-product-mutation.schema';
+
+import {
   adminProductListQuerySchema,
   adminProductOptionsQuerySchema,
   adminProductParamsSchema,
@@ -804,6 +810,42 @@ test('Admin Product read queries have bounded pagination, real dates and strict 
 
   assert.equal(
     adminProductParamsSchema.safeParse({ productId: 'bad' }).success,
+    false
+  );
+});
+
+//===============================================================
+
+test('standalone Product writes validate revision and reject client-owned status and request provenance', () => {
+  const form = { name: 'Valid product' };
+  const revision = '2026-12-03T00:00:00.000Z';
+
+  assert.equal(adminProductCreateSchema.safeParse({ form }).success, true);
+
+  assert.equal(
+    adminProductCreateSchema.safeParse({ form: { ...form, status: 'active' } })
+      .success,
+    false
+  );
+
+  assert.equal(
+    adminProductCreateSchema.safeParse({
+      form: { ...form, sourceRequestId: 'a'.repeat(24) },
+    }).success,
+    false
+  );
+
+  assert.equal(adminProductUpdateSchema.safeParse({ form }).success, false);
+
+  assert.equal(
+    adminProductUpdateSchema.safeParse({ form, expectedRevision: revision })
+      .success,
+    true
+  );
+
+  assert.equal(
+    adminProductDeleteQuerySchema.safeParse({ expectedRevision: 'invalid' })
+      .success,
     false
   );
 });

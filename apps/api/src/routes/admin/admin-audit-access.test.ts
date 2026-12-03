@@ -63,7 +63,7 @@ test('Admin Products foundation read routes require active Admin access and Prod
   );
 });
 
-//=================================================================================
+//===============================================================
 
 test('Admin Products read endpoints are permissioned and validate inputs before dispatch', async () => {
   const source = await readFile(
@@ -94,11 +94,11 @@ test('Admin Products read endpoints are permissioned and validate inputs before 
 
   assert.doesNotMatch(
     source,
-    /\.(?:post|patch|put|delete)\(\s*['"]\/products(?:\/|['"])/
+    /\.(?:post|patch|put|delete)\(\s*['"]\/products\/:productId\/status['"]/
   );
 });
 
-//=================================================================================
+//===============================================================
 
 test('Admin Products detail and filters keep protected relation identities and global eligibility metrics', async () => {
   const controller = await readFile(
@@ -121,24 +121,51 @@ test('Admin Products detail and filters keep protected relation identities and g
 
   assert.match(
     controller,
-    /if \(query\.pharmacyId\) assertAdminProductOperation\(req\.adminAuthorization, 'canViewPharmacies'\)/
+    /if\s*\(\s*query\.pharmacyId\s*\)\s*(?:\{\s*)?assertAdminProductOperation\(\s*req\.adminAuthorization\s*,\s*'canViewPharmacies'\s*,?\s*\)/
   );
 
   assert.match(
     service,
-    /sourceRequestId: canViewRequests && row\.sourceRequestId/
+    /sourceRequestId:\s*canViewRequests\s*&&\s*row\.sourceRequestId/
   );
 
-  assert.match(service, /imageUrl: row\.status === 'new' \? null/);
-  assert.match(pipeline, /foreignField: 'items\.productId'/);
-  assert.match(pipeline, /\$eq: \['\$invalidBalances', 0\]/);
-  assert.match(pipeline, /\$eq: \['\$newOrders', 0\]/);
-  assert.match(pipeline, /\$eq: \['\$inProgressOrders', 0\]/);
-  assert.match(pipeline, /\$eq: \['\$stockQuantity', 0\]/);
-  assert.match(pipeline, /\$eq: \['\$reservedQuantity', 0\]/);
+  assert.match(service, /imageUrl:\s*row\.status\s*===\s*'new'\s*\?\s*null/);
+  assert.match(pipeline, /foreignField:\s*'items\.productId'/);
+  assert.match(pipeline, /\$eq:\s*\[\s*'\$invalidBalances'\s*,\s*0\s*,?\s*\]/);
+  assert.match(pipeline, /\$eq:\s*\[\s*'\$newOrders'\s*,\s*0\s*,?\s*\]/);
+  assert.match(pipeline, /\$eq:\s*\[\s*'\$inProgressOrders'\s*,\s*0\s*,?\s*\]/);
+  assert.match(pipeline, /\$eq:\s*\[\s*'\$stockQuantity'\s*,\s*0\s*,?\s*\]/);
+  assert.match(pipeline, /\$eq:\s*\[\s*'\$reservedQuantity'\s*,\s*0\s*,?\s*\]/);
 
   assert.match(
     service,
-    /\$facet: \{ items, total: \[\{ \$count: 'count' \}\] \}/
+    /\$facet:\s*\{\s*items\s*,\s*total:\s*\[\s*\{\s*\$count:\s*'count'\s*,?\s*\}\s*,?\s*\]\s*,?\s*\}/
   );
+});
+
+//===============================================================
+
+test('Admin Products standalone mutations require exact operation rights and private file reads', async () => {
+  const source = await readFile(
+    path.join(ROOT_DIR, 'routes/admin/admin.routes.ts'),
+    'utf8'
+  );
+
+  for (const [method, route, operation] of [
+    ['post', '/products', 'canCreate'],
+    ['patch', '/products/:productId', 'canEdit'],
+    ['delete', '/products/:productId', 'canDelete'],
+    ['get', '/products/:productId/documents/:documentId', 'canView'],
+    ['get', '/products/:productId/photo/:size', 'canView'],
+  ]) {
+    const start = source.indexOf(`adminRoutes.${method}(\n  '${route}',`);
+
+    assert.ok(start > 0);
+
+    assert.ok(
+      source
+        .slice(start, source.indexOf(');', start))
+        .includes(`requireAdminProductOperation('${operation}')`)
+    );
+  }
 });

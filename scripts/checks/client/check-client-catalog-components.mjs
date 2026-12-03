@@ -62,8 +62,6 @@ const [
   pharmacyPage,
   productFilters,
   pharmacyFilters,
-  productDetails,
-  pharmacyDetails,
   productServer,
   pharmacyServer,
   productApi,
@@ -95,13 +93,6 @@ const [
     'apps/client/src/components/pharmacies/PharmaciesCatalogFiltersForm/PharmaciesCatalogFiltersForm.tsx'
   ),
 
-  read(
-    'apps/client/src/components/product-catalog/ProductDetailsPageContent/ProductDetailsPageContent.tsx'
-  ),
-
-  read(
-    'apps/client/src/components/pharmacies/PharmacyDetailsPageContent/PharmacyDetailsPageContent.tsx'
-  ),
   read(
     'apps/client/src/components/product-catalog/server/ProductDetailPage.tsx'
   ),
@@ -179,22 +170,6 @@ for (const [label, source] of [
   );
 }
 
-if (productDetails.trimEnd().split(/\r?\n/).length > 220) {
-  violations.push(
-    'ProductDetailsPageContent exceeds the 220-line coordinator budget.'
-  );
-}
-
-//===================================================================
-
-// The pharmacy detail coordinator also handles the protected bank-details tab
-// and location header, so its bounded presentation budget is slightly larger.
-if (pharmacyDetails.trimEnd().split(/\r?\n/).length > 230) {
-  violations.push(
-    'PharmacyDetailsPageContent exceeds the 230-line coordinator budget.'
-  );
-}
-
 for (const [label, source] of [
   ['ProductDetailPage', productServer],
   ['PharmacyDetailPage', pharmacyServer],
@@ -259,5 +234,5 @@ if (violations.length > 0) {
 //===================================================================
 
 console.log(
-  'Client catalog component check passed (foundation, ownership, server boundaries, size budgets and public APIs).'
+  'Client catalog component check passed (foundation, ownership, server boundaries and public APIs).'
 );

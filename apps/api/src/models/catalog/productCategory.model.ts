@@ -68,6 +68,8 @@ const productCategorySchema = new Schema<ProductCategoryPersistenceEntity>(
       default: 'standard',
     },
 
+    usageRevision: { type: Number, default: undefined, select: false },
+
     sortOrder: {
       type: Number,
       required: true,

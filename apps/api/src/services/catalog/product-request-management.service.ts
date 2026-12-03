@@ -34,15 +34,15 @@ import {
 import { getProductRequestOwnerScope } from './product-request-access';
 import { getProductRequestByIdService } from './product-request-read.service';
 import { assertArticleAvailable } from './product-request-articles';
+import { lockProductArticles } from './product-article-lock';
 import { getStatusHistoryCopy } from './product-request-projection';
+import type { ProductRequestDocument } from './product-request-projection';
 
 import {
   ADMIN_AUDIT_ACTIONS,
   auditProductRequestMutation,
   productRequestAuditSnapshot,
 } from './product-request-audit';
-
-import type { ProductRequestDocument } from './product-request-projection';
 
 //===============================================================
 
@@ -120,6 +120,9 @@ export async function createProductRequestService(
 
     try {
       await session.withTransaction(async () => {
+        await lockProductArticles(session, [input.article]);
+        await assertArticleAvailable(input.article, undefined, session);
+
         const files = await resolveProductRequestDocuments(
           scope.ownerId,
           requestId,
@@ -280,6 +283,13 @@ export async function updateProductRequestService(
             PRODUCT_REQUEST_ERROR_CODES.NOT_EDITABLE
           );
         }
+
+        await lockProductArticles(session, [
+          editableRequest.article,
+          input.article,
+        ]);
+
+        await assertArticleAvailable(input.article, requestId, session);
 
         const files = await resolveProductRequestDocuments(
           scope.ownerId,
@@ -533,7 +543,8 @@ export async function submitProductRequestService(
           `Complete the required fields before moderation: ${missing.join(', ')}.`
         );
 
-      await assertArticleAvailable(request.article, requestId);
+      await lockProductArticles(session, [request.article]);
+      await assertArticleAvailable(request.article, requestId, session);
 
       const before = productRequestAuditSnapshot(request);
 

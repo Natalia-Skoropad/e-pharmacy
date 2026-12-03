@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
@@ -5,20 +6,28 @@ import mongoose, { Types } from 'mongoose';
 
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { PharmacyNote } from '../../models/pharmacies/pharmacyNote.model';
-import { User } from '../../models/accounts/user.model';
+
 import { Product } from '../../models/catalog/product.model';
 import { ProductCategory } from '../../models/catalog/productCategory.model';
 import { ProductRequest } from '../../models/catalog/productRequest.model';
+import { ProductDocumentFile } from '../../models/catalog/productDocumentFile.model';
+import { OwnerProductSelection } from '../../models/catalog/ownerProductSelection.model';
+
 import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 import { Order } from '../../models/orders/order.model';
-import { OwnerProductSelection } from '../../models/catalog/ownerProductSelection.model';
 import { ProductOffer } from '../../models/inventory/productOffer.model';
+import { User } from '../../models/accounts/user.model';
 import { ProductRequestAdminComment } from '../../models/admin/comments/productRequestAdminComment.model';
 
 import {
   adminProductListQuerySchema,
   adminProductOptionsQuerySchema,
 } from '../../schemas/catalog/admin-product-read.schema';
+
+import {
+  adminProductCreateSchema,
+  adminProductUpdateSchema,
+} from '../../schemas/catalog/admin-product-mutation.schema';
 
 import type { HttpError } from '../../types/http/errors';
 
@@ -34,6 +43,18 @@ import {
 } from '../admin/catalog/admin-product-read.service';
 
 import {
+  createAdminProduct,
+  updateAdminProduct,
+  deleteAdminProduct,
+  downloadAdminProductPhoto,
+} from '../admin/catalog/admin-product-mutation.service';
+
+import {
+  uploadAdminProductDocument,
+  downloadAdminProductDocument,
+} from '../admin/catalog/admin-product-documents';
+
+import {
   listAdminAuditLogsService,
   getAdminAuditLogService,
 } from '../admin/audit/admin-audit-read.service';
@@ -42,6 +63,11 @@ import {
   listOwnerAuditLogsService,
   getOwnerAuditLogService,
 } from '../owners/owner-audit-read.service';
+
+import {
+  readManagedPhoto,
+  removePrivateProductPhoto,
+} from '../media/managed-photo.service';
 
 import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
 
@@ -1424,6 +1450,145 @@ test(
 
           assert.equal(persistedRequest?.status, 'on_moderation');
           assert.equal(persistedRequest?.productId, undefined);
+        }
+      );
+
+      await context.test(
+        'Admin standalone draft saves, protects private files, rejects stale saves and keeps deletion audit',
+        async () => {
+          const actor = String(adminUserId);
+
+          const png = await sharp({
+            create: { width: 4, height: 4, channels: 3, background: 'white' },
+          })
+            .png()
+            .toBuffer();
+
+          const pdf = Buffer.from('%PDF-1.4\nTest document\n%%EOF');
+
+          const { document } = await uploadAdminProductDocument(actor, {
+            name: 'Test.pdf',
+            type: 'application/pdf',
+            size: pdf.length,
+            dataUrl: `data:application/pdf;base64,${pdf.toString('base64')}`,
+          });
+
+          let productId: string | undefined;
+          let mediaId: string | undefined;
+
+          try {
+            const form = adminProductCreateSchema.parse({
+              form: {
+                name: 'Draft with private files',
+
+                productImage: {
+                  name: 'Test.png',
+                  type: 'image/png',
+                  size: png.length,
+                  dataUrl: `data:image/png;base64,${png.toString('base64')}`,
+                },
+
+                additionalFiles: [document],
+              },
+            }).form;
+
+            const created = await createAdminProduct(form, actor);
+
+            productId = created.id;
+            productIds.push(new Types.ObjectId(created.id));
+
+            const product = await Product.findById(productId).select(
+              '+productImage +additionalFiles'
+            );
+
+            assert.ok(product);
+            assert.equal(product.status, 'new');
+            assert.equal(product.article, undefined);
+            assert.equal(product.imageUrl, undefined);
+            mediaId = product.productImage?.mediaId;
+            assert.ok(mediaId);
+            assert.equal(await readManagedPhoto(mediaId, 'large'), null);
+
+            assert.ok(
+              (await downloadAdminProductPhoto(productId, 'large')).length > 0
+            );
+
+            assert.deepEqual(
+              (
+                await downloadAdminProductDocument(
+                  productId,
+                  document.documentId
+                )
+              ).content,
+              pdf
+            );
+
+            await assert.rejects(
+              downloadAdminProductDocument(
+                String(new Types.ObjectId()),
+                document.documentId
+              )
+            );
+
+            const revision = product.updatedAt.toISOString();
+
+            await updateAdminProduct(
+              productId,
+              adminProductUpdateSchema.parse({
+                form: { name: 'Renamed draft' },
+                expectedRevision: revision,
+              }),
+              actor
+            );
+
+            await assert.rejects(
+              updateAdminProduct(
+                productId,
+                adminProductUpdateSchema.parse({
+                  form: { name: 'Stale edit' },
+                  expectedRevision: revision,
+                }),
+                actor
+              ),
+              (error: unknown) => (error as HttpError).status === 409
+            );
+
+            const updated = await Product.findById(productId);
+
+            assert.ok(updated);
+
+            await deleteAdminProduct(
+              productId,
+              updated.updatedAt.toISOString(),
+              actor
+            );
+
+            assert.equal(await Product.exists({ _id: productId }), null);
+
+            assert.equal(
+              await ProductDocumentFile.exists({ _id: document.documentId }),
+              null
+            );
+
+            assert.equal(await readManagedPhoto(mediaId, 'large', true), null);
+
+            const actions = await AdminAuditLog.find({
+              entityType: 'product',
+              entityId: productId,
+            }).distinct('action');
+
+            assert.deepEqual([...actions].sort(), [
+              'product.created',
+              'product.deleted',
+              'product.updated',
+            ]);
+          } finally {
+            if (productId) await Product.deleteOne({ _id: productId });
+
+            await ProductDocumentFile.deleteOne({ _id: document.documentId });
+
+            if (mediaId) await removePrivateProductPhoto(mediaId);
+          }
         }
       );
 

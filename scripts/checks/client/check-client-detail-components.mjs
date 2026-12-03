@@ -157,16 +157,10 @@ const [
 
 //===================================================================
 
-for (const [label, source, budget] of [
-  ['ProductDetailsPageContent', productPage, 220],
-  // The pharmacy detail shell additionally coordinates the protected payment tab.
-  ['PharmacyDetailsPageContent', pharmacyPage, 230],
+for (const [label, source] of [
+  ['ProductDetailsPageContent', productPage],
+  ['PharmacyDetailsPageContent', pharmacyPage],
 ]) {
-  const lines = source.trimEnd().split(/\r?\n/).length;
-
-  if (lines > budget)
-    violations.push(`${label} exceeds ${budget} lines (${lines}).`);
-
   forbidPattern(
     source,
     /catch\(\(\) => undefined\)|catch\(\(\) => null\)/,

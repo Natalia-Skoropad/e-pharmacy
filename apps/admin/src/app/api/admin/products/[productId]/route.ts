@@ -7,3 +7,18 @@ export const GET = createPrivateProxyRoute<{ productId: string }>({
   backendPath: ({ productId }) => API_ROUTES.admin.products.details(productId),
   method: 'GET',
 });
+
+//===================================================================
+
+export const PATCH = createPrivateProxyRoute<{ productId: string }>({
+  backendPath: ({ productId }) => API_ROUTES.admin.products.details(productId),
+  method: 'PATCH',
+  bodyPreset: 'documentUpload',
+});
+
+//===================================================================
+
+export const DELETE = createPrivateProxyRoute<{ productId: string }>({
+  backendPath: ({ productId }) => API_ROUTES.admin.products.details(productId),
+  method: 'DELETE',
+});

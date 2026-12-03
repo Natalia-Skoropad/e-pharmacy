@@ -41,6 +41,9 @@ export const ADMIN_AUDIT_ACTIONS = [
   'pharmacyOwner.comment.created',
   'pharmacyOwner.comment.deleted',
   'productRequest.status.changed',
+  'product.created',
+  'product.updated',
+  'product.deleted',
   'productRequest.created',
   'productRequest.updated',
   'productRequest.deleted',
@@ -89,6 +92,7 @@ export const ADMIN_AUDIT_ENTITY_TYPES = [
   'pharmacyOwner',
   'pharmacyOwnerDocument',
   'pharmacyOwnerComment',
+  'product',
   'productRequest',
   'productRequestAdminComment',
   'productRequestPharmacyComment',
@@ -193,11 +197,15 @@ export type AdminAuditListItem = Readonly<{
   createdAt: string;
 }>;
 
+//===================================================================
+
 export type AdminAuditDetails = AdminAuditListItem &
   Readonly<{
     before: AdminAuditSnapshot;
     after: AdminAuditSnapshot;
   }>;
+
+//===================================================================
 
 export type AdminAuditListResponse = Readonly<{
   items: readonly AdminAuditListItem[];
@@ -210,9 +218,13 @@ export type AdminAuditListResponse = Readonly<{
   availableSections?: readonly AdminAuditSection[];
 }>;
 
+//===================================================================
+
 export type AdminAuditDetailsResponse = Readonly<{
   auditLog: AdminAuditDetails;
 }>;
+
+//===================================================================
 
 export type AdminAuditQueryParams = Readonly<{
   page?: number;

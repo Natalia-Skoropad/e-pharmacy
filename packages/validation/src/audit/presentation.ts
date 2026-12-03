@@ -60,6 +60,9 @@ const ACTION_LABELS: Record<AdminAuditAction, string> = {
   'pharmacyOwner.comment.created': 'Pharmacy owner comment created',
   'pharmacyOwner.comment.deleted': 'Pharmacy owner comment deleted',
   'productRequest.status.changed': 'Product request status changed',
+  'product.created': 'Product created',
+  'product.updated': 'Product edited',
+  'product.deleted': 'Product deleted',
   'productRequest.created': 'Product request created',
   'productRequest.updated': 'Product request data updated',
   'productRequest.deleted': 'Product request draft deleted',
@@ -112,6 +115,7 @@ type KnownAuditStatus = keyof typeof STATUS_PRESENTATION_BY_VALUE;
 //===================================================================
 
 const CREATE_ACTIONS: ReadonlySet<AdminAuditAction> = new Set([
+  'product.created',
   'pharmacy.created',
   'productRequest.created',
   'pharmacy.registrationDocuments.attached',
@@ -136,7 +140,10 @@ const CREATE_ACTIONS: ReadonlySet<AdminAuditAction> = new Set([
   'order.product.added',
 ]);
 
+//===================================================================
+
 const DELETE_ACTIONS: ReadonlySet<AdminAuditAction> = new Set([
+  'product.deleted',
   'pharmacy.deleted',
   'productRequest.deleted',
   'admin.platformOwner.revoked',
@@ -158,7 +165,10 @@ const DELETE_ACTIONS: ReadonlySet<AdminAuditAction> = new Set([
   'order.quantity.decreased',
 ]);
 
+//===================================================================
+
 const UPDATE_ACTIONS: ReadonlySet<AdminAuditAction> = new Set([
+  'product.updated',
   'pharmacy.corrections.requested',
   'pharmacy.reactivation.reviewed',
   'pharmacy.verification.withdrawn',
@@ -194,6 +204,7 @@ const ENTITY_LABELS: Record<AdminAuditEntityType, string> = {
   pharmacyOwner: 'Pharmacy owner',
   pharmacyOwnerDocument: 'Pharmacy owner document',
   pharmacyOwnerComment: 'Pharmacy owner comment',
+  product: 'Product',
   productRequest: 'Product request',
   productRequestAdminComment: 'Product request Admin comment',
   productRequestPharmacyComment: 'Product request Pharmacy comment',

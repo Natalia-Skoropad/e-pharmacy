@@ -1584,7 +1584,8 @@
     "route": "/admin/products",
     "backend": "/admin/products",
     "methods": {
-      "GET": "private"
+      "GET": "private",
+      "POST": "private"
     }
   },
   {
@@ -1607,6 +1608,32 @@
     "app": "admin",
     "route": "/admin/products/[productId]",
     "backend": "/admin/products/:productId",
+    "methods": {
+      "GET": "private",
+      "PATCH": "private",
+      "DELETE": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/products/documents",
+    "backend": "/admin/products/documents",
+    "methods": {
+      "POST": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/products/[productId]/documents/[documentId]",
+    "backend": "/admin/products/:productId/documents/:documentId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/products/[productId]/photo/[size]",
+    "backend": "/admin/products/:productId/photo/:size",
     "methods": {
       "GET": "private"
     }

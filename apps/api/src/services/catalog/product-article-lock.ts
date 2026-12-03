@@ -1,9 +1,15 @@
 import type { ClientSession } from 'mongoose';
 
+import { HTTP_STATUS } from '../../constants/http/httpStatus';
+import { PRODUCT_REQUEST_ERROR_CODES } from '../../constants/catalog/product-request';
+
 import {
   PRODUCT_REQUEST_ARTICLE_PATTERN,
   PRODUCT_REQUEST_LIMITS,
 } from '../../constants/catalog/product-request-validation';
+
+import { httpError } from '../../utils/http/httpError';
+import { hasMongoDuplicateKeyCode } from '../../utils/database/mongoError';
 
 import { ProductArticleGuard } from '../../models/catalog/productArticleGuard.model';
 
@@ -49,10 +55,23 @@ export async function lockProductArticles(
     throw new Error('Article locks require an active transaction.');
 
   for (const article of getProductArticleLockKeys(articles)) {
-    await ProductArticleGuard.updateOne(
-      { _id: article },
-      { $inc: { revision: 1 } },
-      { upsert: true, session }
-    );
+    try {
+      await ProductArticleGuard.updateOne(
+        { _id: article },
+        { $inc: { revision: 1 } },
+        { upsert: true, session }
+      );
+    } catch (error) {
+      if (hasMongoDuplicateKeyCode(error)) {
+        throw httpError(
+          HTTP_STATUS.CONFLICT,
+          'Another operation is changing this article. Refresh and try again.',
+          undefined,
+          PRODUCT_REQUEST_ERROR_CODES.ARTICLE_CONFLICT
+        );
+      }
+
+      throw error;
+    }
   }
 }

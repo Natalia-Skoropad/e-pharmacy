@@ -7,3 +7,11 @@ export const GET = createPrivateProxyRoute({
   backendPath: API_ROUTES.admin.products.list,
   method: 'GET',
 });
+
+//===================================================================
+
+export const POST = createPrivateProxyRoute({
+  backendPath: API_ROUTES.admin.products.list,
+  method: 'POST',
+  bodyPreset: 'documentUpload',
+});

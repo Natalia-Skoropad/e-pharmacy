@@ -95,6 +95,21 @@ for (const routePath of [
 // /pharmacies/me/documents. Opt this POST into the document budget before
 // the global 1 MB parser or valid Base64 files are rejected with HTTP 413.
 app.post(
+  '/admin/products',
+  express.json({ limit: API_JSON_BODY_LIMITS.documentUpload })
+);
+
+app.post(
+  '/admin/products/documents',
+  express.json({ limit: API_JSON_BODY_LIMITS.documentUpload })
+);
+
+app.patch(
+  '/admin/products/:productId',
+  express.json({ limit: API_JSON_BODY_LIMITS.documentUpload })
+);
+
+app.post(
   '/pharmacies/me/pharmacies/:pharmacyId/documents',
   express.json({ limit: API_JSON_BODY_LIMITS.documentUpload })
 );
