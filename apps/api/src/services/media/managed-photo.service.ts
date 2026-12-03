@@ -5,6 +5,12 @@ import sharp from 'sharp';
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 import { httpError } from '../../utils/http/httpError';
 
+import {
+  reserveProductPhoto,
+  isPublishedProductPhoto,
+  removeUnreferencedProductPhoto,
+} from './product-photo-lifecycle';
+
 //===================================================================
 
 // Uploaded media is immutable. Persist the master and presentation sizes as
@@ -93,9 +99,10 @@ async function writeFile(
   size: ManagedPhotoSize | 'master',
   bytes: Buffer,
   mimeType: string,
-  privatePhoto: boolean
+  privatePhoto: boolean,
+  fileId?: StoredFileId
 ): Promise<StoredFileId> {
-  const stream = bucket().openUploadStream(mediaName(id, size), {
+  const options = {
     metadata: {
       photoId: id,
       size,
@@ -103,7 +110,13 @@ async function writeFile(
 
       ...(privatePhoto ? { privateProductPhoto: true } : {}),
     },
-  });
+  };
+
+  const mediaBucket = bucket();
+
+  const stream = fileId
+    ? mediaBucket.openUploadStreamWithId(fileId, mediaName(id, size), options)
+    : mediaBucket.openUploadStream(mediaName(id, size), options);
 
   await new Promise<void>((resolve, reject) => {
     stream.once('finish', resolve);
@@ -152,6 +165,12 @@ export async function storeManagedPhoto(
   const id = randomBytes(12).toString('hex');
   const uploaded: StoredFileId[] = [];
 
+  const reservedIds = privatePhoto
+    ? Array.from({ length: 4 }, () => new mongoose.mongo.ObjectId())
+    : [];
+
+  if (privatePhoto) await reserveProductPhoto(id, reservedIds);
+
   let largeBytes = 0;
 
   try {
@@ -163,7 +182,14 @@ export async function storeManagedPhoto(
           : 'image/webp';
 
     uploaded.push(
-      await writeFile(id, 'master', original, masterMime, privatePhoto)
+      await writeFile(
+        id,
+        'master',
+        original,
+        masterMime,
+        privatePhoto,
+        reservedIds[0]
+      )
     );
 
     for (const size of ['thumb', 'medium', 'large'] as const) {
@@ -180,7 +206,14 @@ export async function storeManagedPhoto(
         .toBuffer();
 
       uploaded.push(
-        await writeFile(id, size, bytes, 'image/webp', privatePhoto)
+        await writeFile(
+          id,
+          size,
+          bytes,
+          'image/webp',
+          privatePhoto,
+          reservedIds[uploaded.length]
+        )
       );
 
       if (size === 'large') largeBytes = bytes.length;
@@ -189,7 +222,14 @@ export async function storeManagedPhoto(
     return { url: publicUrl(id), size: largeBytes };
   } catch (error) {
     // Partial failed uploads must not leave orphan files.
-    await Promise.allSettled(uploaded.map((fileId) => bucket().delete(fileId)));
+    if (privatePhoto) {
+      // Keep a manifest if compensation fails; offline maintenance can retry.
+      await Promise.allSettled([removeUnreferencedProductPhoto(id)]);
+    } else {
+      await Promise.allSettled(
+        uploaded.map((fileId) => bucket().delete(fileId))
+      );
+    }
 
     throw error;
   }
@@ -206,13 +246,25 @@ export async function readManagedPhoto(
 
   const mediaBucket = bucket();
 
-  const [file] = await mediaBucket
+  let [file] = await mediaBucket
     .find({
       filename: mediaName(id, size),
       'metadata.privateProductPhoto': privatePhoto ? true : { $ne: true },
     })
     .limit(1)
     .toArray();
+
+  // Only an explicitly committed publication can expose staged variants.
+  // Existing public GridFS files retain their original fast path.
+  if (!file && !privatePhoto && (await isPublishedProductPhoto(id))) {
+    [file] = await mediaBucket
+      .find({
+        filename: mediaName(id, size),
+        'metadata.privateProductPhoto': true,
+      })
+      .limit(1)
+      .toArray();
+  }
 
   if (!file) return null;
 
@@ -235,13 +287,5 @@ export function isManagedPhotoUrl(url: string): boolean {
 
 /** Only private Product media can be removed by this cleanup path. */
 export async function removePrivateProductPhoto(id: string): Promise<void> {
-  if (!MEDIA_ID.test(id)) return;
-
-  const mediaBucket = bucket();
-
-  const files = await mediaBucket
-    .find({ 'metadata.photoId': id, 'metadata.privateProductPhoto': true })
-    .toArray();
-
-  for (const file of files) await mediaBucket.delete(file._id);
+  await removeUnreferencedProductPhoto(id);
 }

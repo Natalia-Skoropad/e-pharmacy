@@ -30,6 +30,7 @@
     "migrate:demo-pharmacy-introductions": "tsx src/scripts/migrations/pharmacies/migrate-demo-pharmacy-introductions.ts",
     "test": "node ../../scripts/test-runners/run-api-tests.mjs src --match=.test.ts --exclude=.integration.test.ts",
     "test:integration": "node ../../scripts/test-runners/run-api-tests.mjs src --match=.integration.test.ts",
+    "media:reconcile-product-photos": "tsx src/scripts/maintenance/reconcile-product-photos.ts",
     "cart:cleanup-expired": "tsx src/scripts/maintenance/cleanup-expired-cart-items.ts",
     "migrate:session-history-retention": "tsx src/scripts/migrations/accounts/migrate-session-history-retention.ts",
     "migrate:media": "tsx src/scripts/migrations/media/migrate-legacy-media.ts"

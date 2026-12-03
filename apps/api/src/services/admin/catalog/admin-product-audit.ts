@@ -54,7 +54,9 @@ export function productAuditSnapshot(
 
     productImageFingerprint: product.productImage?.mediaId
       ? createHash('sha256').update(product.productImage.mediaId).digest('hex')
-      : null,
+      : product.imageUrl
+        ? createHash('sha256').update(product.imageUrl).digest('hex')
+        : null,
 
     additionalFiles: (product.additionalFiles ?? []).map(
       (file) =>

@@ -849,3 +849,35 @@ test('standalone Product writes validate revision and reject client-owned status
     false
   );
 });
+
+//===============================================================
+
+// Published legacy text is compared against the saved row in the service,
+// while unknown fields and client-controlled provenance remain rejected.
+test('Product update admits unchanged legacy text for service validation only', () => {
+  const expectedRevision = '2026-12-03T00:00:00.000Z';
+  const form = { name: 'Старий товар', description: 'Короткий опис' };
+
+  assert.equal(
+    adminProductUpdateSchema.safeParse({ form, expectedRevision }).success,
+    true
+  );
+
+  assert.equal(adminProductCreateSchema.safeParse({ form }).success, false);
+
+  assert.equal(
+    adminProductUpdateSchema.safeParse({
+      form: { ...form, status: 'active' },
+      expectedRevision,
+    }).success,
+    false
+  );
+
+  assert.equal(
+    adminProductUpdateSchema.safeParse({
+      form: { ...form, sourceRequestId: 'a'.repeat(24) },
+      expectedRevision,
+    }).success,
+    false
+  );
+});

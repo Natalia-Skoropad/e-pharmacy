@@ -66,8 +66,16 @@ import {
 
 import {
   readManagedPhoto,
+  storeManagedPhoto,
   removePrivateProductPhoto,
 } from '../media/managed-photo.service';
+
+import {
+  publishProductPhoto,
+  reserveProductPhoto,
+  removeUnreferencedProductPhoto,
+  reconcilePrivateProductPhotos,
+} from '../media/product-photo-lifecycle';
 
 import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
 
@@ -1588,6 +1596,266 @@ test(
             await ProductDocumentFile.deleteOne({ _id: document.documentId });
 
             if (mediaId) await removePrivateProductPhoto(mediaId);
+          }
+        }
+      );
+
+      await context.test(
+        'Published products retain legacy fields and historical photos; failed publication stays private',
+        async () => {
+          const actor = String(adminUserId);
+
+          const png = await sharp({
+            create: { width: 4, height: 4, channels: 3, background: 'red' },
+          })
+            .png()
+            .toBuffer();
+
+          const dataUrl = `data:image/png;base64,${png.toString('base64')}`;
+
+          const image = {
+            name: 'Replacement.png',
+            type: 'image/png',
+            size: png.length,
+            dataUrl,
+          };
+
+          const ids: string[] = [];
+          const db = mongoose.connection.db;
+
+          assert.ok(db);
+
+          const publishedIds: string[] = [];
+          const testProductIds: Types.ObjectId[] = [];
+
+          const manifestCollection = db.collection<{
+            _id: string;
+            fileIds: Types.ObjectId[];
+          }>('productPhotoManifests');
+
+          const privateUpload = await storeManagedPhoto(dataUrl, true);
+          const privateId = privateUpload.url.split('/')[3];
+
+          ids.push(privateId);
+
+          try {
+            // Publication marker is transactional: an aborted write must not
+            // make the bytes accessible on the public path.
+            const session = await mongoose.startSession();
+
+            try {
+              await assert.rejects(
+                session.withTransaction(async () => {
+                  await publishProductPhoto(
+                    privateId,
+                    String(new Types.ObjectId()),
+                    session
+                  );
+
+                  throw new Error('abort publication');
+                }),
+                /abort publication/
+              );
+            } finally {
+              await session.endSession();
+            }
+
+            assert.equal(await readManagedPhoto(privateId, 'large'), null);
+            assert.ok(await readManagedPhoto(privateId, 'large', true));
+
+            // Interrupted GridFS stream: chunks without a files document are
+            // recoverable because the manifest precedes upload.
+            const orphanId = new Types.ObjectId().toHexString();
+
+            const fileIds = Array.from(
+              { length: 4 },
+              () => new Types.ObjectId()
+            );
+
+            ids.push(orphanId);
+
+            await reserveProductPhoto(orphanId, fileIds);
+
+            await db.collection('mediaPhotos.chunks').insertOne({
+              files_id: fileIds[0],
+              n: 0,
+              data: Buffer.from('partial'),
+            });
+
+            const preview = await reconcilePrivateProductPhotos(
+              false,
+              new Date(Date.now() + 60_000)
+            );
+
+            assert.ok(preview.eligible >= 1);
+            assert.equal(preview.removed, 0);
+            assert.ok(await manifestCollection.findOne({ _id: orphanId }));
+            assert.equal(await removeUnreferencedProductPhoto(orphanId), true);
+
+            assert.equal(
+              await db
+                .collection('mediaPhotos.chunks')
+                .countDocuments({ files_id: fileIds[0] }),
+              0
+            );
+
+            assert.equal(
+              await manifestCollection.findOne({ _id: orphanId }),
+              null
+            );
+
+            for (const status of ['active', 'blocked'] as const) {
+              const article = `PUBLISHED-${status.toUpperCase()}-${suffix.slice(-8)}`;
+
+              const product = await Product.create({
+                name: 'Старий товар',
+                article,
+                categoryId: medicineCategoryId,
+                status,
+                description: 'Старий опис',
+                brand: 'Legacy Brand',
+                price: 19,
+                rating: 4,
+                imageUrl: '/images/legacy.webp',
+              });
+
+              const id = String(product._id);
+
+              productIds.push(product._id);
+              testProductIds.push(product._id);
+
+              const form = {
+                name: product.name,
+                article,
+                categoryId: String(medicineCategoryId),
+                description: product.description,
+                brand: product.brand,
+                noteForAdmin: 'Edited note',
+              };
+
+              const revision = product.updatedAt.toISOString();
+
+              const edit = (
+                expectedRevision: string,
+                fields: Record<string, unknown> = {},
+                removePhoto = false
+              ) =>
+                adminProductUpdateSchema.parse({
+                  form: { ...form, ...fields },
+                  expectedRevision,
+                  removePhoto,
+                });
+
+              await assert.rejects(
+                updateAdminProduct(
+                  id,
+                  edit(revision, { name: 'Нова назва' }),
+                  actor
+                ),
+
+                (error: unknown) => (error as HttpError).status === 400
+              );
+
+              await assert.rejects(
+                updateAdminProduct(id, edit(revision, { brand: '' }), actor),
+                (error: unknown) => (error as HttpError).status === 400
+              );
+
+              await assert.rejects(
+                updateAdminProduct(id, edit(revision, {}, true), actor),
+                (error: unknown) => (error as HttpError).status === 400
+              );
+
+              await assert.rejects(
+                deleteAdminProduct(id, revision, actor),
+                (error: unknown) => (error as HttpError).status === 409
+              );
+
+              await updateAdminProduct(
+                id,
+                edit(revision, { productImage: image }),
+                actor
+              );
+
+              const first = await Product.findById(id).select(
+                '+productImage +noteForAdmin'
+              );
+
+              assert.ok(first?.productImage?.mediaId);
+
+              const firstId = first.productImage.mediaId;
+
+              ids.push(firstId);
+              publishedIds.push(firstId);
+              assert.equal(first.status, status);
+              assert.equal(first.name, product.name);
+              assert.equal(first.description, product.description);
+              assert.equal(first.price, 19);
+              assert.equal(first.rating, 4);
+              assert.equal(first.noteForAdmin, 'Edited note');
+              assert.equal(first.imageUrl, `/api/media/${firstId}/large`);
+              assert.ok(await readManagedPhoto(firstId, 'thumb'));
+              assert.ok(await downloadAdminProductPhoto(id, 'large'));
+
+              await assert.rejects(
+                updateAdminProduct(
+                  id,
+                  edit(revision, { productImage: image }),
+                  actor
+                ),
+
+                (error: unknown) => (error as HttpError).status === 409
+              );
+
+              assert.ok(await readManagedPhoto(firstId, 'large'));
+
+              assert.equal(
+                (await Product.findById(id))?.imageUrl,
+                first.imageUrl
+              );
+
+              await updateAdminProduct(
+                id,
+                edit(first.updatedAt.toISOString(), { productImage: image }),
+                actor
+              );
+
+              const second = await Product.findById(id).select('+productImage');
+
+              assert.ok(second?.productImage?.mediaId);
+
+              const secondId = second.productImage.mediaId;
+
+              ids.push(secondId);
+              publishedIds.push(secondId);
+              assert.notEqual(firstId, secondId);
+              assert.ok(await readManagedPhoto(firstId, 'large'));
+              assert.ok(await readManagedPhoto(secondId, 'large'));
+
+              assert.equal(
+                await removeUnreferencedProductPhoto(firstId),
+                false
+              );
+
+              assert.equal(
+                await AdminAuditLog.countDocuments({
+                  entityType: 'product',
+                  entityId: id,
+                  action: 'product.updated',
+                }),
+                2
+              );
+
+              await Product.deleteOne({ _id: id });
+            }
+          } finally {
+            // Test-owned published resources only; production cleanup never does this.
+            await Product.deleteMany({ _id: { $in: testProductIds } });
+
+            for (const id of publishedIds)
+              await manifestCollection.deleteOne({ _id: id });
+
+            for (const id of ids) await removePrivateProductPhoto(id);
           }
         }
       );

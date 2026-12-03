@@ -21,9 +21,41 @@ export const adminProductCreateSchema = z.strictObject({
 
 //===============================================================
 
+// The service compares these raw legacy text values against the persisted row.
+// Only an exact unchanged published value may bypass today's field validation.
+const updateForm = z
+  .strictObject({
+    ...adminProductDraftSchema.shape,
+    name: z.string(),
+    brand: z.string().optional(),
+    series: z.string().optional(),
+    manufacturer: z.string().optional(),
+    releaseForm: z.string().optional(),
+    activeIngredients: z.string().optional(),
+    activeIngredientCount: z.string().optional(),
+    description: z.string().optional(),
+    noteForAdmin: z.string().optional(),
+  })
+  .superRefine((form, context) => {
+    if (form.sourceRequestId || (form.categoryId && form.customCategory))
+      context.addIssue({
+        code: 'custom',
+        message: 'Invalid product provenance or category.',
+      });
+
+    if (form.productImage && !form.productImage.dataUrl?.startsWith('data:'))
+      context.addIssue({
+        code: 'custom',
+        path: ['productImage'],
+        message: 'Upload a product image or retain the saved image.',
+      });
+  });
+
+//===============================================================
+
 export const adminProductUpdateSchema = z
   .strictObject({
-    form: standaloneForm,
+    form: updateForm,
     expectedRevision: sharedExpectedRevisionSchema,
     removePhoto: z.boolean().default(false),
   })

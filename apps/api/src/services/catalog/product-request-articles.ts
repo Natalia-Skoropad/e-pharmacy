@@ -14,7 +14,8 @@ export async function getArticleConflict(
   article: string,
   excludeRequestId?: string,
   session?: ClientSession,
-  excludeProductId?: string
+  excludeProductId?: string,
+  allowOwnApprovedRequest = false
 ): Promise<string | null> {
   const normalizedArticle = article.trim().toUpperCase();
 
@@ -27,6 +28,14 @@ export async function getArticleConflict(
 
   if (excludeRequestId && Types.ObjectId.isValid(excludeRequestId)) {
     requestFilter._id = { $ne: new Types.ObjectId(excludeRequestId) };
+  }
+
+  // A published product and its own approved request are one historic relation.
+  // Do not exempt pending requests or any request linked to a different product.
+  if (excludeProductId && allowOwnApprovedRequest) {
+    requestFilter.$nor = [
+      { status: 'approved', productId: new Types.ObjectId(excludeProductId) },
+    ];
   }
 
   const productQuery = Product.exists({
@@ -65,13 +74,15 @@ export async function assertArticleAvailable(
   article: string,
   excludeRequestId?: string,
   session?: ClientSession,
-  excludeProductId?: string
+  excludeProductId?: string,
+  allowOwnApprovedRequest = false
 ): Promise<void> {
   const conflict = await getArticleConflict(
     article,
     excludeRequestId,
     session,
-    excludeProductId
+    excludeProductId,
+    allowOwnApprovedRequest
   );
 
   if (conflict) {

@@ -20,10 +20,17 @@ import { httpError } from '../../../utils/http/httpError';
 import { hasMongoDuplicateKeyCode } from '../../../utils/database/mongoError';
 import { decodeAndVerifyDocumentUpload } from '../../../utils/documents/documentUpload';
 
-import type { AdminProductDraftInput } from '../../../schemas/catalog/admin-product.schema';
+import {
+  adminProductDraftSchema,
+  type AdminProductDraftInput,
+} from '../../../schemas/catalog/admin-product.schema';
+
 import type { AdminProductUpdateInput } from '../../../schemas/catalog/admin-product-mutation.schema';
 
-import type { ProductStoredImage } from '../../../types/catalog/product';
+import type {
+  ProductEntity,
+  ProductStoredImage,
+} from '../../../types/catalog/product';
 
 import { assertArticleAvailable } from '../../catalog/product-request-articles';
 import { lockProductArticles } from '../../catalog/product-article-lock';
@@ -32,8 +39,11 @@ import {
   storeManagedPhoto,
   readManagedPhoto,
   removePrivateProductPhoto,
+  isManagedPhotoUrl,
   type ManagedPhotoSize,
 } from '../../media/managed-photo.service';
+
+import { publishProductPhoto } from '../../media/product-photo-lifecycle';
 
 import {
   resolveAdminProductDocuments,
@@ -91,10 +101,11 @@ async function transaction(
 
 //===================================================================
 
-async function editableDraft(
+async function editableProduct(
   id: string,
   revision: string,
-  session: ClientSession
+  session: ClientSession,
+  draftOnly = false
 ) {
   const product = await Product.findById(id)
     .select(internalFields)
@@ -103,8 +114,14 @@ async function editableDraft(
   if (!product)
     throw httpError(HTTP_STATUS.NOT_FOUND, 'Product was not found.');
 
-  if (product.status !== 'new' || product.sourceRequestId)
-    conflict('Only standalone New products can be modified by this operation.');
+  if (draftOnly && (product.status !== 'new' || product.sourceRequestId))
+    conflict('Only standalone New products can be deleted by this operation.');
+
+  if (product.status === 'new' && product.sourceRequestId)
+    conflict('Source-linked drafts are not editable until Stage 15.7.');
+
+  if (!['new', 'active', 'blocked'].includes(product.status))
+    conflict('Unknown product status.');
 
   if (product.updatedAt.toISOString() !== revision)
     conflict('The product has changed. Refresh and try again.');
@@ -143,7 +160,8 @@ async function categoryReference(
 
 async function formFields(
   form: AdminProductDraftInput,
-  session: ClientSession
+  session: ClientSession,
+  previous?: ProductEntity
 ) {
   if (form.sourceRequestId)
     conflict('Creation from a request is not available yet.');
@@ -151,7 +169,14 @@ async function formFields(
   return {
     name: form.name,
     article: form.article,
-    categoryId: await categoryReference(form.categoryId, session),
+
+    categoryId:
+      previous?.status !== 'new' &&
+      previous?.categoryId &&
+      String(previous.categoryId) === form.categoryId
+        ? previous.categoryId
+        : await categoryReference(form.categoryId, session),
+
     customCategory: form.customCategory,
     brand: form.brand,
     series: form.series,
@@ -162,6 +187,114 @@ async function formFields(
     description: form.description,
     noteForAdmin: form.noteForAdmin,
   };
+}
+
+//===================================================================
+
+function validatedUpdateForm(
+  form: AdminProductUpdateInput['form'],
+  product: ProductEntity
+): AdminProductDraftInput {
+  if (product.status === 'new') {
+    const result = adminProductDraftSchema.safeParse(form);
+
+    if (!result.success)
+      throw httpError(HTTP_STATUS.BAD_REQUEST, 'Invalid product draft fields.');
+
+    return result.data;
+  }
+
+  // Preserve unchanged legacy values, but validate every changed value with
+  // the same field schemas used by New products and Product requests.
+  const validate = <T>(
+    value: unknown,
+    previous: T,
+
+    schema: {
+      safeParse: (
+        input: unknown
+      ) => { success: true; data: T } | { success: false };
+    }
+  ): T => {
+    if (value === previous) return previous;
+
+    const result = schema.safeParse(value);
+
+    if (!result.success)
+      throw httpError(
+        HTTP_STATUS.BAD_REQUEST,
+        'Invalid changed product field.'
+      );
+
+    return result.data;
+  };
+
+  const shape = adminProductDraftSchema.shape;
+
+  const result = {
+    ...form,
+
+    name: validate(form.name, product.name, shape.name),
+    brand: validate(form.brand, product.brand, shape.brand),
+    series: validate(form.series, product.series, shape.series),
+
+    manufacturer: validate(
+      form.manufacturer,
+      product.manufacturer,
+      shape.manufacturer
+    ),
+
+    releaseForm: validate(
+      form.releaseForm,
+      product.releaseForm,
+      shape.releaseForm
+    ),
+
+    activeIngredients: validate(
+      form.activeIngredients,
+      product.activeIngredients,
+      shape.activeIngredients
+    ),
+
+    activeIngredientCount: validate(
+      form.activeIngredientCount,
+      product.activeIngredientCount,
+      shape.activeIngredientCount
+    ),
+
+    description: validate(
+      form.description,
+      product.description,
+      shape.description
+    ),
+
+    noteForAdmin: validate(
+      form.noteForAdmin,
+      product.noteForAdmin,
+      shape.noteForAdmin
+    ),
+  };
+
+  if (!result.article || !result.categoryId || result.customCategory)
+    throw httpError(
+      HTTP_STATUS.BAD_REQUEST,
+      'Published products require an article and catalog category.'
+    );
+
+  for (const field of [
+    'brand',
+    'series',
+    'manufacturer',
+    'description',
+  ] as const) {
+    if (product[field]?.trim() && !result[field]?.trim())
+      throw httpError(
+        HTTP_STATUS.BAD_REQUEST,
+        'Cannot remove saved required product data.'
+      );
+  }
+
+  return result;
 }
 
 //===================================================================
@@ -278,35 +411,68 @@ export async function updateAdminProduct(
 
   try {
     await transaction(async (session) => {
-      const product = await editableDraft(id, input.expectedRevision, session);
+      const product = await editableProduct(
+        id,
+        input.expectedRevision,
+        session
+      );
+
+      const published = product.status !== 'new';
+      const form = validatedUpdateForm(input.form, product);
       const before = productAuditSnapshot(product);
 
       oldMediaId = product.productImage?.mediaId;
 
-      await lockProductArticles(session, [product.article, input.form.article]);
+      await lockProductArticles(session, [product.article, form.article]);
 
-      if (input.form.article)
+      // Approved legacy requests may share the current article. Only a changed
+      // article is a new reservation; all other request conflicts remain checked.
+      if (form.article && (form.article !== product.article || !published))
         await assertArticleAvailable(
-          input.form.article,
+          form.article,
           undefined,
           session,
-          id
+          id,
+          published
         );
 
-      const fields = await formFields(input.form, session);
+      const fields = await formFields(form, session, product);
 
       const files =
-        input.form.additionalFiles === undefined
+        form.additionalFiles === undefined
           ? (product.additionalFiles ?? [])
           : await resolveAdminProductDocuments(
               new Types.ObjectId(id),
               actor,
-              input.form.additionalFiles,
+              form.additionalFiles,
               session
             );
 
+      if (
+        published &&
+        input.removePhoto &&
+        (product.productImage || product.imageUrl)
+      )
+        throw httpError(
+          HTTP_STATUS.BAD_REQUEST,
+          'Replace the published photo instead of removing it.'
+        );
+
+      if (published && product.additionalFiles?.length && !files.length)
+        throw httpError(
+          HTTP_STATUS.BAD_REQUEST,
+          'Keep at least one saved product document.'
+        );
+
+      if (published && photo)
+        await publishProductPhoto(photo.mediaId, id, session);
+
       product.set({
         ...fields,
+
+        ...(published && photo
+          ? { imageUrl: `/api/media/${photo.mediaId}/large` }
+          : {}),
 
         productImage: input.removePhoto
           ? undefined
@@ -325,7 +491,11 @@ export async function updateAdminProduct(
         Math.max(Date.now(), product.updatedAt.getTime() + 1)
       );
 
-      await product.save({ session, timestamps: false });
+      await product.save({
+        session,
+        timestamps: false,
+        validateModifiedOnly: published,
+      });
 
       await reconcileAdminProductDocuments(
         new Types.ObjectId(id),
@@ -366,7 +536,7 @@ export async function deleteAdminProduct(
   let mediaId: string | undefined;
 
   await transaction(async (session) => {
-    const product = await editableDraft(id, revision, session);
+    const product = await editableProduct(id, revision, session, true);
 
     await lockProductArticles(session, [product.article]);
 
@@ -418,7 +588,12 @@ export async function downloadAdminProductPhoto(
 
   const bytes = product?.productImage?.mediaId
     ? await readManagedPhoto(product.productImage.mediaId, size, true)
-    : null;
+    : product &&
+        product.status !== 'new' &&
+        product.imageUrl &&
+        isManagedPhotoUrl(product.imageUrl)
+      ? await readManagedPhoto(product.imageUrl.split('/')[3], size)
+      : null;
 
   if (!bytes)
     throw httpError(HTTP_STATUS.NOT_FOUND, 'Product photo was not found.');

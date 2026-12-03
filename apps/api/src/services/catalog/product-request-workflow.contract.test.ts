@@ -252,19 +252,29 @@ test('standalone Product mutations preserve transactions, private media and arti
   const read = (relative: string) =>
     readFile(resolve(process.cwd(), relative), 'utf8');
 
-  const [mutation, documents, media, requests, approval] = await Promise.all([
+  const [
+    mutation,
+    documents,
+    media,
+    requests,
+    approval,
+    lifecycle,
+    maintenance,
+  ] = await Promise.all([
     read('src/services/admin/catalog/admin-product-mutation.service.ts'),
     read('src/services/admin/catalog/admin-product-documents.ts'),
     read('src/services/media/managed-photo.service.ts'),
     read('src/services/catalog/product-request-management.service.ts'),
     read('src/services/catalog/product-request-moderation.service.ts'),
+    read('src/services/media/product-photo-lifecycle.ts'),
+    read('src/scripts/maintenance/reconcile-product-photos.ts'),
   ]);
 
   assert.match(mutation, /session\.withTransaction/);
 
   assert.match(
     mutation,
-    /product\.status !== 'new' \|\| product\.sourceRequestId/
+    /draftOnly\s*&&\s*\(\s*product\.status\s*!==\s*'new'\s*\|\|\s*product\.sourceRequestId\s*\)/
   );
 
   assert.match(mutation, /product\.updatedAt\.toISOString\(\) !== revision/);
@@ -277,14 +287,35 @@ test('standalone Product mutations preserve transactions, private media and arti
 
   assert.match(
     documents,
-    /uploadedByUserId: actor, productId: \{ \$exists: false \}/
+    /uploadedByUserId:\s*actor,\s*productId:\s*\{\s*\$exists:\s*false\s*\}/
   );
+
+  assert.match(
+    mutation,
+    /await publishProductPhoto\(photo\.mediaId,\s*id,\s*session\)/
+  );
+
+  assert.match(mutation, /await product\.save\(\{[^}]*session/);
+  assert.match(mutation, /validateModifiedOnly:\s*published/);
+  assert.match(media, /await reserveProductPhoto\(id,\s*reservedIds\)/);
+  assert.match(media, /openUploadStreamWithId/);
+  assert.match(media, /await isPublishedProductPhoto\(id\)/);
+  assert.match(lifecycle, /publishedAt:\s*new Date\(\)/);
+
+  assert.match(
+    lifecycle,
+    /await isPublishedProductPhoto\(id\)\s*\|\|\s*await hasProductReference\(id\)/
+  );
+
+  assert.match(lifecycle, /mediaPhotos\.chunks/);
+  assert.match(maintenance, /--maintenance-approved/);
+  assert.match(maintenance, /--production-approved/);
 
   assert.match(documents, /decodeAndVerifyDocumentUpload/);
   assert.match(requests, /lockProductArticles\(session, \[input\.article\]\)/);
 
   assert.match(
     approval,
-    /Product\.findOne\(\{ _id: input\.productId, status: 'active' \}\)/
+    /Product\.findOne\(\{\s*_id:\s*input\.productId,\s*status:\s*'active',?\s*\}\)/
   );
 });
