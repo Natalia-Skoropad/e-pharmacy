@@ -289,3 +289,58 @@ export function isManagedPhotoUrl(url: string): boolean {
 export async function removePrivateProductPhoto(id: string): Promise<void> {
   await removeUnreferencedProductPhoto(id);
 }
+
+//===================================================================
+
+// New draft IDs have never been public. Copy the trusted private master to a
+// fresh immutable ID instead of making any previously known draft URL public.
+export async function copyPrivateProductPhoto(
+  id: string,
+  mimeType: string,
+  expectedSize: number
+): Promise<string> {
+  if (
+    !MEDIA_ID.test(id) ||
+    !['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)
+  )
+    throw httpError(HTTP_STATUS.BAD_REQUEST, 'Invalid saved product photo.');
+
+  const mediaBucket = bucket();
+
+  const [master] = await mediaBucket
+    .find({
+      filename: mediaName(id, 'master'),
+      'metadata.photoId': id,
+      'metadata.privateProductPhoto': true,
+      'metadata.contentType': mimeType,
+    })
+    .limit(1)
+    .toArray();
+  if (
+    !master ||
+    master.length < 1 ||
+    master.length > MAX_UPLOAD_BYTES ||
+    master.length !== expectedSize
+  )
+    throw httpError(HTTP_STATUS.BAD_REQUEST, 'Saved product photo is missing.');
+
+  const pieces: Buffer[] = [];
+
+  for await (const chunk of mediaBucket.openDownloadStream(master._id))
+    pieces.push(Buffer.from(chunk));
+
+  const bytes = Buffer.concat(pieces);
+
+  if (bytes.length !== master.length)
+    throw httpError(
+      HTTP_STATUS.BAD_REQUEST,
+      'Saved product photo is incomplete.'
+    );
+
+  const copy = await storeManagedPhoto(
+    `data:${mimeType};base64,${bytes.toString('base64')}`,
+    true
+  );
+
+  return copy.url.split('/')[3];
+}

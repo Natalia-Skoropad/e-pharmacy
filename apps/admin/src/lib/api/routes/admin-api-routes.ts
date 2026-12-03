@@ -10,6 +10,10 @@ export const adminApiRoutes = {
     options: '/api/admin/products/options',
     statistics: '/api/admin/products/statistics',
     details: (id: string) => `/api/admin/products/${encodeURIComponent(id)}`,
+
+    status: (id: string) =>
+      `/api/admin/products/${encodeURIComponent(id)}/status`,
+
     uploadDocument: '/api/admin/products/documents',
 
     document: (id: string, documentId: string) =>

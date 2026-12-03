@@ -42,6 +42,8 @@ export type ProductEntity = {
   productImage?: ProductStoredImage;
   additionalFiles?: ProductStoredDocument[];
   status: ProductStatus;
+  inventoryRevision?: number;
+  reactivatedAt?: Date;
   price?: number;
   imageUrl?: string;
   manufacturer?: string;

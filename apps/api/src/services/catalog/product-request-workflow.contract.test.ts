@@ -319,3 +319,76 @@ test('standalone Product mutations preserve transactions, private media and arti
     /Product\.findOne\(\{\s*_id:\s*input\.productId,\s*status:\s*'active',?\s*\}\)/
   );
 });
+
+//===================================================================
+
+test('Product lifecycle shares a transaction write lock with every stock-increasing production path', async () => {
+  const read = (path: string) => readFile(resolve(process.cwd(), path), 'utf8');
+
+  const [status, lock, stock, owner, management, history, approval] =
+    await Promise.all([
+      read('src/services/admin/catalog/admin-product-status.service.ts'),
+      read('src/services/catalog/product-inventory-lock.ts'),
+      read('src/services/inventory/stock.service.ts'),
+      read('src/services/catalog/owner-product-catalog.service.ts'),
+      read('src/services/catalog/product-management.service.ts'),
+      read('src/services/inventory/stock-movement-read.service.ts'),
+      read('src/services/catalog/product-request-moderation.service.ts'),
+    ]);
+
+  assert.match(
+    status,
+    /session\.withTransaction[\s\S]*?Product\.updateOne[\s\S]*?inventoryRevision:\s*1[\s\S]*?await assertNoStockOrOpenOrders/
+  );
+
+  assert.match(
+    status,
+    /'totalQuantity', 'reservedQuantity', 'availableQuantity'/
+  );
+
+  assert.match(status, /status:\s*\{\s*\$in:\s*\['new', 'in_progress'\]\s*\}/);
+  assert.match(status, /publishProductPhoto\(newMediaId, id, session\)/);
+  assert.match(status, /PRODUCT_STATUS_CHANGED/);
+  assert.match(status, /Source-linked activation is reserved/);
+
+  assert.match(
+    status,
+    /totalQuantity:\s*0,\s*availableQuantity:\s*0,\s*reservedQuantity:\s*0/
+  );
+
+  assert.match(lock, /session\.inTransaction\(\)/);
+  assert.match(lock, /inventoryRevision:\s*1/);
+
+  assert.match(
+    stock,
+    /reserveOfferStock[\s\S]*?await lockActiveProduct\(target\.productId, session\)[\s\S]*?ProductOffer\.findOneAndUpdate/
+  );
+
+  assert.match(stock, /restoreCommittedStock[\s\S]*?await lockActiveProduct/);
+  assert.match(stock, /if \(stockDelta > 0\) await lockActiveProduct/);
+
+  assert.match(
+    owner,
+    /await lockPublishedProduct\(product\._id, session, product\.status\)[\s\S]*?ProductOffer\.updateOne/
+  );
+
+  assert.match(
+    owner,
+    /await lockActiveProduct\(product\._id, session\)[\s\S]*?OwnerProductSelection\.updateOne/
+  );
+
+  assert.match(
+    management,
+    /await lockActiveProduct\(product\._id, session\)[\s\S]*?ProductOffer\.create/
+  );
+
+  assert.match(
+    history,
+    /await lockActiveProduct[\s\S]*?await backfillLegacyStockHistory/
+  );
+
+  assert.match(
+    approval,
+    /await lockActiveProduct\(linkedProduct\._id, session\)/
+  );
+});

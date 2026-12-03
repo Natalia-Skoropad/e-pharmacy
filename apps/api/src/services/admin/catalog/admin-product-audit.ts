@@ -87,6 +87,7 @@ export async function auditProductMutation(input: {
   after: AdminAuditSnapshot;
   session: ClientSession;
   requestId?: string;
+  reason?: string;
 }): Promise<void> {
   const changedFields = productChangedFields(input.before, input.after);
 

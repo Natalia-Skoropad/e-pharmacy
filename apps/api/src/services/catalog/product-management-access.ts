@@ -2,15 +2,14 @@ import { PHARMACY_STATUSES, USER_ROLES } from '../../constants/auth/auth';
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 import { PRODUCT_MANAGEMENT_ERROR_CODES } from '../../constants/catalog/product-management';
 
+import type { ManagedProductsQuery } from '../../schemas/catalog/product.schema';
+import type { UserRole } from '../../types/accounts/user';
+import { httpError } from '../../utils/http/httpError';
+
 import {
   requirePharmacyCapability,
   isPharmacyMembershipMissing,
 } from '../pharmacies/pharmacy-membership.service';
-
-import type { ManagedProductsQuery } from '../../schemas/catalog/product.schema';
-import type { UserRole } from '../../types/accounts/user';
-
-import { httpError } from '../../utils/http/httpError';
 
 import type { ProductOfferVisibility } from './product-projections';
 

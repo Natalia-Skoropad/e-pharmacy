@@ -45,6 +45,7 @@ export const ADMIN_AUDIT_ACTIONS = {
   PRODUCT_REQUEST_STATUS_CHANGED: 'productRequest.status.changed',
   PRODUCT_CREATED: 'product.created',
   PRODUCT_UPDATED: 'product.updated',
+  PRODUCT_STATUS_CHANGED: 'product.status.changed',
   PRODUCT_DELETED: 'product.deleted',
   PRODUCT_REQUEST_CREATED: 'productRequest.created',
   PRODUCT_REQUEST_UPDATED: 'productRequest.updated',

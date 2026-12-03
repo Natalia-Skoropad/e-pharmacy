@@ -1637,5 +1637,13 @@
     "methods": {
       "GET": "private"
     }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/products/[productId]/status",
+    "backend": "/admin/products/:productId/status",
+    "methods": {
+      "PATCH": "private"
+    }
   }
 ]

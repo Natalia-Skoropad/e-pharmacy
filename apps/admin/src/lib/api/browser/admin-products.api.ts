@@ -9,11 +9,15 @@ import {
   parseAdminProductOptionsResponse,
   parseAdminProductStatistics,
   parseAdminProductDetail,
+  parseAdminProductStatusResponse,
   parseApiResponseData,
   parseProductCategoryReferencesResponse,
 } from '@e-pharmacy/api-client/response';
 
-import type { AdminProductQuery } from '@e-pharmacy/types/products';
+import type {
+  AdminProductQuery,
+  AdminProductStatusPayload,
+} from '@e-pharmacy/types/products';
 
 import { adminApiRoutes } from '@/lib/api/routes/admin-api-routes';
 
@@ -98,5 +102,26 @@ export async function getAdminProductDetail(id: string, options?: ReadOptions) {
     }),
 
     parseAdminProductDetail
+  );
+}
+
+//===================================================================
+
+export async function updateAdminProductStatus(
+  id: string,
+  payload: AdminProductStatusPayload,
+  options?: ReadOptions
+) {
+  const path = adminApiRoutes.products.status(id);
+
+  return parseApiResponseData(
+    await localApiRequest(path, {
+      method: 'PATCH',
+      body: payload,
+      signal: options?.signal,
+    }),
+
+    parseAdminProductStatusResponse,
+    { url: path, method: 'PATCH' }
   );
 }

@@ -11,6 +11,7 @@ import {
   parseAdminProductListResponse,
   parseAdminProductDetail,
   parseAdminProductStatistics,
+  parseAdminProductStatusResponse,
 } from './admin-product-read-parsers';
 
 import {
@@ -1396,5 +1397,32 @@ test('Admin Product reads reject inconsistent lifecycle metrics and strip raw do
 
   assert.throws(() =>
     parseAdminProductStatistics({ total: 4, new: 1, active: 2, blocked: 0 })
+  );
+});
+
+//===================================================================
+
+test('Product status mutation response rejects unknown status and malformed revision', () => {
+  const data = {
+    id: 'a'.repeat(24),
+    status: 'active',
+    updatedAt: '2026-12-01T12:00:00.000Z',
+  };
+
+  assert.deepEqual(
+    parseAdminProductStatusResponse({ ...data, extra: 'private' }),
+    data
+  );
+
+  assert.throws(() =>
+    parseAdminProductStatusResponse({ ...data, status: 'new' })
+  );
+
+  assert.throws(() =>
+    parseAdminProductStatusResponse({ ...data, updatedAt: 'yesterday' })
+  );
+
+  assert.throws(() =>
+    parseAdminProductStatusResponse({ ...data, id: 'invalid' })
   );
 });

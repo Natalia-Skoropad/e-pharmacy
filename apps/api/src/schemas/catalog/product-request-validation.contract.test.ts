@@ -22,6 +22,7 @@ import {
   adminProductCreateSchema,
   adminProductUpdateSchema,
   adminProductDeleteQuerySchema,
+  adminProductStatusSchema,
 } from './admin-product-mutation.schema';
 
 import {
@@ -880,4 +881,40 @@ test('Product update admits unchanged legacy text for service validation only', 
     }).success,
     false
   );
+});
+
+//===============================================================
+
+test('Product lifecycle accepts only explicit actions and saved revision; deactivation needs a reason', () => {
+  const expectedRevision = '2026-12-01T12:00:00.000Z';
+
+  assert.ok(
+    adminProductStatusSchema.safeParse({ action: 'activate', expectedRevision })
+      .success
+  );
+
+  assert.ok(
+    adminProductStatusSchema.safeParse({
+      action: 'reactivate',
+      expectedRevision,
+    }).success
+  );
+
+  assert.ok(
+    adminProductStatusSchema.safeParse({
+      action: 'deactivate',
+      expectedRevision,
+      reason: 'Sold out',
+    }).success
+  );
+
+  for (const payload of [
+    { action: 'deactivate', expectedRevision },
+    { action: 'deactivate', expectedRevision, reason: ' ' },
+    { action: 'activate', expectedRevision: 'invalid' },
+    { action: 'block', expectedRevision, reason: 'Bypass' },
+    { action: 'activate', expectedRevision, status: 'active' },
+    { action: 'activate', expectedRevision, sourceRequestId: 'a'.repeat(24) },
+  ])
+    assert.equal(adminProductStatusSchema.safeParse(payload).success, false);
 });

@@ -94,7 +94,7 @@ test('Admin Products read endpoints are permissioned and validate inputs before 
 
   assert.doesNotMatch(
     source,
-    /\.(?:post|patch|put|delete)\(\s*['"]\/products\/:productId\/status['"]/
+    /\.(?:post|put|delete)\(\s*['"]\/products\/:productId\/status['"]/
   );
 });
 
@@ -151,9 +151,15 @@ test('Admin Products standalone mutations require exact operation rights and pri
     'utf8'
   );
 
+  assert.match(
+    source,
+    /adminRoutes\.patch\(\s*['"]\/products\/:productId\/status['"][\s\S]*?body:\s*adminProductStatusSchema[\s\S]*?ctrlWrapper\(changeProductStatus\)/
+  );
+
   for (const [method, route, operation] of [
     ['post', '/products', 'canCreate'],
     ['patch', '/products/:productId', 'canEdit'],
+    ['patch', '/products/:productId/status', 'canEdit'],
     ['delete', '/products/:productId', 'canDelete'],
     ['get', '/products/:productId/documents/:documentId', 'canView'],
     ['get', '/products/:productId/photo/:size', 'canView'],

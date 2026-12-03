@@ -42,6 +42,7 @@ import type {
 } from './product-request-projection';
 
 import { lockProductArticles } from './product-article-lock';
+import { lockActiveProduct } from './product-inventory-lock';
 
 //===============================================================
 
@@ -149,6 +150,8 @@ async function resolveApprovedProduct(
       );
     }
 
+    await lockActiveProduct(linkedProduct._id, session);
+
     await assertApprovalCategoryMatchesRequest(
       request,
       linkedProduct.categoryId,
@@ -171,6 +174,8 @@ async function resolveApprovedProduct(
     .lean<ProductRequestProductDocument | null>();
 
   if (existingProduct?.categoryId) {
+    await lockActiveProduct(existingProduct._id, session);
+
     await assertApprovalCategoryMatchesRequest(
       request,
       existingProduct.categoryId,

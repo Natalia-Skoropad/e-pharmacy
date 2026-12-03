@@ -29,6 +29,11 @@ import { isDuplicateProductOfferError } from '../../utils/database/mongoError';
 
 import { getProductsByScope, getProductDetailsByScope } from './product-shared';
 
+import {
+  lockActiveProduct,
+  lockPublishedProduct,
+} from './product-inventory-lock';
+
 import type { ProductManagementActor } from './product-management-access';
 
 import {
@@ -304,11 +309,24 @@ export async function addProductToMyPharmacyService(
     );
   }
 
-  const initialQuantity = createInitialOfferStockQuantity(product._id);
   const session = await mongoose.startSession();
 
   try {
     await session.withTransaction(async () => {
+      await lockActiveProduct(product._id, session);
+
+      const current = await Product.findById(product._id)
+        .select('+reactivatedAt price')
+        .session(session)
+        .lean();
+
+      if (!current)
+        throw httpError(HTTP_STATUS.NOT_FOUND, API_MESSAGES.PRODUCT_NOT_FOUND);
+
+      const initialQuantity = current.reactivatedAt
+        ? 0
+        : createInitialOfferStockQuantity(product._id);
+
       const existingOffer = await ProductOffer.exists({
         productId: product._id,
         pharmacyId: pharmacy._id,
@@ -329,7 +347,7 @@ export async function addProductToMyPharmacyService(
           {
             productId: product._id,
             pharmacyId: pharmacy._id,
-            price: product.price ?? 0,
+            price: current.price ?? 0,
             totalQuantity: initialQuantity,
             availableQuantity: initialQuantity,
             reservedQuantity: 0,
@@ -338,19 +356,20 @@ export async function addProductToMyPharmacyService(
         { session }
       );
 
-      await recordInitialStockArrival(
-        {
-          _id: offer._id as Types.ObjectId,
-          productId: offer.productId as unknown as Types.ObjectId,
-          pharmacyId: offer.pharmacyId as unknown as Types.ObjectId,
-          price: offer.price,
-          totalQuantity: offer.totalQuantity,
-          availableQuantity: offer.availableQuantity,
-          reservedQuantity: offer.reservedQuantity,
-        },
-        'Initial stock quantity added when the product was added to the pharmacy.',
-        session
-      );
+      if (initialQuantity > 0)
+        await recordInitialStockArrival(
+          {
+            _id: offer._id as Types.ObjectId,
+            productId: offer.productId as unknown as Types.ObjectId,
+            pharmacyId: offer.pharmacyId as unknown as Types.ObjectId,
+            price: offer.price,
+            totalQuantity: offer.totalQuantity,
+            availableQuantity: offer.availableQuantity,
+            reservedQuantity: offer.reservedQuantity,
+          },
+          'Initial stock quantity added when the product was added to the pharmacy.',
+          session
+        );
     });
   } catch (error) {
     if (isDuplicateProductOfferError(error)) {
@@ -403,6 +422,8 @@ async function removeOwnerProductSelectionService(
 
   try {
     await session.withTransaction(async () => {
+      await lockPublishedProduct(product._id, session);
+
       const offers = await ProductOffer.find({
         productId: product._id,
         pharmacyId: { $in: pharmacyIds },
@@ -524,6 +545,8 @@ export async function removeProductFromMyPharmacyService(
 
   try {
     await session.withTransaction(async () => {
+      await lockPublishedProduct(product._id, session);
+
       const offer = await ProductOffer.findOne({
         productId: product._id,
         pharmacyId: pharmacy._id,

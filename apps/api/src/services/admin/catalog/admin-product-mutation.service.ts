@@ -300,11 +300,9 @@ function validatedUpdateForm(
 //===================================================================
 
 async function preparePhoto(
-  form: AdminProductDraftInput
+  image: AdminProductDraftInput['productImage']
 ): Promise<ProductStoredImage | undefined> {
-  if (!form.productImage) return undefined;
-
-  const image = form.productImage;
+  if (!image) return undefined;
 
   if (!image.dataUrl)
     throw httpError(HTTP_STATUS.BAD_REQUEST, 'Image content is missing.');
@@ -343,7 +341,7 @@ export async function createAdminProduct(
   requestId?: string
 ) {
   const id = new Types.ObjectId();
-  const photo = await preparePhoto(form);
+  const photo = await preparePhoto(form.productImage);
 
   try {
     await transaction(async (session) => {
@@ -405,7 +403,7 @@ export async function updateAdminProduct(
   actor: string,
   requestId?: string
 ) {
-  const photo = await preparePhoto(input.form);
+  const photo = await preparePhoto(input.form.productImage);
 
   let oldMediaId: string | undefined;
 

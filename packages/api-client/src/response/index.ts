@@ -105,4 +105,5 @@ export {
   parseAdminProductOptionsResponse,
   parseAdminProductStatistics,
   parseAdminProductDetail,
+  parseAdminProductStatusResponse,
 } from './admin-product-read-parsers';

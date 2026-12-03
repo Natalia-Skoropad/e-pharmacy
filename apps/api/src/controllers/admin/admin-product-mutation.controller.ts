@@ -7,6 +7,7 @@ import { sendSuccessResponse } from '../../utils/http/apiResponse';
 import type {
   AdminProductCreateInput,
   AdminProductUpdateInput,
+  AdminProductStatusInput,
 } from '../../schemas/catalog/admin-product-mutation.schema';
 
 import type { ProductRequestDocumentUploadInput } from '../../schemas/catalog/product-request-document.schema';
@@ -28,6 +29,7 @@ import {
   downloadAdminProductDocument,
 } from '../../services/admin/catalog/admin-product-documents';
 
+import { changeAdminProductStatus } from '../../services/admin/catalog/admin-product-status.service';
 import type { ManagedPhotoSize } from '../../services/media/managed-photo.service';
 
 import { documentAttachmentDisposition } from '../shared/document-attachment';
@@ -149,4 +151,21 @@ export async function downloadProductPhoto(
   res.setHeader('Content-Disposition', 'inline');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.status(HTTP_STATUS.OK).send(bytes);
+}
+
+//===============================================================
+
+export async function changeProductStatus(
+  req: Request,
+  res: ValidatedResponse<AdminProductStatusInput, { productId: string }>
+) {
+  const data = await changeAdminProductStatus(
+    res.locals.validated.params.productId,
+    res.locals.validated.body,
+    actor(req),
+    res.locals.requestId
+  );
+
+  res.setHeader('Cache-Control', 'no-store');
+  sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
 }

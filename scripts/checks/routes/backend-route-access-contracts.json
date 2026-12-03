@@ -603,5 +603,11 @@
     "methods": {
       "GET": "private"
     }
+  },
+  {
+    "backend": "/admin/products/:productId/status",
+    "methods": {
+      "PATCH": "private"
+    }
   }
 ]

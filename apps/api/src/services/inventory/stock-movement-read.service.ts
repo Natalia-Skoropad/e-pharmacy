@@ -19,6 +19,8 @@ import {
 import type { OrderStatus } from '../../types/orders/order';
 import { httpError } from '../../utils/http/httpError';
 
+import { lockActiveProduct } from '../catalog/product-inventory-lock';
+
 import { getMovementValueQuantity } from './stock-movement-balance';
 import { backfillLegacyStockHistory } from './stock-movement-legacy.service';
 import { reconcileOfferReservationBalance } from './stock-movement-reconcile.service';
@@ -74,6 +76,9 @@ export async function getProductStockMovementsService(
           'This product is not added to your pharmacy.'
         );
       }
+
+      if (!(await lockActiveProduct(offer.productId, session, false)))
+        return offer;
 
       const offerWithHistory = await backfillLegacyStockHistory(offer, session);
 

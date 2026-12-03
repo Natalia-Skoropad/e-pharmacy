@@ -176,6 +176,10 @@ const productSchema = new Schema<ProductEntity>(
       index: true,
     },
 
+    // Private coordination marker, not an editor revision or business timestamp.
+    inventoryRevision: { type: Number, select: false },
+    reactivatedAt: { type: Date, select: false },
+
     categoryId: {
       type: Schema.Types.ObjectId,
       ref: 'ProductCategory',

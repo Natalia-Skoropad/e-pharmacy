@@ -2,7 +2,14 @@ import mongoose, { Types } from 'mongoose';
 
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 import { STOCK_CHANGED_ERROR_CODE } from '../../constants/inventory/stock';
+
 import { ProductOffer } from '../../models/inventory/productOffer.model';
+import { httpError } from '../../utils/http/httpError';
+
+import {
+  lockActiveProduct,
+  withProductInventoryTransaction,
+} from '../catalog/product-inventory-lock';
 
 import { recordStockMovement } from './stock-movement-write.service';
 
@@ -10,8 +17,6 @@ import type {
   StockMovementContext,
   StockOfferSnapshot,
 } from './stock-movement-types';
-
-import { httpError } from '../../utils/http/httpError';
 
 //===============================================================
 
@@ -62,6 +67,21 @@ export async function reserveOfferStock(
   context?: StockMovementContext
 ): Promise<void> {
   assertPositiveQuantity(quantity);
+
+  if (!session)
+    return withProductInventoryTransaction(undefined, (ownedSession) =>
+      reserveOfferStock(productOfferId, quantity, ownedSession, context)
+    );
+
+  const target = await ProductOffer.findById(productOfferId)
+    .select('productId')
+    .session(session)
+    .lean<Pick<StockOfferSnapshot, 'productId'> | null>();
+
+  if (!target)
+    throw httpError(HTTP_STATUS.NOT_FOUND, 'Product offer was not found.');
+
+  await lockActiveProduct(target.productId, session);
 
   const offer = await ProductOffer.findOneAndUpdate(
     { _id: productOfferId, availableQuantity: { $gte: quantity } },
@@ -193,6 +213,16 @@ export async function restoreCommittedStock(
 ): Promise<void> {
   assertPositiveQuantity(quantity);
 
+  const target = await ProductOffer.findById(productOfferId)
+    .select('productId')
+    .session(session)
+    .lean<Pick<StockOfferSnapshot, 'productId'> | null>();
+
+  if (!target)
+    throw httpError(HTTP_STATUS.NOT_FOUND, 'Product offer was not found.');
+
+  await lockActiveProduct(target.productId, session);
+
   const offer = await ProductOffer.findOneAndUpdate(
     { _id: productOfferId },
     { $inc: { totalQuantity: quantity, availableQuantity: quantity } },
@@ -233,6 +263,16 @@ export async function setPharmacyOfferStock(
     );
   }
 
+  if (!session)
+    return withProductInventoryTransaction(undefined, (ownedSession) =>
+      setPharmacyOfferStock(
+        productOfferId,
+        nextTotalQuantity,
+        ownedSession,
+        context
+      )
+    );
+
   const currentOffer = await ProductOffer.findById(productOfferId)
     .session(session ?? null)
     .lean<StockOfferSnapshot | null>();
@@ -254,6 +294,7 @@ export async function setPharmacyOfferStock(
   const stockDelta = nextTotalQuantity - currentOffer.totalQuantity;
 
   if (stockDelta === 0) return;
+  if (stockDelta > 0) await lockActiveProduct(currentOffer.productId, session);
 
   const offer = await ProductOffer.findByIdAndUpdate(
     currentOffer._id,

@@ -1,4 +1,4 @@
-import type { EntityId } from '../primitives';
+import type { EntityId, ISODateTimeString } from '../primitives';
 
 import type {
   ProductRequestFile,
@@ -39,3 +39,19 @@ export type AdminProductImage = Readonly<{
 export type AdminProductDocument = Readonly<
   Omit<ProductRequestFile, 'dataUrl' | 'documentId'> & { documentId: EntityId }
 >;
+
+//===================================================================
+
+export type AdminProductStatusPayload = Readonly<{
+  action: 'activate' | 'deactivate' | 'reactivate';
+  expectedRevision: ISODateTimeString;
+  reason?: string;
+}>;
+
+//===================================================================
+
+export type AdminProductStatusResponse = Readonly<{
+  id: EntityId;
+  status: 'active' | 'blocked';
+  updatedAt: ISODateTimeString;
+}>;

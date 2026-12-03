@@ -36,6 +36,7 @@ const updateForm = z
     description: z.string().optional(),
     noteForAdmin: z.string().optional(),
   })
+
   .superRefine((form, context) => {
     if (form.sourceRequestId || (form.categoryId && form.customCategory))
       context.addIssue({
@@ -87,3 +88,22 @@ export const adminProductPhotoParamsSchema = adminProductParamsSchema.extend({
 
 export type AdminProductCreateInput = z.infer<typeof adminProductCreateSchema>;
 export type AdminProductUpdateInput = z.infer<typeof adminProductUpdateSchema>;
+
+//===============================================================
+
+// Status changes are deliberately separate from saving editable form values.
+export const adminProductStatusSchema = z
+  .strictObject({
+    action: z.enum(['activate', 'deactivate', 'reactivate']),
+    expectedRevision: sharedExpectedRevisionSchema,
+    reason: z.string().trim().min(1).max(1000).optional(),
+  })
+
+  .refine((input) => input.action !== 'deactivate' || Boolean(input.reason), {
+    path: ['reason'],
+    message: 'A deactivation reason is required.',
+  });
+
+//===============================================================
+
+export type AdminProductStatusInput = z.infer<typeof adminProductStatusSchema>;

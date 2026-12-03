@@ -27,6 +27,7 @@ import {
 import {
   adminProductCreateSchema,
   adminProductUpdateSchema,
+  adminProductStatusSchema,
 } from '../../schemas/catalog/admin-product-mutation.schema';
 
 import type { HttpError } from '../../types/http/errors';
@@ -48,6 +49,13 @@ import {
   deleteAdminProduct,
   downloadAdminProductPhoto,
 } from '../admin/catalog/admin-product-mutation.service';
+
+import { changeAdminProductStatus } from '../admin/catalog/admin-product-status.service';
+
+import {
+  setPharmacyOfferStock,
+  reserveOfferStock,
+} from '../inventory/stock.service';
 
 import {
   uploadAdminProductDocument,
@@ -1540,6 +1548,24 @@ test(
 
             const revision = product.updatedAt.toISOString();
 
+            await assert.rejects(
+              changeAdminProductStatus(
+                productId,
+
+                adminProductStatusSchema.parse({
+                  action: 'activate',
+                  expectedRevision: revision,
+                }),
+
+                actor
+              ),
+
+              (error: unknown) => (error as HttpError).status === 400
+            );
+
+            assert.equal((await Product.findById(productId))?.status, 'new');
+            assert.equal(await readManagedPhoto(mediaId, 'large'), null);
+
             await updateAdminProduct(
               productId,
               adminProductUpdateSchema.parse({
@@ -1558,6 +1584,7 @@ test(
                 }),
                 actor
               ),
+
               (error: unknown) => (error as HttpError).status === 409
             );
 
@@ -1856,6 +1883,277 @@ test(
               await manifestCollection.deleteOne({ _id: id });
 
             for (const id of ids) await removePrivateProductPhoto(id);
+          }
+        }
+      );
+
+      await context.test(
+        'Product lifecycle publishes complete drafts and serializes stock against deactivation',
+        async () => {
+          const actor = String(adminUserId);
+
+          const png = await sharp({
+            create: { width: 4, height: 4, channels: 3, background: 'blue' },
+          })
+            .png()
+            .toBuffer();
+
+          const pdf = Buffer.from('%PDF-1.4\nLifecycle document\n%%EOF');
+          const db = mongoose.connection.db;
+
+          assert.ok(db);
+
+          const orders = db.collection(Order.collection.name);
+
+          const manifests = db.collection<{ _id: string }>(
+            'productPhotoManifests'
+          );
+
+          const orderId = new Types.ObjectId();
+          const offerId = new Types.ObjectId();
+
+          const { document } = await uploadAdminProductDocument(actor, {
+            name: 'Lifecycle.pdf',
+            type: 'application/pdf',
+            size: pdf.length,
+            dataUrl: `data:application/pdf;base64,${pdf.toString('base64')}`,
+          });
+
+          let id: string | undefined;
+          let draftPhoto: string | undefined;
+          let publicPhoto: string | undefined;
+
+          try {
+            const created = await createAdminProduct(
+              adminProductCreateSchema.parse({
+                form: {
+                  name: 'Lifecycle test product',
+                  article: `LIFECYCLE-${suffix.slice(-8)}`,
+                  categoryId: String(medicineCategoryId),
+                  brand: 'Test Brand',
+                  series: 'Test Series',
+                  manufacturer: 'Test Manufacturer',
+
+                  description:
+                    'This is an example description for the product lifecycle integration test. It contains all required information for activation.',
+
+                  productImage: {
+                    name: 'Lifecycle.png',
+                    type: 'image/png',
+                    size: png.length,
+                    dataUrl: `data:image/png;base64,${png.toString('base64')}`,
+                  },
+
+                  additionalFiles: [document],
+                },
+              }).form,
+
+              actor
+            );
+
+            id = created.id;
+            productIds.push(new Types.ObjectId(id));
+
+            const saved = await Product.findById(id).select('+productImage');
+
+            assert.ok(saved?.productImage);
+            draftPhoto = saved.productImage.mediaId;
+            assert.ok(draftPhoto);
+            assert.equal(await readManagedPhoto(draftPhoto, 'large'), null);
+
+            const activation = adminProductStatusSchema.parse({
+              action: 'activate',
+              expectedRevision: saved.updatedAt.toISOString(),
+            });
+
+            const active = await changeAdminProductStatus(
+              id,
+              activation,
+              actor
+            );
+
+            assert.equal(active.status, 'active');
+
+            const published =
+              await Product.findById(id).select('+productImage');
+
+            assert.ok(published?.productImage);
+            publicPhoto = published.productImage.mediaId;
+            assert.ok(publicPhoto);
+            assert.notEqual(publicPhoto, draftPhoto);
+            assert.equal(await readManagedPhoto(draftPhoto, 'large'), null);
+            assert.ok(await readManagedPhoto(publicPhoto, 'large'));
+
+            await assert.rejects(
+              changeAdminProductStatus(id, activation, actor),
+              (error: unknown) => (error as HttpError).status === 409
+            );
+
+            const deactivate = adminProductStatusSchema.parse({
+              action: 'deactivate',
+              expectedRevision: active.updatedAt,
+              reason: 'Sold out',
+            });
+
+            await ProductOffer.create({
+              _id: offerId,
+              productId: id,
+              pharmacyId: pharmacyA,
+              price: 19,
+              totalQuantity: 2,
+              availableQuantity: 1,
+              reservedQuantity: 1,
+            });
+
+            await assert.rejects(
+              changeAdminProductStatus(id, deactivate, actor),
+              (error: unknown) => (error as HttpError).status === 409
+            );
+
+            await ProductOffer.updateOne(
+              { _id: offerId },
+              {
+                $set: {
+                  totalQuantity: 0,
+                  availableQuantity: 0,
+                  reservedQuantity: 0,
+                },
+              }
+            );
+
+            await orders.insertOne({
+              _id: orderId,
+              orderNumber: `LIFECYCLE-${orderId}`,
+              status: 'new',
+              items: [{ productId: new Types.ObjectId(id) }],
+            });
+
+            await assert.rejects(
+              changeAdminProductStatus(id, deactivate, actor),
+              (error: unknown) => (error as HttpError).status === 409
+            );
+
+            await orders.updateOne(
+              { _id: orderId },
+              { $set: { status: 'successful' } }
+            );
+
+            await db
+              .collection(ProductOffer.collection.name)
+              .updateOne({ _id: offerId }, { $unset: { totalQuantity: 1 } });
+
+            await assert.rejects(
+              changeAdminProductStatus(id, deactivate, actor),
+              (error: unknown) => (error as HttpError).status === 409
+            );
+
+            await db
+              .collection(ProductOffer.collection.name)
+              .updateOne({ _id: offerId }, { $set: { totalQuantity: 0 } });
+
+            const race = await Promise.allSettled([
+              changeAdminProductStatus(id, deactivate, actor),
+              setPharmacyOfferStock(offerId, 1),
+            ]);
+
+            assert.equal(
+              race.filter((result) => result.status === 'fulfilled').length,
+              1
+            );
+
+            let blocked = await Product.findById(id);
+
+            assert.ok(blocked);
+
+            if (blocked.status === 'active') {
+              await setPharmacyOfferStock(offerId, 0);
+              await changeAdminProductStatus(id, deactivate, actor);
+
+              blocked = await Product.findById(id);
+            }
+
+            assert.ok(blocked);
+            assert.equal(blocked.status, 'blocked');
+
+            await assert.rejects(
+              setPharmacyOfferStock(offerId, 1),
+              (error: unknown) => (error as HttpError).status === 409
+            );
+
+            await assert.rejects(
+              reserveOfferStock(offerId, 1),
+              (error: unknown) => (error as HttpError).status === 409
+            );
+
+            assert.equal(
+              (await ProductOffer.findById(offerId))?.totalQuantity,
+              0
+            );
+
+            assert.ok(
+              await orders.findOne({ _id: orderId, status: 'successful' })
+            );
+
+            await OwnerProductSelection.create({
+              ownerId: ownerB,
+              productId: id,
+            });
+
+            const reactivated = await changeAdminProductStatus(
+              id,
+
+              adminProductStatusSchema.parse({
+                action: 'reactivate',
+                expectedRevision: blocked.updatedAt.toISOString(),
+              }),
+
+              actor
+            );
+
+            assert.equal(reactivated.status, 'active');
+            assert.equal((await ProductOffer.findById(offerId))?.price, 19);
+
+            assert.equal(
+              (await ProductOffer.findById(offerId))?.totalQuantity,
+              0
+            );
+
+            const restored = await ProductOffer.findOne({
+              productId: id,
+              pharmacyId: pharmacyB,
+            });
+
+            assert.ok(restored);
+            assert.equal(restored.totalQuantity, 0);
+            assert.equal(restored.reservedQuantity, 0);
+            assert.ok(restored.createdAt);
+            assert.ok(await readManagedPhoto(publicPhoto, 'large'));
+
+            assert.equal(
+              await AdminAuditLog.countDocuments({
+                entityType: 'product',
+                entityId: id,
+                action: 'product.status.changed',
+              }),
+              3
+            );
+          } finally {
+            await orders.deleteOne({ _id: orderId });
+
+            if (id) {
+              await ProductOffer.deleteMany({ productId: id });
+              await OwnerProductSelection.deleteMany({ productId: id });
+              await Product.deleteOne({ _id: id });
+            }
+
+            await ProductDocumentFile.deleteOne({ _id: document.documentId });
+
+            if (publicPhoto) {
+              await manifests.deleteOne({ _id: publicPhoto });
+              await removePrivateProductPhoto(publicPhoto);
+            }
+
+            if (draftPhoto) await removePrivateProductPhoto(draftPhoto);
           }
         }
       );

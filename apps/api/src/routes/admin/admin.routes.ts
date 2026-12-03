@@ -3,6 +3,7 @@ import { Router } from 'express';
 import {
   createProduct,
   updateProduct,
+  changeProductStatus,
   deleteProduct,
   uploadProductDocument,
   downloadProductDocument,
@@ -216,6 +217,7 @@ import {
 import {
   adminProductCreateSchema,
   adminProductUpdateSchema,
+  adminProductStatusSchema,
   adminProductDeleteQuerySchema,
   adminProductDocumentParamsSchema,
   adminProductPhotoParamsSchema,
@@ -342,6 +344,21 @@ adminRoutes.patch(
   }),
 
   ctrlWrapper(updateProduct)
+);
+
+//=================================================================================
+
+adminRoutes.patch(
+  '/products/:productId/status',
+  requireAdminProductOperation('canEdit'),
+
+  validate({
+    params: adminProductParamsSchema,
+    body: adminProductStatusSchema,
+    query: emptyQuerySchema,
+  }),
+
+  ctrlWrapper(changeProductStatus)
 );
 
 //=================================================================================

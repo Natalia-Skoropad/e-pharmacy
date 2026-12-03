@@ -5,6 +5,7 @@ import type {
   AdminProductOptionsResponse,
   AdminProductStatistics,
   AdminProductDetail,
+  AdminProductStatusResponse,
 } from '@e-pharmacy/types/products';
 
 import type { ISODateTimeString } from '@e-pharmacy/types/primitives';
@@ -265,4 +266,16 @@ export function parseAdminProductDetail(value: unknown): AdminProductDetail {
     return invalid();
 
   return result;
+}
+
+//===================================================================
+
+export function parseAdminProductStatusResponse(
+  value: unknown
+): AdminProductStatusResponse {
+  const row = record(value);
+
+  if (row.status !== 'active' && row.status !== 'blocked') return invalid();
+
+  return { id: id(row.id), status: row.status, updatedAt: date(row.updatedAt) };
 }

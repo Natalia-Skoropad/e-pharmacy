@@ -62,6 +62,7 @@ const ACTION_LABELS: Record<AdminAuditAction, string> = {
   'productRequest.status.changed': 'Product request status changed',
   'product.created': 'Product created',
   'product.updated': 'Product edited',
+  'product.status.changed': 'Product status changed',
   'product.deleted': 'Product deleted',
   'productRequest.created': 'Product request created',
   'productRequest.updated': 'Product request data updated',

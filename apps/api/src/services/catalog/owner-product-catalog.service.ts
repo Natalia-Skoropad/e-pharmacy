@@ -10,9 +10,14 @@ import { ProductOffer } from '../../models/inventory/productOffer.model';
 import { OwnerProductSelection } from '../../models/catalog/ownerProductSelection.model';
 
 import { httpError } from '../../utils/http/httpError';
-import { isDuplicateProductOfferError } from '../../utils/database/mongoError';
 
 import { recordInitialStockArrival } from '../inventory/stock-movement-write.service';
+
+import {
+  lockActiveProduct,
+  lockPublishedProduct,
+  withProductInventoryTransaction,
+} from './product-inventory-lock';
 
 //===================================================================
 
@@ -61,14 +66,20 @@ export async function assertOwnerCatalogAccess(userId: string): Promise<void> {
 //===================================================================
 
 export async function getOwnerSelectedProductIds(
-  ownerId: string
+  ownerId: string,
+  session?: ClientSession
 ): Promise<Types.ObjectId[]> {
-  const pharmacyIds = await Pharmacy.distinct('_id', { ownerId });
+  const pharmacyIds = await Pharmacy.distinct('_id', { ownerId }).session(
+    session ?? null
+  );
 
-  const [selected, legacy] = await Promise.all([
-    OwnerProductSelection.distinct('productId', { ownerId }),
-    ProductOffer.distinct('productId', { pharmacyId: { $in: pharmacyIds } }),
-  ]);
+  const selected = await OwnerProductSelection.distinct('productId', {
+    ownerId,
+  }).session(session ?? null);
+
+  const legacy = await ProductOffer.distinct('productId', {
+    pharmacyId: { $in: pharmacyIds },
+  }).session(session ?? null);
 
   return [
     ...new Map(
@@ -96,44 +107,52 @@ export async function ensureOwnerProductOffers(
   pharmacyId: Types.ObjectId,
   session?: ClientSession
 ): Promise<void> {
-  const selectedIds = await getOwnerSelectedProductIds(ownerId);
+  if (!session)
+    return withProductInventoryTransaction(undefined, (ownedSession) =>
+      ensureOwnerProductOffers(ownerId, pharmacyId, ownedSession)
+    );
+
+  const selectedIds = await getOwnerSelectedProductIds(ownerId, session);
 
   if (!selectedIds.length) return;
 
   const products = await Product.find({
     _id: { $in: selectedIds },
-    status: 'active',
+    status: { $in: ['active', 'blocked'] },
   })
-    .select('_id price')
+    .select('_id price status +reactivatedAt')
+    .sort({ _id: 1 })
     .session(session ?? null)
     .lean();
 
   for (const product of products) {
-    const quantity = initialQuantity(product._id);
+    // Also lock Blocked rows before skipping them, so a concurrent Product
+    // reactivation cannot miss this newly activated pharmacy.
+    if (product.status !== 'active' && product.status !== 'blocked') continue;
 
-    let insertedOfferId: Types.ObjectId | undefined;
+    await lockPublishedProduct(product._id, session, product.status);
 
-    try {
-      const result = await ProductOffer.updateOne(
-        { productId: product._id, pharmacyId },
-        {
-          $setOnInsert: {
-            price: product.price ?? 0,
-            totalQuantity: quantity,
-            availableQuantity: quantity,
-            reservedQuantity: 0,
-          },
+    if (product.status !== 'active') continue;
+
+    const quantity = product.reactivatedAt ? 0 : initialQuantity(product._id);
+
+    const now = new Date();
+
+    const result = await ProductOffer.updateOne(
+      { productId: product._id, pharmacyId },
+      {
+        $setOnInsert: {
+          price: product.price ?? 0,
+          totalQuantity: quantity,
+          availableQuantity: quantity,
+          reservedQuantity: 0,
+          createdAt: now,
+          updatedAt: now,
         },
-        { upsert: true, session }
-      );
-
-      insertedOfferId = result.upsertedId ?? undefined;
-    } catch (error) {
-      // A concurrent activation/add may have inserted exactly this pair.
-      if (isDuplicateProductOfferError(error)) continue;
-
-      throw error;
-    }
+      },
+      { upsert: true, session, timestamps: false }
+    );
+    const insertedOfferId = result.upsertedId ?? undefined;
 
     if (!insertedOfferId) continue;
 
@@ -142,6 +161,7 @@ export async function ensureOwnerProductOffers(
       .lean();
 
     if (!offer) throw new Error('Created product offer was not found.');
+    if (quantity === 0) continue;
 
     await recordInitialStockArrival(
       {
@@ -193,22 +213,24 @@ export async function addOwnerCatalogProduct(
 
   await ensureOwnerSelectionIndex();
 
-  await OwnerProductSelection.updateOne(
-    { ownerId: new Types.ObjectId(ownerId), productId: product._id },
-    {
-      $setOnInsert: {
-        ownerId: new Types.ObjectId(ownerId),
-        productId: product._id,
-      },
-    },
-    { upsert: true }
-  );
+  await withProductInventoryTransaction(undefined, async (session) => {
+    await lockActiveProduct(product._id, session);
 
-  // Retaining the owner selection lets this operation be retried safely if one
-  // pharmacy update fails, and permits all later activations to inherit it.
-  for (const pharmacy of activePharmacies) {
-    await ensureOwnerProductOffers(ownerId, pharmacy._id);
-  }
+    await OwnerProductSelection.updateOne(
+      { ownerId: new Types.ObjectId(ownerId), productId: product._id },
+      {
+        $setOnInsert: {
+          ownerId: new Types.ObjectId(ownerId),
+          productId: product._id,
+        },
+      },
+      { upsert: true, session }
+    );
+
+    for (const pharmacy of activePharmacies) {
+      await ensureOwnerProductOffers(ownerId, pharmacy._id, session);
+    }
+  });
 
   return { message: 'Product added to all active pharmacies.' };
 }
