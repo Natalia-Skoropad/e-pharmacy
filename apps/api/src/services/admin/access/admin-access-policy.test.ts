@@ -6,6 +6,11 @@ import { ADMIN_PERMISSIONS } from '../../../constants/admin/access/admin-permiss
 import type { AdminAuthorization } from '../../../types/admin/access/admin-access';
 
 import {
+  assertAdminProductOperation,
+  getAdminProductAccess,
+} from '../catalog/admin-product-access';
+
+import {
   assertCanManageAdminPermissions,
   assertCanRevokeAdminAccess,
 } from './admin-access-policy';
@@ -162,4 +167,105 @@ test('Platform Owner can assign regular permissions without subset inheritance',
 
     [ADMIN_PERMISSIONS.audit.view, ADMIN_PERMISSIONS.positions.delete]
   );
+});
+
+//===============================================================
+
+test('Admin Products uses exact combined rights and fails closed', () => {
+  const { products, productRequests, pharmacies, audit } = ADMIN_PERMISSIONS;
+
+  const denied = getAdminProductAccess(
+    access('moderator', [productRequests.view, productRequests.moderate])
+  );
+
+  assert.ok(Object.values(denied).every((value) => !value));
+
+  assert.ok(
+    Object.values(getAdminProductAccess(null)).every((value) => !value)
+  );
+
+  assert.ok(
+    Object.values(getAdminProductAccess(access('owner', [], true))).every(
+      Boolean
+    )
+  );
+
+  const editor = access('editor', [
+    products.view,
+    products.create,
+    products.edit,
+    products.delete,
+  ]);
+
+  const rights = getAdminProductAccess(editor);
+
+  assert.equal(rights.canView, true);
+  assert.equal(rights.canCreate, true);
+  assert.equal(rights.canEdit, true);
+  assert.equal(rights.canDelete, true);
+
+  for (const operation of [
+    'canCreateFromRequest',
+    'canActivateFromRequest',
+    'canDeleteFromRequest',
+    'canViewPharmacies',
+    'canViewActivity',
+  ] as const) {
+    assert.equal(rights[operation], false);
+
+    assert.equal(
+      getErrorCode(() => assertAdminProductOperation(editor, operation)),
+      'ADMIN_PERMISSION_DENIED'
+    );
+  }
+
+  const moderator = access('moderator', [
+    products.view,
+    products.create,
+    productRequests.view,
+    productRequests.moderate,
+    pharmacies.view,
+    audit.view,
+  ]);
+
+  const moderatedRights = getAdminProductAccess(moderator);
+
+  assert.equal(moderatedRights.canCreateFromRequest, true);
+  assert.equal(moderatedRights.canActivateFromRequest, false);
+  assert.equal(moderatedRights.canDeleteFromRequest, false);
+  assert.equal(moderatedRights.canViewPharmacies, true);
+  assert.equal(moderatedRights.canViewActivity, true);
+  assert.equal(moderatedRights.canViewOwners, false);
+  assert.equal(moderatedRights.canViewClients, false);
+  assert.equal(moderatedRights.canViewOrders, false);
+  assert.equal(moderatedRights.canViewReviews, false);
+
+  const withoutRequestView = access('no-request-view', [
+    products.view,
+    products.create,
+    productRequests.moderate,
+  ]);
+
+  assert.equal(
+    getAdminProductAccess(withoutRequestView).canCreateFromRequest,
+    false
+  );
+
+  const linkedEditor = access('linked-editor', [
+    products.view,
+    products.edit,
+    products.delete,
+    productRequests.view,
+    productRequests.moderate,
+  ]);
+
+  assert.doesNotThrow(() =>
+    assertAdminProductOperation(linkedEditor, 'canActivateFromRequest')
+  );
+
+  assert.doesNotThrow(() =>
+    assertAdminProductOperation(linkedEditor, 'canDeleteFromRequest')
+  );
+
+  assert.equal(getAdminProductAccess(linkedEditor).canCreateFromRequest, false);
 });

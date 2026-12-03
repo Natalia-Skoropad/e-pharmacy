@@ -1445,6 +1445,22 @@
   },
   {
     "app": "admin",
+    "route": "/admin/products/access",
+    "backend": "/admin/products/access",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/products/categories",
+    "backend": "/admin/products/categories",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
     "route": "/admin/product-requests/categories",
     "backend": "/admin/product-requests/categories",
     "methods": {

@@ -8,3 +8,4 @@ export type * from './product-summary';
 export type * from './responses';
 export type * from './stock-movement';
 export type * from './admin-product-editor';
+export type * from './admin-product-access';

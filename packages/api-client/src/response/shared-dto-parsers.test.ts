@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { ApiError } from '../transport/api-error';
+
 import { parseApiEmptyResponse, parseApiResponseData } from './api-response';
+import { parseAdminProductAccess } from './admin-product-access-parser';
 
 import {
   parseActiveSessionsResponse,
@@ -1169,4 +1171,63 @@ test('current pharmacy summary rejects private profile fields', () => {
       })
     );
   }
+});
+
+//===================================================================
+
+test('Admin Products access parser validates capability types and strips unrelated data', () => {
+  const access = {
+    canView: true,
+    canCreate: false,
+    canEdit: false,
+    canDelete: false,
+    canCreateFromRequest: false,
+    canActivateFromRequest: false,
+    canDeleteFromRequest: false,
+    canViewPharmacies: false,
+    canViewOwners: false,
+    canViewClients: false,
+    canViewOrders: false,
+    canViewRequests: false,
+    canViewReviews: false,
+    canViewActivity: false,
+  };
+
+  assert.deepEqual(
+    parseAdminProductAccess({ ...access, internalNote: 'private' }),
+    access
+  );
+
+  assert.deepEqual(
+    parseApiResponseData(
+      { status: 'success', data: access },
+      parseAdminProductAccess
+    ),
+    access
+  );
+
+  for (const invalid of [
+    null,
+    [],
+    {},
+    { ...access, canEdit: 'true' },
+    { ...access, canDelete: undefined },
+    { ...access, canView: false },
+    { ...access, canCreateFromRequest: true },
+  ]) {
+    assert.throws(
+      () => parseAdminProductAccess(invalid),
+      (error: unknown) =>
+        error instanceof ApiError && error.transportCode === 'INVALID_RESPONSE'
+    );
+  }
+
+  const linked = {
+    ...access,
+    canCreate: true,
+    canViewRequests: true,
+    canCreateFromRequest: true,
+  };
+
+  assert.deepEqual(parseAdminProductAccess(linked), linked);
 });

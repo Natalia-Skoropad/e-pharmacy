@@ -1,6 +1,11 @@
 import { Router } from 'express';
 
 import {
+  getAdminProductAccessByAdmin,
+  getAdminProductCategoriesByAdmin,
+} from '../../controllers/admin/admin-product-foundation.controller';
+
+import {
   listRequestAdminComments,
   createRequestAdminComment,
   deleteRequestAdminComment,
@@ -108,6 +113,7 @@ import { ADMIN_PERMISSIONS } from '../../constants/admin/access/admin-permission
 
 import {
   requireAdminPermission,
+  requireAdminProductOperation,
   resolveAdminAuthorization,
 } from '../../middlewares/admin/admin-permission.middleware';
 
@@ -190,6 +196,7 @@ import {
 } from '../../schemas/catalog/product-request.schema';
 
 import { orderSalesStatisticsQuerySchema } from '../../schemas/orders/order.schema';
+import { emptyQuerySchema } from '../../schemas/shared/index';
 
 import { ctrlWrapper } from '../../utils/http/ctrlWrapper';
 
@@ -208,6 +215,26 @@ adminRoutes.use(
 //=================================================================================
 
 adminRoutes.get('/access/me', ctrlWrapper(getCurrentAdminAccess));
+
+//=================================================================================
+
+// Stage 15.3: only the implemented, read-only Product foundation is mounted.
+// The parent admin router already authenticates and resolves active Admin access.
+adminRoutes.get(
+  '/products/access',
+  requireAdminProductOperation('canView'),
+  validate({ query: emptyQuerySchema }),
+  ctrlWrapper(getAdminProductAccessByAdmin)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/products/categories',
+  requireAdminProductOperation('canView'),
+  validate({ query: emptyQuerySchema }),
+  ctrlWrapper(getAdminProductCategoriesByAdmin)
+);
 
 //=================================================================================
 

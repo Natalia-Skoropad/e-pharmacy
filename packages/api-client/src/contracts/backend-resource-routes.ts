@@ -20,6 +20,11 @@ export const backendRoutes = {
   },
 
   admin: {
+    products: {
+      access: '/admin/products/access',
+      categories: '/admin/products/categories',
+    },
+
     productRequests: {
       comments: (id: EntityId) =>
         `/admin/product-requests/${segment(id)}/comments`,

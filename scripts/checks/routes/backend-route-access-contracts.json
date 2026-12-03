@@ -524,6 +524,18 @@
     }
   },
   {
+    "backend": "/admin/products/access",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/products/categories",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
     "backend": "/admin/product-requests/categories",
     "methods": {
       "GET": "private"

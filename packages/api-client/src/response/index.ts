@@ -97,3 +97,4 @@ export {
 } from './owned-pharmacy-registry-parsers';
 
 export { parsePharmacySearchOptionsResponse } from './pharmacy-search-options-parser';
+export { parseAdminProductAccess } from './admin-product-access-parser';

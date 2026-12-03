@@ -10,6 +10,12 @@ test('uses resource-oriented backend route builders', () => {
   const id = '64b64b64b64b64b64b64b64b';
 
   assert.equal(apiRoutes.admin.accessMe, '/admin/access/me');
+  assert.equal(apiRoutes.admin.products.access, '/admin/products/access');
+
+  assert.equal(
+    apiRoutes.admin.products.categories,
+    '/admin/products/categories'
+  );
 
   assert.equal(
     apiRoutes.admin.employees.myProfile,
