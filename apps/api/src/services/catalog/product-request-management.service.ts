@@ -13,6 +13,7 @@ import type { ProductCategoryReferenceDto } from '../../types/catalog/product-ca
 
 import { httpError } from '../../utils/http/httpError';
 import { isDuplicateProductRequestArticleError } from '../../utils/database/mongoError';
+import { getMissingProductRequestModerationFields } from '../../utils/catalog/product-required-fields';
 
 import {
   resolveProductRequestDocuments,
@@ -524,24 +525,7 @@ export async function submitProductRequestService(
       }
 
       // All required fields are checked against the saved document; never trust a disabled button.
-      const missing = [
-        !request.name?.trim() && 'name',
-        !request.article?.trim() && 'article',
-        !request.productImage?.dataUrl && 'productImage',
-        !request.additionalFiles?.length && 'additionalFiles',
-        !request.brand?.trim() && 'brand',
-        !request.series?.trim() && 'series',
-        !request.manufacturer?.trim() && 'manufacturer',
-        (!request.fullDescription?.trim() ||
-          request.fullDescription.trim().length < 100) &&
-          'fullDescription',
-        request.categoryMode === 'catalog' &&
-          !request.categoryId &&
-          'categoryId',
-        request.categoryMode === 'custom' &&
-          !request.customCategory?.trim() &&
-          'customCategory',
-      ].filter(Boolean);
+      const missing = getMissingProductRequestModerationFields(request);
 
       if (missing.length)
         throw httpError(

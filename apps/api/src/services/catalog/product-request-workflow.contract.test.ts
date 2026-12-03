@@ -218,3 +218,30 @@ test('owner cancellation validates and records the selected reason in the reques
     /auditProductRequestMutation\([\s\S]*?reason: cancellationReason/
   );
 });
+
+//===================================================================
+
+test('Product draft index migration verifies replacements before dropping the legacy index and never rewrites business data', async () => {
+  const repair = await readFile(
+    resolve(
+      process.cwd(),
+      'src/scripts/migrations/catalog/ensure-product-draft-index.ts'
+    ),
+    'utf8'
+  );
+
+  assert.match(repair, /E_PHARMACY_TEST_MONGODB_URI/);
+  assert.match(repair, /--maintenance-approved/);
+  assert.match(repair, /--production-approved/);
+  assert.match(repair, /if \(!apply \|\| ready\) return;/);
+
+  assert.match(
+    repair,
+    /createIndex\([\s\S]*?const built = await products\.indexes\(\);[\s\S]*?dropIndex\(PRODUCT_LEGACY_ARTICLE_INDEX_NAME\)/
+  );
+
+  assert.doesNotMatch(
+    repair,
+    /\.(?:updateOne|updateMany|deleteOne|deleteMany|syncIndexes|dropIndexes)\(/
+  );
+});

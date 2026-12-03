@@ -13,6 +13,11 @@ import {
   productRequestCancellationSchema,
 } from './product-request.schema';
 
+import {
+  adminProductActivationSchema,
+  adminProductDraftSchema,
+} from './admin-product.schema';
+
 //===============================================================
 
 const validDraft = {
@@ -606,6 +611,154 @@ test('admin request statistics accepts only an optional valid owner scope', () =
   assert.equal(
     adminProductRequestStatisticsQuerySchema.safeParse({ status: 'new' })
       .success,
+    false
+  );
+});
+
+//===============================================================
+
+test('Admin Product draft reuses request field rules without accepting server-owned values', () => {
+  const draft = adminProductDraftSchema.parse({ name: 'Name only product' });
+
+  assert.equal(draft.article, undefined);
+  assert.equal(draft.categoryId, undefined);
+
+  assert.equal(
+    adminProductDraftSchema.parse({ name: 'Name only product', article: '' })
+      .article,
+    undefined
+  );
+
+  assert.equal(
+    adminProductDraftSchema.parse({
+      name: 'Name only product',
+      article: 'med-01',
+    }).article,
+    'MED-01'
+  );
+
+  for (const extra of [
+    { status: 'active' },
+    { rating: 5 },
+    { createdBy: validDraft.categoryId },
+    { name: 'Товар' },
+    { article: 'MED 01' },
+    { article: ' MED-01' },
+    { categoryId: 'invalid' },
+    { description: 'Short' },
+    { description: 'A'.repeat(5001) },
+    { noteForAdmin: 'A'.repeat(1501) },
+    { categoryId: validDraft.categoryId, customCategory: 'Other' },
+    {
+      productImage: {
+        ...validProductImage,
+        dataUrl: '/api/media/507f1f77bcf86cd799439011/large',
+      },
+    },
+  ]) {
+    assert.equal(
+      adminProductDraftSchema.safeParse({ name: 'Valid product', ...extra })
+        .success,
+      false,
+      JSON.stringify(extra).slice(0, 120)
+    );
+  }
+
+  assert.equal(
+    adminProductDraftSchema.safeParse({
+      name: 'Valid product',
+      description: 'A'.repeat(5000),
+    }).success,
+    true
+  );
+});
+
+//===============================================================
+
+test('Admin Product activation requires saved files, a catalog category and all moderation fields', () => {
+  const complete = {
+    name: 'Valid product',
+    article: 'MED-01',
+    categoryId: validDraft.categoryId,
+    brand: 'Brand',
+    series: 'Series',
+    manufacturer: 'Manufacturer',
+    description: 'A'.repeat(100),
+
+    productImage: {
+      name: 'product.webp',
+      type: 'image/webp',
+      size: 1,
+      mediaId: validDraft.categoryId,
+    },
+
+    additionalFiles: [
+      {
+        name: 'instructions.pdf',
+        type: 'application/pdf',
+        size: 1,
+        documentId: validDraft.categoryId,
+      },
+    ],
+  };
+
+  assert.equal(adminProductActivationSchema.safeParse(complete).success, true);
+
+  for (const field of [
+    'article',
+    'categoryId',
+    'brand',
+    'series',
+    'manufacturer',
+    'description',
+    'productImage',
+    'additionalFiles',
+  ]) {
+    assert.equal(
+      adminProductActivationSchema.safeParse({
+        ...complete,
+        [field]: undefined,
+      }).success,
+      false,
+      field
+    );
+  }
+
+  assert.equal(
+    adminProductActivationSchema.safeParse({
+      ...complete,
+      customCategory: 'Other',
+    }).success,
+    false
+  );
+
+  assert.equal(
+    adminProductActivationSchema.safeParse({ ...complete, additionalFiles: [] })
+      .success,
+    false
+  );
+
+  assert.equal(
+    adminProductActivationSchema.safeParse({
+      ...complete,
+      productImage: validProductImage,
+    }).success,
+    false
+  );
+
+  assert.equal(
+    adminProductActivationSchema.safeParse({
+      ...complete,
+
+      additionalFiles: [
+        {
+          name: 'instructions.pdf',
+          type: 'application/pdf',
+          size: 1,
+          dataUrl: 'data:application/pdf;base64,AA==',
+        },
+      ],
+    }).success,
     false
   );
 });

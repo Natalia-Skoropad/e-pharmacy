@@ -21,6 +21,14 @@ import {
 
 import { PHARMACY_DOCUMENT_RULES } from '../files/pharmacy-document-validation';
 
+import {
+  ADMIN_PRODUCT_INITIAL_VALUES,
+  isAdminProductActivationValid,
+  isAdminProductDraftValid,
+  normalizeAdminProductDraft,
+  validateAdminProductForm,
+} from '../products/admin-product-validation';
+
 //=============================================================================
 
 type ProductRequestTextField = Exclude<
@@ -54,6 +62,8 @@ const validImage = {
   size: 1,
   dataUrl: 'data:image/webp;base64,AA==',
 } as const;
+
+//=============================================================================
 
 const validModerationContext = {
   productImage: validImage,
@@ -741,5 +751,121 @@ test('persisted product request attachment references need no inline Base64', ()
       { requireDataUrl: true }
     ),
     ''
+  );
+});
+
+//===================================================================
+
+// Stage 15.2 uses the same editor validation instead of maintaining a second field list.
+
+test('Admin product drafts require only a valid name and omit empty catalog fields', () => {
+  const draft = { ...ADMIN_PRODUCT_INITIAL_VALUES, name: 'New product' };
+
+  assert.equal(isAdminProductDraftValid(draft), true);
+  assert.equal(isAdminProductDraftValid({ ...draft, name: '' }), false);
+  assert.equal(isAdminProductDraftValid({ ...draft, name: 'Товар' }), false);
+  assert.equal(isAdminProductDraftValid({ ...draft, article: 'ABC 1' }), false);
+
+  assert.equal(
+    isAdminProductDraftValid({ ...draft, article: ' ABC-1' }),
+    false
+  );
+
+  assert.equal(
+    isAdminProductDraftValid({ ...draft, fullDescription: 'Too short' }),
+    false
+  );
+
+  assert.equal(
+    isAdminProductDraftValid({ ...draft, noteForAdmin: 'A'.repeat(1501) }),
+    false
+  );
+
+  assert.equal(
+    isAdminProductDraftValid({ ...draft, categoryId: 'invalid' }),
+    false
+  );
+
+  const payload = normalizeAdminProductDraft(draft);
+
+  assert.equal(payload.name, 'New product');
+  assert.equal(payload.article, undefined);
+  assert.equal(payload.categoryId, undefined);
+  assert.equal('status' in payload, false);
+});
+
+test('Admin activation shares moderation requirements and disallows an unresolved custom category', () => {
+  const { pharmacyComment, ...request } = createSubmissionValues();
+  const form = { ...request, noteForAdmin: pharmacyComment };
+
+  assert.equal(
+    isAdminProductActivationValid(form, validModerationContext),
+    true
+  );
+
+  const missing = validateAdminProductForm(
+    ADMIN_PRODUCT_INITIAL_VALUES,
+    'activation'
+  );
+
+  for (const field of [
+    'name',
+    'article',
+    'categoryId',
+    'productImage',
+    'additionalFiles',
+    'brand',
+    'series',
+    'manufacturer',
+    'fullDescription',
+  ]) {
+    assert.ok(field in missing, field);
+  }
+
+  const custom = {
+    ...form,
+    categoryMode: 'custom' as const,
+    categoryId: '',
+    customCategory: 'Other category',
+  };
+
+  assert.equal(isAdminProductDraftValid(custom), true);
+
+  assert.equal(
+    isAdminProductActivationValid(custom, validModerationContext),
+    false
+  );
+
+  assert.equal(
+    isAdminProductActivationValid(form, {
+      ...validModerationContext,
+      additionalFiles: [],
+    }),
+    false
+  );
+
+  assert.equal(
+    isAdminProductActivationValid(form, {
+      ...validModerationContext,
+      productImage: null,
+    }),
+    false
+  );
+
+  const text = 'A'.repeat(5000);
+
+  const payload = normalizeAdminProductDraft({
+    ...form,
+    fullDescription: text,
+    noteForAdmin: 'Internal note',
+  });
+
+  assert.equal(payload.article, 'MED-001');
+  assert.equal(payload.description, text);
+  assert.equal(payload.noteForAdmin, 'Internal note');
+
+  assert.equal(
+    isAdminProductDraftValid({ ...form, fullDescription: `${text}A` }),
+    false
   );
 });

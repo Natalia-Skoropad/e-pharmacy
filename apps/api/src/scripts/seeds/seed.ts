@@ -14,6 +14,7 @@ import {
 } from './catalog-demo-characteristics';
 
 import { env } from '../../config/env';
+import { hashPassword } from '../../utils/auth/password';
 
 import {
   PHARMACY_STATUSES,
@@ -28,30 +29,23 @@ import {
 
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { PharmacyNote } from '../../models/pharmacies/pharmacyNote.model';
-
 import { User } from '../../models/accounts/user.model';
-
 import { ProductOffer } from '../../models/inventory/productOffer.model';
 import { StockMovement } from '../../models/inventory/stockMovement.model';
-
 import { ProductReview } from '../../models/reviews/productReview.model';
 import { PharmacyReview } from '../../models/reviews/pharmacyReview.model';
-
 import { Order } from '../../models/orders/order.model';
 import { Client } from '../../models/clients/client.model';
 import { Cart } from '../../models/cart/cart.model';
-
 import { ProductRequest } from '../../models/catalog/productRequest.model';
 import { ProductCategory } from '../../models/catalog/productCategory.model';
 import { Product } from '../../models/catalog/product.model';
-
-import { hashPassword } from '../../utils/auth/password';
 
 import { ensureDefaultPharmacyClient } from '../../services/clients/default-pharmacy-client.service';
 import { ensureInitialProductCategories } from '../../services/catalog/product-category-bootstrap.service';
 
 import type { PharmacyEntity } from '../../types/pharmacies/pharmacy';
-import type { ProductEntity } from '../../types/catalog/product';
+import type { PublishedProductEntity } from '../../types/catalog/product';
 
 //===============================================================
 
@@ -2790,7 +2784,7 @@ async function seedDefaultClientSuccessfulOrders(): Promise<number> {
     .lean<
       Array<
         Pick<
-          ProductEntity,
+          PublishedProductEntity,
           | 'name'
           | 'slug'
           | 'article'

@@ -1,8 +1,9 @@
 import type { Types } from 'mongoose';
 
 import type { PharmacyLocationDraft } from '../pharmacies/pharmacy';
-import type { ProductCategoryReferenceDto } from './product-category';
 import type { ISODateTimeString } from '../shared/date';
+
+import type { ProductCategoryReferenceDto } from './product-category';
 
 //===============================================================
 
@@ -11,12 +12,35 @@ export type ReviewModerationStatus = 'on_moderation' | 'approved' | 'rejected';
 
 //===============================================================
 
+export type ProductStoredImage = {
+  name: string;
+  type: string;
+  size: number;
+  mediaId: string;
+};
+
+//===============================================================
+
+export type ProductStoredDocument = {
+  name: string;
+  type: string;
+  size: number;
+  documentId: string;
+};
+
+//===============================================================
+
 export type ProductEntity = {
   name: string;
   slug?: string;
-  article: string;
+  article?: string;
   description?: string;
-  categoryId: Types.ObjectId;
+  categoryId?: Types.ObjectId;
+  sourceRequestId?: Types.ObjectId;
+  customCategory?: string;
+  noteForAdmin?: string;
+  productImage?: ProductStoredImage;
+  additionalFiles?: ProductStoredDocument[];
   status: ProductStatus;
   price?: number;
   imageUrl?: string;
@@ -35,6 +59,15 @@ export type ProductEntity = {
   updatedBy?: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
+};
+
+//===============================================================
+
+/** Existing catalog readers must explicitly restrict queries to published statuses. */
+export type PublishedProductEntity = ProductEntity & {
+  article: string;
+  categoryId: Types.ObjectId;
+  status: Exclude<ProductStatus, 'new'>;
 };
 
 //===============================================================

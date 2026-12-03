@@ -10,7 +10,7 @@ import { StockMovement } from '../../models/inventory/stockMovement.model';
 
 import type {
   ProductCardSummaryResponseDto,
-  ProductEntity,
+  PublishedProductEntity,
   ProductOfferResponseDto,
   ProductResponseDto,
 } from '../../types/catalog/product';
@@ -22,7 +22,7 @@ import { buildPublicEntitySlugId } from '../../utils/catalog/public-slug-id';
 
 //===============================================================
 
-type ProductDocument = ProductEntity & { _id: Types.ObjectId };
+type ProductDocument = PublishedProductEntity & { _id: Types.ObjectId };
 
 //===============================================================
 

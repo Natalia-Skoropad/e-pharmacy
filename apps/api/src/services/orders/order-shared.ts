@@ -16,7 +16,7 @@ import type {
 } from '../../types/orders/order';
 
 import type {
-  ProductEntity,
+  PublishedProductEntity,
   ProductOfferEntity,
 } from '../../types/catalog/product';
 
@@ -54,7 +54,7 @@ export type CartDocument = {
 
 //===============================================================
 
-export type ProductDocument = ProductEntity & { _id: Types.ObjectId };
+export type ProductDocument = PublishedProductEntity & { _id: Types.ObjectId };
 export type ProductOfferDocument = ProductOfferEntity & { _id: Types.ObjectId };
 export type PharmacyDocument = PharmacyEntity & { _id: Types.ObjectId };
 export type OrderDocument = OrderEntity & { _id: Types.ObjectId };
@@ -531,6 +531,7 @@ export async function getOrderProductFallbacks(
 
   const products = await Product.find({
     _id: { $in: missingProductDetailsIds },
+    status: { $in: ['active', 'blocked'] },
   })
     .select('categoryId rating reviewsCount')
     .lean<ProductDocument[]>();

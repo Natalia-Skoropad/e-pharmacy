@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
-
 import mongoose, { Types } from 'mongoose';
-
-import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
-import { getTestProductCategoryId } from './__tests__/product-category-test.helper';
 
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { PharmacyNote } from '../../models/pharmacies/pharmacyNote.model';
@@ -14,8 +10,9 @@ import { Product } from '../../models/catalog/product.model';
 import { ProductCategory } from '../../models/catalog/productCategory.model';
 import { ProductRequest } from '../../models/catalog/productRequest.model';
 import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
-
 import { ProductRequestAdminComment } from '../../models/admin/comments/productRequestAdminComment.model';
+
+import type { HttpError } from '../../types/http/errors';
 
 import {
   createProductRequestAdminCommentService,
@@ -29,17 +26,17 @@ import {
 } from '../admin/audit/admin-audit-read.service';
 
 import {
-  createOwnerProductRequestNoteService,
-  deleteOwnerProductRequestNoteService,
-  getOwnerProductRequestNotesService,
-} from './product-request-note.service';
-
-import {
   listOwnerAuditLogsService,
   getOwnerAuditLogService,
 } from '../owners/owner-audit-read.service';
 
-import type { HttpError } from '../../types/http/errors';
+import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
+
+import {
+  createOwnerProductRequestNoteService,
+  deleteOwnerProductRequestNoteService,
+  getOwnerProductRequestNotesService,
+} from './product-request-note.service';
 
 import {
   createProductRequestService,
@@ -59,6 +56,8 @@ import {
 } from './product-request-read.service';
 
 import { moderateProductRequestByAdminService } from './product-request-moderation.service';
+
+import { getTestProductCategoryId } from './__tests__/product-category-test.helper';
 
 //===================================================================
 
@@ -1492,6 +1491,80 @@ test(
           productRequestId: { $in: requestIds },
         }),
       ]);
+    }
+  }
+);
+
+//===================================================================
+
+// Stage 15.2 tests storage invariants only. The real Admin create/approval
+// workflow is covered when those routes and services are wired in 15.5/15.7.
+test(
+  'Product partial unique indexes allow multiple name-only drafts but reject duplicate article/source',
+  { skip: shouldSkip },
+
+  async (context) => {
+    context.after(() => mongoose.disconnect());
+
+    await mongoose.connect(getTestMongoUri());
+    await Product.init();
+    const indexes = await Product.collection.indexes();
+
+    assert.ok(
+      !indexes.some((index: { name?: string }) => index.name === 'article_1'),
+      'Apply the reviewed Product draft index migration on the test database first.'
+    );
+
+    const ids = Array.from({ length: 4 }, () => new Types.ObjectId());
+    const sourceRequestId = new Types.ObjectId();
+    const article = `DRAFT-${ids[0].toHexString().toUpperCase()}`;
+
+    try {
+      await Product.create({ _id: ids[0], name: 'Draft one', status: 'new' });
+      await Product.create({ _id: ids[1], name: 'Draft two', status: 'new' });
+
+      assert.equal(
+        await Product.countDocuments({
+          _id: { $in: ids.slice(0, 2) },
+          article: { $exists: false },
+          categoryId: { $exists: false },
+        }),
+        2
+      );
+
+      await Product.create({
+        _id: ids[2],
+        name: 'Draft with source',
+        status: 'new',
+        article,
+        sourceRequestId,
+      });
+
+      await assert.rejects(
+        Product.create({
+          _id: ids[3],
+          name: 'Duplicate article',
+          status: 'new',
+          article: article.toLowerCase(),
+        }),
+
+        (error: unknown) => (error as { code?: number }).code === 11000
+      );
+
+      await assert.rejects(
+        Product.create({
+          _id: ids[3],
+          name: 'Duplicate source',
+          status: 'new',
+          sourceRequestId,
+        }),
+
+        (error: unknown) => (error as { code?: number }).code === 11000
+      );
+
+      assert.equal(await Product.countDocuments({ _id: { $in: ids } }), 3);
+    } finally {
+      await Product.deleteMany({ _id: { $in: ids } });
     }
   }
 );

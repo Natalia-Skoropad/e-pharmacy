@@ -19,23 +19,23 @@ import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 
 import { httpError } from '../../utils/http/httpError';
 
-import {
-  exceedsAvailableStockOnIncrease,
-  getCartItemUnavailableReason,
-} from './cart-item-availability';
-
-import {
-  getProductCategoryReferenceMap,
-  getProductCategoryReferenceOrThrow,
-} from '../catalog/product-category.service';
-
 import type {
   CartIssueResponseDto,
   CartProductResponseDto,
   CartResponseDto,
 } from '../../types/cart/cart';
 
-import type { ProductEntity } from '../../types/catalog/product';
+import type { PublishedProductEntity } from '../../types/catalog/product';
+
+import {
+  getProductCategoryReferenceMap,
+  getProductCategoryReferenceOrThrow,
+} from '../catalog/product-category.service';
+
+import {
+  exceedsAvailableStockOnIncrease,
+  getCartItemUnavailableReason,
+} from './cart-item-availability';
 
 //===============================================================
 
@@ -54,7 +54,9 @@ type CartDocument = {
   updatedAt: Date;
 };
 
-type ProductDocument = ProductEntity & { _id: Types.ObjectId };
+//===============================================================
+
+type ProductDocument = PublishedProductEntity & { _id: Types.ObjectId };
 
 //===============================================================
 
@@ -214,7 +216,10 @@ async function serializeCartWithCleanup(
   const pharmacyIds = offers.map((offer) => offer.pharmacyId);
 
   const [products, pharmacies] = await Promise.all([
-    Product.find({ _id: { $in: productIds } })
+    Product.find({
+      _id: { $in: productIds },
+      status: { $in: ['active', 'blocked'] },
+    })
       .session(session)
       .lean<ProductDocument[]>(),
 

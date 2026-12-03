@@ -1,15 +1,30 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Types } from 'mongoose';
+import type { ClientSession } from 'mongoose';
+
+import {
+  getProductArticleLockKeys,
+  lockProductArticles,
+} from '../../services/catalog/product-article-lock';
+
+import {
+  PRODUCT_ARTICLE_INDEX_NAME,
+  PRODUCT_ARTICLE_PARTIAL_FILTER,
+  PRODUCT_SOURCE_REQUEST_INDEX_NAME,
+  PRODUCT_SOURCE_REQUEST_PARTIAL_FILTER,
+} from '../../constants/catalog/product-indexes';
 
 import { AdminAuditLog } from '../audit/adminAuditLog.model';
 import { Order } from '../orders/order.model';
 import { Pharmacy } from '../pharmacies/pharmacy.model';
+import { User } from '../accounts/user.model';
 
 import { PharmacyReview } from '../reviews/pharmacyReview.model';
 import { ProductReview } from '../reviews/productReview.model';
 
-import { User } from '../accounts/user.model';
+import { Product } from '../catalog/product.model';
+import { ProductDocumentFile } from '../catalog/productDocumentFile.model';
 
 //===============================================================
 
@@ -262,4 +277,152 @@ test('Review models enforce one pending or approved review per user and entity',
       $in: ['on_moderation', 'approved'],
     });
   }
+});
+
+//===============================================================
+
+test('Product persistence permits name-only New without weakening legacy published requirements', () => {
+  const draft = new Product({
+    name: 'Draft product',
+    status: 'new',
+    article: '',
+    categoryId: null,
+  });
+
+  assert.equal(draft.validateSync(), undefined);
+  assert.equal(draft.article, undefined);
+  assert.equal(draft.categoryId, undefined);
+  assert.equal(draft.inStock, false);
+
+  assert.ok(
+    new Product({ name: 'Товар', status: 'new' }).validateSync()?.errors.name
+  );
+
+  assert.ok(
+    new Product({ name: 'Draft product', article: 'AA 1' }).validateSync()
+      ?.errors.article
+  );
+
+  const legacy = new Product({
+    name: 'Legacy product',
+    article: 'med-01',
+    categoryId: new Types.ObjectId(),
+    status: 'active',
+  });
+
+  assert.equal(legacy.validateSync(), undefined);
+  assert.equal(legacy.article, 'MED-01');
+  assert.ok(new Product({ name: 'Товар' }).validateSync()?.errors.name);
+
+  // Existing published documents retain their legacy name compatibility.
+  for (const status of ['active', 'blocked']) {
+    const legacyName = new Product({
+      name: 'Товар',
+      article: 'MED-02',
+      categoryId: new Types.ObjectId(),
+      status,
+    });
+
+    assert.equal(legacyName.validateSync(), undefined);
+  }
+
+  for (const status of ['active', 'blocked']) {
+    const invalid = new Product({ name: 'Product', status }).validateSync();
+
+    assert.ok(invalid?.errors.article);
+    assert.ok(invalid?.errors.categoryId);
+  }
+
+  draft.description = 'A'.repeat(5000);
+  assert.equal(draft.validateSync(), undefined);
+  draft.description += 'A';
+  assert.ok(draft.validateSync()?.errors.description);
+});
+
+//===============================================================
+
+test('Product article and source uniqueness are partial; internal resources are not selected by default', () => {
+  type ProductSchemaIndex = ReturnType<typeof Product.schema.indexes>[number];
+
+  const indexes = Product.schema.indexes();
+
+  const article = indexes.find(
+    ([, options]: ProductSchemaIndex) =>
+      options.name === PRODUCT_ARTICLE_INDEX_NAME
+  );
+
+  const source = indexes.find(
+    ([, options]: ProductSchemaIndex) =>
+      options.name === PRODUCT_SOURCE_REQUEST_INDEX_NAME
+  );
+
+  assert.ok(article);
+  assert.ok(source);
+  assert.equal(article[1].unique, true);
+
+  assert.deepEqual(
+    article[1].partialFilterExpression,
+    PRODUCT_ARTICLE_PARTIAL_FILTER
+  );
+
+  assert.equal(source[1].unique, true);
+
+  assert.deepEqual(
+    source[1].partialFilterExpression,
+    PRODUCT_SOURCE_REQUEST_PARTIAL_FILTER
+  );
+
+  assert.equal(
+    indexes.some(
+      ([keys, options]: ProductSchemaIndex) =>
+        keys.article === 1 && options.unique && !options.partialFilterExpression
+    ),
+    false
+  );
+
+  for (const path of [
+    'sourceRequestId',
+    'customCategory',
+    'noteForAdmin',
+    'productImage',
+    'additionalFiles',
+  ]) {
+    assert.equal(Product.schema.path(path).options.select, false, path);
+  }
+
+  assert.equal(
+    ProductDocumentFile.schema.path('content').options.select,
+    false
+  );
+
+  assert.equal(
+    ProductDocumentFile.schema.path('productId').options.ref,
+    'Product'
+  );
+});
+
+//===============================================================
+
+test('article transaction locks normalize, deduplicate and sort only valid nonempty articles', async () => {
+  assert.deepEqual(
+    getProductArticleLockKeys(['z-2', '', undefined, 'a-1', 'Z-2']),
+    ['A-1', 'Z-2']
+  );
+
+  assert.throws(
+    () => getProductArticleLockKeys(['AA 1']),
+    /Invalid product article/
+  );
+
+  assert.throws(
+    () => getProductArticleLockKeys([' AA-1']),
+    /Invalid product article/
+  );
+
+  await assert.rejects(
+    lockProductArticles({ inTransaction: () => false } as ClientSession, [
+      'A-1',
+    ]),
+    /active transaction/
+  );
 });

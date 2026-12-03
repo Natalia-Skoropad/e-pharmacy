@@ -69,6 +69,10 @@ const INTENTIONALLY_PUBLIC = new Set([
   'products:PendingProductReviewTarget',
   'products:ProductsSortOption',
   'products:ProductSummary',
+
+  // Stage 15.2 persisted editor metadata; read contracts arrive in 15.3/15.4.
+  'products:AdminProductImage',
+  'products:AdminProductDocument',
   'reviews:ModerateReviewPayload',
   'reviews:PendingReview',
   'reviews:PendingReviewsQueryParams',
