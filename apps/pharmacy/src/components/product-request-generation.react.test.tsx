@@ -1,11 +1,29 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { act, createElement, useEffect, useState } from 'react';
+import { act, createElement, isValidElement, useEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 
+import {
+  ProductEditorPanels,
+  type ProductEditorPanelsProps,
+  type ProductEditorTab,
+} from '@e-pharmacy/ui/product-editor';
+
+import {
+  ADMIN_PRODUCT_INITIAL_VALUES,
+  type AdminProductFormValues,
+} from '@e-pharmacy/validation/products';
+
+import { PRODUCT_REQUEST_INITIAL_VALUES } from '@e-pharmacy/validation/product-requests';
+
 import { normalizeProductRequestsResponse } from '../lib/product-requests/product-requests';
+
+import {
+  ProductRequestEditorPanels,
+  type ProductRequestEditorPanelsProps,
+} from './product-requests/NewProductRequestPageContent/ProductRequestEditorPanels';
 
 import { ProductRequestStatusBadges } from './product-requests/ProductRequestStatusBadges';
 import { getProductRequestGenerationKey } from './product-requests/NewProductRequestPageContent/product-request-page-mode';
@@ -255,4 +273,226 @@ test('registry response renders the same status badges before and after resubmis
 
   assert.match(resubmitted, /On moderation/);
   assert.doesNotMatch(resubmitted, /Needs changes/);
+});
+
+//===================================================================
+
+const editorProps: ProductRequestEditorPanelsProps = {
+  activeEditorTab: 'product-data',
+  saveAction: <button type="button">Save draft</button>,
+
+  values: {
+    ...PRODUCT_REQUEST_INITIAL_VALUES,
+    name: 'Test product',
+    pharmacyComment: 'Pharmacy note',
+  },
+
+  errors: {},
+  validationMode: null,
+  canEdit: true,
+  isMutating: false,
+  isFileProcessing: false,
+  displayedImageSrc: null,
+  productImage: [],
+  productImageError: '',
+  articleCheckStatus: 'idle',
+  articleFormatError: '',
+  categoryOptions: [],
+  selectedCategoryValue: '',
+  additionalFiles: [],
+  additionalFilesError: '',
+  updateValue: () => undefined,
+  handleProductImageChange: async () => undefined,
+  handleAdditionalFilesChange: async () => undefined,
+  setAdditionalFilesError: () => undefined,
+};
+
+//===================================================================
+
+test('shared product editor keeps Pharmacy tab markup and note mapping', () => {
+  const tabs: readonly [ProductEditorTab, string, string][] = [
+    ['product-data', 'Product data', 'product-request-name'],
+    ['characteristics', 'Characteristics', 'product-request-brand'],
+    ['full-description', 'About product', 'product-request-full-description'],
+    ['note-for-admin', 'Note for Admin', 'product-request-pharmacy-comment'],
+    ['documents', 'Documents', 'product-request-documents'],
+  ];
+
+  for (const [tab, title, id] of tabs) {
+    const markup = renderToStaticMarkup(
+      <ProductRequestEditorPanels {...editorProps} activeEditorTab={tab} />
+    );
+
+    assert.match(markup, new RegExp(`id="${id}"`));
+    assert.ok(markup.includes(title));
+    assert.match(markup, /Save draft/);
+    assert.equal((markup.match(/<section\b/g) ?? []).length, 1);
+
+    for (const [otherTab, , otherId] of tabs) {
+      if (otherTab !== tab) assert.ok(!markup.includes(`id="${otherId}"`));
+    }
+  }
+
+  const changes: string[][] = [];
+
+  const adapter = ProductRequestEditorPanels({
+    ...editorProps,
+    updateValue: (field, value) => changes.push([field, value]),
+  });
+
+  assert.ok(isValidElement<ProductEditorPanelsProps>(adapter));
+  assert.equal(adapter.props.note, 'Pharmacy note');
+  adapter.props.onNoteChange('Updated note');
+  adapter.props.updateValue('name', 'Updated product');
+  adapter.props.updateValue('categoryMode', 'custom');
+  adapter.props.updateValue('categoryId', '');
+
+  assert.deepEqual(changes, [
+    ['pharmacyComment', 'Updated note'],
+    ['name', 'Updated product'],
+    ['categoryMode', 'custom'],
+    ['categoryId', ''],
+  ]);
+
+  assert.equal(
+    ProductRequestEditorPanels({ ...editorProps, activeEditorTab: 'details' }),
+    null
+  );
+});
+
+//===================================================================
+
+test('request and clone document downloads stay with the Pharmacy adapter', async () => {
+  const file = {
+    id: 'file',
+    documentId: 'file/id',
+    name: 'file.pdf',
+    type: 'application/pdf',
+    size: 1,
+  };
+
+  for (const [requestId, cloneSourceRequestId, expected] of [
+    [
+      'request/id',
+      'clone/id',
+      '/api/product-requests/request%2Fid/documents/file%2Fid',
+    ],
+    [
+      undefined,
+      'clone/id',
+      '/api/product-requests/clone%2Fid/documents/file%2Fid',
+    ],
+    [undefined, undefined, ''],
+  ] as const) {
+    const adapter = ProductRequestEditorPanels({
+      ...editorProps,
+      activeEditorTab: 'documents',
+      requestId,
+      cloneSourceRequestId,
+    });
+
+    assert.ok(isValidElement<ProductEditorPanelsProps>(adapter));
+    assert.equal(await adapter.props.onDownloadFile?.(file), expected);
+  }
+});
+
+//===================================================================
+
+// Model the full Admin host callback, not the Pharmacy callback from editorProps.
+const updateAdminValue: <TField extends keyof AdminProductFormValues>(
+  field: TField,
+  value: AdminProductFormValues[TField]
+) => void = () => undefined;
+
+const adminEditorProps: ProductEditorPanelsProps = {
+  ...editorProps,
+  variant: 'product',
+  activeEditorTab: 'product-data',
+  values: { ...ADMIN_PRODUCT_INITIAL_VALUES, name: 'Global product' },
+  note: 'Internal note',
+  noteError: 'Invalid internal note',
+  onNoteChange: () => undefined,
+  updateValue: updateAdminValue,
+  validationMode: 'activation',
+};
+
+//===================================================================
+
+test('global product editor uses Admin copy, note and validation without request wording', () => {
+  const note = renderToStaticMarkup(
+    <ProductEditorPanels
+      {...adminEditorProps}
+      activeEditorTab="note-for-admin"
+    />
+  );
+
+  assert.match(note, /id="product-note-for-admin"/);
+  assert.match(note, /name="noteForAdmin"/);
+  assert.match(note, /Internal note/);
+  assert.match(note, /Invalid internal note/);
+  assert.doesNotMatch(note, /Pharmacy note for Admin/);
+
+  const characteristics = renderToStaticMarkup(
+    <ProductEditorPanels
+      {...adminEditorProps}
+      activeEditorTab="characteristics"
+      errors={{ brand: 'Brand is required' }}
+    />
+  );
+
+  assert.match(characteristics, /Brand is required/);
+  assert.match(characteristics, /id="product-brand"/);
+
+  const documents = renderToStaticMarkup(
+    <ProductEditorPanels {...adminEditorProps} activeEditorTab="documents" />
+  );
+
+  assert.match(documents, /before activating the product/);
+  assert.doesNotMatch(documents, /sending the request for moderation/);
+});
+
+//===================================================================
+
+test('global product photo can be replaced at its one-file limit without permitting removal', () => {
+  const photo = {
+    id: 'photo',
+    name: 'photo.webp',
+    type: 'image/webp',
+    size: 100,
+  };
+
+  const admin = renderToStaticMarkup(
+    <ProductEditorPanels
+      {...adminEditorProps}
+      productImage={[photo]}
+      allowPhotoRemoval={false}
+    />
+  );
+
+  const adminInput = admin.match(/<input\b[^>]*id="product-image"[^>]*>/)?.[0];
+
+  assert.ok(adminInput);
+  assert.doesNotMatch(adminInput, /\bdisabled(?:="")?/);
+  assert.doesNotMatch(admin, /Remove image photo\.webp/);
+
+  const request = renderToStaticMarkup(
+    <ProductRequestEditorPanels {...editorProps} productImage={[photo]} />
+  );
+
+  const requestInput = request.match(
+    /<input\b[^>]*id="product-request-image"[^>]*>/
+  )?.[0];
+
+  assert.ok(requestInput);
+  assert.match(requestInput, /\bdisabled(?:="")?/);
+  assert.match(request, /Remove image photo\.webp/);
+
+  const busy = renderToStaticMarkup(
+    <ProductEditorPanels {...adminEditorProps} isMutating />
+  );
+
+  const busyInput = busy.match(/<input\b[^>]*id="product-name"[^>]*>/)?.[0];
+
+  assert.ok(busyInput);
+  assert.match(busyInput, /\bdisabled(?:="")?/);
 });

@@ -75,7 +75,7 @@ test('product detail composition does not expose implementation names as accessi
 
 test('article validation uses shared field semantics without a redundant success announcement', async () => {
   const source = await read(
-    'src/components/product-requests/NewProductRequestPageContent/ProductRequestEditorPanels.tsx'
+    '../../packages/ui/src/product-editor/ProductEditorPanels.tsx'
   );
 
   assert.match(source, /error=\{errors\.article\}/);

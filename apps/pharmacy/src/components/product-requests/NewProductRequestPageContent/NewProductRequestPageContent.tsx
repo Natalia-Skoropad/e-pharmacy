@@ -40,6 +40,7 @@ import { useToast } from '@e-pharmacy/ui/feedback';
 import { ConfirmationModal } from '@e-pharmacy/ui/overlays';
 import { PageHeader } from '@e-pharmacy/ui/layout';
 import { StatusBanner } from '@e-pharmacy/ui/statistics';
+import { PRODUCT_EDITOR_CUSTOM_CATEGORY_OPTION } from '@e-pharmacy/ui/product-editor';
 
 import { PRODUCT_REQUEST_ERROR_CODES } from '@e-pharmacy/config/product-requests';
 import { isApiError } from '@e-pharmacy/api-client/transport';
@@ -103,10 +104,6 @@ import { useUnsavedProductRequestNavigation } from './useUnsavedProductRequestNa
 import { resolveProductRequestPageMode } from './product-request-page-mode';
 
 import css from './NewProductRequestPageContent.module.css';
-
-//===================================================================
-
-const CUSTOM_CATEGORY_OPTION_VALUE = '__custom__';
 
 //===================================================================
 
@@ -419,7 +416,7 @@ function NewProductRequestPageContent({
         ),
       })),
       {
-        value: CUSTOM_CATEGORY_OPTION_VALUE,
+        value: PRODUCT_EDITOR_CUSTOM_CATEGORY_OPTION,
         label: 'Other / custom category',
 
         content: renderSelectOption(
@@ -432,7 +429,7 @@ function NewProductRequestPageContent({
 
   const selectedCategoryValue =
     values.categoryMode === 'custom'
-      ? CUSTOM_CATEGORY_OPTION_VALUE
+      ? PRODUCT_EDITOR_CUSTOM_CATEGORY_OPTION
       : values.categoryId;
 
   const editorTabs = useMemo<TabItem<EditorTab>[]>(

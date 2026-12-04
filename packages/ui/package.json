@@ -21,7 +21,8 @@
     "./charts": "./src/charts/index.ts",
     "./styles/*.css": "./src/styles/*.css",
     "./auth": "./src/auth/index.ts",
-    "./profile": "./src/profile/index.ts"
+    "./profile": "./src/profile/index.ts",
+    "./product-editor": "./src/product-editor/index.ts"
   },
   "scripts": {
     "lint": "eslint src --ext .ts,.tsx",

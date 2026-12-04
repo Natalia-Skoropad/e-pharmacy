@@ -199,9 +199,7 @@ test('editor guards unsaved draft navigation and uses shared detail tabs', async
       'src/components/product-requests/NewProductRequestPageContent/useUnsavedProductRequestNavigation.ts'
     ),
 
-    read(
-      'src/components/product-requests/NewProductRequestPageContent/ProductRequestEditorPanels.tsx'
-    ),
+    read('../../packages/ui/src/product-editor/ProductEditorPanels.tsx'),
   ]);
 
   assert.match(editor, /Leave product request editor\?/);
@@ -255,9 +253,7 @@ test('request category icons follow chosen category mode and new request has no 
 
 test('request characteristics editor matches the six-field shared catalog contract', async () => {
   const [editor, publicPanel, pharmacyPanel, sharedRows] = await Promise.all([
-    read(
-      'src/components/product-requests/NewProductRequestPageContent/ProductRequestEditorPanels.tsx'
-    ),
+    read('../../packages/ui/src/product-editor/ProductEditorPanels.tsx'),
 
     read(
       '../client/src/components/product-catalog/ProductDetailsPageContent/ProductCharacteristicsPanel.tsx'
@@ -301,13 +297,8 @@ test('product request editor keeps all tabs in one card and field panels respons
       'src/components/product-requests/NewProductRequestPageContent/NewProductRequestPageContent.tsx'
     ),
 
-    read(
-      'src/components/product-requests/NewProductRequestPageContent/ProductRequestEditorPanels.tsx'
-    ),
-
-    read(
-      'src/components/product-requests/NewProductRequestPageContent/ProductRequestEditorPanels.module.css'
-    ),
+    read('../../packages/ui/src/product-editor/ProductEditorPanels.tsx'),
+    read('../../packages/ui/src/product-editor/ProductEditorPanels.module.css'),
   ]);
 
   assert.match(
@@ -317,10 +308,38 @@ test('product request editor keeps all tabs in one card and field panels respons
 
   assert.match(editor, /<ProductRequestEditorPanels/);
   assert.match(editor, /<ProductRequestDetailSections/);
+  assert.match(panel, /<ProductEditorSection titleId="product-data-title"/);
+
+  const section = await read(
+    '../../packages/ui/src/product-editor/ProductEditorSection.tsx'
+  );
+
+  assert.match(
+    section,
+    /className=\{css\.editorPanel\}\s+aria-labelledby=\{titleId\}/
+  );
+
+  const adapter = await read(
+    'src/components/product-requests/NewProductRequestPageContent/ProductRequestEditorPanels.tsx'
+  );
+
+  assert.match(adapter, /from '@e-pharmacy\/ui\/product-editor'/);
+  assert.match(adapter, /<ProductEditorPanels[\s\S]*?variant="request"/);
+  assert.match(adapter, /note=\{values\.pharmacyComment\}/);
+
+  assert.match(
+    adapter,
+    /onNoteChange=\{\s*\(value\)\s*=>\s*updateValue\(\s*'pharmacyComment',\s*value\s*\)\s*\}/
+  );
+
+  assert.doesNotMatch(panel, /\/api\/|requestId|cloneSourceRequestId/);
+  assert.match(panel, /onDownloadFile=\{onDownloadFile\}/);
+  assert.match(panel, /allowReplacement=\{!isRequest\}/);
+  assert.match(panel, /allowRemove=\{allowPhotoRemoval\}/);
 
   assert.match(
     panel,
-    /className=\{css\.editorPanel\}[\s\S]*?aria-labelledby="product-data-title"/
+    /<ResponsivePhoto[\s\S]*?preset="panel"[\s\S]*?unoptimized/
   );
 
   assert.match(
@@ -401,13 +420,8 @@ test('request editor uses shared About product and document upload controls', as
       'src/components/product-requests/NewProductRequestPageContent/NewProductRequestPageContent.tsx'
     ),
 
-    read(
-      'src/components/product-requests/NewProductRequestPageContent/ProductRequestEditorPanels.tsx'
-    ),
-
-    read(
-      'src/components/product-requests/NewProductRequestPageContent/ProductRequestEditorPanels.module.css'
-    ),
+    read('../../packages/ui/src/product-editor/ProductEditorPanels.tsx'),
+    read('../../packages/ui/src/product-editor/ProductEditorPanels.module.css'),
   ]);
 
   assert.match(source, /label: 'About product',[\s\S]*?icon: <FileText/);
@@ -440,9 +454,7 @@ test('characteristics hide missing values and follow stacked public bank detail 
       '../../packages/ui/src/data-display/ProductCharacteristicsList/ProductCharacteristicsList.module.css'
     ),
 
-    read(
-      'src/components/product-requests/NewProductRequestPageContent/ProductRequestEditorPanels.tsx'
-    ),
+    read('../../packages/ui/src/product-editor/ProductEditorPanels.tsx'),
   ]);
 
   assert.match(sharedRows, /rows\.filter\(/);
@@ -492,10 +504,22 @@ test('supporting documents upload individually before the draft JSON mutation', 
   assert.match(source, /documentId: uploaded\.document\.documentId/);
 
   const panel = await read(
+    '../../packages/ui/src/product-editor/ProductEditorPanels.tsx'
+  );
+
+  assert.match(panel, /onDownloadFile=\{onDownloadFile\}/);
+
+  const adapter = await read(
     'src/components/product-requests/NewProductRequestPageContent/ProductRequestEditorPanels.tsx'
   );
 
-  assert.match(panel, /onDownloadFile=\{async \(file\)/);
+  assert.match(adapter, /onDownloadFile=\{async \(file\)/);
+  assert.match(adapter, /requestId \?\? cloneSourceRequestId/);
+
+  assert.match(
+    adapter,
+    /\/api\/product-requests\/\$\{encodeURIComponent\(sourceId\)\}\/documents\/\$\{encodeURIComponent\(file\.documentId\)\}/
+  );
 
   assert.match(
     browserApi,
@@ -511,9 +535,7 @@ test('existing request save actions belong to editable tabs and long names do no
       'src/components/product-requests/NewProductRequestPageContent/NewProductRequestPageContent.tsx'
     ),
 
-    read(
-      'src/components/product-requests/NewProductRequestPageContent/ProductRequestEditorPanels.tsx'
-    ),
+    read('../../packages/ui/src/product-editor/ProductEditorPanels.tsx'),
 
     read(
       'src/components/product-requests/ProductRequestsTable/ProductRequestsTable.tsx'
@@ -569,9 +591,7 @@ test('request overview is route-owned, read-only and links only approved request
       'src/components/product-requests/NewProductRequestPageContent/NewProductRequestPageContent.tsx'
     ),
 
-    read(
-      'src/components/product-requests/NewProductRequestPageContent/ProductRequestEditorPanels.tsx'
-    ),
+    read('../../packages/ui/src/product-editor/ProductEditorPanels.tsx'),
 
     read(
       'src/components/product-requests/ProductRequestDetailsPageContent/ProductRequestOverview.tsx'

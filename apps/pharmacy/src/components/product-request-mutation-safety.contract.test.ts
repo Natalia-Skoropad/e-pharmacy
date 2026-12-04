@@ -32,7 +32,7 @@ test('product request mutations wait for every file reader and share one mutatio
   const panels = await readFile(
     resolve(
       process.cwd(),
-      'src/components/product-requests/NewProductRequestPageContent/ProductRequestEditorPanels.tsx'
+      '../../packages/ui/src/product-editor/ProductEditorPanels.tsx'
     ),
     'utf8'
   );
@@ -96,7 +96,7 @@ test('article checking separates conflict from transport failure without renderi
   const panels = await readFile(
     resolve(
       process.cwd(),
-      'src/components/product-requests/NewProductRequestPageContent/ProductRequestEditorPanels.tsx'
+      '../../packages/ui/src/product-editor/ProductEditorPanels.tsx'
     ),
     'utf8'
   );

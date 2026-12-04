@@ -14,9 +14,9 @@ import {
   ProfileSectionHeader,
 } from '@e-pharmacy/ui/profile';
 
-import type { ProductRequestEditorTab } from './ProductRequestEditorPanels';
+import { ProductEditorSection } from '@e-pharmacy/ui/product-editor';
 
-import css from './ProductRequestEditorPanels.module.css';
+import type { ProductRequestEditorTab } from './ProductRequestEditorPanels';
 
 //===================================================================
 
@@ -116,10 +116,7 @@ export function ProductRequestSectionState({
   const Icon = section.icon;
 
   return (
-    <section
-      className={css.editorPanel}
-      aria-labelledby="request-resource-title"
-    >
+    <ProductEditorSection titleId="request-resource-title">
       <ProfileSectionHeader
         title={section.title}
         titleId="request-resource-title"
@@ -142,6 +139,6 @@ export function ProductRequestSectionState({
           description={section.loadingDescription}
         />
       )}
-    </section>
+    </ProductEditorSection>
   );
 }

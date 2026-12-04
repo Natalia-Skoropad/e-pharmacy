@@ -49,6 +49,8 @@ export type DocumentUploadProps = {
   disabled?: boolean;
   readOnly?: boolean;
   multiple?: boolean;
+  allowReplacement?: boolean;
+  allowRemove?: boolean;
   maxFiles?: number;
   accept?: string;
   hint?: string;
@@ -105,6 +107,8 @@ function DocumentUpload({
   disabled = false,
   readOnly = false,
   multiple = true,
+  allowReplacement = false,
+  allowRemove = true,
   maxFiles,
   accept = '.pdf,.jpg,.jpeg,.png,.doc,.docx',
   hint = 'Upload registration documents, license scans, or other files that confirm pharmacy ownership.',
@@ -145,7 +149,9 @@ function DocumentUpload({
   );
 
   const hasReachedLimit =
-    typeof maxFiles === 'number' && value.length >= maxFiles;
+    typeof maxFiles === 'number' &&
+    value.length >= maxFiles &&
+    !(allowReplacement && !multiple && maxFiles === 1);
 
   const pendingRemoveFile =
     value.find((file) => file.id === pendingRemoveFileId) ?? null;
@@ -189,7 +195,7 @@ function DocumentUpload({
   };
 
   const handleRemove = (fileId: string) => {
-    if (disabled) return;
+    if (disabled || readOnly || !allowRemove) return;
 
     if (confirmRemove) {
       setPendingRemoveFileId(fileId);
@@ -200,7 +206,9 @@ function DocumentUpload({
   };
 
   const handleConfirmRemove = () => {
-    if (pendingRemoveFileId) removeFile(pendingRemoveFileId);
+    if (pendingRemoveFileId && !disabled && !readOnly && allowRemove) {
+      removeFile(pendingRemoveFileId);
+    }
 
     setPendingRemoveFileId(null);
   };
@@ -344,7 +352,7 @@ function DocumentUpload({
                   <Eye size={16} aria-hidden="true" />
                 </button>
               ) : null}
-              {!readOnly ? (
+              {!readOnly && allowRemove ? (
                 <button
                   className={css.removeButton}
                   type="button"
