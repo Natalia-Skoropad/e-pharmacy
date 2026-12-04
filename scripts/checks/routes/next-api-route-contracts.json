@@ -1598,6 +1598,22 @@
   },
   {
     "app": "admin",
+    "route": "/admin/products/category-options",
+    "backend": "/admin/products/category-options",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/products/pharmacy-options",
+    "backend": "/admin/products/pharmacy-options",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
     "route": "/admin/products/statistics",
     "backend": "/admin/products/statistics",
     "methods": {

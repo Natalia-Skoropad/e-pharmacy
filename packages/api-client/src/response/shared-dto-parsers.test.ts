@@ -1264,6 +1264,33 @@ test('Admin Product options support New drafts and never expose raw private fiel
     [option]
   );
 
+  assert.deepEqual(
+    parseAdminProductOptionsResponse({
+      ...page,
+
+      items: [
+        {
+          ...option,
+          privatePhotoAvailable: true,
+          productImage: { mediaId: 'private' },
+        },
+      ],
+    }).items,
+    [{ ...option, privatePhotoAvailable: true }]
+  );
+
+  for (const override of [
+    { privatePhotoAvailable: 'true' },
+    { status: 'active', privatePhotoAvailable: true },
+  ]) {
+    assert.throws(() =>
+      parseAdminProductOptionsResponse({
+        ...page,
+        items: [{ ...option, ...override }],
+      })
+    );
+  }
+
   assert.throws(() =>
     parseAdminProductOptionsResponse({
       ...page,

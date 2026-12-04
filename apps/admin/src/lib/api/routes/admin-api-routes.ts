@@ -8,6 +8,8 @@ export const adminApiRoutes = {
     categories: '/api/admin/products/categories',
     list: '/api/admin/products',
     options: '/api/admin/products/options',
+    categoryOptions: '/api/admin/products/category-options',
+    pharmacyOptions: '/api/admin/products/pharmacy-options',
     statistics: '/api/admin/products/statistics',
     details: (id: string) => `/api/admin/products/${encodeURIComponent(id)}`,
 

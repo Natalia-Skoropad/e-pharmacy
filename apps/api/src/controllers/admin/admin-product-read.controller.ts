@@ -14,6 +14,8 @@ import {
   listAdminProductsService,
   getAdminProductStatisticsService,
   getAdminProductDetailService,
+  listAdminProductCategoryOptions,
+  listAdminProductPharmacyOptions,
 } from '../../services/admin/catalog/admin-product-read.service';
 
 //=================================================================================
@@ -67,6 +69,37 @@ export async function getAdminProductDetail(
   const data = await getAdminProductDetailService(
     res.locals.validated.params.productId,
     getAdminProductAccess(req.adminAuthorization).canViewRequests
+  );
+
+  res.setHeader('Cache-Control', 'no-store');
+  sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
+}
+
+//=================================================================================
+
+export async function getAdminProductCategoryOptions(
+  req: Request,
+  res: ReadResponse
+) {
+  const query = res.locals.validated.query;
+
+  if (query.pharmacyId)
+    assertAdminProductOperation(req.adminAuthorization, 'canViewPharmacies');
+
+  const data = await listAdminProductCategoryOptions(query);
+
+  res.setHeader('Cache-Control', 'no-store');
+  sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
+}
+
+//=================================================================================
+
+export async function getAdminProductPharmacyOptions(
+  _req: Request,
+  res: ReadResponse
+) {
+  const data = await listAdminProductPharmacyOptions(
+    res.locals.validated.query
   );
 
   res.setHeader('Cache-Control', 'no-store');

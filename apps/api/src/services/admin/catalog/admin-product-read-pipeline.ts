@@ -67,6 +67,14 @@ export const adminProductListProjection = {
   categoryId: 1,
   status: 1,
   imageUrl: 1,
+
+  privatePhotoAvailable: {
+    $and: [
+      { $eq: ['$status', 'new'] },
+      { $eq: [{ $type: '$productImage.mediaId' }, 'string'] },
+    ],
+  },
+
   rating: 1,
   reviewsCount: 1,
   createdAt: 1,

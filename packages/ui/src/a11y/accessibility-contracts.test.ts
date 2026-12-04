@@ -41,6 +41,11 @@ test('data table preserves consumer order and alignment classes are truthful', a
   );
 
   assert.doesNotMatch(component, /newestFirst|getSortDateValue/);
+  assert.match(component, /skeletonRows\s*=\s*0/);
+  assert.match(component, /isLoading\s*&&\s*skeletonRows\s*>\s*0/);
+  assert.match(component, /aria-hidden="true"/);
+  assert.match(component, /role="status"/);
+  assert.match(styles, /prefers-reduced-motion:\s*reduce/);
   assert.match(styles, /\.alignRight\s*\{[\s\S]*?text-align:\s*right/);
   assert.match(styles, /\.alignCenter\s*\{[\s\S]*?text-align:\s*center/);
 });

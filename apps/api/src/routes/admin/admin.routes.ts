@@ -14,6 +14,8 @@ import {
 import {
   listAdminProducts,
   getAdminProductOptions,
+  getAdminProductCategoryOptions,
+  getAdminProductPharmacyOptions,
   getAdminProductStatistics,
   getAdminProductDetail,
 } from '../../controllers/admin/admin-product-read.controller';
@@ -289,6 +291,24 @@ adminRoutes.get(
   requireAdminProductOperation('canView'),
   validate({ query: adminProductOptionsQuerySchema }),
   ctrlWrapper(getAdminProductOptions)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/products/category-options',
+  requireAdminProductOperation('canView'),
+  validate({ query: adminProductOptionsQuerySchema }),
+  ctrlWrapper(getAdminProductCategoryOptions)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/products/pharmacy-options',
+  requireAdminProductOperation('canViewPharmacies'),
+  validate({ query: adminProductOptionsQuerySchema }),
+  ctrlWrapper(getAdminProductPharmacyOptions)
 );
 
 //=================================================================================

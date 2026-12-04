@@ -42,6 +42,8 @@ import {
 import {
   listAdminProductsService,
   getAdminProductDetailService,
+  listAdminProductCategoryOptions,
+  listAdminProductPharmacyOptions,
 } from '../admin/catalog/admin-product-read.service';
 
 import {
@@ -1860,6 +1862,20 @@ test(
             assert.ok(mediaId);
             assert.equal(await readManagedPhoto(mediaId, 'large'), null);
 
+            const thumbnails = await listAdminProductsService(
+              adminProductOptionsQuerySchema.parse({ productId }),
+              true
+            );
+
+            assert.equal(thumbnails.items[0].privatePhotoAvailable, true);
+            assert.equal(thumbnails.items[0].imageUrl, null);
+            assert.ok(!('productImage' in thumbnails.items[0]));
+            assert.ok(!('mediaId' in thumbnails.items[0]));
+
+            assert.ok(
+              (await downloadAdminProductPhoto(productId, 'thumb')).length > 0
+            );
+
             assert.ok(
               (await downloadAdminProductPhoto(productId, 'large')).length > 0
             );
@@ -2795,6 +2811,102 @@ test(
       assert.equal(options.total, 1);
       assert.equal(options.items[0].id, String(draftId));
       assert.ok(!('noteForAdmin' in options.items[0]));
+      assert.equal(options.items[0].privatePhotoAvailable, false);
+
+      const categoryOptions = await listAdminProductCategoryOptions(
+        adminProductOptionsQuerySchema.parse({
+          search,
+          pharmacyId: String(pharmacyId),
+        })
+      );
+
+      assert.deepEqual(
+        categoryOptions.map((category) => category.id),
+        [String(categoryId)]
+      );
+
+      assert.deepEqual(
+        await listAdminProductCategoryOptions(
+          adminProductOptionsQuerySchema.parse({ search, status: 'new' })
+        ),
+        []
+      );
+
+      // This isolated fixture intentionally begins as an orphan offer. It must
+      // contribute to inventory metrics but not invent a selectable pharmacy.
+      const pharmacyScope = adminProductOptionsQuerySchema.parse({
+        productId: String(activeId),
+        perPage: 20,
+      });
+
+      assert.deepEqual(
+        (await listAdminProductPharmacyOptions(pharmacyScope)).items,
+        []
+      );
+
+      const pharmacyCollection = mongoose.connection.collection(
+        Pharmacy.collection.name
+      );
+
+      await pharmacyCollection.insertOne({
+        _id: pharmacyId,
+        name: `${search} Pharmacy`,
+      });
+
+      try {
+        assert.deepEqual(
+          (await listAdminProductPharmacyOptions(pharmacyScope)).items,
+          [{ id: String(pharmacyId), name: `${search} Pharmacy` }]
+        );
+
+        assert.deepEqual(
+          (
+            await listAdminProductPharmacyOptions({
+              ...pharmacyScope,
+              search: 'unmatched',
+            })
+          ).items,
+          []
+        );
+
+        assert.deepEqual(
+          (
+            await listAdminProductPharmacyOptions({
+              ...pharmacyScope,
+              search: String(pharmacyId),
+            })
+          ).items.map((item) => item.id),
+          [String(pharmacyId)]
+        );
+
+        assert.deepEqual(
+          (
+            await listAdminProductPharmacyOptions({
+              ...pharmacyScope,
+              status: 'new',
+            })
+          ).items,
+          []
+        );
+
+        assert.deepEqual(
+          (
+            await listAdminProductPharmacyOptions({
+              ...pharmacyScope,
+              addedToPharmacies: 'not-added',
+            })
+          ).items,
+          []
+        );
+
+        assert.deepEqual(
+          (await listAdminProductPharmacyOptions({ ...pharmacyScope, page: 2 }))
+            .items,
+          []
+        );
+      } finally {
+        await pharmacyCollection.deleteOne({ _id: pharmacyId });
+      }
 
       const active = await getAdminProductDetailService(String(activeId), true);
 

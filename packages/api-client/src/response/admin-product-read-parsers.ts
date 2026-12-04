@@ -103,7 +103,15 @@ function base(value: unknown): AdminProductOption {
     return invalid();
 
   const imageUrl = nullable(row.imageUrl, nonempty);
+
   if (status === 'new' && imageUrl !== null) return invalid();
+
+  const privatePhotoAvailable =
+    row.privatePhotoAvailable === undefined
+      ? undefined
+      : bool(row.privatePhotoAvailable);
+
+  if (privatePhotoAvailable && status !== 'new') return invalid();
 
   const category = nullable(row.category, (v) => {
     const c = parseProductCategoryReference(v);
@@ -124,6 +132,9 @@ function base(value: unknown): AdminProductOption {
     category,
     status,
     imageUrl,
+
+    ...(privatePhotoAvailable === undefined ? {} : { privatePhotoAvailable }),
+
     createdAt: date(row.createdAt),
     updatedAt: date(row.updatedAt),
   };

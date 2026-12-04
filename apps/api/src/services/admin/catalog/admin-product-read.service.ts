@@ -1,7 +1,9 @@
 import { Types, type PipelineStage } from 'mongoose';
 
 import { Product } from '../../../models/catalog/product.model';
+import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
 import { StockMovement } from '../../../models/inventory/stockMovement.model';
+import { ProductOffer } from '../../../models/inventory/productOffer.model';
 
 import type {
   ProductEntity,
@@ -13,6 +15,7 @@ import { HTTP_STATUS } from '../../../constants/http/httpStatus';
 
 import { httpError } from '../../../utils/http/httpError';
 import { getMissingProductActivationFields } from '../../../utils/catalog/product-required-fields';
+import { createSafeRegExp } from '../../../utils/validation/regexp';
 
 import { getProductCategoryReferenceMap } from '../../catalog/product-category.service';
 
@@ -43,7 +46,11 @@ type Metrics = {
 
 //===================================================================
 
-type Row = ProductEntity & { _id: Types.ObjectId } & Metrics;
+type Row = ProductEntity & {
+  _id: Types.ObjectId;
+  privatePhotoAvailable: boolean;
+} & Metrics;
+
 type CategoryMap = Awaited<ReturnType<typeof getProductCategoryReferenceMap>>;
 
 //===================================================================
@@ -60,8 +67,9 @@ function base(row: Row, categories: CategoryMap) {
 
     status: row.status,
 
-    // New photos are not public. Private binary access arrives in 15.5.
+    // New photos have no public URL; the Admin client may use the private Product-ID photo route.
     imageUrl: row.status === 'new' ? null : row.imageUrl?.trim() || null,
+    privatePhotoAvailable: row.privatePhotoAvailable,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -278,5 +286,132 @@ export async function getAdminProductDetailService(
           ? row.categoryId
           : undefined,
     }),
+  };
+}
+
+//===================================================================
+
+/** Category facet excludes its own selected category, but respects all other Product filters. */
+export async function listAdminProductCategoryOptions(
+  query: AdminProductReadQuery
+) {
+  const scope = { ...query, categoryId: undefined };
+
+  const rows = await Product.aggregate<{ _id: Types.ObjectId }>([
+    adminProductMatch(scope),
+    { $project: adminProductListProjection },
+    ...adminProductFilterStages(scope),
+    { $match: { categoryId: { $type: 'objectId' } } },
+    { $group: { _id: '$categoryId' } },
+  ]);
+
+  const categories = await getProductCategoryReferenceMap(
+    rows.map((row) => row._id)
+  );
+
+  return [...categories.values()].sort(
+    (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
+  );
+}
+
+//===================================================================
+
+/** Pharmacy facet: search the identities linked to products matching the other filters.
+ * Join in MongoDB; no per-pharmacy browser requests or unbounded ID arrays. */
+export async function listAdminProductPharmacyOptions(
+  query: AdminProductReadQuery
+) {
+  const scope = { ...query, pharmacyId: undefined, search: undefined };
+  const regex = query.search ? createSafeRegExp(query.search) : null;
+
+  const pharmacySearch: PipelineStage[] = regex
+    ? [
+        {
+          $match: {
+            $or: [
+              ...[
+                'name',
+                'email',
+                'phone',
+                'location.address',
+                'location.settlement',
+                'location.region',
+              ].map((field) => ({ [field]: regex })),
+              {
+                $expr: { $regexMatch: { input: { $toString: '$_id' }, regex } },
+              },
+            ],
+          },
+        },
+      ]
+    : [];
+
+  const items = await Product.aggregate<{
+    id: string;
+    name: string;
+    email: string | null;
+    phone: string | null;
+    imageUrl: string | null;
+    location: Record<string, unknown> | null;
+  }>([
+    adminProductMatch(scope),
+    { $project: adminProductListProjection },
+    ...adminProductFilterStages(scope),
+    {
+      $lookup: {
+        from: ProductOffer.collection.name,
+        localField: '_id',
+        foreignField: 'productId',
+        as: 'offers',
+        pipeline: [{ $project: { pharmacyId: 1, _id: 0 } }],
+      },
+    },
+    { $unwind: '$offers' },
+    { $group: { _id: '$offers.pharmacyId' } },
+    {
+      $lookup: {
+        from: Pharmacy.collection.name,
+        localField: '_id',
+        foreignField: '_id',
+        as: 'pharmacy',
+      },
+    },
+    { $unwind: '$pharmacy' },
+    { $replaceRoot: { newRoot: '$pharmacy' } },
+    ...pharmacySearch,
+    { $sort: { name: 1, _id: 1 } },
+    { $skip: (query.page - 1) * query.perPage },
+    { $limit: query.perPage },
+    {
+      $project: {
+        _id: 0,
+        id: { $toString: '$_id' },
+        name: 1,
+        email: { $ifNull: ['$email', null] },
+        phone: { $ifNull: ['$phone', null] },
+
+        imageUrl: {
+          $cond: [
+            { $lte: [{ $strLenCP: { $ifNull: ['$imageUrl', ''] } }, 4096] },
+            '$imageUrl',
+            null,
+          ],
+        },
+
+        location: { $ifNull: ['$location', null] },
+      },
+    },
+  ]);
+
+  return {
+    items: items.map((item) => ({
+      id: item.id,
+      name: item.name,
+
+      ...(item.email ? { email: item.email } : {}),
+      ...(item.phone ? { phone: item.phone } : {}),
+      ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
+      ...(item.location ? { location: item.location } : {}),
+    })),
   };
 }

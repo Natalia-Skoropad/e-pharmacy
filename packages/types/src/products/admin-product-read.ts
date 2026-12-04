@@ -40,6 +40,8 @@ export type AdminProductOption = Readonly<{
   category: ProductCategoryReference | null;
   status: ProductStatus;
   imageUrl: string | null;
+  /** Admin-only flag; use the protected Product-ID photo route, never a raw media ID. */
+  privatePhotoAvailable?: boolean;
   createdAt: ISODateTimeString;
   updatedAt: ISODateTimeString;
 }>;

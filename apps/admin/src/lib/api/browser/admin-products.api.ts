@@ -8,6 +8,7 @@ import { appendQueryParams } from '@e-pharmacy/api-client/transport';
 
 import {
   parseAdminProductAccess,
+  parseAdminPharmacyOptionsResponse,
   parseAdminProductListResponse,
   parseAdminProductOptionsResponse,
   parseAdminProductStatistics,
@@ -207,5 +208,37 @@ export async function createAdminProductDraft(
       return { id: raw.id };
     },
     { url: path, method: 'POST' }
+  );
+}
+
+//===================================================================
+
+export async function getAdminProductCategoryOptions(
+  params: AdminProductQuery,
+  options?: ReadOptions
+) {
+  return parseApiResponseData(
+    await localApiRequest(
+      appendQueryParams(adminApiRoutes.products.categoryOptions, params),
+      { signal: options?.signal }
+    ),
+
+    parseProductCategoryReferencesResponse
+  );
+}
+
+//===================================================================
+
+export async function getAdminProductPharmacyOptions(
+  params: AdminProductQuery,
+  options?: ReadOptions
+) {
+  return parseApiResponseData(
+    await localApiRequest(
+      appendQueryParams(adminApiRoutes.products.pharmacyOptions, params),
+      { signal: options?.signal }
+    ),
+
+    parseAdminPharmacyOptionsResponse
   );
 }

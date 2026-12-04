@@ -1,0 +1,25 @@
+/* Shared registry layout is imported from AdminProductRequestsList.module.css. */
+.table {
+  min-width: 0;
+}
+
+.table table {
+  table-layout: fixed;
+}
+
+.table td,
+.table th {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.createAction {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.createHint {
+  font-size: var(--fz-12);
+  color: var(--color-text-secondary);
+}

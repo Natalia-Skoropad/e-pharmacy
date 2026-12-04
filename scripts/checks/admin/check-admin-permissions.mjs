@@ -466,9 +466,27 @@ const pharmacyRegistryPage = await read(
 assert.match(pharmacyRegistryPage, /AdminPermissionGate/);
 assert.match(pharmacyRegistryPage, /ADMIN_PERMISSIONS\.pharmacies\.view/);
 
+//===================================================================
+
+// Stage 15.9 owns a functional, permission-gated Products registry.
+for (const suffix of [['page.tsx'], ['[...filters]', 'page.tsx']]) {
+  const productsPage = await read(
+    'apps',
+    'admin',
+    'src',
+    'app',
+    'admin',
+    'products',
+    ...suffix
+  );
+
+  assert.match(productsPage, /AdminPermissionGate/);
+  assert.match(productsPage, /ADMIN_PERMISSIONS\.products\.view/);
+  assert.match(productsPage, /AdminProductsList/);
+}
+
 for (const futurePage of [
   ['settings', 'employees', 'page.tsx'],
-  ['products', 'page.tsx'],
   ['reviews', 'pharmacies', 'page.tsx'],
   ['reviews', 'products', 'page.tsx'],
   ['settings', 'site-pages', 'page.tsx'],

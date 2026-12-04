@@ -74,6 +74,7 @@ test('Admin Products read endpoints are permissioned and validate inputs before 
   for (const [route, schema] of [
     ['/products', 'adminProductListQuerySchema'],
     ['/products/options', 'adminProductOptionsQuerySchema'],
+    ['/products/category-options', 'adminProductOptionsQuerySchema'],
     ['/products/statistics', 'emptyQuerySchema'],
     ['/products/:productId', 'adminProductParamsSchema'],
   ]) {
@@ -86,6 +87,23 @@ test('Admin Products read endpoints are permissioned and validate inputs before 
     assert.match(definition, /requireAdminProductOperation\('canView'\)/);
     assert.ok(definition.includes(schema));
   }
+
+  const pharmacyFacet = source.indexOf("'/products/pharmacy-options'");
+
+  assert.ok(pharmacyFacet > source.indexOf('adminRoutes.use('));
+  assert.ok(pharmacyFacet < source.indexOf("'/products/:productId'"));
+
+  const pharmacyDefinition = source.slice(
+    pharmacyFacet,
+    source.indexOf(');', pharmacyFacet)
+  );
+
+  assert.match(
+    pharmacyDefinition,
+    /requireAdminProductOperation\('canViewPharmacies'\)/
+  );
+
+  assert.ok(pharmacyDefinition.includes('adminProductOptionsQuerySchema'));
 
   assert.ok(
     source.indexOf("'/products/statistics'") <

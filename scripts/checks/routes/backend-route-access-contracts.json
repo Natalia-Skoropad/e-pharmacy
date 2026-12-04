@@ -573,6 +573,18 @@
     }
   },
   {
+    "backend": "/admin/products/category-options",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/products/pharmacy-options",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
     "backend": "/admin/products/statistics",
     "methods": {
       "GET": "private"

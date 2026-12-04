@@ -25,6 +25,7 @@ export type DataTableProps<TItem> = Readonly<{
   items: readonly TItem[];
   getItemKey: (item: TItem) => string;
   isLoading?: boolean;
+  skeletonRows?: number;
   minWidth?: number;
   labels?: DataTableLabels;
   className?: string;
@@ -39,6 +40,7 @@ function DataTable<TItem>({
   items,
   getItemKey,
   isLoading = false,
+  skeletonRows = 0,
   minWidth = 720,
   labels,
   className,
@@ -72,7 +74,27 @@ function DataTable<TItem>({
         </thead>
 
         <tbody aria-busy={isLoading || undefined}>
-          {isLoading ? (
+          {isLoading && skeletonRows > 0 ? (
+            <>
+              <tr className="visually-hidden">
+                <td colSpan={columns.length} role="status">
+                  {labels?.loading ?? 'Loading table data...'}
+                </td>
+              </tr>
+              {Array.from(
+                { length: Math.min(10, Math.floor(skeletonRows)) },
+                (_, index) => (
+                  <tr key={index} aria-hidden="true">
+                    {columns.map((column) => (
+                      <td key={column.key}>
+                        <span className={css.skeletonCell} />
+                      </td>
+                    ))}
+                  </tr>
+                )
+              )}
+            </>
+          ) : isLoading ? (
             <tr>
               <td className={css.stateCell} colSpan={columns.length}>
                 {labels?.loading ?? 'Loading table data...'}
