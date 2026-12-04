@@ -24,8 +24,11 @@ import type {
   AdminProductCreatePayload,
 } from '@e-pharmacy/types/products';
 
-import { adminApiRoutes } from '@/lib/api/routes/admin-api-routes';
+import { requestProductNavigationRefresh } from '@/lib/products/product-navigation-refresh';
+import { requestProductRequestNavigationRefresh } from '@/lib/product-requests/product-request-navigation-refresh';
 import { parseAdminRequestDetail } from '@/lib/product-requests/admin-product-request-detail';
+
+import { adminApiRoutes } from '@/lib/api/routes/admin-api-routes';
 
 //===================================================================
 
@@ -120,7 +123,7 @@ export async function updateAdminProductStatus(
 ) {
   const path = adminApiRoutes.products.status(id);
 
-  return parseApiResponseData(
+  const result = parseApiResponseData(
     await localApiRequest(path, {
       method: 'PATCH',
       body: payload,
@@ -130,6 +133,12 @@ export async function updateAdminProductStatus(
     parseAdminProductStatusResponse,
     { url: path, method: 'PATCH' }
   );
+
+  requestProductNavigationRefresh();
+
+  if (payload.action === 'activate') requestProductRequestNavigationRefresh();
+
+  return result;
 }
 
 //===================================================================
@@ -190,7 +199,7 @@ export async function createAdminProductDraft(
 ) {
   const path = adminApiRoutes.products.list;
 
-  return parseApiResponseData(
+  const result = parseApiResponseData(
     await localApiRequest(path, {
       method: 'POST',
       body: payload,
@@ -209,6 +218,30 @@ export async function createAdminProductDraft(
     },
     { url: path, method: 'POST' }
   );
+
+  requestProductNavigationRefresh();
+
+  return result;
+}
+
+//===================================================================
+
+export async function deleteAdminProductDraft(
+  id: string,
+  expectedRevision: AdminProductStatusPayload['expectedRevision'],
+  options?: ReadOptions
+): Promise<void> {
+  const path = appendQueryParams(adminApiRoutes.products.details(id), {
+    expectedRevision,
+  });
+
+  await localApiRequest(path, {
+    method: 'DELETE',
+    responseType: 'no-content',
+    signal: options?.signal,
+  });
+
+  requestProductNavigationRefresh();
 }
 
 //===================================================================

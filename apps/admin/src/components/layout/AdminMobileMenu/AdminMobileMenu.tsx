@@ -12,14 +12,18 @@ import { Logo } from '@e-pharmacy/ui/media';
 import { MobileOffcanvasBase } from '@e-pharmacy/ui/overlays';
 import { CloseIconButton, LogoutButton } from '@e-pharmacy/ui/primitives';
 
-import type { AdminNavigationItem } from '@/lib/layout/navigation';
-import { ADMIN_ROUTES } from '@/lib/routes';
+import { requestProductNavigationRefresh } from '@/lib/products/product-navigation-refresh';
 import { requestProductRequestNavigationRefresh } from '@/lib/product-requests/product-request-navigation-refresh';
+
+import { ADMIN_ROUTES } from '@/lib/routes';
+import type { AdminNavigationItem } from '@/lib/layout/navigation';
 
 import { useAdminPharmacyOwnerNavigationBadge } from '@/providers/AdminPharmacyOwnerNavigationBadgeProvider';
 import { useAdminPharmacyNavigationBadges } from '@/providers/AdminPharmacyNavigationBadgeProvider';
+import { useAdminProductStatistics } from '@/providers/AdminProductStatisticsProvider';
 import { useAdminProductRequestNavigationBadges } from '@/providers/AdminProductRequestNavigationBadgeProvider';
 
+import { ProductNavigationBadge } from '@/components/layout/ProductNavigationBadge/ProductNavigationBadge';
 import { ProductRequestNavigationBadges } from '@/components/layout/ProductRequestNavigationBadges/ProductRequestNavigationBadges';
 import { PharmacyNavigationBadges } from '@/components/layout/PharmacyNavigationBadges/PharmacyNavigationBadges';
 
@@ -54,9 +58,12 @@ export function AdminMobileMenu({
   const { newOwnerCount } = useAdminPharmacyOwnerNavigationBadge();
   const pharmacyCounts = useAdminPharmacyNavigationBadges();
   const productRequestCounts = useAdminProductRequestNavigationBadges();
+  const { statistics } = useAdminProductStatistics();
+  const newProductCount = statistics?.new ?? null;
 
   useEffect(() => {
     if (isOpen) requestProductRequestNavigationRefresh();
+    if (isOpen) requestProductNavigationRefresh();
   }, [isOpen]);
 
   useEffect(() => {
@@ -116,6 +123,7 @@ export function AdminMobileMenu({
             item.href === ADMIN_ROUTES.PHARMACY_OWNERS;
 
           const isPharmaciesLink = item.href === ADMIN_ROUTES.PHARMACIES;
+          const isProductsLink = item.href === ADMIN_ROUTES.PRODUCTS;
 
           const isProductRequestsLink =
             item.href === ADMIN_ROUTES.PRODUCT_REQUESTS;
@@ -131,7 +139,7 @@ export function AdminMobileMenu({
                   ? `${className} ${css.pharmacyOwnersLink}`
                   : isPharmaciesLink
                     ? `${className} ${css.pharmaciesLink}`
-                    : isProductRequestsLink
+                    : isProductRequestsLink || isProductsLink
                       ? `${className} ${css.productRequestsLink}`
                       : className
               }
@@ -140,6 +148,10 @@ export function AdminMobileMenu({
               {children}
               {isPharmaciesLink ? (
                 <PharmacyNavigationBadges counts={pharmacyCounts} />
+              ) : null}
+
+              {isProductsLink ? (
+                <ProductNavigationBadge count={newProductCount} />
               ) : null}
 
               {isProductRequestsLink ? (

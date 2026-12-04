@@ -129,7 +129,8 @@ test('Admin Products registry protects the routes and pharmacy scope, separates 
   );
 
   assert.match(list, /if\s*\(forbiddenScope\)\s*return/);
-  assert.match(list, /getAdminProductStatistics\(\s*\{\s*signal:/);
+  assert.match(list, /useAdminProductStatistics\(\)/);
+  assert.doesNotMatch(list, /getAdminProductStatistics\(/);
   assert.match(list, /getAdminProducts\(params,/);
   assert.match(list, /getAdminProductCategoryOptions\(categoryScope,/);
   assert.match(list, /getAdminProductPharmacyOptions\(/);
@@ -181,4 +182,196 @@ test('New product thumbnails use protected product routes, never raw GridFS IDs'
     }),
     '/api/media/507f1f77bcf86cd799439014/large'
   );
+});
+
+//===================================================================
+
+test('Products statistics and the New navigation badge share one authorized, cancellable provider', async () => {
+  const read = (path: string) =>
+    readFile(new URL(path, import.meta.url), 'utf8');
+
+  const [layout, provider, list, desktop, mobile, badge, styles, api] =
+    await Promise.all([
+      read('../../app/admin/layout.tsx'),
+      read('../../providers/AdminProductStatisticsProvider.tsx'),
+      read('../../components/products/AdminProductsList.tsx'),
+      read('../../components/layout/AdminSidebar/AdminSidebar.tsx'),
+      read('../../components/layout/AdminMobileMenu/AdminMobileMenu.tsx'),
+
+      read(
+        '../../components/layout/ProductNavigationBadge/ProductNavigationBadge.tsx'
+      ),
+
+      read(
+        '../../components/layout/PharmacyNavigationBadges/PharmacyNavigationBadges.module.css'
+      ),
+
+      read('../api/browser/admin-products.api.ts'),
+    ]);
+
+  assert.match(
+    layout,
+    /<AdminAuthorizationProvider>[\s\S]*<AdminProductStatisticsProvider>[\s\S]*<AdminShell>/
+  );
+
+  assert.match(
+    provider,
+    /canAdmin\(access, ADMIN_PERMISSIONS\.products\.view\)/
+  );
+
+  assert.match(
+    provider,
+    /const userId = canView \? user\?\.id \?\? null : null/
+  );
+
+  assert.match(
+    provider,
+    /<ProductStatisticsScope key=\{userId \?\? 'unavailable'\} userId=\{userId\}/
+  );
+
+  assert.match(provider, /if \(!userId\) return/);
+
+  assert.match(
+    provider,
+    /getAdminProductStatistics\(\{\s*signal: controller\.signal,?\s*\}\)/
+  );
+
+  assert.equal(
+    (provider.match(/getAdminProductStatistics\(/g) ?? []).length,
+    1
+  );
+
+  assert.match(
+    provider,
+    /controller\.signal\.aborted \|\| currentVersion !== version/
+  );
+
+  assert.match(provider, /active\?\.abort\(\)/);
+  assert.match(provider, /setSnapshot\(\{ statistics: null \}\)/);
+
+  assert.match(
+    provider,
+    /statistics: userId \? snapshot\?\.statistics \?\? null : null/
+  );
+
+  assert.match(
+    provider,
+    /subscribeToProductNavigationRefresh\(\(\) => \{\s*setSnapshot\(null\);\s*void refresh\(\)/
+  );
+
+  assert.match(provider, /window\.addEventListener\('focus', onFocus\)/);
+  assert.match(provider, /unsubscribe\(\)/);
+  assert.match(provider, /window\.removeEventListener\('focus', onFocus\)/);
+  assert.match(list, /useAdminProductStatistics\(\)/);
+  assert.match(list, /onRetry=\{retryStatistics\}/);
+  assert.doesNotMatch(list, /getAdminProductStatistics\(/);
+
+  for (const menu of [desktop, mobile]) {
+    assert.match(menu, /item\.href === ADMIN_ROUTES\.PRODUCTS/);
+    assert.match(menu, /useAdminProductStatistics\(\)/);
+    assert.match(menu, /newProductCount = statistics\?\.new \?\? null/);
+    assert.doesNotMatch(menu, /getAdminProductStatistics\(/);
+  }
+
+  assert.match(
+    desktop,
+    /<ProductNavigationBadge\s+count=\{newProductCount\}\s+collapsed=\{isCollapsed\}/
+  );
+
+  assert.match(mobile, /<ProductNavigationBadge\s+count=\{newProductCount\}/);
+  assert.match(mobile, /if \(isOpen\) requestProductNavigationRefresh\(\)/);
+  assert.match(badge, /if \(count === null \|\| count <= 0\) return null/);
+  assert.match(badge, /count > 99 \? '99\+' : count/);
+  assert.match(badge, /\$\{count\} new products/);
+  assert.match(badge, /css\.collapsedBadges/);
+  assert.match(badge, /css\.dot.*css\.new/);
+  assert.match(styles, /\.new\s*\{\s*background-color: var\(--color-info\)/);
+  assert.match(styles, /\.collapsedBadges\s*\{[^}]*left: 50%/);
+
+  for (const name of ['createAdminProductDraft', 'updateAdminProductStatus']) {
+    const mutation = api
+      .split(`export async function ${name}(`)[1]
+      ?.split(
+        '//==================================================================='
+      )[0];
+
+    assert.ok(mutation);
+
+    assert.match(
+      mutation,
+      /const result = parseApiResponseData\([\s\S]*await localApiRequest\([\s\S]*requestProductNavigationRefresh\(\);[\s\S]*return result;/
+    );
+  }
+
+  assert.match(
+    api,
+    /if \(payload\.action === 'activate'\) requestProductRequestNavigationRefresh\(\)/
+  );
+
+  const deletion = api
+    .split('export async function deleteAdminProductDraft(')[1]
+    ?.split(
+      '//==================================================================='
+    )[0];
+
+  assert.ok(deletion);
+
+  assert.match(
+    deletion,
+    /appendQueryParams\(adminApiRoutes\.products\.details\(id\), \{\s*expectedRevision,?\s*\}\)/
+  );
+
+  assert.match(
+    deletion,
+    /await localApiRequest\(path, \{[\s\S]*method: 'DELETE',[\s\S]*responseType: 'no-content',[\s\S]*\}\);\s*requestProductNavigationRefresh\(\)/
+  );
+});
+
+//===================================================================
+
+test('Products navigation refresh is isolated from request counters and releases listeners', async () => {
+  const {
+    requestProductNavigationRefresh,
+    subscribeToProductNavigationRefresh,
+  } = await import('./product-navigation-refresh');
+
+  const {
+    requestProductRequestNavigationRefresh,
+    subscribeToProductRequestNavigationRefresh,
+  } = await import('../product-requests/product-request-navigation-refresh');
+
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: new EventTarget(),
+  });
+
+  try {
+    let products = 0;
+    let requests = 0;
+
+    const stopProducts = subscribeToProductNavigationRefresh(() => {
+      products += 1;
+    });
+
+    const stopRequests = subscribeToProductRequestNavigationRefresh(() => {
+      requests += 1;
+    });
+
+    requestProductNavigationRefresh();
+    assert.deepEqual([products, requests], [1, 0]);
+    requestProductRequestNavigationRefresh();
+    assert.deepEqual([products, requests], [1, 1]);
+    stopProducts();
+    requestProductNavigationRefresh();
+    assert.deepEqual([products, requests], [1, 1]);
+    stopRequests();
+    requestProductRequestNavigationRefresh();
+    assert.deepEqual([products, requests], [1, 1]);
+  } finally {
+    if (previousWindow)
+      Object.defineProperty(globalThis, 'window', previousWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+  }
 });

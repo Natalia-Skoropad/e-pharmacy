@@ -27,21 +27,17 @@ import { ProductRequestCategoryLabel } from '@e-pharmacy/ui/cabinet';
 import { PageHeader } from '@e-pharmacy/ui/layout';
 
 import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
-
-import type {
-  AdminProductListResponse,
-  AdminProductStatistics,
-} from '@e-pharmacy/types/products';
-
+import type { AdminProductListResponse } from '@e-pharmacy/types/products';
 import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data';
 
-import { ADMIN_ROUTES } from '@/lib/routes';
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
 import { canAdmin } from '@/lib/permissions/can-admin';
 
+import { useAdminProductStatistics } from '@/providers/AdminProductStatisticsProvider';
+import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
+
 import {
   getAdminProducts,
-  getAdminProductStatistics,
   getAdminProductCategoryOptions,
   getAdminProductPharmacyOptions,
 } from '@/lib/api/browser/admin-products.api';
@@ -58,7 +54,7 @@ import {
   type ProductPagination,
 } from '@/lib/products/admin-products-paths';
 
-import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
+import { ADMIN_ROUTES } from '@/lib/routes';
 
 import { PharmacySearch } from '@/components/pharmacies/PharmacySearch/PharmacySearch';
 
@@ -203,14 +199,16 @@ export function AdminProductsList() {
   );
 
   const [listRetry, setListRetry] = useState(0);
-  const [statsRetry, setStatsRetry] = useState(0);
+
+  const {
+    statistics,
+    loading: statisticsLoading,
+    retry: retryStatistics,
+  } = useAdminProductStatistics();
+
   const [categoryRetry, setCategoryRetry] = useState(0);
 
   const [list, setList] = useState<Resource<AdminProductListResponse> | null>(
-    null
-  );
-
-  const [stats, setStats] = useState<Resource<AdminProductStatistics> | null>(
     null
   );
 
@@ -220,7 +218,6 @@ export function AdminProductsList() {
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const listKey = `${pathname}|${listRetry}`;
-  const statsKey = String(statsRetry);
   const categoryKey = `${categoryScopeKey}|${categoryRetry}`;
 
   useEffect(() => {
@@ -246,21 +243,6 @@ export function AdminProductsList() {
 
     return () => controller.abort();
   }, [forbiddenScope, params, pathname, filters, pagination, listKey]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    void getAdminProductStatistics({ signal: controller.signal })
-      .then((value) => {
-        if (!controller.signal.aborted) setStats({ key: statsKey, value });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted)
-          setStats({ key: statsKey, value: null });
-      });
-
-    return () => controller.abort();
-  }, [statsKey]);
 
   useEffect(() => {
     if (!drawerOpen || forbiddenScope) return;
@@ -351,14 +333,14 @@ export function AdminProductsList() {
         />
 
         <div className={registry.requestStatistics}>
-          {stats?.key !== statsKey ? (
+          {statisticsLoading ? (
             <StatsLoadingSkeleton
               count={4}
               columns={4}
               tabletColumns={2}
               label="Loading product statistics"
             />
-          ) : stats.value ? (
+          ) : statistics ? (
             <StatsGrid
               columns={4}
               tabletColumns={2}
@@ -368,7 +350,7 @@ export function AdminProductsList() {
                 <StatsCard
                   key={status}
                   title={title}
-                  value={stats.value?.[key] ?? 0}
+                  value={statistics[key]}
                   tone={tone}
                   icon={<Icon size={26} aria-hidden="true" />}
                   className={
@@ -395,7 +377,7 @@ export function AdminProductsList() {
               description="Product statistics are temporarily unavailable."
               retryLabel="Try again"
               sideActionOnDesktop
-              onRetry={() => setStatsRetry((v) => v + 1)}
+              onRetry={retryStatistics}
             />
           )}
         </div>
