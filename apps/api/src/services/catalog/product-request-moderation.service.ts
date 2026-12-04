@@ -10,7 +10,6 @@ import { HTTP_STATUS } from '../../constants/http/httpStatus';
 import { PRODUCT_REQUEST_ERROR_CODES } from '../../constants/catalog/product-request';
 
 import { ProductRequest } from '../../models/catalog/productRequest.model';
-import { Product } from '../../models/catalog/product.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 
 import type { ProductRequestModerationInput } from '../../schemas/catalog/product-request.schema';
@@ -19,7 +18,6 @@ import type { ProductCategoryReferenceDto } from '../../types/catalog/product-ca
 import type { ProductRequestStatus } from '../../types/catalog/product-request';
 
 import { httpError } from '../../utils/http/httpError';
-import { isDuplicateProductArticleError } from '../../utils/database/mongoError';
 
 import { appendAdminAuditLog } from '../admin/audit/admin-audit-write.service';
 
@@ -31,18 +29,11 @@ import {
 import {
   getProductCategoryReferenceMap,
   getProductCategoryReferenceOrThrow,
-  requireProductCategoryById,
 } from './product-category.service';
 
 import { getStatusHistoryCopy } from './product-request-projection';
-
-import type {
-  ProductRequestDocument,
-  ProductRequestProductDocument,
-} from './product-request-projection';
-
-import { lockProductArticles } from './product-article-lock';
-import { lockActiveProduct } from './product-inventory-lock';
+import type { ProductRequestDocument } from './product-request-projection';
+import { assertNoSourceDraft } from './product-request-articles';
 
 //===============================================================
 
@@ -58,192 +49,6 @@ function canTransitionProductRequest(
       nextStatus === 'rejected' ||
       nextStatus === 'on_moderation')
   );
-}
-
-//===============================================================
-
-type ApprovedProductResolution = Readonly<{
-  productId: Types.ObjectId;
-  categoryId: Types.ObjectId;
-}>;
-
-//===============================================================
-
-async function assertApprovalCategoryMatchesRequest(
-  request: ProductRequestDocument,
-  categoryId: Types.ObjectId,
-  inputCategoryId: string | undefined,
-  session: mongoose.ClientSession
-): Promise<void> {
-  if (request.categoryMode === 'catalog') {
-    if (
-      !request.categoryId ||
-      String(request.categoryId) !== String(categoryId)
-    ) {
-      throw httpError(
-        HTTP_STATUS.CONFLICT,
-        'The selected catalog product uses a different product category.',
-        undefined,
-
-        PRODUCT_REQUEST_ERROR_CODES.APPROVAL_PRODUCT_CONFLICT
-      );
-    }
-
-    if (inputCategoryId && String(request.categoryId) !== inputCategoryId) {
-      throw httpError(
-        HTTP_STATUS.CONFLICT,
-        'Catalog product category cannot be changed while approving this request.',
-        undefined,
-
-        PRODUCT_REQUEST_ERROR_CODES.APPROVAL_PRODUCT_CONFLICT
-      );
-    }
-
-    return;
-  }
-
-  if (inputCategoryId && inputCategoryId !== String(categoryId)) {
-    throw httpError(
-      HTTP_STATUS.CONFLICT,
-      'The selected catalog product does not match the assigned product category.',
-      undefined,
-
-      PRODUCT_REQUEST_ERROR_CODES.APPROVAL_PRODUCT_CONFLICT
-    );
-  }
-
-  await requireProductCategoryById(categoryId, { activeOnly: true, session });
-}
-
-//===============================================================
-
-async function resolveApprovedProduct(
-  request: ProductRequestDocument,
-  input: ProductRequestModerationInput,
-  adminUserId: string,
-  session: mongoose.ClientSession
-): Promise<ApprovedProductResolution> {
-  const normalizedArticle = request.article.trim().toUpperCase();
-
-  await lockProductArticles(session, [normalizedArticle]);
-
-  if (input.productId) {
-    const linkedProduct = await Product.findOne({
-      _id: input.productId,
-      status: 'active',
-    })
-      .select('_id article categoryId')
-      .session(session)
-      .lean<ProductRequestProductDocument | null>();
-
-    if (
-      !linkedProduct ||
-      linkedProduct.article?.toUpperCase() !== normalizedArticle ||
-      !linkedProduct.categoryId
-    ) {
-      throw httpError(
-        HTTP_STATUS.CONFLICT,
-        'The selected catalog product does not match the request article.',
-        undefined,
-
-        PRODUCT_REQUEST_ERROR_CODES.APPROVAL_PRODUCT_CONFLICT
-      );
-    }
-
-    await lockActiveProduct(linkedProduct._id, session);
-
-    await assertApprovalCategoryMatchesRequest(
-      request,
-      linkedProduct.categoryId,
-      input.categoryId,
-      session
-    );
-
-    return {
-      productId: linkedProduct._id,
-      categoryId: linkedProduct.categoryId,
-    };
-  }
-
-  const existingProduct = await Product.findOne({
-    article: normalizedArticle,
-    status: 'active',
-  })
-    .session(session)
-    .select('_id article categoryId')
-    .lean<ProductRequestProductDocument | null>();
-
-  if (existingProduct?.categoryId) {
-    await lockActiveProduct(existingProduct._id, session);
-
-    await assertApprovalCategoryMatchesRequest(
-      request,
-      existingProduct.categoryId,
-      input.categoryId,
-      session
-    );
-
-    return {
-      productId: existingProduct._id,
-      categoryId: existingProduct.categoryId,
-    };
-  }
-
-  if (await Product.exists({ article: normalizedArticle }).session(session)) {
-    throw httpError(
-      HTTP_STATUS.CONFLICT,
-      'This article belongs to an unpublished or blocked product.',
-      undefined,
-      PRODUCT_REQUEST_ERROR_CODES.APPROVAL_PRODUCT_CONFLICT
-    );
-  }
-
-  const approvalCategoryId =
-    request.categoryMode === 'catalog' ? request.categoryId : input.categoryId;
-
-  if (!approvalCategoryId) {
-    throw httpError(
-      HTTP_STATUS.BAD_REQUEST,
-      'A catalog category is required when approving a custom category request.',
-      undefined,
-
-      PRODUCT_REQUEST_ERROR_CODES.APPROVAL_PRODUCT_CONFLICT
-    );
-  }
-
-  const category = await requireProductCategoryById(approvalCategoryId, {
-    activeOnly: true,
-    session,
-  });
-
-  const [createdProduct] = await Product.create(
-    [
-      {
-        name: request.name,
-        article: normalizedArticle,
-        description: request.fullDescription,
-        categoryId: category._id,
-        status: 'active',
-        imageUrl: request.productImage?.dataUrl,
-        brand: request.brand,
-        series: request.series,
-        manufacturer: request.manufacturer,
-        releaseForm: request.releaseForm,
-        activeIngredients: request.activeIngredients,
-        activeIngredientCount: request.activeIngredientCount,
-        inStock: false,
-        createdBy: new Types.ObjectId(adminUserId),
-        updatedBy: new Types.ObjectId(adminUserId),
-      },
-    ],
-
-    { session }
-  );
-
-  return {
-    productId: createdProduct._id as Types.ObjectId,
-    categoryId: category._id,
-  };
 }
 
 //===============================================================
@@ -323,32 +128,22 @@ export async function moderateProductRequestByAdminService(
         );
       }
 
-      let approvedProduct: ApprovedProductResolution | undefined;
+      await assertNoSourceDraft(productRequestId, session);
 
-      if (input.status === 'approved') {
-        approvedProduct = await resolveApprovedProduct(
-          request.toObject() as unknown as ProductRequestDocument,
-          input,
-          adminUserId,
-          session
+      if (input.status === 'approved')
+        throw httpError(
+          HTTP_STATUS.CONFLICT,
+          'Create and activate a Product draft to approve this request.',
+          undefined,
+          PRODUCT_REQUEST_ERROR_CODES.APPROVAL_PRODUCT_CONFLICT
         );
-      }
 
       request.status = input.status;
 
       request.reviewState =
         input.status === 'on_moderation' ? 'changes_requested' : undefined;
 
-      if (approvedProduct) {
-        request.productId = approvedProduct.productId;
-
-        if (request.categoryMode === 'custom') {
-          request.categoryId = approvedProduct.categoryId;
-        }
-
-        request.rejectionReason = undefined;
-        request.cancelledBy = undefined;
-      } else if (input.status === 'on_moderation') {
+      if (input.status === 'on_moderation') {
         request.rejectionReason = input.reason?.trim();
       } else if (input.status === 'rejected') {
         request.rejectionReason = input.reason?.trim();
@@ -490,18 +285,6 @@ export async function moderateProductRequestByAdminService(
           : undefined
       ),
     };
-  } catch (error) {
-    if (isDuplicateProductArticleError(error)) {
-      throw httpError(
-        HTTP_STATUS.CONFLICT,
-        'A catalog product with this article was created concurrently. Retry approval to link it.',
-        undefined,
-
-        PRODUCT_REQUEST_ERROR_CODES.APPROVAL_PRODUCT_CONFLICT
-      );
-    }
-
-    throw error;
   } finally {
     await session.endSession();
   }

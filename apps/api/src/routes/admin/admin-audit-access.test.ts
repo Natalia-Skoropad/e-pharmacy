@@ -157,6 +157,7 @@ test('Admin Products standalone mutations require exact operation rights and pri
   );
 
   for (const [method, route, operation] of [
+    ['get', '/products/source/:requestId', 'canCreateFromRequest'],
     ['post', '/products', 'canCreate'],
     ['patch', '/products/:productId', 'canEdit'],
     ['patch', '/products/:productId/status', 'canEdit'],

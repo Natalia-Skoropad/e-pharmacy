@@ -29,6 +29,7 @@ import {
   downloadAdminProductDocument,
 } from '../../services/admin/catalog/admin-product-documents';
 
+import { getAdminProductSource } from '../../services/admin/catalog/admin-product-source.service';
 import { changeAdminProductStatus } from '../../services/admin/catalog/admin-product-status.service';
 import type { ManagedPhotoSize } from '../../services/media/managed-photo.service';
 
@@ -48,10 +49,18 @@ export async function createProduct(
   req: Request,
   res: ValidatedResponse<AdminProductCreateInput>
 ) {
+  const input = res.locals.validated.body;
+  const access = getAdminProductAccess(req.adminAuthorization);
+
+  if (input.form.sourceRequestId)
+    assertAdminProductOperation(req.adminAuthorization, 'canCreateFromRequest');
+
   const data = await createAdminProduct(
-    res.locals.validated.body.form,
+    input.form,
     actor(req),
-    res.locals.requestId
+    res.locals.requestId,
+    input,
+    access.canCreateFromRequest
   );
 
   res.setHeader('Cache-Control', 'no-store');
@@ -68,7 +77,8 @@ export async function updateProduct(
     res.locals.validated.params.productId,
     res.locals.validated.body,
     actor(req),
-    res.locals.requestId
+    res.locals.requestId,
+    getAdminProductAccess(req.adminAuthorization).canActivateFromRequest
   );
 
   res.setHeader('Cache-Control', 'no-store');
@@ -90,7 +100,8 @@ export async function deleteProduct(
     res.locals.validated.params.productId,
     res.locals.validated.query.expectedRevision,
     actor(req),
-    res.locals.requestId
+    res.locals.requestId,
+    getAdminProductAccess(req.adminAuthorization).canDeleteFromRequest
   );
 
   res.setHeader('Cache-Control', 'no-store');
@@ -163,7 +174,22 @@ export async function changeProductStatus(
     res.locals.validated.params.productId,
     res.locals.validated.body,
     actor(req),
-    res.locals.requestId
+    res.locals.requestId,
+    getAdminProductAccess(req.adminAuthorization).canActivateFromRequest
+  );
+
+  res.setHeader('Cache-Control', 'no-store');
+  sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
+}
+
+//===============================================================
+
+export async function getProductSource(
+  _req: Request,
+  res: ValidatedResponse<unknown, { requestId: string }>
+) {
+  const data = await getAdminProductSource(
+    res.locals.validated.params.requestId
   );
 
   res.setHeader('Cache-Control', 'no-store');

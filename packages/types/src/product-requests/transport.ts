@@ -53,4 +53,7 @@ export type ProductRequestResponseDto = Readonly<{
   rejectionReason?: string;
   history?: readonly ProductRequestHistoryResponseDto[];
   commentsTotal?: number;
+
+  /** Detail-only action lock. Never contains a private Product identity. */
+  sourceDraftLocked?: boolean;
 }>;

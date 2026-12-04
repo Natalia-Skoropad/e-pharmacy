@@ -33,8 +33,12 @@ import {
 
 import { getProductRequestOwnerScope } from './product-request-access';
 import { getProductRequestByIdService } from './product-request-read.service';
-import { assertArticleAvailable } from './product-request-articles';
-import { lockProductArticles } from './product-article-lock';
+
+import {
+  assertArticleAvailable,
+  assertNoSourceDraft,
+} from './product-request-articles';
+
 import { getStatusHistoryCopy } from './product-request-projection';
 import type { ProductRequestDocument } from './product-request-projection';
 
@@ -43,6 +47,8 @@ import {
   auditProductRequestMutation,
   productRequestAuditSnapshot,
 } from './product-request-audit';
+
+import { lockProductArticles } from './product-article-lock';
 
 //===============================================================
 
@@ -284,6 +290,8 @@ export async function updateProductRequestService(
           );
         }
 
+        await assertNoSourceDraft(requestId, session);
+
         await lockProductArticles(session, [
           editableRequest.article,
           input.article,
@@ -440,6 +448,8 @@ export async function deleteProductRequestService(
         );
       }
 
+      await assertNoSourceDraft(requestId, session);
+
       const deleteResult = await ProductRequest.deleteOne({
         _id: request._id,
         ...scope.filter,
@@ -533,6 +543,8 @@ export async function submitProductRequestService(
           PRODUCT_REQUEST_ERROR_CODES.INVALID_TRANSITION
         );
       }
+
+      await assertNoSourceDraft(requestId, session);
 
       // All required fields are checked against the saved document; never trust a disabled button.
       const missing = getMissingProductRequestModerationFields(request);
@@ -643,6 +655,8 @@ export async function cancelProductRequestService(
           PRODUCT_REQUEST_ERROR_CODES.INVALID_TRANSITION
         );
       }
+
+      await assertNoSourceDraft(requestId, session);
 
       const before = productRequestAuditSnapshot(request);
 

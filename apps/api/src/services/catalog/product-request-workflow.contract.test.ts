@@ -50,8 +50,8 @@ test('active product request articles have a storage-level uniqueness backstop',
 
 //===================================================================
 
-test('admin moderation endpoint owns the request transition graph and approved product relation', async () => {
-  const [routes, service] = await Promise.all([
+test('admin moderation rejects direct approval; Product activation owns the approved relation', async () => {
+  const [routes, service, source, status] = await Promise.all([
     readFile(
       resolve(process.cwd(), 'src/routes/admin/admin.routes.ts'),
       'utf8'
@@ -61,6 +61,21 @@ test('admin moderation endpoint owns the request transition graph and approved p
       resolve(
         process.cwd(),
         'src/services/catalog/product-request-moderation.service.ts'
+      ),
+      'utf8'
+    ),
+    readFile(
+      resolve(
+        process.cwd(),
+        'src/services/admin/catalog/admin-product-source.service.ts'
+      ),
+      'utf8'
+    ),
+
+    readFile(
+      resolve(
+        process.cwd(),
+        'src/services/admin/catalog/admin-product-status.service.ts'
       ),
       'utf8'
     ),
@@ -88,15 +103,32 @@ test('admin moderation endpoint owns the request transition graph and approved p
 
   assert.match(service, /mongoose\.startSession\(\)/);
   assert.match(service, /session\.withTransaction/);
-  assert.match(service, /resolveApprovedProduct/);
-  assert.match(service, /request\.productId = approvedProduct\.productId/);
 
   assert.match(
     service,
-    /request\.categoryMode === 'custom'[\s\S]*?request\.categoryId = approvedProduct\.categoryId/
+    /await assertNoSourceDraft\(productRequestId, session\)/
   );
 
-  assert.match(service, /requireProductCategoryById/);
+  assert.match(
+    service,
+    /if \(input\.status === 'approved'\)[\s\S]*?throw httpError/
+  );
+
+  assert.doesNotMatch(service, /Product\.create|resolveApprovedProduct/);
+  assert.match(source, /request\.productId = new Types\.ObjectId\(id\)/);
+
+  assert.match(
+    source,
+    /request\.categoryMode === 'custom'[\s\S]*?request\.categoryId = product\.categoryId/
+  );
+
+  assert.match(source, /await request\.save\(\{ session \}\)/);
+
+  assert.match(
+    status,
+    /session\.withTransaction[\s\S]*?approveProductSource\(source, product, id, actor, session, auditRequestId\)/
+  );
+
   assert.match(service, /request\.history = \[/);
 });
 
@@ -271,12 +303,7 @@ test('standalone Product mutations preserve transactions, private media and arti
   ]);
 
   assert.match(mutation, /session\.withTransaction/);
-
-  assert.match(
-    mutation,
-    /draftOnly\s*&&\s*\(\s*product\.status\s*!==\s*'new'\s*\|\|\s*product\.sourceRequestId\s*\)/
-  );
-
+  assert.match(mutation, /draftOnly\s*&&\s*product\.status\s*!==\s*'new'/);
   assert.match(mutation, /product\.updatedAt\.toISOString\(\) !== revision/);
   assert.match(mutation, /storeManagedPhoto\(image\.dataUrl, true\)/);
 
@@ -302,22 +329,34 @@ test('standalone Product mutations preserve transactions, private media and arti
   assert.match(media, /await isPublishedProductPhoto\(id\)/);
   assert.match(lifecycle, /publishedAt:\s*new Date\(\)/);
 
-  assert.match(
-    lifecycle,
-    /await isPublishedProductPhoto\(id\)\s*\|\|\s*await hasProductReference\(id\)/
+  const photoGuard =
+    /if\s*\(\s*\(?\s*await\s+isPublishedProductPhoto\(\s*id\s*\)\s*\)?\s*\|\|\s*\(?\s*await\s+hasProductReference\(\s*id\s*\)\s*\)?\s*\)\s*\{?\s*/;
+
+  const remove = lifecycle.slice(
+    lifecycle.indexOf('export async function removeUnreferencedProductPhoto'),
+    lifecycle.indexOf('export async function reconcilePrivateProductPhotos')
   );
 
+  const reconcile = lifecycle.slice(
+    lifecycle.indexOf('export async function reconcilePrivateProductPhotos')
+  );
+
+  assert.match(remove, new RegExp(`${photoGuard.source}return\\s+false\\s*;`));
+  assert.match(reconcile, new RegExp(`${photoGuard.source}continue\\s*;`));
   assert.match(lifecycle, /mediaPhotos\.chunks/);
   assert.match(maintenance, /--maintenance-approved/);
   assert.match(maintenance, /--production-approved/);
-
   assert.match(documents, /decodeAndVerifyDocumentUpload/);
   assert.match(requests, /lockProductArticles\(session, \[input\.article\]\)/);
 
   assert.match(
     approval,
-    /Product\.findOne\(\{\s*_id:\s*input\.productId,\s*status:\s*'active',?\s*\}\)/
+    /if \(input\.status === 'approved'\)[\s\S]*?throw httpError/
   );
+
+  assert.match(mutation, /lockProductSource[\s\S]*?await assertNoSourceDraft/);
+  assert.match(mutation, /await copySourceDocuments/);
+  assert.match(mutation, /copyPublicRequestPhoto/);
 });
 
 //===================================================================
@@ -349,7 +388,9 @@ test('Product lifecycle shares a transaction write lock with every stock-increas
   assert.match(status, /status:\s*\{\s*\$in:\s*\['new', 'in_progress'\]\s*\}/);
   assert.match(status, /publishProductPhoto\(newMediaId, id, session\)/);
   assert.match(status, /PRODUCT_STATUS_CHANGED/);
-  assert.match(status, /Source-linked activation is reserved/);
+  assert.match(status, /product\.sourceRequestId && !canActivateFromRequest/);
+  assert.match(status, /await lockProductSource/);
+  assert.match(status, /await approveProductSource/);
 
   assert.match(
     status,
@@ -387,8 +428,5 @@ test('Product lifecycle shares a transaction write lock with every stock-increas
     /await lockActiveProduct[\s\S]*?await backfillLegacyStockHistory/
   );
 
-  assert.match(
-    approval,
-    /await lockActiveProduct\(linkedProduct\._id, session\)/
-  );
+  assert.doesNotMatch(approval, /Product\.create|resolveApprovedProduct/);
 });

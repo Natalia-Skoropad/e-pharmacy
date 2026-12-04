@@ -175,23 +175,38 @@ test('S10.5 deletes request and private notes transactionally and keeps inferred
 
 test('S10.5 moderation preserves transitions and atomic approved-product audit', () => {
   const moderation = read('product-request-moderation.service.ts');
+  const source = read('../admin/catalog/admin-product-source.service.ts');
+  const activation = read('../admin/catalog/admin-product-status.service.ts');
 
   assert.match(
     moderation,
     /currentStatus === 'on_moderation'[\s\S]*?!reviewState/
   );
 
-  assert.match(moderation, /nextStatus === 'approved'/);
   assert.match(moderation, /session\.withTransaction/);
-  assert.match(moderation, /resolveApprovedProduct\(/);
-  assert.match(moderation, /Product\.create\([\s\S]*?\{ session \}/);
-  assert.match(moderation, /request\.save\(\{ session \}\)/);
-  assert.match(moderation, /appendAdminAuditLog\([\s\S]*?session,/);
-  assert.match(moderation, /isDuplicateProductArticleError/);
+  assert.match(moderation, /await assertNoSourceDraft/);
 
   assert.match(
     moderation,
-    /PRODUCT_REQUEST_ERROR_CODES\.APPROVAL_PRODUCT_CONFLICT/
+    /if \(input\.status === 'approved'\)[\s\S]*?APPROVAL_PRODUCT_CONFLICT/
+  );
+
+  assert.doesNotMatch(moderation, /resolveApprovedProduct|Product\.create/);
+  assert.match(moderation, /request\.save\(\{ session \}\)/);
+  assert.match(moderation, /appendAdminAuditLog\([\s\S]*?session,/);
+
+  assert.match(
+    source,
+    /ProductRequest\.updateOne[\s\S]*?productSourceRevision: 1[\s\S]*?timestamps: false/
+  );
+
+  assert.match(source, /request\.status = 'approved'/);
+  assert.match(source, /request\.save\(\{ session \}\)/);
+  assert.match(source, /appendAdminAuditLog[\s\S]*?session/);
+
+  assert.match(
+    activation,
+    /session\.withTransaction[\s\S]*?approveProductSource[\s\S]*?auditProductMutation/
   );
 });
 

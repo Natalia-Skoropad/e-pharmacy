@@ -95,3 +95,23 @@ export async function assertArticleAvailable(
     );
   }
 }
+
+//===============================================================
+
+// A pending source draft owns the moderation decision until it is activated or deleted.
+export async function assertNoSourceDraft(
+  id: string,
+  session: ClientSession
+): Promise<void> {
+  if (
+    await Product.exists({ sourceRequestId: id, status: 'new' }).session(
+      session
+    )
+  )
+    throw httpError(
+      HTTP_STATUS.CONFLICT,
+      'A New product already exists for this request. Delete the draft before changing the request.',
+      undefined,
+      PRODUCT_REQUEST_ERROR_CODES.APPROVAL_PRODUCT_CONFLICT
+    );
+}

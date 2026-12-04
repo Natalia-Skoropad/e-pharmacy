@@ -14,6 +14,9 @@ export const adminApiRoutes = {
     status: (id: string) =>
       `/api/admin/products/${encodeURIComponent(id)}/status`,
 
+    source: (id: string) =>
+      `/api/admin/products/source/${encodeURIComponent(id)}`,
+
     uploadDocument: '/api/admin/products/documents',
 
     document: (id: string, documentId: string) =>

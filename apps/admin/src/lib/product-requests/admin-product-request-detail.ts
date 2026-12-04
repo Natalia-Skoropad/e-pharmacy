@@ -84,6 +84,7 @@ export type AdminRequestDetail = ProductRequestRowViewModel & {
   files: SavedRequestFile[];
   ownerDetail?: RequestOwner;
   rejectionReason?: string;
+  sourceDraftLocked?: boolean;
 };
 
 //===============================================================
@@ -189,6 +190,11 @@ export function parseAdminRequestDetail(raw: unknown): AdminRequestDetail {
     updatedAt: str(r.updatedAt),
     ownerDetail,
     rejectionReason: str(r.rejectionReason),
+
+    ...(typeof r.sourceDraftLocked === 'boolean'
+      ? { sourceDraftLocked: r.sourceDraftLocked }
+      : {}),
+
     image: file(r.productImage, 0),
 
     files: Array.isArray(r.additionalFiles)

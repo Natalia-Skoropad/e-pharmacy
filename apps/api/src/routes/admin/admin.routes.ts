@@ -2,6 +2,7 @@ import { Router } from 'express';
 
 import {
   createProduct,
+  getProductSource,
   updateProduct,
   changeProductStatus,
   deleteProduct,
@@ -297,6 +298,15 @@ adminRoutes.get(
   requireAdminProductOperation('canView'),
   validate({ query: emptyQuerySchema }),
   ctrlWrapper(getAdminProductStatistics)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/products/source/:requestId',
+  requireAdminProductOperation('canCreateFromRequest'),
+  validate({ params: productRequestParamsSchema, query: emptyQuerySchema }),
+  ctrlWrapper(getProductSource)
 );
 
 //=================================================================================

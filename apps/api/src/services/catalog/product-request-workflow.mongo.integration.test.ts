@@ -1,7 +1,7 @@
 import sharp from 'sharp';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import mongoose, { Types } from 'mongoose';
 
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
@@ -10,6 +10,7 @@ import { PharmacyNote } from '../../models/pharmacies/pharmacyNote.model';
 import { Product } from '../../models/catalog/product.model';
 import { ProductCategory } from '../../models/catalog/productCategory.model';
 import { ProductRequest } from '../../models/catalog/productRequest.model';
+import { ProductRequestDocumentFile } from '../../models/catalog/productRequestDocumentFile.model';
 import { ProductDocumentFile } from '../../models/catalog/productDocumentFile.model';
 import { OwnerProductSelection } from '../../models/catalog/ownerProductSelection.model';
 
@@ -50,12 +51,8 @@ import {
   downloadAdminProductPhoto,
 } from '../admin/catalog/admin-product-mutation.service';
 
+import { getAdminProductSource } from '../admin/catalog/admin-product-source.service';
 import { changeAdminProductStatus } from '../admin/catalog/admin-product-status.service';
-
-import {
-  setPharmacyOfferStock,
-  reserveOfferStock,
-} from '../inventory/stock.service';
 
 import {
   uploadAdminProductDocument,
@@ -84,6 +81,11 @@ import {
   removeUnreferencedProductPhoto,
   reconcilePrivateProductPhotos,
 } from '../media/product-photo-lifecycle';
+
+import {
+  setPharmacyOfferStock,
+  reserveOfferStock,
+} from '../inventory/stock.service';
 
 import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
 
@@ -1217,37 +1219,434 @@ test(
         }
       );
 
-      await context.test(
-        'approval creates and links a canonical catalog product',
-        async () => {
-          const article = `REQ-APPROVE-${suffix.slice(-10)}`;
+      // Stage 15.7 replaces the old one-click approval with an independently
+      // persisted draft and an atomic Product/Request activation.
+      async function verifySourceWorkflow(custom: boolean) {
+        const actor = String(adminUserId);
+        const article = `REQ-SOURCE-${custom ? 'CUSTOM' : 'CATALOG'}-${suffix.slice(-10)}`;
+        const requestId = new Types.ObjectId();
+
+        requestIds.push(requestId);
+
+        const png = await sharp({
+          create: { width: 4, height: 4, channels: 3, background: 'white' },
+        })
+          .png()
+          .toBuffer();
+
+        const dataUrl = `data:image/png;base64,${png.toString('base64')}`;
+        const pdf = Buffer.from('%PDF-1.4\nSource document\n%%EOF');
+
+        const originalDocument = await ProductRequestDocumentFile.create({
+          requestId,
+          ownerId: ownerA,
+          uploadedByUserId: ownerA,
+          attachedAt: new Date(),
+          name: 'Source.pdf',
+          type: 'application/pdf',
+          size: pdf.length,
+          content: pdf,
+          sha256: createHash('sha256').update(pdf).digest('hex'),
+        });
+
+        const originalDocumentId = String(originalDocument._id);
+        const db = mongoose.connection.db;
+
+        assert.ok(db);
+
+        const manifests = db.collection<{ _id: string }>(
+          'productPhotoManifests'
+        );
+
+        const mediaIds = new Set<string>();
+        const createdIds: string[] = [];
+
+        let originalPublicMediaId: string | undefined;
+
+        try {
+          // Exercise both inline and migrated public GridFS request images.
+          const originalImageUrl = custom
+            ? (await storeManagedPhoto(dataUrl)).url
+            : dataUrl;
+
+          if (custom) originalPublicMediaId = originalImageUrl.split('/')[3];
+
+          const description =
+            'Complete source product description for the new catalog activation workflow. '.repeat(
+              2
+            );
 
           const request = await ProductRequest.create({
+            _id: requestId,
             pharmacyId: pharmacyA,
-            name: 'Approved request product',
+            name: 'Source request product',
             article,
-            categoryMode: 'catalog',
-            categoryId: medicineCategoryId,
+            categoryMode: custom ? 'custom' : 'catalog',
+
+            ...(custom
+              ? { customCategory: 'Herbal wellness blends' }
+              : { categoryId: medicineCategoryId }),
+
             status: 'on_moderation',
-            fullDescription: 'Approved product description.',
+            fullDescription: description,
             brand: 'Workflow Brand',
             series: 'Workflow Series',
             manufacturer: 'Workflow Manufacturer',
             releaseForm: 'Tablets',
             activeIngredients: 'Ingredient A',
             activeIngredientCount: 'Ingredient A: 10 mg',
+
+            productImage: {
+              name: 'Source.png',
+              type: 'image/png',
+              size: png.length,
+              dataUrl: originalImageUrl,
+            },
+
+            additionalFiles: [
+              {
+                documentId: originalDocumentId,
+                name: 'Source.pdf',
+                type: 'application/pdf',
+                size: pdf.length,
+              },
+            ],
           });
 
-          requestIds.push(request._id as Types.ObjectId);
+          const sourceId = String(requestId);
+          const revision = request.updatedAt.toISOString();
+          const preview = await getAdminProductSource(sourceId);
 
-          const result = await moderateProductRequestByAdminService(
-            String(request._id),
-            { status: 'approved' },
-            adminUserId.toString()
+          assert.equal(preview.request.id, sourceId);
+          assert.equal(preview.request.updatedAt, revision);
+          assert.equal(preview.existingProduct, null);
+
+          assert.equal(
+            preview.request.additionalFiles[0]?.documentId,
+            originalDocumentId
           );
 
+          assert.equal('dataUrl' in preview.request.additionalFiles[0], false);
+
+          const form = {
+            sourceRequestId: sourceId,
+            name: request.name,
+            article,
+            categoryId: String(medicineCategoryId),
+            brand: 'Workflow Brand',
+            series: 'Workflow Series',
+            manufacturer: 'Workflow Manufacturer',
+            description,
+            releaseForm: 'Tablets',
+            activeIngredients: 'Ingredient A',
+            activeIngredientCount: 'Ingredient A: 10 mg',
+          };
+
+          const input = adminProductCreateSchema.parse({
+            form,
+            expectedSourceRevision: revision,
+          });
+
+          const conflict = (error: unknown) =>
+            (error as HttpError).status === 409;
+
+          const forbidden = (error: unknown) =>
+            (error as HttpError).status === 403;
+
+          await assert.rejects(
+            moderateProductRequestByAdminService(
+              sourceId,
+              { status: 'approved' },
+              actor
+            ),
+
+            conflict
+          );
+
+          await assert.rejects(
+            createAdminProduct(input.form, actor, undefined, input),
+            forbidden
+          );
+
+          await assert.rejects(
+            createAdminProduct(
+              input.form,
+              actor,
+              undefined,
+              { ...input, expectedSourceRevision: '2000-01-01T00:00:00.000Z' },
+              true
+            ),
+            conflict
+          );
+
+          // Save/delete first to prove the request and source resources survive unchanged.
+          const first = await createAdminProduct(
+            input.form,
+            actor,
+            undefined,
+            input,
+            true
+          );
+
+          createdIds.push(first.id);
+
+          const firstDraft = await Product.findById(first.id).select(
+            '+sourceRequestId +productImage +additionalFiles'
+          );
+
+          assert.ok(firstDraft?.productImage?.mediaId);
+          mediaIds.add(firstDraft.productImage.mediaId);
+          assert.equal(firstDraft.status, 'new');
+          assert.equal(String(firstDraft.sourceRequestId), sourceId);
+
+          assert.equal(
+            await readManagedPhoto(firstDraft.productImage.mediaId, 'large'),
+            null
+          );
+
+          assert.notEqual(
+            firstDraft.productImage.mediaId,
+            originalPublicMediaId
+          );
+
+          const copiedFileId = firstDraft.additionalFiles?.[0]?.documentId;
+
+          assert.ok(copiedFileId);
+          assert.notEqual(copiedFileId, originalDocumentId);
+
+          assert.deepEqual(
+            (await downloadAdminProductDocument(first.id, copiedFileId))
+              .content,
+            pdf
+          );
+
+          assert.equal(
+            (await getAdminProductSource(sourceId)).existingProduct?.id,
+            first.id
+          );
+
+          const pending = await getProductRequestByIdService(
+            String(ownerA),
+            sourceId
+          );
+
+          assert.equal(pending.request.status, 'on_moderation');
+          assert.equal(pending.request.productId, undefined);
+          assert.equal(pending.request.sourceDraftLocked, true);
+          assert.equal(pending.request.updatedAt, revision);
+          assert.equal(JSON.stringify(pending).includes(first.id), false);
+
+          await assert.rejects(
+            createAdminProduct(input.form, actor, undefined, input, true),
+            conflict
+          );
+
+          await assert.rejects(
+            moderateProductRequestByAdminService(
+              sourceId,
+              { status: 'on_moderation', reason: 'Correction' },
+              actor
+            ),
+            conflict
+          );
+
+          await assert.rejects(
+            moderateProductRequestByAdminService(
+              sourceId,
+              { status: 'rejected', reason: 'Reject' },
+              actor
+            ),
+            conflict
+          );
+
+          await assert.rejects(
+            cancelProductRequestService(String(ownerA), sourceId, 'Cancel'),
+            conflict
+          );
+
+          await assert.rejects(
+            deleteAdminProduct(
+              first.id,
+              firstDraft.updatedAt.toISOString(),
+              actor
+            ),
+            forbidden
+          );
+
+          await deleteAdminProduct(
+            first.id,
+            firstDraft.updatedAt.toISOString(),
+            actor,
+            undefined,
+            true
+          );
+
+          assert.equal(await Product.findById(first.id), null);
+          assert.equal(await ProductDocumentFile.findById(copiedFileId), null);
+
+          assert.ok(
+            await ProductRequestDocumentFile.exists({
+              _id: originalDocumentId,
+              requestId,
+            })
+          );
+
+          assert.equal(
+            (await getAdminProductSource(sourceId)).existingProduct,
+            null
+          );
+
+          assert.equal(
+            (await getProductRequestByIdService(String(ownerA), sourceId))
+              .request.sourceDraftLocked,
+            false
+          );
+
+          assert.equal(
+            (await ProductRequest.findById(requestId))?.updatedAt.toISOString(),
+            revision
+          );
+
+          // Incomplete Product data must not approve the otherwise valid source.
+          const incomplete = adminProductCreateSchema.parse({
+            form: { ...form, manufacturer: undefined },
+            expectedSourceRevision: revision,
+          });
+
+          const created = await createAdminProduct(
+            incomplete.form,
+            actor,
+            undefined,
+            incomplete,
+            true
+          );
+
+          createdIds.push(created.id);
+
+          const draft = await Product.findById(created.id).select(
+            '+productImage +additionalFiles'
+          );
+
+          assert.ok(draft?.productImage?.mediaId);
+          mediaIds.add(draft.productImage.mediaId);
+
+          const activate = (expectedRevision: string) =>
+            adminProductStatusSchema.parse({
+              action: 'activate',
+              expectedRevision,
+            });
+
+          await assert.rejects(
+            changeAdminProductStatus(
+              created.id,
+              activate(draft.updatedAt.toISOString()),
+              actor
+            ),
+            forbidden
+          );
+
+          await assert.rejects(
+            changeAdminProductStatus(
+              created.id,
+              activate(draft.updatedAt.toISOString()),
+              actor,
+              undefined,
+              true
+            ),
+
+            (error: unknown) => (error as HttpError).status === 400
+          );
+
+          assert.equal((await Product.findById(created.id))?.status, 'new');
+
+          assert.equal(
+            (await ProductRequest.findById(requestId))?.status,
+            'on_moderation'
+          );
+
+          const editableForm = { ...form, sourceRequestId: undefined };
+
+          const update = adminProductUpdateSchema.parse({
+            form: editableForm,
+            expectedRevision: draft.updatedAt.toISOString(),
+          });
+
+          await assert.rejects(
+            updateAdminProduct(created.id, update, actor),
+            forbidden
+          );
+
+          await updateAdminProduct(created.id, update, actor, undefined, true);
+
+          const saved = await Product.findById(created.id);
+
+          assert.ok(saved);
+
+          const correlation = randomUUID();
+
+          await changeAdminProductStatus(
+            created.id,
+            activate(saved.updatedAt.toISOString()),
+            actor,
+            correlation,
+            true
+          );
+
+          const product = await Product.findById(created.id).select(
+            '+sourceRequestId +productImage +additionalFiles'
+          );
+
+          assert.ok(product?.productImage?.mediaId);
+          mediaIds.add(product.productImage.mediaId);
+          assert.equal(product.status, 'active');
+          assert.equal(product.article, article);
+          assert.equal(product.brand, 'Workflow Brand');
+          assert.equal(product.series, 'Workflow Series');
+          assert.equal(product.manufacturer, 'Workflow Manufacturer');
+          assert.equal(product.releaseForm, 'Tablets');
+          assert.equal(product.activeIngredients, 'Ingredient A');
+          assert.equal(product.activeIngredientCount, 'Ingredient A: 10 mg');
+          assert.equal(String(product.categoryId), String(medicineCategoryId));
+
+          assert.notEqual(
+            product.productImage.mediaId,
+            draft.productImage.mediaId
+          );
+
+          assert.equal(
+            await readManagedPhoto(draft.productImage.mediaId, 'large'),
+            null
+          );
+
+          assert.ok(
+            await readManagedPhoto(product.productImage.mediaId, 'large')
+          );
+
+          const result = await getAdminProductRequestByIdService(sourceId);
+
           assert.equal(result.request.status, 'approved');
-          assert.ok(result.request.productId);
+          assert.equal(result.request.sourceDraftLocked, false);
+          assert.equal(result.request.productId, created.id);
+
+          assert.equal(
+            result.request.categoryMode,
+            custom ? 'custom' : 'catalog'
+          );
+
+          assert.equal(
+            result.request.customCategory,
+            custom ? 'Herbal wellness blends' : undefined
+          );
+
+          assert.equal(result.request.category?.id, String(medicineCategoryId));
+          assert.equal(result.request.productImage?.dataUrl, originalImageUrl);
+
+          assert.ok(
+            await ProductRequestDocumentFile.exists({
+              _id: originalDocumentId,
+              requestId,
+            })
+          );
 
           const adminActor = await User.findById(adminUserId)
             .select('name')
@@ -1256,167 +1655,72 @@ test(
           assert.ok(adminActor?.name);
 
           assert.equal(
-            (
-              await getAdminProductRequestByIdService(String(request._id))
-            ).request.history?.at(-1)?.actorName,
-            adminActor.name
-          );
-
-          assert.equal(
             result.request.history?.at(-1)?.actorName,
             adminActor.name
           );
 
           assert.equal(
             (
-              await getProductRequestByIdService(
-                ownerA.toString(),
-                String(request._id)
-              )
+              await getProductRequestByIdService(String(ownerA), sourceId)
             ).request.history?.at(-1)?.actorName,
             adminActor.name
           );
 
-          await assert.rejects(() =>
-            getProductRequestByIdService(ownerB.toString(), String(request._id))
+          await assert.rejects(
+            getProductRequestByIdService(String(ownerB), sourceId)
           );
-
-          const product = await Product.findById(result.request.productId)
-            .select(
-              '_id article brand series manufacturer releaseForm activeIngredients activeIngredientCount'
-            )
-            .lean<{
-              _id: Types.ObjectId;
-              article: string;
-              brand?: string;
-              series?: string;
-              manufacturer?: string;
-              releaseForm?: string;
-              activeIngredients?: string;
-              activeIngredientCount?: string;
-            } | null>();
-
-          assert.ok(product);
-          assert.equal(product.article, article);
-          assert.equal(product.brand, 'Workflow Brand');
-          assert.equal(product.series, 'Workflow Series');
-          assert.equal(product.manufacturer, 'Workflow Manufacturer');
-          assert.equal(product.releaseForm, 'Tablets');
-          assert.equal(product.activeIngredients, 'Ingredient A');
-          assert.equal(product.activeIngredientCount, 'Ingredient A: 10 mg');
-          productIds.push(product._id);
-
-          const persistedRequest = await ProductRequest.findById(request._id)
-            .select('status productId')
-            .lean<{
-              status: string;
-              productId?: Types.ObjectId;
-            } | null>();
-
-          assert.equal(persistedRequest?.status, 'approved');
 
           assert.equal(
-            String(persistedRequest?.productId),
-            String(product._id)
+            await AdminAuditLog.countDocuments({
+              requestId: correlation,
+
+              action: {
+                $in: [
+                  'product.status.changed',
+                  'productRequest.status.changed',
+                ],
+              },
+            }),
+            2
           );
+
+          await assert.rejects(getAdminProductSource(sourceId), conflict);
+        } finally {
+          await ProductDocumentFile.deleteMany({
+            productId: { $in: createdIds },
+          });
+
+          await Product.deleteMany({ _id: { $in: createdIds } });
+
+          await ProductRequestDocumentFile.deleteOne({
+            _id: originalDocumentId,
+          });
+
+          for (const id of mediaIds) {
+            await manifests.deleteOne({ _id: id });
+            await removePrivateProductPhoto(id);
+          }
+
+          if (originalPublicMediaId) {
+            const bucket = new mongoose.mongo.GridFSBucket(db, {
+              bucketName: 'mediaPhotos',
+            });
+
+            for (const file of await bucket
+              .find({ 'metadata.photoId': originalPublicMediaId })
+              .toArray())
+              await bucket.delete(file._id);
+          }
         }
-      );
+      }
 
       await context.test(
-        'custom category metadata survives approval while the request gains a canonical category relation',
-        async () => {
-          const article = `REQ-CUSTOM-${suffix.slice(-10)}`;
-
-          const request = await ProductRequest.create({
-            pharmacyId: pharmacyA,
-            name: 'Custom category request product',
-            article,
-            categoryMode: 'custom',
-            customCategory: 'Herbal wellness blends',
-            status: 'on_moderation',
-
-            fullDescription:
-              'Custom metadata must remain historical request data.',
-          });
-
-          requestIds.push(request._id as Types.ObjectId);
-
-          const result = await moderateProductRequestByAdminService(
-            String(request._id),
-            {
-              status: 'approved',
-              categoryId: medicineCategoryId.toString(),
-            },
-            adminUserId.toString()
-          );
-
-          assert.equal(result.request.categoryMode, 'custom');
-          assert.equal(result.request.customCategory, 'Herbal wellness blends');
-
-          const category = await ProductCategory.findById(medicineCategoryId)
-            .select('name slug color icon')
-            .lean<{
-              name: string;
-              slug: string;
-              color: string;
-              icon: string;
-            } | null>();
-
-          assert.ok(category);
-
-          assert.deepEqual(result.request.category, {
-            id: medicineCategoryId.toString(),
-            name: category.name,
-            slug: category.slug,
-            color: category.color,
-            icon: category.icon,
-          });
-
-          assert.ok(result.request.productId);
-
-          const product = await Product.findById(result.request.productId)
-            .select('_id categoryId')
-            .lean<{
-              _id: Types.ObjectId;
-              categoryId: Types.ObjectId;
-            } | null>();
-
-          assert.ok(product);
-
-          assert.equal(
-            String(product.categoryId),
-            medicineCategoryId.toString()
-          );
-
-          productIds.push(product._id);
-
-          const persistedRequest = await ProductRequest.findById(request._id)
-            .select('categoryMode categoryId customCategory productId')
-
-            .lean<{
-              categoryMode: string;
-              categoryId?: Types.ObjectId;
-              customCategory?: string;
-              productId?: Types.ObjectId;
-            } | null>();
-
-          assert.equal(persistedRequest?.categoryMode, 'custom');
-
-          assert.equal(
-            String(persistedRequest?.categoryId),
-            medicineCategoryId.toString()
-          );
-
-          assert.equal(
-            persistedRequest?.customCategory,
-            'Herbal wellness blends'
-          );
-
-          assert.equal(
-            String(persistedRequest?.productId),
-            String(product._id)
-          );
-        }
+        'source draft remains private until atomic approval; delete releases the source',
+        () => verifySourceWorkflow(false)
+      );
+      await context.test(
+        'custom category metadata survives activation and migrated photo is copied independently',
+        () => verifySourceWorkflow(true)
       );
 
       await context.test(
@@ -1466,6 +1770,37 @@ test(
 
           assert.equal(persistedRequest?.status, 'on_moderation');
           assert.equal(persistedRequest?.productId, undefined);
+
+          // Legacy cross-collection collision is shown, never silently linked.
+          await Product.updateOne(
+            { _id: otherProduct._id },
+            { $set: { article: request.article } }
+          );
+
+          const source = await getAdminProductSource(String(request._id));
+
+          assert.equal(source.existingProduct?.id, String(otherProduct._id));
+
+          const form = adminProductCreateSchema.parse({
+            form: {
+              name: request.name,
+              article: request.article,
+              sourceRequestId: String(request._id),
+            },
+
+            expectedSourceRevision: request.updatedAt.toISOString(),
+          });
+
+          await assert.rejects(
+            createAdminProduct(
+              form.form,
+              String(adminUserId),
+              undefined,
+              form,
+              true
+            ),
+            (error: unknown) => (error as HttpError).status === 409
+          );
         }
       );
 
@@ -1568,20 +1903,24 @@ test(
 
             await updateAdminProduct(
               productId,
+
               adminProductUpdateSchema.parse({
                 form: { name: 'Renamed draft' },
                 expectedRevision: revision,
               }),
+
               actor
             );
 
             await assert.rejects(
               updateAdminProduct(
                 productId,
+
                 adminProductUpdateSchema.parse({
                   form: { name: 'Stale edit' },
                   expectedRevision: revision,
                 }),
+
                 actor
               ),
 
@@ -1830,7 +2169,6 @@ test(
                   edit(revision, { productImage: image }),
                   actor
                 ),
-
                 (error: unknown) => (error as HttpError).status === 409
               );
 
@@ -2159,14 +2497,12 @@ test(
       );
 
       await context.test(
-        'concurrent moderation cannot commit two terminal outcomes',
+        'concurrent source creation and rejection cannot both commit',
         async () => {
-          const article = `REQ-MODERATE-${suffix.slice(-10)}`;
-
           const request = await ProductRequest.create({
             pharmacyId: pharmacyA,
             name: 'Concurrent moderation request',
-            article,
+            article: `REQ-MODERATE-${suffix.slice(-10)}`,
             categoryMode: 'catalog',
             categoryId: medicineCategoryId,
             status: 'on_moderation',
@@ -2174,17 +2510,26 @@ test(
 
           requestIds.push(request._id as Types.ObjectId);
 
+          const sourceId = String(request._id);
+          const actor = String(adminUserId);
+
+          const input = adminProductCreateSchema.parse({
+            form: {
+              name: request.name,
+              article: request.article,
+              sourceRequestId: sourceId,
+            },
+
+            expectedSourceRevision: request.updatedAt.toISOString(),
+          });
+
           const results = await Promise.allSettled([
-            moderateProductRequestByAdminService(
-              String(request._id),
-              { status: 'approved' },
-              adminUserId.toString()
-            ),
+            createAdminProduct(input.form, actor, undefined, input, true),
 
             moderateProductRequestByAdminService(
-              String(request._id),
+              sourceId,
               { status: 'rejected', reason: 'Concurrent rejection.' },
-              adminUserId.toString()
+              actor
             ),
           ]);
 
@@ -2193,24 +2538,27 @@ test(
             1
           );
 
-          assert.equal(
-            results.filter((result) => result.status === 'rejected').length,
-            1
-          );
+          const current = await ProductRequest.findById(sourceId);
 
-          const persistedRequest = await ProductRequest.findById(request._id)
-            .select('status productId')
-            .lean<{ status: string; productId?: Types.ObjectId } | null>();
+          assert.ok(current);
+          assert.equal(current.productId, undefined);
 
-          assert.ok(persistedRequest);
+          const draft = await Product.findOne({ sourceRequestId: sourceId });
 
-          assert.ok(
-            persistedRequest.status === 'approved' ||
-              persistedRequest.status === 'rejected'
-          );
+          if (draft) {
+            productIds.push(draft._id as Types.ObjectId);
+            assert.equal(current.status, 'on_moderation');
+            assert.equal(draft.status, 'new');
 
-          if (persistedRequest.productId) {
-            productIds.push(persistedRequest.productId);
+            await deleteAdminProduct(
+              String(draft._id),
+              draft.updatedAt.toISOString(),
+              actor,
+              undefined,
+              true
+            );
+          } else {
+            assert.equal(current.status, 'rejected');
           }
         }
       );

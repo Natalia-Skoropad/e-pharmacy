@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { PRODUCT_REQUEST_ATTACHMENT_RULES } from '../../constants/catalog/product-request-validation';
+
 import { sharedExpectedRevisionSchema } from '../shared/shared-validation.schema';
 import { mongoIdSchema } from '../shared/index';
 
@@ -8,16 +10,35 @@ import { adminProductParamsSchema } from './admin-product-read.schema';
 
 //===============================================================
 
-const standaloneForm = adminProductDraftSchema.refine(
-  (form) => !form.sourceRequestId,
-  'Creation from a request is not available yet.'
-);
+export const adminProductCreateSchema = z
+  .strictObject({
+    form: adminProductDraftSchema,
+    expectedSourceRevision: sharedExpectedRevisionSchema.optional(),
+    copySourcePhoto: z.boolean().optional(),
 
-//===============================================================
+    sourceDocumentIndexes: z
+      .array(z.number().int().min(0).max(99))
+      .max(PRODUCT_REQUEST_ATTACHMENT_RULES.maxFiles)
+      .refine(
+        (indexes) => new Set(indexes).size === indexes.length,
+        'Duplicate source document.'
+      )
+      .optional(),
+  })
 
-export const adminProductCreateSchema = z.strictObject({
-  form: standaloneForm,
-});
+  .superRefine((input, context) => {
+    if (
+      Boolean(input.form.sourceRequestId) !==
+        Boolean(input.expectedSourceRevision) ||
+      (!input.form.sourceRequestId &&
+        (input.copySourcePhoto !== undefined ||
+          input.sourceDocumentIndexes !== undefined))
+    )
+      context.addIssue({
+        code: 'custom',
+        message: 'Source options require a request and its revision.',
+      });
+  });
 
 //===============================================================
 

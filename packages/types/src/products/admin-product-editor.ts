@@ -26,6 +26,16 @@ export type AdminProductDraftPayload = Readonly<
 
 //===================================================================
 
+/** Source selections refer only to the versioned source request, never foreign Product document IDs. */
+export type AdminProductCreatePayload = Readonly<{
+  form: AdminProductDraftPayload;
+  expectedSourceRevision?: ISODateTimeString;
+  copySourcePhoto?: boolean;
+  sourceDocumentIndexes?: readonly number[];
+}>;
+
+//===================================================================
+
 /** Persisted references, not inline uploads or public media URLs. */
 export type AdminProductImage = Readonly<{
   name: string;

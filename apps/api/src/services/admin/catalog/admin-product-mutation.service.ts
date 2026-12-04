@@ -25,18 +25,26 @@ import {
   type AdminProductDraftInput,
 } from '../../../schemas/catalog/admin-product.schema';
 
-import type { AdminProductUpdateInput } from '../../../schemas/catalog/admin-product-mutation.schema';
+import type {
+  AdminProductCreateInput,
+  AdminProductUpdateInput,
+} from '../../../schemas/catalog/admin-product-mutation.schema';
 
 import type {
   ProductEntity,
   ProductStoredImage,
 } from '../../../types/catalog/product';
 
-import { assertArticleAvailable } from '../../catalog/product-request-articles';
+import {
+  assertArticleAvailable,
+  assertNoSourceDraft,
+} from '../../catalog/product-request-articles';
+
 import { lockProductArticles } from '../../catalog/product-article-lock';
 
 import {
   storeManagedPhoto,
+  copyPublicRequestPhoto,
   readManagedPhoto,
   removePrivateProductPhoto,
   isManagedPhotoUrl,
@@ -44,6 +52,12 @@ import {
 } from '../../media/managed-photo.service';
 
 import { publishProductPhoto } from '../../media/product-photo-lifecycle';
+
+import {
+  loadProductSource,
+  lockProductSource,
+  copySourceDocuments,
+} from './admin-product-source.service';
 
 import {
   resolveAdminProductDocuments,
@@ -105,7 +119,8 @@ async function editableProduct(
   id: string,
   revision: string,
   session: ClientSession,
-  draftOnly = false
+  draftOnly = false,
+  canManageSource = false
 ) {
   const product = await Product.findById(id)
     .select(internalFields)
@@ -114,11 +129,18 @@ async function editableProduct(
   if (!product)
     throw httpError(HTTP_STATUS.NOT_FOUND, 'Product was not found.');
 
-  if (draftOnly && (product.status !== 'new' || product.sourceRequestId))
-    conflict('Only standalone New products can be deleted by this operation.');
+  if (draftOnly && product.status !== 'new')
+    conflict('Only New products can be deleted by this operation.');
 
-  if (product.status === 'new' && product.sourceRequestId)
-    conflict('Source-linked drafts are not editable until Stage 15.7.');
+  if (product.status === 'new' && product.sourceRequestId) {
+    if (!canManageSource)
+      throw httpError(
+        HTTP_STATUS.FORBIDDEN,
+        'Source request moderation permission is required.'
+      );
+
+    await lockProductSource(String(product.sourceRequestId), session);
+  }
 
   if (!['new', 'active', 'blocked'].includes(product.status))
     conflict('Unknown product status.');
@@ -163,9 +185,6 @@ async function formFields(
   session: ClientSession,
   previous?: ProductEntity
 ) {
-  if (form.sourceRequestId)
-    conflict('Creation from a request is not available yet.');
-
   return {
     name: form.name,
     article: form.article,
@@ -338,24 +357,132 @@ async function cleanupPhoto(mediaId?: string) {
 export async function createAdminProduct(
   form: AdminProductDraftInput,
   actor: string,
-  requestId?: string
+  requestId?: string,
+
+  sourceOptions?: Pick<
+    AdminProductCreateInput,
+    'expectedSourceRevision' | 'copySourcePhoto' | 'sourceDocumentIndexes'
+  >,
+
+  canCreateFromRequest = false
 ) {
   const id = new Types.ObjectId();
-  const photo = await preparePhoto(form.productImage);
+
+  if (form.sourceRequestId && !canCreateFromRequest)
+    throw httpError(
+      HTTP_STATUS.FORBIDDEN,
+      'Source request creation permission is required.'
+    );
+
+  if (form.sourceRequestId && !sourceOptions?.expectedSourceRevision)
+    conflict('Source revision is required.');
+
+  const source = form.sourceRequestId
+    ? await loadProductSource(
+        form.sourceRequestId,
+        sourceOptions?.expectedSourceRevision
+      )
+    : undefined;
+
+  const sourceImage =
+    !form.productImage && sourceOptions?.copySourcePhoto !== false
+      ? source?.productImage
+      : undefined;
+
+  const parsedSourceImage =
+    adminProductDraftSchema.shape.productImage.safeParse(
+      sourceImage
+        ? {
+            name: sourceImage.name,
+            type: sourceImage.type,
+            size: sourceImage.size,
+            dataUrl: sourceImage.dataUrl,
+          }
+        : undefined
+    );
+
+  if (!parsedSourceImage.success)
+    throw httpError(
+      HTTP_STATUS.BAD_REQUEST,
+      'Invalid saved source photo. Replace it before saving.'
+    );
+
+  const image = parsedSourceImage.data;
+
+  const photo =
+    image?.dataUrl && isManagedPhotoUrl(image.dataUrl)
+      ? {
+          name: image.name,
+          type: image.type,
+          size: image.size,
+
+          mediaId: await copyPublicRequestPhoto(
+            image.dataUrl.split('/')[3],
+            image.type,
+            image.size
+          ),
+        }
+      : await preparePhoto(form.productImage ?? image);
 
   try {
     await transaction(async (session) => {
-      await lockProductArticles(session, [form.article]);
+      const lockedSource = form.sourceRequestId
+        ? await lockProductSource(
+            form.sourceRequestId,
+            session,
+            sourceOptions?.expectedSourceRevision
+          )
+        : undefined;
+
+      if (lockedSource) {
+        await assertNoSourceDraft(String(lockedSource._id), session);
+      }
+
+      await lockProductArticles(session, [form.article, lockedSource?.article]);
+
+      if (
+        lockedSource &&
+        (await Product.exists({ article: lockedSource.article }).session(
+          session
+        ))
+      )
+        conflict(
+          'A catalog product already uses the source article. Open the existing product instead.'
+        );
 
       if (form.article)
-        await assertArticleAvailable(form.article, undefined, session);
+        await assertArticleAvailable(
+          form.article,
+          form.sourceRequestId,
+          session
+        );
 
       const fields = await formFields(form, session);
+
+      const sourceFiles = lockedSource
+        ? await copySourceDocuments(
+            lockedSource,
+            sourceOptions?.sourceDocumentIndexes,
+            session
+          )
+        : [];
+
+      const selections =
+        adminProductDraftSchema.shape.additionalFiles.safeParse([
+          ...sourceFiles,
+          ...(form.additionalFiles ?? []),
+        ]);
+
+      if (!selections.success)
+        throw httpError(
+          HTTP_STATUS.BAD_REQUEST,
+          'Invalid product document selection or quota exceeded.'
+        );
 
       const files = await resolveAdminProductDocuments(
         id,
         actor,
-        form.additionalFiles ?? [],
+        selections.data ?? [],
         session
       );
 
@@ -365,6 +492,9 @@ export async function createAdminProduct(
             _id: id,
             ...fields,
             status: 'new',
+
+            ...(lockedSource ? { sourceRequestId: lockedSource._id } : {}),
+
             inStock: false,
             productImage: photo,
             additionalFiles: files,
@@ -401,7 +531,8 @@ export async function updateAdminProduct(
   id: string,
   input: AdminProductUpdateInput,
   actor: string,
-  requestId?: string
+  requestId?: string,
+  canManageSource = false
 ) {
   const photo = await preparePhoto(input.form.productImage);
 
@@ -412,7 +543,9 @@ export async function updateAdminProduct(
       const product = await editableProduct(
         id,
         input.expectedRevision,
-        session
+        session,
+        false,
+        canManageSource
       );
 
       const published = product.status !== 'new';
@@ -428,7 +561,11 @@ export async function updateAdminProduct(
       if (form.article && (form.article !== product.article || !published))
         await assertArticleAvailable(
           form.article,
-          undefined,
+
+          !published && product.sourceRequestId
+            ? String(product.sourceRequestId)
+            : undefined,
+
           session,
           id,
           published
@@ -529,12 +666,19 @@ export async function deleteAdminProduct(
   id: string,
   revision: string,
   actor: string,
-  requestId?: string
+  requestId?: string,
+  canDeleteFromRequest = false
 ) {
   let mediaId: string | undefined;
 
   await transaction(async (session) => {
-    const product = await editableProduct(id, revision, session, true);
+    const product = await editableProduct(
+      id,
+      revision,
+      session,
+      true,
+      canDeleteFromRequest
+    );
 
     await lockProductArticles(session, [product.article]);
 

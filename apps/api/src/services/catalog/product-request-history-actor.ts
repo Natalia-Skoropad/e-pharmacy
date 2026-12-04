@@ -6,6 +6,7 @@ import {
   ADMIN_AUDIT_SECTIONS,
 } from '../../constants/admin/audit/admin-audit';
 
+import { Product } from '../../models/catalog/product.model';
 import { User } from '../../models/accounts/user.model';
 import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 
@@ -123,9 +124,18 @@ export async function serializeProductRequestDetail(
   category?: ProductCategoryReferenceDto,
   currentOwner?: { id: string; name: string }
 ): Promise<ProductRequestResponseDto> {
+  const sourceDraftLocked =
+    request.status === 'on_moderation' &&
+    Boolean(
+      await Product.exists({ sourceRequestId: request._id, status: 'new' })
+    );
+
   return withProductRequestHistoryActors(
     request,
-    serializeProductRequest(request, commentsTotal, category),
+    {
+      ...serializeProductRequest(request, commentsTotal, category),
+      sourceDraftLocked,
+    },
     currentOwner
   );
 }

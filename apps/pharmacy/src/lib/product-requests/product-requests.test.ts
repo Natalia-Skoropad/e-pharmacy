@@ -78,6 +78,15 @@ test('product request parser preserves the canonical application projection', ()
   assert.equal(details?.history.length, 1);
   assert.equal(details?.history[0]?.isInferred, false);
   assert.equal(details?.commentsTotal, 1);
+
+  const locked = normalizeProductRequestDetails({
+    ...validRequest(),
+    productId: undefined,
+    sourceDraftLocked: true,
+  });
+
+  assert.equal(locked?.sourceDraftLocked, true);
+  assert.equal(locked?.productId, undefined);
 });
 
 //===================================================================

@@ -26,6 +26,11 @@ test('uses resource-oriented backend route builders', () => {
   );
 
   assert.equal(
+    apiRoutes.admin.products.source(id),
+    `/admin/products/source/${id}`
+  );
+
+  assert.equal(
     apiRoutes.admin.products.statistics,
     '/admin/products/statistics'
   );

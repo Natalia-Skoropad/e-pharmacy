@@ -3,12 +3,15 @@ import type { Types } from 'mongoose';
 import type { PRODUCT_REQUEST_CATEGORY_MODES } from '../../constants/catalog/product-request';
 import type { PRODUCT_REQUEST_STATUSES } from '../../constants/catalog/product-request-validation';
 
-import type { ProductCategoryReferenceDto } from './product-category';
 import type { CalendarDateString, ISODateTimeString } from '../shared/date';
+
+import type { ProductCategoryReferenceDto } from './product-category';
 
 //===============================================================
 
 export type ProductRequestStatus = (typeof PRODUCT_REQUEST_STATUSES)[number];
+
+//===============================================================
 
 export type ProductRequestCategoryMode =
   (typeof PRODUCT_REQUEST_CATEGORY_MODES)[number];
@@ -22,6 +25,8 @@ export type ProductRequestFile = {
   dataUrl?: string;
   documentId?: string;
 };
+
+//===============================================================
 
 export type ProductRequestHistoryEntry = {
   status: ProductRequestStatus;
@@ -43,6 +48,7 @@ export type ProductRequestEntity = {
   customCategory?: string;
   status: ProductRequestStatus;
   productId?: Types.ObjectId;
+  productSourceRevision?: number;
   productImage?: ProductRequestFile;
   brand?: string;
   series?: string;
@@ -106,6 +112,7 @@ export type ProductRequestResponseDto = {
   }>;
 
   commentsTotal?: number;
+  sourceDraftLocked?: boolean;
 };
 
 //===============================================================

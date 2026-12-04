@@ -301,6 +301,8 @@ const productRequestSchema = new Schema<ProductRequestEntity>(
       index: true,
     },
 
+    productSourceRevision: { type: Number, default: 0, select: false },
+
     reviewState: {
       type: String,
       enum: ['changes_requested'],

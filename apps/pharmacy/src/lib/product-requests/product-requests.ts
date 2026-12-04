@@ -152,6 +152,7 @@ export type ProductRequestDetailsViewModel = ProductRequestRowViewModel &
     rejectionReason?: string;
     history: ProductRequestHistoryViewModel[];
     commentsTotal: number;
+    sourceDraftLocked?: boolean;
   }>;
 
 //===================================================================
@@ -499,6 +500,10 @@ export function normalizeProductRequestDetails(
 
     history,
     commentsTotal: getFiniteNumber(rawRequest.commentsTotal) ?? 0,
+
+    ...(typeof rawRequest.sourceDraftLocked === 'boolean'
+      ? { sourceDraftLocked: rawRequest.sourceDraftLocked }
+      : {}),
   };
 }
 

@@ -1,5 +1,8 @@
 import 'client-only';
 
+import { isRecord } from '@e-pharmacy/utils/guards';
+import { isValidObjectId } from '@e-pharmacy/validation/url';
+
 import { localApiRequest } from '@e-pharmacy/next-api/browser';
 import { appendQueryParams } from '@e-pharmacy/api-client/transport';
 
@@ -17,9 +20,11 @@ import {
 import type {
   AdminProductQuery,
   AdminProductStatusPayload,
+  AdminProductCreatePayload,
 } from '@e-pharmacy/types/products';
 
 import { adminApiRoutes } from '@/lib/api/routes/admin-api-routes';
+import { parseAdminRequestDetail } from '@/lib/product-requests/admin-product-request-detail';
 
 //===================================================================
 
@@ -123,5 +128,84 @@ export async function updateAdminProductStatus(
 
     parseAdminProductStatusResponse,
     { url: path, method: 'PATCH' }
+  );
+}
+
+//===================================================================
+
+export async function getAdminProductSource(id: string, options?: ReadOptions) {
+  const path = adminApiRoutes.products.source(id);
+
+  return parseApiResponseData(
+    await localApiRequest(path, { signal: options?.signal }),
+    (raw) => {
+      if (!isRecord(raw)) throw new Error('Invalid product source response.');
+
+      const request = parseAdminRequestDetail(raw);
+      const existing = raw.existingProduct;
+
+      if (
+        request.id !== id.toLowerCase() ||
+        request.status !== 'on_moderation' ||
+        request.reviewState ||
+        request.productId ||
+        !request.updatedAt ||
+        !Number.isFinite(Date.parse(request.updatedAt))
+      )
+        throw new Error('Invalid product source request.');
+
+      if (
+        !isRecord(raw.request) ||
+        !Array.isArray(raw.request.additionalFiles) ||
+        raw.request.additionalFiles.length !== request.files.length
+      )
+        throw new Error('Invalid source document list.');
+
+      if (existing === null) return { request, existingProduct: null };
+
+      if (
+        !isRecord(existing) ||
+        typeof existing.id !== 'string' ||
+        !isValidObjectId(existing.id) ||
+        (existing.status !== 'new' &&
+          existing.status !== 'active' &&
+          existing.status !== 'blocked')
+      )
+        throw new Error('Invalid existing product reference.');
+
+      return {
+        request,
+        existingProduct: { id: existing.id, status: existing.status },
+      };
+    }
+  );
+}
+
+//===================================================================
+
+export async function createAdminProductDraft(
+  payload: AdminProductCreatePayload,
+  options?: ReadOptions
+) {
+  const path = adminApiRoutes.products.list;
+
+  return parseApiResponseData(
+    await localApiRequest(path, {
+      method: 'POST',
+      body: payload,
+      signal: options?.signal,
+    }),
+
+    (raw) => {
+      if (
+        !isRecord(raw) ||
+        typeof raw.id !== 'string' ||
+        !isValidObjectId(raw.id)
+      )
+        throw new Error('Invalid product creation response.');
+
+      return { id: raw.id };
+    },
+    { url: path, method: 'POST' }
   );
 }

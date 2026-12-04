@@ -5,7 +5,6 @@ import { ProductRequest } from '../../../models/catalog/productRequest.model';
 import { ProductCategory } from '../../../models/catalog/productCategory.model';
 import { ProductDocumentFile } from '../../../models/catalog/productDocumentFile.model';
 import { OwnerProductSelection } from '../../../models/catalog/ownerProductSelection.model';
-
 import { ProductOffer } from '../../../models/inventory/productOffer.model';
 import { Order } from '../../../models/orders/order.model';
 import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
@@ -27,6 +26,11 @@ import {
 } from '../../media/managed-photo.service';
 
 import { publishProductPhoto } from '../../media/product-photo-lifecycle';
+
+import {
+  lockProductSource,
+  approveProductSource,
+} from './admin-product-source.service';
 
 import {
   auditProductMutation,
@@ -64,9 +68,6 @@ function assertTransition(
     product.status !== transitions[input.action].from
   )
     conflict('Product status or revision has changed. Refresh and try again.');
-
-  if (product.status === 'new' && product.sourceRequestId)
-    conflict('Source-linked activation is reserved for Stage 15.7.');
 }
 
 //===================================================================
@@ -148,7 +149,11 @@ async function assertActivationResources(
 
   await assertArticleAvailable(
     form.article,
-    undefined,
+
+    product.status === 'new' && product.sourceRequestId
+      ? String(product.sourceRequestId)
+      : undefined,
+
     session,
     id,
     product.status === 'blocked'
@@ -293,14 +298,26 @@ export async function changeAdminProductStatus(
   id: string,
   input: AdminProductStatusInput,
   actor: string,
-  requestId?: string
+  requestId?: string,
+  canActivateFromRequest = false
 ) {
+  const auditRequestId = requestId ?? String(new Types.ObjectId());
   const initial = await Product.findById(id).select(fields);
 
   if (!initial)
     throw httpError(HTTP_STATUS.NOT_FOUND, 'Product was not found.');
 
   assertTransition(initial, input);
+
+  if (
+    initial.status === 'new' &&
+    initial.sourceRequestId &&
+    !canActivateFromRequest
+  )
+    throw httpError(
+      HTTP_STATUS.FORBIDDEN,
+      'Source request moderation permission is required.'
+    );
 
   let newMediaId: string | undefined;
   let oldMediaId: string | undefined;
@@ -350,6 +367,21 @@ export async function changeAdminProductStatus(
       assertTransition(product, input);
 
       const before = productAuditSnapshot(product);
+
+      if (
+        product.status === 'new' &&
+        product.sourceRequestId &&
+        !canActivateFromRequest
+      )
+        throw httpError(
+          HTTP_STATUS.FORBIDDEN,
+          'Source request moderation permission is required.'
+        );
+
+      const source =
+        product.status === 'new' && product.sourceRequestId
+          ? await lockProductSource(String(product.sourceRequestId), session)
+          : undefined;
 
       if (input.action === 'deactivate') {
         await assertNoStockOrOpenOrders(id, session);
@@ -424,6 +456,16 @@ export async function changeAdminProductStatus(
         validateModifiedOnly: input.action === 'deactivate',
       });
 
+      if (source)
+        await approveProductSource(
+          source,
+          product,
+          id,
+          actor,
+          session,
+          auditRequestId
+        );
+
       await auditProductMutation({
         actorUserId: actor,
         entityId: id,
@@ -433,7 +475,7 @@ export async function changeAdminProductStatus(
         after: productAuditSnapshot(product),
         reason: input.reason,
         session,
-        requestId,
+        requestId: auditRequestId,
       });
 
       return {

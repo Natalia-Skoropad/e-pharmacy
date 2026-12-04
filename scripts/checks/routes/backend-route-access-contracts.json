@@ -609,5 +609,11 @@
     "methods": {
       "PATCH": "private"
     }
+  },
+  {
+    "backend": "/admin/products/source/:requestId",
+    "methods": {
+      "GET": "private"
+    }
   }
 ]

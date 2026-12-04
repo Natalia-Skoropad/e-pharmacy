@@ -836,6 +836,39 @@ test('standalone Product writes validate revision and reject client-owned status
     false
   );
 
+  assert.equal(
+    adminProductCreateSchema.safeParse({
+      form: { ...form, sourceRequestId: 'a'.repeat(24) },
+      expectedSourceRevision: revision,
+      copySourcePhoto: false,
+      sourceDocumentIndexes: [0, 1],
+    }).success,
+    true
+  );
+
+  assert.equal(
+    adminProductCreateSchema.safeParse({
+      form,
+      expectedSourceRevision: revision,
+    }).success,
+    false
+  );
+
+  assert.equal(
+    adminProductCreateSchema.safeParse({ form, sourceDocumentIndexes: [] })
+      .success,
+    false
+  );
+
+  assert.equal(
+    adminProductCreateSchema.safeParse({
+      form: { ...form, sourceRequestId: 'a'.repeat(24) },
+      expectedSourceRevision: revision,
+      sourceDocumentIndexes: [0, 0],
+    }).success,
+    false
+  );
+
   assert.equal(adminProductUpdateSchema.safeParse({ form }).success, false);
 
   assert.equal(
@@ -857,6 +890,7 @@ test('standalone Product writes validate revision and reject client-owned status
 // while unknown fields and client-controlled provenance remain rejected.
 test('Product update admits unchanged legacy text for service validation only', () => {
   const expectedRevision = '2026-12-03T00:00:00.000Z';
+
   const form = { name: 'Старий товар', description: 'Короткий опис' };
 
   assert.equal(

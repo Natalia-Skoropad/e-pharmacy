@@ -299,6 +299,28 @@ export async function copyPrivateProductPhoto(
   mimeType: string,
   expectedSize: number
 ): Promise<string> {
+  return copyProductPhotoMaster(id, mimeType, expectedSize, true);
+}
+
+//===================================================================
+
+/** A trusted saved request can reference a migrated public master. Copy it into a new private ID. */
+export async function copyPublicRequestPhoto(
+  id: string,
+  mimeType: string,
+  expectedSize: number
+): Promise<string> {
+  return copyProductPhotoMaster(id, mimeType, expectedSize, false);
+}
+
+//===================================================================
+
+async function copyProductPhotoMaster(
+  id: string,
+  mimeType: string,
+  expectedSize: number,
+  privateSource: boolean
+): Promise<string> {
   if (
     !MEDIA_ID.test(id) ||
     !['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)
@@ -311,11 +333,12 @@ export async function copyPrivateProductPhoto(
     .find({
       filename: mediaName(id, 'master'),
       'metadata.photoId': id,
-      'metadata.privateProductPhoto': true,
+      'metadata.privateProductPhoto': privateSource ? true : { $ne: true },
       'metadata.contentType': mimeType,
     })
     .limit(1)
     .toArray();
+
   if (
     !master ||
     master.length < 1 ||

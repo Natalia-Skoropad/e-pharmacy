@@ -430,6 +430,7 @@ test('request detail tabs have stable canonical URLs and separate saved values',
       categoryMode: 'catalog',
       status: 'on_moderation',
       reviewState: 'changes_requested',
+      sourceDraftLocked: true,
       createdAt: '2026-11-24T12:00:00.000Z',
       updatedAt: '2026-11-25T12:00:00.000Z',
       pharmacyComment: 'Note for Admin',
@@ -465,6 +466,7 @@ test('request detail tabs have stable canonical URLs and separate saved values',
   assert.equal(result.history[0]?.isInferred, false);
   assert.equal(result.history[0]?.actorName, 'Reviewing Admin');
   assert.equal(result.reviewState, 'changes_requested');
+  assert.equal(result.sourceDraftLocked, true);
 
   assert.throws(() =>
     parseAdminRequestDetail({ request: { name: 'Invalid' } })

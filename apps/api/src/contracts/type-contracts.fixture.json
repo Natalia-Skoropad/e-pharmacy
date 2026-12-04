@@ -16,14 +16,7 @@
     "productStatuses": ["new", "active", "blocked"],
     "reviewStatuses": ["on_moderation", "approved", "rejected"],
     "orderStatuses": ["new", "in_progress", "successful", "rejected"],
-
-    "productRequestStatuses": [
-      "new",
-      "on_moderation",
-      "approved",
-      "rejected"
-    ],
-
+    "productRequestStatuses": ["new", "on_moderation", "approved", "rejected"],
     "deliveryMethods": ["pickup", "postal_delivery"],
     "paymentMethods": ["cash", "bank_transfer"],
     "noteEntityTypes": ["client", "product", "pharmacy", "product_request"]
@@ -239,7 +232,8 @@
         "rejectionReason",
         "reviewState",
         "history",
-        "commentsTotal"
+        "commentsTotal",
+        "sourceDraftLocked"
       ]
     }
   },
