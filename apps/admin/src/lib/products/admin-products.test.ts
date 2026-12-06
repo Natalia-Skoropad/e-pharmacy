@@ -10,6 +10,12 @@ import {
   validateProductEdit,
 } from './admin-product-editor';
 
+import {
+  getProductStatusActions,
+  productActivationProblems,
+  productDeactivationProblems,
+} from './admin-product-status';
+
 import { getAdminProductThumbnail } from './admin-product-image';
 
 import {
@@ -22,6 +28,7 @@ import {
   parseAdminProductsPath,
   resolveAdminProductDetailRoute,
   buildAdminProductDetailPath,
+  isAdminProductInternalPath,
 } from './admin-products-paths';
 
 //===============================================================
@@ -489,7 +496,7 @@ test('Create Product page uses the protected shared draft editor and a real post
   assert.match(api, /size !== payload\.size/);
 });
 
-//===================================================================
+//===============================================================
 
 test('Product detail URLs distinguish all six tabs from filters and creation', () => {
   for (const tab of [
@@ -517,9 +524,42 @@ test('Product detail URLs distinguish all six tabs from filters and creation', (
     resolveAdminProductDetailRoute([productId, 'documents', 'extra']),
     null
   );
+
+  assert.equal(
+    isAdminProductInternalPath(
+      productId,
+      `${root}/${productId}/documents?view=1#files`
+    ),
+    true
+  );
+
+  assert.equal(
+    isAdminProductInternalPath(productId, `${root}/${productId}`),
+    true
+  );
+
+  assert.equal(
+    isAdminProductInternalPath(productId, `${root}/${categoryId}/documents`),
+    false
+  );
+
+  assert.equal(
+    isAdminProductInternalPath(productId, `${root}/product-id-${productId}`),
+    false
+  );
+
+  assert.equal(
+    isAdminProductInternalPath(productId, `${root}/${productId}/bad`),
+    false
+  );
+
+  assert.equal(
+    isAdminProductInternalPath(undefined, `${root}/${productId}`),
+    false
+  );
 });
 
-//===================================================================
+//===============================================================
 
 test('Product details use revision-checked PATCH, retain stored media, support read-only, and reload saved data', async () => {
   const read = (path: string) =>
@@ -555,7 +595,7 @@ test('Product details use revision-checked PATCH, retain stored media, support r
   assert.match(guard, /isInternalPath\?\.\(destination\)/);
 });
 
-//===================================================================
+//===============================================================
 
 test('Saved product edits preserve untouched legacy strings and explicit file deletion semantics', () => {
   const documentId = '507f1f77bcf86cd799439014';
@@ -586,6 +626,9 @@ test('Saved product edits preserve untouched legacy strings and explicit file de
     lastAddedToPharmacyAt: null,
     sourceRequestId: null,
     canEdit: true,
+    canDelete: false,
+    hasDeleteDependencies: false,
+    statusActivity: null,
     customCategory: null,
     brand: 'стара марка',
     series: null,
@@ -649,4 +692,233 @@ test('Saved product edits preserve untouched legacy strings and explicit file de
     }).additionalFiles,
     []
   );
+});
+
+//===============================================================
+
+test('Product status actions use persisted eligibility, independent delete rights, and saved-only activation', () => {
+  const revision = '2026-12-03T00:00:00.000Z';
+  const photoId = '507f1f77bcf86cd799439014';
+  const documentId = '507f1f77bcf86cd799439015';
+
+  const draft = parseAdminProductDetail({
+    id: productId,
+    name: 'Medical Product',
+    article: 'MED-123',
+    categoryId,
+    category: null,
+    status: 'new',
+    imageUrl: null,
+    createdAt: revision,
+    updatedAt: revision,
+    rating: 0,
+    reviewsCount: 0,
+    pharmaciesCount: 0,
+    ownersCount: 0,
+    requestsCount: 0,
+    stockQuantity: 0,
+    reservedQuantity: 0,
+    pharmaciesWithStock: 0,
+    invalidBalances: 0,
+    newOrders: 0,
+    inProgressOrders: 0,
+    eligibleForDeactivation: false,
+    lastSuccessfulOrderAt: null,
+    lastAddedToPharmacyAt: null,
+    sourceRequestId: null,
+    canEdit: true,
+    canDelete: true,
+    hasDeleteDependencies: false,
+    statusActivity: null,
+    customCategory: null,
+    brand: 'Medical',
+    series: 'Basic',
+    manufacturer: 'Medical Company',
+    releaseForm: null,
+    activeIngredients: null,
+    activeIngredientCount: null,
+
+    description:
+      'Medical product specification with information about the product, its materials, packaging and intended use.'.repeat(
+        2
+      ),
+
+    noteForAdmin: null,
+
+    productImage: {
+      name: 'photo.png',
+      type: 'image/png',
+      size: 100,
+      mediaId: photoId,
+    },
+
+    additionalFiles: [
+      { name: 'info.pdf', type: 'application/pdf', size: 100, documentId },
+    ],
+
+    createdBy: null,
+    updatedBy: null,
+    lastStockMovementAt: null,
+    missingActivationFields: [],
+  });
+
+  assert.deepEqual(productActivationProblems(draft), []);
+
+  assert.deepEqual(
+    getProductStatusActions(draft, true, true, '').map((v) => [
+      v.action,
+      v.problems.length,
+    ]),
+    [
+      ['activate', 0],
+      ['delete', 0],
+    ]
+  );
+
+  assert.deepEqual(
+    getProductStatusActions(draft, false, true, '').map((v) => v.action),
+    ['delete']
+  );
+
+  assert.deepEqual(
+    getProductStatusActions(
+      { ...draft, canDelete: false, canEdit: false },
+      true,
+      true,
+      ''
+    ),
+    []
+  );
+
+  assert.deepEqual(
+    getProductStatusActions(draft, true, true, 'Unsaved changes').map(
+      (v) => v.problems
+    ),
+    [['Unsaved changes'], ['Unsaved changes']]
+  );
+
+  assert.deepEqual(
+    getProductStatusActions(
+      { ...draft, hasDeleteDependencies: true },
+      false,
+      true,
+      ''
+    )[0].problems,
+    ['This product has dependent business records.']
+  );
+
+  assert.ok(
+    productActivationProblems({
+      ...draft,
+      productImage: null,
+      missingActivationFields: ['categoryId'],
+    }).includes('Active catalog category')
+  );
+
+  assert.ok(
+    productActivationProblems({ ...draft, brand: 'Марка' }).includes('Brand')
+  );
+
+  assert.ok(
+    productActivationProblems({ ...draft, additionalFiles: [] }).includes(
+      'Documents'
+    )
+  );
+
+  const active = {
+    ...draft,
+    status: 'active' as const,
+    eligibleForDeactivation: true,
+    canDelete: false,
+    imageUrl: `/api/media/${photoId}/large`,
+  };
+
+  assert.deepEqual(
+    getProductStatusActions(active, true, true, '').map((v) => [
+      v.action,
+      v.problems.length,
+    ]),
+    [['deactivate', 0]]
+  );
+
+  const ineligible = {
+    ...active,
+    eligibleForDeactivation: false,
+    stockQuantity: 9,
+    reservedQuantity: 2,
+    newOrders: 1,
+    inProgressOrders: 3,
+    invalidBalances: 1,
+  };
+
+  assert.deepEqual(productDeactivationProblems(ineligible), [
+    'Stock quantity: 9',
+    'Reserved quantity: 2',
+    'New orders: 1',
+    'In progress orders: 3',
+    'Invalid stock balances: 1',
+  ]);
+
+  assert.ok(
+    productDeactivationProblems({ ...active, eligibleForDeactivation: false })
+      .length
+  );
+
+  const blocked = {
+    ...active,
+    status: 'blocked' as const,
+    eligibleForDeactivation: false,
+  };
+
+  assert.deepEqual(
+    getProductStatusActions(blocked, true, true, '').map((v) => [
+      v.action,
+      v.problems.length,
+    ]),
+    [['reactivate', 0]]
+  );
+
+  assert.ok(
+    productActivationProblems({ ...blocked, imageUrl: '/old.jpg' }).includes(
+      'Product photo'
+    )
+  );
+});
+
+//===============================================================
+
+test('Status mutations use saved revision, prevent repeat operations and keep the navigation predicate compiler-compatible', async () => {
+  const read = (path: string) =>
+    readFile(new URL(path, import.meta.url), 'utf8');
+
+  const [editor, actions, overview, api] = await Promise.all([
+    read('../../components/products/AdminCreateProduct.tsx'),
+    read('../../components/products/AdminProductStatusActions.tsx'),
+    read('../../components/products/AdminProductOverview.tsx'),
+    read('../api/browser/admin-products.api.ts'),
+  ]);
+
+  assert.doesNotMatch(editor, /const isInternalPath\s*=\s*useCallback/);
+  assert.match(editor, /isAdminProductInternalPath\(productId, destination\)/);
+
+  assert.match(
+    editor,
+    /runStatusAction[\s\S]*?saveOperation\.current \|\| fileOperation\.current/
+  );
+
+  assert.match(editor, /deleteAdminProductDraft\(detail.id, detail.updatedAt/);
+
+  assert.match(
+    editor,
+    /updateAdminProductStatus\(detail.id, \{ action, expectedRevision: detail.updatedAt/
+  );
+
+  assert.match(editor, /!statusBusy/);
+  assert.match(editor, /setRefreshRequired\(true\)/);
+  assert.match(actions, /Manage product status/);
+  assert.match(actions, /<ReasonModal[\s\S]*?maxLength=\{1000\}/);
+  assert.match(actions, /<ConfirmationModal/);
+  assert.match(overview, /Product status activity/);
+  assert.match(overview, /detail.statusActivity.actorName/);
+  assert.match(api, /result.id !== id \|\| result.status !==/);
 });

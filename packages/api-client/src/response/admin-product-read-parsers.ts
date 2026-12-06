@@ -6,6 +6,7 @@ import type {
   AdminProductStatistics,
   AdminProductDetail,
   AdminProductStatusResponse,
+  ProductStatus,
 } from '@e-pharmacy/types/products';
 
 import type { ISODateTimeString } from '@e-pharmacy/types/primitives';
@@ -248,6 +249,25 @@ export function parseAdminProductDetail(value: unknown): AdminProductDetail {
     categoryId: nullable(row.categoryId, id),
     sourceRequestId: nullable(row.sourceRequestId, id),
     canEdit: bool(row.canEdit),
+    canDelete: bool(row.canDelete),
+    hasDeleteDependencies: bool(row.hasDeleteDependencies),
+
+    statusActivity: nullable(row.statusActivity, (value) => {
+      const activity = record(value);
+
+      const status = (v: unknown): ProductStatus =>
+        v === 'new' || v === 'active' || v === 'blocked' ? v : invalid();
+
+      return {
+        created: bool(activity.created),
+        before: nullable(activity.before, status),
+        after: status(activity.after),
+        actorName: nonempty(activity.actorName),
+        reason: nullable(activity.reason, text),
+        createdAt: date(activity.createdAt),
+      };
+    }),
+
     customCategory: nullable(row.customCategory, text),
     description: nullable(row.description, text),
     brand: nullable(row.brand, text),

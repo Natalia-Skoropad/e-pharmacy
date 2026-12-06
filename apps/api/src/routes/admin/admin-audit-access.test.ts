@@ -154,7 +154,34 @@ test('Admin Products detail and filters keep protected relation identities and g
 
   assert.match(
     controller,
-    /access\.canViewRequests,\s*access\.canEdit,\s*access\.canActivateFromRequest/
+    /access\.canViewRequests,\s*access\.canEdit,\s*access\.canActivateFromRequest,\s*access\.canDelete,\s*access\.canDeleteFromRequest,\s*access\.canViewActivity/
+  );
+
+  assert.match(
+    service,
+    /canDelete\s*&&\s*row\.status\s*===\s*'new'\s*&&\s*\(!row\.sourceRequestId\s*\|\|\s*canDeleteFromRequest\)/
+  );
+
+  assert.match(
+    service,
+    /mayDelete\s*\?\s*hasAdminProductDeleteDependencies\(productId\)/
+  );
+
+  assert.match(service, /canViewActivity\s*\?\s*AdminAuditLog\.findOne/);
+
+  assert.match(
+    service,
+    /PRODUCT_CREATED,\s*ADMIN_AUDIT_ACTIONS\.PRODUCT_STATUS_CHANGED/
+  );
+
+  assert.match(
+    service,
+    /select\('action before.status after.status actorNameSnapshot reason createdAt'\)/
+  );
+
+  assert.match(
+    service,
+    /ProductCategory\.exists\(\{\s*_id:\s*row.categoryId,\s*status:\s*'active'\s*\}\)/
   );
 
   assert.match(service, /imageUrl:\s*row\.status\s*===\s*'new'\s*\?\s*null/);

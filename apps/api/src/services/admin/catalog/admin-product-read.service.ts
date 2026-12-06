@@ -1,17 +1,25 @@
 import { Types, type PipelineStage } from 'mongoose';
 
-import { Product } from '../../../models/catalog/product.model';
-import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
-import { StockMovement } from '../../../models/inventory/stockMovement.model';
-import { ProductOffer } from '../../../models/inventory/productOffer.model';
-
 import type {
   ProductEntity,
   ProductStatus,
 } from '../../../types/catalog/product';
 
+import type { AdminAuditLogEntity } from '../../../types/admin/audit/admin-audit';
+
+import { Product } from '../../../models/catalog/product.model';
+import { ProductCategory } from '../../../models/catalog/productCategory.model';
+
+import { StockMovement } from '../../../models/inventory/stockMovement.model';
+import { ProductOffer } from '../../../models/inventory/productOffer.model';
+
+import { AdminAuditLog } from '../../../models/audit/adminAuditLog.model';
+import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
+
 import type { AdminProductReadQuery } from '../../../schemas/catalog/admin-product-read.schema';
+
 import { HTTP_STATUS } from '../../../constants/http/httpStatus';
+import { ADMIN_AUDIT_ACTIONS } from '../../../constants/admin/audit/admin-audit';
 
 import { httpError } from '../../../utils/http/httpError';
 import { getMissingProductActivationFields } from '../../../utils/catalog/product-required-fields';
@@ -26,6 +34,8 @@ import {
   adminProductFilterStages,
   requiresMetricsFilter,
 } from './admin-product-read-pipeline';
+
+import { hasAdminProductDeleteDependencies } from './admin-product-delete-eligibility';
 
 //===================================================================
 
@@ -200,7 +210,10 @@ export async function getAdminProductDetailService(
   productId: string,
   canViewRequests: boolean,
   canEdit = false,
-  canManageSource = false
+  canManageSource = false,
+  canDelete = false,
+  canDeleteFromRequest = false,
+  canViewActivity = false
 ) {
   const id = new Types.ObjectId(productId);
 
@@ -230,23 +243,93 @@ export async function getAdminProductDetailService(
 
   if (!row) throw httpError(HTTP_STATUS.NOT_FOUND, 'Product was not found.');
 
-  const [categories, lastMovement] = await Promise.all([
+  const mayDelete =
+    canDelete &&
+    row.status === 'new' &&
+    (!row.sourceRequestId || canDeleteFromRequest);
+
+  const [
+    categories,
+    lastMovement,
+    activeCategory,
+    hasDeleteDependencies,
+    latestActivity,
+  ] = await Promise.all([
     categoryMap([row]),
 
     StockMovement.findOne({ productId: id })
       .sort({ occurredAt: -1, _id: -1 })
       .select('occurredAt')
       .lean<{ occurredAt: Date } | null>(),
+
+    row.categoryId
+      ? ProductCategory.exists({ _id: row.categoryId, status: 'active' })
+      : null,
+
+    mayDelete ? hasAdminProductDeleteDependencies(productId) : false,
+
+    canViewActivity
+      ? AdminAuditLog.findOne({
+          entityType: 'product',
+          entityId: productId,
+          section: 'products',
+
+          action: {
+            $in: [
+              ADMIN_AUDIT_ACTIONS.PRODUCT_CREATED,
+              ADMIN_AUDIT_ACTIONS.PRODUCT_STATUS_CHANGED,
+            ],
+          },
+        })
+          .sort({ createdAt: -1, _id: -1 })
+          .select(
+            'action before.status after.status actorNameSnapshot reason createdAt'
+          )
+          .lean<Pick<
+            AdminAuditLogEntity,
+            | 'action'
+            | 'before'
+            | 'after'
+            | 'actorNameSnapshot'
+            | 'reason'
+            | 'createdAt'
+          > | null>()
+      : null,
   ]);
+
+  const isStatus = (value: unknown): value is ProductStatus =>
+    value === 'new' || value === 'active' || value === 'blocked';
+
+  const statusActivity =
+    latestActivity &&
+    isStatus(latestActivity.after?.status) &&
+    latestActivity.after.status === row.status
+      ? {
+          created:
+            latestActivity.action === ADMIN_AUDIT_ACTIONS.PRODUCT_CREATED,
+
+          before: isStatus(latestActivity.before?.status)
+            ? latestActivity.before.status
+            : null,
+
+          after: latestActivity.after.status,
+          actorName: latestActivity.actorNameSnapshot,
+          reason: latestActivity.reason ?? null,
+          createdAt: latestActivity.createdAt.toISOString(),
+        }
+      : null;
 
   return {
     ...listItem(row, categories),
-
     categoryId: row.categoryId ? String(row.categoryId) : null,
 
     canEdit:
       canEdit &&
       (row.status !== 'new' || !row.sourceRequestId || canManageSource),
+
+    canDelete: mayDelete,
+    hasDeleteDependencies,
+    statusActivity,
 
     sourceRequestId:
       canViewRequests && row.sourceRequestId
@@ -286,11 +369,7 @@ export async function getAdminProductDetailService(
     // Completeness indicator, not authorization or an activation guarantee.
     missingActivationFields: getMissingProductActivationFields({
       ...row,
-
-      categoryId:
-        row.categoryId && categories.has(String(row.categoryId))
-          ? row.categoryId
-          : undefined,
+      categoryId: row.categoryId && activeCategory ? row.categoryId : undefined,
     }),
   };
 }

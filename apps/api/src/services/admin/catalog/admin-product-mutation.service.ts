@@ -2,16 +2,6 @@ import mongoose, { Types, type ClientSession } from 'mongoose';
 
 import { Product } from '../../../models/catalog/product.model';
 import { ProductCategory } from '../../../models/catalog/productCategory.model';
-import { OwnerProductSelection } from '../../../models/catalog/ownerProductSelection.model';
-import { ProductRequest } from '../../../models/catalog/productRequest.model';
-
-import { ProductOffer } from '../../../models/inventory/productOffer.model';
-import { StockMovement } from '../../../models/inventory/stockMovement.model';
-
-import { Order } from '../../../models/orders/order.model';
-import { ProductReview } from '../../../models/reviews/productReview.model';
-import { Client } from '../../../models/clients/client.model';
-import { PharmacyNote } from '../../../models/pharmacies/pharmacyNote.model';
 
 import { HTTP_STATUS } from '../../../constants/http/httpStatus';
 import { PRODUCT_REQUEST_IMAGE_RULES } from '../../../constants/catalog/product-request-validation';
@@ -52,6 +42,8 @@ import {
 } from '../../media/managed-photo.service';
 
 import { publishProductPhoto } from '../../media/product-photo-lifecycle';
+
+import { hasAdminProductDeleteDependencies } from './admin-product-delete-eligibility';
 
 import {
   loadProductSource,
@@ -683,21 +675,7 @@ export async function deleteAdminProduct(
     await lockProductArticles(session, [product.article]);
 
     // Do not delete even a New product if legacy or unexpected references exist.
-    if (
-      (await ProductOffer.exists({ productId: id }).session(session)) ||
-      (await StockMovement.exists({ productId: id }).session(session)) ||
-      (await OwnerProductSelection.exists({ productId: id }).session(
-        session
-      )) ||
-      (await ProductRequest.exists({ productId: id }).session(session)) ||
-      (await Order.exists({ 'items.productId': id }).session(session)) ||
-      (await ProductReview.exists({ productId: id }).session(session)) ||
-      (await Client.exists({ favoriteProductIds: id }).session(session)) ||
-      (await PharmacyNote.exists({
-        entityType: 'product',
-        entityId: id,
-      }).session(session))
-    )
+    if (await hasAdminProductDeleteDependencies(id, session))
       conflict('This product has dependent business records.');
 
     mediaId = product.productImage?.mediaId;

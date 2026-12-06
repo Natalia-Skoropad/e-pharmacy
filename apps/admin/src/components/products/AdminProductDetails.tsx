@@ -9,14 +9,15 @@ import type { AdminProductDetail } from '@e-pharmacy/types/products';
 
 import { getAdminProductDetail } from '@/lib/api/browser/admin-products.api';
 import type { ProductDetailTab } from '@/lib/products/admin-products-paths';
+
+import { canAdmin } from '@/lib/permissions/can-admin';
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
 
 import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
-import { canAdmin } from '@/lib/permissions/can-admin';
 
 import { AdminProductEditor } from './AdminCreateProduct';
 
-//===================================================================
+//===============================================================
 
 export function AdminProductDetails({
   productId,
@@ -25,6 +26,8 @@ export function AdminProductDetails({
   const { user } = useAuth();
   const { access } = useAdminAuthorization();
   const mayEdit = canAdmin(access, ADMIN_PERMISSIONS.products.edit);
+  const mayDelete = canAdmin(access, ADMIN_PERMISSIONS.products.delete);
+  const mayViewActivity = canAdmin(access, ADMIN_PERMISSIONS.audit.view);
 
   const mayViewSource = canAdmin(
     access,
@@ -37,24 +40,27 @@ export function AdminProductDetails({
 
   return user?.id ? (
     <ProductDetailResource
-      key={`${user.id}:${productId}:${mayEdit}:${mayViewSource}:${mayModerateSource}`}
+      key={`${user.id}:${productId}:${mayEdit}:${mayViewSource}:${mayModerateSource}:${mayDelete}:${mayViewActivity}`}
       productId={productId}
       initialTab={initialTab}
       mayEdit={mayEdit}
+      mayDelete={mayDelete}
     />
   ) : null;
 }
 
-//===================================================================
+//===============================================================
 
 function ProductDetailResource({
   productId,
   initialTab,
   mayEdit,
+  mayDelete,
 }: Readonly<{
   productId: string;
   initialTab: ProductDetailTab;
   mayEdit: boolean;
+  mayDelete: boolean;
 }>) {
   const [attempt, setAttempt] = useState(0);
 
@@ -127,6 +133,7 @@ function ProductDetailResource({
       detail={resource.detail}
       initialTab={initialTab}
       canEdit={mayEdit && resource.detail.canEdit && !reloadState}
+      canDelete={mayDelete && resource.detail.canDelete && !reloadState}
       reloadState={reloadState}
       onReload={() => setAttempt((value) => value + 1)}
     />

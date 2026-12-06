@@ -1374,6 +1374,9 @@ test('Admin Product reads reject inconsistent lifecycle metrics and strip raw do
     categoryId: null,
     sourceRequestId: null,
     canEdit: true,
+    canDelete: false,
+    hasDeleteDependencies: false,
+    statusActivity: null,
     customCategory: null,
     description: null,
     brand: null,
@@ -1406,6 +1409,42 @@ test('Admin Product reads reject inconsistent lifecycle metrics and strip raw do
   assert.equal(parsed.noteForAdmin, 'Private note');
   assert.equal(parsed.canEdit, true);
   assert.throws(() => parseAdminProductDetail({ ...detail, canEdit: 'true' }));
+
+  assert.throws(() =>
+    parseAdminProductDetail({ ...detail, canDelete: 'true' })
+  );
+
+  assert.throws(() =>
+    parseAdminProductDetail({ ...detail, hasDeleteDependencies: 0 })
+  );
+
+  const statusActivity = {
+    created: false,
+    before: 'active',
+    after: 'blocked',
+    actorName: 'Admin User',
+    reason: 'Sold out',
+    createdAt: detail.createdAt,
+  };
+
+  assert.deepEqual(
+    parseAdminProductDetail({ ...detail, statusActivity }).statusActivity,
+    statusActivity
+  );
+
+  assert.throws(() =>
+    parseAdminProductDetail({
+      ...detail,
+      statusActivity: { ...statusActivity, after: 'inactive' },
+    })
+  );
+
+  assert.throws(() =>
+    parseAdminProductDetail({
+      ...detail,
+      statusActivity: { ...statusActivity, actorName: '' },
+    })
+  );
 
   assert.deepEqual(parsed.additionalFiles, [
     {

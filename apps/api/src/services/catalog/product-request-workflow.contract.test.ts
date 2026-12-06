@@ -126,7 +126,7 @@ test('admin moderation rejects direct approval; Product activation owns the appr
 
   assert.match(
     status,
-    /session\.withTransaction[\s\S]*?approveProductSource\(source, product, id, actor, session, auditRequestId\)/
+    /session\.withTransaction[\s\S]*?approveProductSource\(\s*source,\s*product,\s*id,\s*actor,\s*session,\s*auditRequestId\s*,?\s*\)/
   );
 
   assert.match(service, /request\.history = \[/);
@@ -388,7 +388,12 @@ test('Product lifecycle shares a transaction write lock with every stock-increas
   assert.match(status, /status:\s*\{\s*\$in:\s*\['new', 'in_progress'\]\s*\}/);
   assert.match(status, /publishProductPhoto\(newMediaId, id, session\)/);
   assert.match(status, /PRODUCT_STATUS_CHANGED/);
-  assert.match(status, /product\.sourceRequestId && !canActivateFromRequest/);
+
+  assert.match(
+    status,
+    /product\.sourceRequestId\s*&&\s*!canActivateFromRequest/
+  );
+
   assert.match(status, /await lockProductSource/);
   assert.match(status, /await approveProductSource/);
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 
 import {
@@ -21,8 +21,13 @@ import {
 
 import { useAuth } from '@e-pharmacy/auth/react';
 import { useUnsavedEditorNavigation } from '@e-pharmacy/hooks/dom';
-import { StatusBadge } from '@e-pharmacy/ui/statistics';
 import { isApiError } from '@e-pharmacy/api-client/transport';
+
+import { PRODUCT_REQUEST_ERROR_CODES } from '@e-pharmacy/config/product-requests';
+import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
+
+import type { AdminProductDetail } from '@e-pharmacy/types/products';
+import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data';
 
 import { CategoryIcon, type BrowserUploadFile } from '@e-pharmacy/ui/forms';
 import { PageHeader } from '@e-pharmacy/ui/layout';
@@ -32,6 +37,7 @@ import { ConfirmationModal, InfoTooltip } from '@e-pharmacy/ui/overlays';
 import { ProfileResourceState } from '@e-pharmacy/ui/profile';
 import { useToast } from '@e-pharmacy/ui/feedback';
 import { readFileAsDataUrl } from '@e-pharmacy/ui/media';
+import { StatusBadge } from '@e-pharmacy/ui/statistics';
 
 import {
   ProductEditorPanels,
@@ -53,22 +59,21 @@ import {
   validateProductRequestImageFile,
 } from '@e-pharmacy/validation/product-requests';
 
-import { PRODUCT_REQUEST_ERROR_CODES } from '@e-pharmacy/config/product-requests';
-import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
-
-import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data';
-import type { AdminProductDetail } from '@e-pharmacy/types/products';
-
 import {
   createAdminProductDraft,
   getAdminProductCategories,
   uploadAdminProductDocument,
   updateAdminProduct,
+  updateAdminProductStatus,
+  deleteAdminProductDraft,
 } from '@/lib/api/browser/admin-products.api';
+
+import { getAdminProductDetailImage } from '@/lib/products/admin-product-image';
 
 import {
   buildAdminProductDetailPath,
   resolveAdminProductDetailRoute,
+  isAdminProductInternalPath,
   type ProductDetailTab,
 } from '@/lib/products/admin-products-paths';
 
@@ -78,11 +83,17 @@ import {
   validateProductEdit,
 } from '@/lib/products/admin-product-editor';
 
-import { getAdminProductDetailImage } from '@/lib/products/admin-product-image';
+import {
+  getProductStatusActions,
+  type ProductStatusAction,
+} from '@/lib/products/admin-product-status';
+
 import { adminApiRoutes } from '@/lib/api/routes/admin-api-routes';
 import { dispatchAdminBreadcrumbLabel } from '@/lib/layout/breadcrumb-label-event';
+import { ADMIN_ROUTES } from '@/lib/routes';
 
 import { AdminProductOverview } from './AdminProductOverview';
+import { AdminProductStatusActions } from './AdminProductStatusActions';
 
 import css from './AdminCreateProduct.module.css';
 
@@ -120,6 +131,7 @@ const tabs: TabItem<ProductEditorTab>[] = [
 
 export function AdminCreateProduct() {
   const { user } = useAuth();
+
   return user?.id ? <AdminProductEditor key={user.id} /> : null;
 }
 
@@ -129,12 +141,14 @@ export function AdminProductEditor({
   detail,
   initialTab = 'product-data',
   canEdit = true,
+  canDelete = false,
   onReload,
   reloadState,
 }: Readonly<{
   detail?: AdminProductDetail;
   initialTab?: ProductDetailTab;
   canEdit?: boolean;
+  canDelete?: boolean;
   onReload?: () => void;
   reloadState?: 'loading' | 'error';
 }> = {}) {
@@ -209,16 +223,8 @@ export function AdminProductEditor({
     photoChanged ||
     documentsChanged;
 
-  const isInternalPath = useCallback(
-    (destination: string) =>
-      Boolean(
-        productId &&
-        resolveAdminProductDetailRoute(destination.split('/').slice(3))?.id ===
-          productId &&
-        destination.startsWith('/admin/products/')
-      ),
-    [productId]
-  );
+  const isInternalPath = (destination: string) =>
+    isAdminProductInternalPath(productId, destination);
 
   useEffect(() => {
     if (detail) dispatchAdminBreadcrumbLabel(detail.name);
@@ -237,6 +243,7 @@ export function AdminProductEditor({
   const [removePhoto, setRemovePhoto] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [statusBusy, setStatusBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [categoryAttempt, setCategoryAttempt] = useState(0);
 
@@ -278,7 +285,7 @@ export function AdminProductEditor({
       : null;
 
   const categoriesLoading = categoryResource?.attempt !== categoryAttempt;
-  const dirty = !saved && (changed || processing || saving);
+  const dirty = !saved && (changed || processing || saving || statusBusy);
 
   const { pendingPath, setPendingPath, allowNavigationRef } =
     useUnsavedEditorNavigation(dirty, pathname, isInternalPath);
@@ -318,6 +325,7 @@ export function AdminProductEditor({
     !documentError &&
     !processing &&
     !saving &&
+    !statusBusy &&
     !saved &&
     !unknownOutcome &&
     documents.every((file) => Boolean(file.documentId));
@@ -419,6 +427,7 @@ export function AdminProductEditor({
 
     if (invalid || !selected.file) {
       setImageError(invalid || 'Choose a local image file.');
+
       return;
     }
 
@@ -521,7 +530,6 @@ export function AdminProductEditor({
           id: uploaded.documentId,
           file: file.file,
         });
-
         setDocuments([...completed]);
       }
     } catch {
@@ -534,6 +542,97 @@ export function AdminProductEditor({
         fileOperation.current = null;
 
         if (!controller.signal.aborted) setProcessing(false);
+      }
+    }
+  }
+
+  const statusUnavailable =
+    reloadState || refreshRequired || unknownOutcome || saved
+      ? 'Reload saved product data before continuing.'
+      : processing || saving || statusBusy
+        ? 'Wait for the current operation to finish.'
+        : changed
+          ? 'Save or discard unsaved changes before managing the product status.'
+          : imageError || documentError
+            ? 'Resolve the file errors before managing the product status.'
+            : '';
+
+  async function runStatusAction(action: ProductStatusAction, reason: string) {
+    if (!detail || saveOperation.current || fileOperation.current || !onReload)
+      return;
+
+    const choice = getProductStatusActions(
+      detail,
+      canEdit,
+      canDelete,
+      statusUnavailable
+    ).find((item) => item.action === action);
+
+    if (
+      !choice ||
+      choice.problems.length ||
+      (action === 'deactivate' &&
+        (!reason.trim() || reason.trim().length > 1000))
+    )
+      return;
+
+    const controller = new AbortController();
+
+    saveOperation.current = controller;
+    setStatusBusy(true);
+    setSaveError('');
+
+    try {
+      if (action === 'delete')
+        await deleteAdminProductDraft(detail.id, detail.updatedAt, {
+          signal: controller.signal,
+        });
+      else
+        await updateAdminProductStatus(
+          detail.id,
+          {
+            action,
+            expectedRevision: detail.updatedAt,
+            ...(action === 'deactivate' ? { reason: reason.trim() } : {}),
+          },
+          { signal: controller.signal }
+        );
+
+      if (controller.signal.aborted) return;
+
+      setSaved(true);
+      allowNavigationRef.current = true;
+      setPendingPath(null);
+
+      toast.success(
+        action === 'delete'
+          ? 'Product deleted successfully.'
+          : 'Product status updated successfully.'
+      );
+
+      if (action === 'delete') router.replace(ADMIN_ROUTES.PRODUCTS);
+      else onReload();
+    } catch (error) {
+      if (controller.signal.aborted) return;
+
+      setRefreshRequired(true);
+
+      const knownFailure =
+        isApiError(error) &&
+        [400, 401, 403, 404, 409, 422, 429].includes(error.httpStatus ?? 0);
+
+      setSaveError(
+        knownFailure && isApiError(error)
+          ? `${error.message} Reload saved data before trying again.`
+          : 'The result of the operation is unknown. Reload the product before trying again.'
+      );
+
+      toast.error('Could not confirm the product operation.');
+    } finally {
+      if (saveOperation.current === controller) {
+        saveOperation.current = null;
+
+        if (!controller.signal.aborted) setStatusBusy(false);
       }
     }
   }
@@ -638,6 +737,7 @@ export function AdminProductEditor({
     } finally {
       if (saveOperation.current === controller) {
         saveOperation.current = null;
+
         if (!controller.signal.aborted) setSaving(false);
       }
     }
@@ -688,31 +788,48 @@ export function AdminProductEditor({
             )
           }
           actions={
-            canEdit ? (
+            canEdit || (detail && canDelete) ? (
               <div className={productEditorLayout.headerActions}>
-                <Button
-                  iconLeft={<Save size={17} aria-hidden="true" />}
-                  isLoading={saving}
-                  disabled={!canSave}
-                  onClick={() => void saveDraft()}
-                >
-                  {detail ? 'Save changes' : 'Save draft'}
-                </Button>
+                {canEdit ? (
+                  <Button
+                    iconLeft={<Save size={17} aria-hidden="true" />}
+                    isLoading={saving}
+                    disabled={!canSave}
+                    onClick={() => void saveDraft()}
+                  >
+                    {detail ? 'Save changes' : 'Save draft'}
+                  </Button>
+                ) : null}
+
+                {detail ? (
+                  <AdminProductStatusActions
+                    detail={detail}
+                    canEdit={canEdit}
+                    canDelete={canDelete}
+                    unavailable={statusUnavailable}
+                    busy={statusBusy}
+                    onConfirm={runStatusAction}
+                  />
+                ) : null}
               </div>
             ) : undefined
           }
         />
+
         {saveError ? (
           <p role="alert" className={css.saveError}>
             {saveError}
           </p>
         ) : null}
+
         {detail && (refreshRequired || unknownOutcome) ? (
           <Button
             variant="secondary"
-            onClick={() =>
-              setPendingPath(buildAdminProductDetailPath(detail.id, tab))
-            }
+            onClick={() => {
+              if (changed || processing)
+                setPendingPath(buildAdminProductDetailPath(detail.id, tab));
+              else onReload?.();
+            }}
           >
             Reload saved product
           </Button>
@@ -829,9 +946,13 @@ export function AdminProductEditor({
                 onNoteChange={(value) => updateValue('noteForAdmin', value)}
                 validationMode={dirty ? 'draft' : null}
                 canEdit={
-                  canEdit && !saved && !unknownOutcome && !refreshRequired
+                  canEdit &&
+                  !statusBusy &&
+                  !saved &&
+                  !unknownOutcome &&
+                  !refreshRequired
                 }
-                isMutating={saving}
+                isMutating={saving || statusBusy}
                 isFileProcessing={processing}
                 displayedImageSrc={
                   image[0]?.dataUrl ?? (photoRemoved ? null : existingPhoto)
@@ -881,7 +1002,7 @@ export function AdminProductEditor({
         )}
       </section>
 
-      {pendingPath && !saving ? (
+      {pendingPath && !saving && !statusBusy ? (
         <ConfirmationModal
           eyebrow="UNSAVED CHANGES"
           title="Leave product editor?"

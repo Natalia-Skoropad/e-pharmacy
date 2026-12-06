@@ -88,6 +88,18 @@ export type AdminProductDetail = AdminProductListItem &
     categoryId: EntityId | null;
     sourceRequestId: EntityId | null;
     canEdit: boolean;
+    canDelete: boolean;
+    hasDeleteDependencies: boolean;
+
+    statusActivity: Readonly<{
+      created: boolean;
+      before: ProductStatus | null;
+      after: ProductStatus;
+      actorName: string;
+      reason: string | null;
+      createdAt: ISODateTimeString;
+    }> | null;
+
     customCategory: string | null;
     description: string | null;
     brand: string | null;

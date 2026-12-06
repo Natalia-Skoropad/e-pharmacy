@@ -15,3 +15,29 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+.statusMenu {
+  width: 100%;
+  min-width: 0;
+}
+
+.statusMenuOptions {
+  width: 100%;
+  max-width: 100%;
+}
+
+.statusMenuOptions > div > button:first-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media only screen and (min-width: 768px) {
+  .statusMenu {
+    width: auto;
+  }
+
+  .statusMenuOptions {
+    width: max(100%, 260px);
+    max-width: min(350px, calc(100vw - 48px));
+  }
+}

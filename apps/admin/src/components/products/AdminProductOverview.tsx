@@ -18,7 +18,7 @@ import { ADMIN_ROUTES } from '@/lib/routes';
 
 import css from '../product-requests/AdminProductRequestOverview.module.css';
 
-//===================================================================
+//===============================================================
 
 export function AdminProductOverview({
   detail,
@@ -138,6 +138,69 @@ export function AdminProductOverview({
           </dl>
         </div>
       </div>
+
+      <section
+        className={css.activityCard}
+        aria-label="Product status activity"
+      >
+        <h3 className={css.activityHeading}>Product status activity</h3>
+        {detail.statusActivity ? (
+          <ol className={css.activityList}>
+            <li className={css.activityItem}>
+              <div className={css.activityTitle}>
+                {detail.statusActivity.created
+                  ? 'Product created'
+                  : 'Product status changed'}
+              </div>
+
+              <div className={css.activityTransition}>
+                {detail.statusActivity.created ? (
+                  <>
+                    <span>Created</span>
+                    <span aria-hidden="true">→</span>
+                  </>
+                ) : detail.statusActivity.before ? (
+                  <>
+                    <StatusBadge
+                      {...PRODUCT_STATUS_PRESENTATION[
+                        detail.statusActivity.before
+                      ]}
+                    />
+                    <span aria-hidden="true">→</span>
+                  </>
+                ) : null}
+                <StatusBadge
+                  {...PRODUCT_STATUS_PRESENTATION[detail.statusActivity.after]}
+                />
+              </div>
+
+              <div className={css.activityMeta}>
+                <span>{detail.statusActivity.actorName}</span>
+                <time dateTime={detail.statusActivity.createdAt}>
+                  {new Date(detail.statusActivity.createdAt).toLocaleString(
+                    'en-GB'
+                  )}
+                </time>
+              </div>
+
+              {detail.statusActivity.reason ? (
+                <p className={css.activityReason}>
+                  {detail.statusActivity.reason}
+                </p>
+              ) : detail.statusActivity.created &&
+                detail.statusActivity.after === 'new' ? (
+                <p className={css.activityReason}>
+                  The product was saved as a draft.
+                </p>
+              ) : null}
+            </li>
+          </ol>
+        ) : (
+          <p className={css.activityEmpty}>
+            No accessible recorded product status activity.
+          </p>
+        )}
+      </section>
     </div>
   );
 }

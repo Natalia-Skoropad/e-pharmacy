@@ -135,6 +135,12 @@ export async function updateAdminProductStatus(
     { url: path, method: 'PATCH' }
   );
 
+  if (
+    result.id !== id ||
+    result.status !== (payload.action === 'deactivate' ? 'blocked' : 'active')
+  )
+    throw new Error('Unexpected product status response.');
+
   requestProductNavigationRefresh();
 
   if (payload.action === 'activate') requestProductRequestNavigationRefresh();

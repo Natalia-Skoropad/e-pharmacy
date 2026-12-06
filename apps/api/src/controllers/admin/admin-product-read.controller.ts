@@ -72,7 +72,10 @@ export async function getAdminProductDetail(
     res.locals.validated.params.productId,
     access.canViewRequests,
     access.canEdit,
-    access.canActivateFromRequest
+    access.canActivateFromRequest,
+    access.canDelete,
+    access.canDeleteFromRequest,
+    access.canViewActivity
   );
 
   res.setHeader('Cache-Control', 'no-store');

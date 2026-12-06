@@ -2328,6 +2328,25 @@ test(
 
             assert.equal(active.status, 'active');
 
+            const recordedActivation = await getAdminProductDetailService(
+              id,
+              true,
+              true,
+              true,
+              true,
+              true,
+              true
+            );
+
+            assert.equal(recordedActivation.canDelete, false);
+            assert.equal(recordedActivation.statusActivity?.before, 'new');
+            assert.equal(recordedActivation.statusActivity?.after, 'active');
+
+            assert.equal(
+              (await getAdminProductDetailService(id, true)).statusActivity,
+              null
+            );
+
             const published =
               await Product.findById(id).select('+productImage');
 
@@ -2429,6 +2448,24 @@ test(
             assert.ok(blocked);
             assert.equal(blocked.status, 'blocked');
 
+            const recordedDeactivation = await getAdminProductDetailService(
+              id,
+              true,
+              true,
+              true,
+              true,
+              true,
+              true
+            );
+
+            assert.equal(recordedDeactivation.statusActivity?.before, 'active');
+            assert.equal(recordedDeactivation.statusActivity?.after, 'blocked');
+
+            assert.equal(
+              recordedDeactivation.statusActivity?.reason,
+              'Sold out'
+            );
+
             await assert.rejects(
               setPharmacyOfferStock(offerId, 1),
               (error: unknown) => (error as HttpError).status === 409
@@ -2465,6 +2502,23 @@ test(
             );
 
             assert.equal(reactivated.status, 'active');
+
+            const recordedReactivation = await getAdminProductDetailService(
+              id,
+              true,
+              true,
+              true,
+              true,
+              true,
+              true
+            );
+
+            assert.equal(
+              recordedReactivation.statusActivity?.before,
+              'blocked'
+            );
+
+            assert.equal(recordedReactivation.statusActivity?.after, 'active');
             assert.equal((await ProductOffer.findById(offerId))?.price, 19);
 
             assert.equal(
@@ -2796,6 +2850,54 @@ test(
       assert.equal(draft.noteForAdmin, 'Internal only');
       assert.equal(draft.sourceRequestId, null);
       assert.equal(draft.canEdit, false);
+      assert.equal(draft.canDelete, false);
+      assert.equal(draft.statusActivity, null);
+
+      assert.equal(
+        (
+          await getAdminProductDetailService(
+            String(draftId),
+            false,
+            false,
+            false,
+            true,
+            false
+          )
+        ).canDelete,
+        false
+      );
+
+      const deletableDraft = await getAdminProductDetailService(
+        String(draftId),
+        true,
+        false,
+        false,
+        true,
+        true
+      );
+
+      assert.equal(deletableDraft.canDelete, true);
+      assert.equal(deletableDraft.hasDeleteDependencies, false);
+
+      await selections.insertOne({ productId: draftId, ownerId });
+
+      try {
+        assert.equal(
+          (
+            await getAdminProductDetailService(
+              String(draftId),
+              true,
+              false,
+              false,
+              true,
+              true
+            )
+          ).hasDeleteDependencies,
+          true
+        );
+      } finally {
+        await selections.deleteOne({ productId: draftId, ownerId });
+      }
 
       assert.equal(
         (

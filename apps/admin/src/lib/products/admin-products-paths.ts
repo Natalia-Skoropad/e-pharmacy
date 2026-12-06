@@ -22,6 +22,8 @@ export type ProductPagination = Readonly<{
   perPage: (typeof PRODUCT_PAGE_SIZES)[number];
 }>;
 
+//===============================================================
+
 export type ProductDateRange = Readonly<{ from: string; to: string }>;
 
 //===============================================================
@@ -225,7 +227,7 @@ export function countProductFilters(filters: ProductFilters) {
   ].filter(Boolean).length;
 }
 
-//===================================================================
+//===============================================================
 
 // Details is the canonical bare Product ID route; editor tabs are child paths.
 export const PRODUCT_DETAIL_TAB_LABELS = {
@@ -237,11 +239,11 @@ export const PRODUCT_DETAIL_TAB_LABELS = {
   documents: 'Documents',
 } as const;
 
-//===================================================================
+//===============================================================
 
 export type ProductDetailTab = keyof typeof PRODUCT_DETAIL_TAB_LABELS;
 
-//===================================================================
+//===============================================================
 
 export function resolveAdminProductDetailRoute(segments: readonly string[]) {
   const [id, rawTab = 'details'] = segments;
@@ -257,7 +259,7 @@ export function resolveAdminProductDetailRoute(segments: readonly string[]) {
   return { id: id.toLowerCase(), tab: rawTab as ProductDetailTab };
 }
 
-//===================================================================
+//===============================================================
 
 export function buildAdminProductDetailPath(
   id: string,
@@ -266,4 +268,23 @@ export function buildAdminProductDetailPath(
   if (!isValidObjectId(id)) throw new Error('Invalid product ID.');
 
   return `${ADMIN_ROUTES.PRODUCTS}/${id.toLowerCase()}${tab === 'details' ? '' : `/${tab}`}`;
+}
+
+//===============================================================
+
+// Only tabs belonging to the current product may bypass the unsaved-edit guard.
+export function isAdminProductInternalPath(
+  productId: string | undefined,
+  destination: string
+): boolean {
+  if (!productId || !destination.startsWith(`${ADMIN_ROUTES.PRODUCTS}/`))
+    return false;
+
+  const path = destination.split(/[?#]/, 1)[0];
+
+  return (
+    resolveAdminProductDetailRoute(
+      path.slice(ADMIN_ROUTES.PRODUCTS.length + 1).split('/')
+    )?.id === productId
+  );
 }
