@@ -220,6 +220,9 @@ const PRODUCT_REQUEST_ACTION_ERROR_MESSAGES: Readonly<Record<string, string>> =
     [PRODUCT_REQUEST_ERROR_CODES.NOT_DELETABLE]:
       'Only New product requests can be deleted.',
 
+    [PRODUCT_REQUEST_ERROR_CODES.APPROVAL_PRODUCT_CONFLICT]:
+      'Admin is preparing a product from this request. It cannot be changed or cancelled until the draft is removed.',
+
     [PRODUCT_REQUEST_ERROR_CODES.INVALID_TRANSITION]:
       'This product request status has already changed. Reload the latest data and try again.',
   };
@@ -333,7 +336,7 @@ function NewProductRequestPageContent({
     reviewState: request?.reviewState,
   });
 
-  const canEdit = requestMode !== 'readonly';
+  const canEdit = requestMode !== 'readonly' && !request?.sourceDraftLocked;
   const isSaving = savingStatus !== null;
   const isMutating = isSaving || isDeleting;
   const isFileProcessing = isImageProcessing || isAdditionalFilesProcessing;
@@ -958,6 +961,7 @@ function NewProductRequestPageContent({
     if (
       !requestId ||
       !request ||
+      request.sourceDraftLocked ||
       !canSubmitSaved ||
       !isModerationReady ||
       mutationLockRef.current
@@ -992,6 +996,7 @@ function NewProductRequestPageContent({
     if (
       !requestId ||
       !request ||
+      request.sourceDraftLocked ||
       !cancelReason.trim() ||
       mutationLockRef.current
     )
@@ -1112,12 +1117,29 @@ function NewProductRequestPageContent({
   );
 
   const canModerate =
-    request?.status === 'new' ||
-    (request?.status === 'on_moderation' &&
-      request.reviewState === 'changes_requested');
+    !request?.sourceDraftLocked &&
+    (request?.status === 'new' ||
+      (request?.status === 'on_moderation' &&
+        request.reviewState === 'changes_requested'));
 
   const showStatusMenu = Boolean(requestId && request);
   const isSendDisabled = !canModerate || !isModerationReady || !canSubmitSaved;
+
+  useEffect(() => {
+    if (
+      !requestId ||
+      request?.status !== 'on_moderation' ||
+      request.reviewState ||
+      isMutating
+    )
+      return;
+
+    const refresh = () => setLoadAttempt((attempt) => attempt + 1);
+
+    window.addEventListener('focus', refresh);
+
+    return () => window.removeEventListener('focus', refresh);
+  }, [requestId, request?.status, request?.reviewState, isMutating]);
 
   const onEditorTabChange = (tab: EditorTab) => {
     if (tab === activeEditorTab) return;
@@ -1231,13 +1253,16 @@ function NewProductRequestPageContent({
                           items={[
                             {
                               title: 'Required action',
-                              description: !canModerate
-                                ? 'This request is being reviewed. You can submit it again after Admin requests corrections.'
-                                : isMutating || isFileProcessing
-                                  ? 'Wait until the current operation finishes.'
-                                  : isDirty
-                                    ? 'Save your changes before sending the request.'
-                                    : 'Provide a photo, unique article, category, brand, series, manufacturer, at least one document, and an About product text of at least 100 characters.',
+
+                              description: request?.sourceDraftLocked
+                                ? 'Admin is preparing a related product. Moderation remains locked until the draft is removed or activated.'
+                                : !canModerate
+                                  ? 'This request is being reviewed. You can submit it again after Admin requests corrections.'
+                                  : isMutating || isFileProcessing
+                                    ? 'Wait until the current operation finishes.'
+                                    : isDirty
+                                      ? 'Save your changes before sending the request.'
+                                      : 'Provide a photo, unique article, category, brand, series, manufacturer, at least one document, and an About product text of at least 100 characters.',
                               icon: <CircleHelp size={16} aria-hidden="true" />,
                             },
                           ]}
@@ -1260,19 +1285,43 @@ function NewProductRequestPageContent({
                       draft
                     </button>
                   ) : (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className={css.dangerStatusAction}
-                      disabled={!request?.reviewState || isMutating}
-                      onClick={() => {
-                        setStatusMenuOpen(false);
-                        setCancelReason('');
-                        setIsCancelConfirmOpen(true);
-                      }}
-                    >
-                      <X size={17} aria-hidden="true" /> Cancel request
-                    </button>
+                    <div className={css.statusActionRow}>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={css.dangerStatusAction}
+                        disabled={
+                          !request?.reviewState ||
+                          isMutating ||
+                          request?.sourceDraftLocked
+                        }
+                        onClick={() => {
+                          setStatusMenuOpen(false);
+                          setCancelReason('');
+                          setIsCancelConfirmOpen(true);
+                        }}
+                      >
+                        <X size={17} aria-hidden="true" /> Cancel request
+                      </button>
+
+                      {request?.sourceDraftLocked ? (
+                        <span className={css.statusActionTooltip}>
+                          <InfoTooltip
+                            label="Why cancellation is unavailable"
+                            title="Cancel request"
+                            icon={<CircleHelp size={20} aria-hidden="true" />}
+                            escapeOverflow
+                            items={[
+                              {
+                                title: 'Action unavailable',
+                                description:
+                                  'Admin is preparing a product from this request. Cancellation is unavailable while the related draft exists.',
+                              },
+                            ]}
+                          />
+                        </span>
+                      ) : null}
+                    </div>
                   )}
                 </>
               )}

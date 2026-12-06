@@ -176,7 +176,7 @@ test('Admin Products detail and filters keep protected relation identities and g
 
   assert.match(
     service,
-    /select\('action before.status after.status actorNameSnapshot reason createdAt'\)/
+    /select\(\s*'action before\.status after\.status actorNameSnapshot reason createdAt'\s*,?\s*\)/
   );
 
   assert.match(

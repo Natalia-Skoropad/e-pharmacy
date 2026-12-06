@@ -27,7 +27,7 @@ import type {
 
 import { requestProductNavigationRefresh } from '@/lib/products/product-navigation-refresh';
 import { requestProductRequestNavigationRefresh } from '@/lib/product-requests/product-request-navigation-refresh';
-import { parseAdminRequestDetail } from '@/lib/product-requests/admin-product-request-detail';
+import { parseAdminProductSource } from '@/lib/product-requests/admin-product-request-detail';
 
 import { adminApiRoutes } from '@/lib/api/routes/admin-api-routes';
 
@@ -155,46 +155,7 @@ export async function getAdminProductSource(id: string, options?: ReadOptions) {
 
   return parseApiResponseData(
     await localApiRequest(path, { signal: options?.signal }),
-    (raw) => {
-      if (!isRecord(raw)) throw new Error('Invalid product source response.');
-
-      const request = parseAdminRequestDetail(raw);
-      const existing = raw.existingProduct;
-
-      if (
-        request.id !== id.toLowerCase() ||
-        request.status !== 'on_moderation' ||
-        request.reviewState ||
-        request.productId ||
-        !request.updatedAt ||
-        !Number.isFinite(Date.parse(request.updatedAt))
-      )
-        throw new Error('Invalid product source request.');
-
-      if (
-        !isRecord(raw.request) ||
-        !Array.isArray(raw.request.additionalFiles) ||
-        raw.request.additionalFiles.length !== request.files.length
-      )
-        throw new Error('Invalid source document list.');
-
-      if (existing === null) return { request, existingProduct: null };
-
-      if (
-        !isRecord(existing) ||
-        typeof existing.id !== 'string' ||
-        !isValidObjectId(existing.id) ||
-        (existing.status !== 'new' &&
-          existing.status !== 'active' &&
-          existing.status !== 'blocked')
-      )
-        throw new Error('Invalid existing product reference.');
-
-      return {
-        request,
-        existingProduct: { id: existing.id, status: existing.status },
-      };
-    }
+    (raw) => parseAdminProductSource(raw, id)
   );
 }
 
@@ -228,6 +189,8 @@ export async function createAdminProductDraft(
 
   requestProductNavigationRefresh();
 
+  if (payload.form.sourceRequestId) requestProductRequestNavigationRefresh();
+
   return result;
 }
 
@@ -249,6 +212,7 @@ export async function deleteAdminProductDraft(
   });
 
   requestProductNavigationRefresh();
+  requestProductRequestNavigationRefresh();
 }
 
 //===================================================================

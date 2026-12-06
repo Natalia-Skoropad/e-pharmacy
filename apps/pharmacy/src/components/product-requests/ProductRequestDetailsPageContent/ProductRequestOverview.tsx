@@ -53,8 +53,9 @@ export function ProductRequestOverview({
       ? getPharmacyAllProductPath(request.productId)
       : null;
 
-  const notice =
-    request.reviewState === 'changes_requested'
+  const notice = request.sourceDraftLocked
+    ? 'Admin is preparing a product from your request. The request remains under moderation until the product is activated.'
+    : request.reviewState === 'changes_requested'
       ? 'Admin has requested corrections to your product request.'
       : request.status === 'approved' && !productHref
         ? 'Your request has been approved, but the catalog product is not available.'

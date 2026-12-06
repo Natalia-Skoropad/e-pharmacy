@@ -1,9 +1,28 @@
 import type { Request } from 'express';
 
 import { ADMIN_ACCESS_ERROR_CODES } from '../../constants/admin/access/admin-access';
+import { ADMIN_PERMISSIONS } from '../../constants/admin/access/admin-permissions';
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 
+import { hasAdminPermission } from '../../services/admin/access/admin-permission-evaluator';
 import { serializeAdminAccess } from '../../services/admin/access/admin-access.service';
+
+import {
+  requestPharmacyCorrectionsByAdminService,
+  updatePharmacyStatusByAdminService,
+  decidePharmacyModerationByAdminService,
+} from '../../services/admin/pharmacies/admin.service';
+
+import { getPublicProductCategoriesService } from '../../services/catalog/product-category.service';
+import { moderateProductRequestByAdminService } from '../../services/catalog/product-request-moderation.service';
+
+import {
+  getAdminProductRequestsService,
+  getAdminProductRequestStatisticsService,
+  getAdminProductRequestOwnerOptionsService,
+  getAdminProductRequestByIdService,
+} from '../../services/catalog/product-request-read.service';
+
 import { updatePharmacyOwnerStatusByAdminService } from '../../services/owners/pharmacy-owner-lifecycle.service';
 
 import type {
@@ -24,22 +43,6 @@ import type {
   AdminProductRequestsQuery,
   AdminProductRequestStatisticsQuery,
 } from '../../schemas/catalog/product-request.schema';
-
-import {
-  requestPharmacyCorrectionsByAdminService,
-  updatePharmacyStatusByAdminService,
-  decidePharmacyModerationByAdminService,
-} from '../../services/admin/pharmacies/admin.service';
-
-import {
-  getAdminProductRequestsService,
-  getAdminProductRequestStatisticsService,
-  getAdminProductRequestOwnerOptionsService,
-  getAdminProductRequestByIdService,
-} from '../../services/catalog/product-request-read.service';
-
-import { getPublicProductCategoriesService } from '../../services/catalog/product-category.service';
-import { moderateProductRequestByAdminService } from '../../services/catalog/product-request-moderation.service';
 
 import type { ValidatedResponse } from '../../types/http/validated-request';
 
@@ -227,11 +230,12 @@ export async function getAdminProductRequests(
 //=================================================================================
 
 export async function getAdminProductRequestById(
-  _req: Request,
+  req: Request,
   res: ValidatedResponse<unknown, ProductRequestParams>
 ): Promise<void> {
   const data = await getAdminProductRequestByIdService(
-    res.locals.validated.params.requestId
+    res.locals.validated.params.requestId,
+    hasAdminPermission(req.adminAuthorization, ADMIN_PERMISSIONS.products.view)
   );
 
   sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });

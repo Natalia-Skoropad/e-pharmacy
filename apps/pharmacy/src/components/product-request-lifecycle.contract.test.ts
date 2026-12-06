@@ -300,7 +300,7 @@ test('product request editor keeps all tabs in one card and field panels respons
 
   assert.match(
     editor,
-    /<section className=\{productEditorLayout\.editorCard\}[^>]*>[\s\S]*?<Tabs/
+    /<section\s+className=\{productEditorLayout\.editorCard\}[^>]*>[\s\S]*?<Tabs/
   );
 
   assert.match(editor, /<ProductRequestEditorPanels/);
@@ -932,7 +932,7 @@ test('overview renders the saved status activity and pending requests label resu
 
   assert.match(
     editor,
-    /const canModerate =\s*request\?\.status === 'new' \|\|\s*\(request\?\.status === 'on_moderation' &&\s*request.reviewState === 'changes_requested'\)/
+    /const canModerate =\s*!request\?\.sourceDraftLocked\s*&&\s*\(\s*request\?\.status === 'new' \|\|\s*\(request\?\.status === 'on_moderation' &&\s*request.reviewState === 'changes_requested'\)/
   );
 
   assert.match(editor, /disabled=\{isSendDisabled\}/);
@@ -1073,4 +1073,33 @@ test('product request registry shows corrections and owner cancellation uses rea
     api,
     /transition === 'cancel' \? \{ body: \{ reason \} \} : \{\}/
   );
+});
+
+//===================================================================
+
+test('source product drafts lock owner mutations without exposing a private product ID', async () => {
+  const editor = await readFile(
+    'src/components/product-requests/NewProductRequestPageContent/NewProductRequestPageContent.tsx',
+    'utf8'
+  );
+
+  const overview = await readFile(
+    'src/components/product-requests/ProductRequestDetailsPageContent/ProductRequestOverview.tsx',
+    'utf8'
+  );
+
+  assert.match(
+    editor,
+    /const canEdit = requestMode !== 'readonly' && !request\?\.sourceDraftLocked/
+  );
+
+  assert.match(editor, /handleCancelRequest[\s\S]*?request\.sourceDraftLocked/);
+
+  assert.match(
+    editor,
+    /handleConfirmModeration[\s\S]*?request\.sourceDraftLocked/
+  );
+
+  assert.match(overview, /request\.sourceDraftLocked/);
+  assert.doesNotMatch(editor + overview, /relatedDraftId|existingProduct/);
 });

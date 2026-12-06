@@ -150,7 +150,11 @@ export async function getAdminProductSource(id: string) {
     },
 
     existingProduct: matching
-      ? { id: String(matching._id), status: matching.status }
+      ? {
+          id: String(matching._id),
+          status: matching.status,
+          linked: Boolean(linked),
+        }
       : null,
   };
 }

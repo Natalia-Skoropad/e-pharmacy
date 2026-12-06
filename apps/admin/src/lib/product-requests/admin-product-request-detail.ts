@@ -1,5 +1,6 @@
 import { isRecord } from '@e-pharmacy/utils/guards';
 
+import { isISODateTimeString } from '@e-pharmacy/validation/dates';
 import { isValidObjectId } from '@e-pharmacy/validation/url';
 import { isProductRequestStatus } from '@e-pharmacy/validation/product-requests';
 import type { ProductRequestFormValues } from '@e-pharmacy/validation/product-requests';
@@ -85,6 +86,7 @@ export type AdminRequestDetail = ProductRequestRowViewModel & {
   ownerDetail?: RequestOwner;
   rejectionReason?: string;
   sourceDraftLocked?: boolean;
+  relatedDraftId?: string;
 };
 
 //===============================================================
@@ -101,15 +103,18 @@ function file(value: unknown, index: number): SavedRequestFile | undefined {
     typeof value.size !== 'number'
   )
     return undefined;
+
   const documentId =
     typeof value.documentId === 'string' && isValidObjectId(value.documentId)
       ? value.documentId
       : undefined;
+
   return {
     id: documentId ?? `saved-${index}`,
     name: value.name,
     type: value.type,
     size: value.size,
+
     ...(documentId ? { documentId } : {}),
     ...(typeof value.dataUrl === 'string' ? { dataUrl: value.dataUrl } : {}),
   };
@@ -195,6 +200,12 @@ export function parseAdminRequestDetail(raw: unknown): AdminRequestDetail {
       ? { sourceDraftLocked: r.sourceDraftLocked }
       : {}),
 
+    ...(typeof raw.relatedDraftId === 'string' &&
+    isValidObjectId(raw.relatedDraftId) &&
+    r.status === 'on_moderation'
+      ? { relatedDraftId: raw.relatedDraftId }
+      : {}),
+
     image: file(r.productImage, 0),
 
     files: Array.isArray(r.additionalFiles)
@@ -219,4 +230,86 @@ export function parseAdminRequestDetail(raw: unknown): AdminRequestDetail {
       pharmacyComment: str(r.pharmacyComment),
     },
   };
+}
+
+//===============================================================
+
+// Versioned source data must preserve the positional attachment selection contract.
+export function parseAdminProductSource(raw: unknown, id: string) {
+  if (!isRecord(raw)) throw new Error('Invalid product source response.');
+
+  const request = parseAdminRequestDetail(raw);
+  const existing = raw.existingProduct;
+
+  if (
+    request.id !== id.toLowerCase() ||
+    request.status !== 'on_moderation' ||
+    request.reviewState ||
+    request.productId ||
+    !isISODateTimeString(request.updatedAt)
+  )
+    throw new Error('Invalid product source request.');
+
+  if (
+    !isRecord(raw.request) ||
+    !Array.isArray(raw.request.additionalFiles) ||
+    raw.request.additionalFiles.length !== request.files.length
+  )
+    throw new Error('Invalid source document list.');
+
+  const versionedRequest = { ...request, updatedAt: request.updatedAt };
+
+  if (existing === null)
+    return { request: versionedRequest, existingProduct: null };
+
+  if (
+    !isRecord(existing) ||
+    typeof existing.id !== 'string' ||
+    typeof existing.linked !== 'boolean' ||
+    !isValidObjectId(existing.id) ||
+    (existing.status !== 'new' &&
+      existing.status !== 'active' &&
+      existing.status !== 'blocked')
+  )
+    throw new Error('Invalid existing product reference.');
+
+  return {
+    request: versionedRequest,
+
+    existingProduct: {
+      id: existing.id,
+      status: existing.status,
+      linked: existing.linked,
+    },
+  };
+}
+
+//===============================================================
+
+export function getAdminRequestModerationAccess(
+  request: AdminRequestDetail | undefined,
+
+  permissions: {
+    canModerate: boolean;
+    canViewProducts: boolean;
+    canCreateFromRequest: boolean;
+  }
+) {
+  const pending = Boolean(
+    permissions.canModerate &&
+    request?.status === 'on_moderation' &&
+    !request.reviewState
+  );
+
+  const canDecide =
+    pending && !request?.sourceDraftLocked && !request?.relatedDraftId;
+
+  const canApprove =
+    pending &&
+    Boolean(
+      (request?.relatedDraftId && permissions.canViewProducts) ||
+      (canDecide && permissions.canCreateFromRequest)
+    );
+
+  return { canDecide, canApprove };
 }

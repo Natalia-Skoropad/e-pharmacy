@@ -6,11 +6,14 @@ import {
 } from '@e-pharmacy/config/presentation';
 
 import { formatShortDate } from '@e-pharmacy/utils/date';
+import { isValidObjectId } from '@e-pharmacy/validation/url';
 
 import { PharmacyPhotoPlaceholder, ShimmerImage } from '@e-pharmacy/ui/media';
 import { StatusBadge } from '@e-pharmacy/ui/statistics';
+import { LinkButton } from '@e-pharmacy/ui/navigation';
 import { Button, TextActionButton } from '@e-pharmacy/ui/primitives';
 
+import { buildAdminProductDetailPath } from '@/lib/products/admin-products-paths';
 import { buildAdminPharmacyOwnerDetailUrl } from '@/lib/pharmacy-owners/admin-pharmacy-owner-url';
 import { getProductRequestImageSrc } from '@/lib/product-requests/product-request-images';
 import type { AdminRequestDetail } from '@/lib/product-requests/admin-product-request-detail';
@@ -26,9 +29,11 @@ import css from './AdminProductRequestOverview.module.css';
 export function AdminProductRequestOverview({
   request,
   canViewOwner,
+  canViewProducts,
 }: {
   request: AdminRequestDetail;
   canViewOwner: boolean;
+  canViewProducts: boolean;
 }) {
   const imageSrc = getProductRequestImageSrc(
     request.image?.dataUrl ?? request.productImageUrl
@@ -36,18 +41,28 @@ export function AdminProductRequestOverview({
 
   const { ownerDetail: owner } = request;
 
+  const relatedId =
+    request.status === 'approved' ? request.productId : request.relatedDraftId;
+
+  const productHref =
+    canViewProducts && isValidObjectId(relatedId)
+      ? buildAdminProductDetailPath(relatedId)
+      : null;
+
   const notice =
-    request.reviewState === 'changes_requested'
-      ? 'Admin has requested corrections. Awaiting owner resubmission.'
-      : request.status === 'new'
-        ? 'This product request has not been submitted for moderation yet.'
-        : request.status === 'on_moderation'
-          ? 'This product request is awaiting Admin approval.'
-          : request.status === 'approved'
-            ? 'This product request has been approved.'
-            : request.cancelledBy === 'owner'
-              ? 'This product request was cancelled by the pharmacy owner.'
-              : 'This product request was not approved by Admin.';
+    request.sourceDraftLocked || request.relatedDraftId
+      ? 'A related New product is awaiting activation. The request remains On moderation.'
+      : request.reviewState === 'changes_requested'
+        ? 'Admin has requested corrections. Awaiting owner resubmission.'
+        : request.status === 'new'
+          ? 'This product request has not been submitted for moderation yet.'
+          : request.status === 'on_moderation'
+            ? 'This product request is awaiting Admin approval.'
+            : request.status === 'approved'
+              ? 'This product request has been approved.'
+              : request.cancelledBy === 'owner'
+                ? 'This product request was cancelled by the pharmacy owner.'
+                : 'This product request was not approved by Admin.';
 
   return (
     <div className={css.detailsTab}>
@@ -130,22 +145,28 @@ export function AdminProductRequestOverview({
               </dd>
             </div>
           </dl>
+
           <div className={css.ownerActions}>
-            <Button
-              type="button"
-              size="sm"
-              fullWidth
-              disabled
-              iconRight={<ArrowRight size={16} />}
-            >
-              Open product
-            </Button>
-            {request.status === 'approved' && request.productId ? (
-              <small>
-                Catalog product ID: {request.productId}. The Admin product
-                details page is not available yet.
-              </small>
-            ) : null}
+            {productHref ? (
+              <LinkButton
+                href={productHref}
+                size="sm"
+                fullWidth
+                iconRight={<ArrowRight size={16} />}
+              >
+                Open product
+              </LinkButton>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                fullWidth
+                disabled
+                iconRight={<ArrowRight size={16} />}
+              >
+                Open product
+              </Button>
+            )}
           </div>
         </div>
       </div>

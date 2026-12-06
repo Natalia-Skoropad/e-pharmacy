@@ -485,12 +485,12 @@ test('Admin detail exposes read-only panels and only the allowed moderation acti
     read('../../app/admin/product-requests/[requestId]/[tab]/page.tsx'),
   ]);
 
+  assert.match(detail, /getAdminRequestModerationAccess\(request, \{/);
+
   assert.match(
     detail,
-    /canModerate && request\?\.status === 'on_moderation' && !request\.reviewState/
+    /disabled=\{\s*busy \|\| \(choice === 'approved' \? !canApprove : !canDecide\)\s*\}/
   );
-
-  assert.match(detail, /disabled=\{!canDecide \|\| busy\}/);
 
   assert.match(
     detail,
@@ -855,7 +855,9 @@ test('request moderation uses the approved responsive header and reason modal pr
   assert.match(modal, /cancelLabel: 'Cancel'/);
   assert.match(modal, /tone: 'moderation'/);
   assert.match(modal, /tone: 'danger'/);
-  assert.match(modal, /tone: 'accent'/);
+  assert.doesNotMatch(modal, /approved:|Approve request/);
+  assert.match(detail, /new\?source=\$\{encodeURIComponent\(requestId\)\}/);
+  assert.doesNotMatch(detail, /status: 'approved'/);
   assert.match(modal, /label="Cancelled by Admin"/);
   assert.match(modal, /ADMIN_PRODUCT_REQUEST_REJECTION_REASONS/);
 
@@ -875,7 +877,8 @@ test('request moderation uses the approved responsive header and reason modal pr
     6
   );
 
-  assert.match(modal, /confirmDisabled=\{needsCategory && !categoryId\}/);
+  assert.match(detail, /request\.relatedDraftId/);
+  assert.match(detail, /Products view and create permissions are required/);
   assert.match(sharedModal, /<CommentInput/);
   assert.match(sharedModal, /\{cancelLabel\}[\s\S]*?\{confirmLabel\}/);
   assert.match(category, /<ProductRequestCategoryLabel name=\{value\}/);
@@ -901,8 +904,16 @@ test('request status header keeps mobile width and uses the existing moderation 
   assert.match(styles, /\.card \.statusMenu > button\s*\{[^}]*width: 100%/);
   assert.match(detail, /className=\{css\.headerActions\}/);
   assert.match(styles, /\.card \.headerActions\s*\{[^}]*width: 100%/);
-  assert.match(detail, /disabled=\{!canDecide \|\| busy\}/);
-  assert.match(detail, /\{!canDecide \|\| busy \? \(\s*<InfoTooltip/);
+
+  assert.match(
+    detail,
+    /disabled=\{\s*busy \|\| \(choice === 'approved' \? !canApprove : !canDecide\)\s*\}/
+  );
+
+  assert.match(
+    detail,
+    /\{busy \|\| \(choice === 'approved' \? !canApprove : !canDecide\) \? \(\s*<InfoTooltip/
+  );
 
   assert.match(
     detail,
@@ -927,5 +938,126 @@ test('request status header keeps mobile width and uses the existing moderation 
   assert.match(
     overviewStyles,
     /\.statusMetadataItem \.statusLine\s*\{[^}]*gap: 4px/
+  );
+});
+
+//===============================================================
+
+test('source response and moderation access distinguish a linked draft from an unrelated article match', async () => {
+  const {
+    parseAdminProductSource,
+    parseAdminRequestDetail,
+    getAdminRequestModerationAccess,
+  } = await import('./admin-product-request-detail');
+
+  const id = '507f1f77bcf86cd799439011';
+
+  const request = {
+    id: REQUEST,
+    name: 'Source',
+    productName: 'Source',
+    article: 'SOURCE-1',
+    productArticle: 'SOURCE-1',
+    categoryMode: 'custom',
+    customCategory: 'Proposed category',
+    status: 'on_moderation',
+    createdAt: '2026-12-05T12:00:00.000Z',
+    updatedAt: '2026-12-06T12:00:00.000Z',
+    sourceDraftLocked: false,
+    additionalFiles: [{ name: 'a.pdf', type: 'application/pdf', size: 10 }],
+  };
+
+  const available = parseAdminProductSource(
+    { request, existingProduct: null },
+    REQUEST
+  );
+
+  const permissions = {
+    canModerate: true,
+    canViewProducts: true,
+    canCreateFromRequest: true,
+  };
+
+  assert.deepEqual(
+    getAdminRequestModerationAccess(available.request, permissions),
+    { canDecide: true, canApprove: true }
+  );
+
+  assert.deepEqual(
+    getAdminRequestModerationAccess(available.request, {
+      ...permissions,
+      canCreateFromRequest: false,
+    }),
+    { canDecide: true, canApprove: false }
+  );
+
+  const locked = parseAdminRequestDetail({
+    request: { ...request, sourceDraftLocked: true },
+    relatedDraftId: id,
+  });
+
+  assert.equal(locked.relatedDraftId, id);
+  assert.equal(locked.productId, undefined);
+
+  assert.deepEqual(getAdminRequestModerationAccess(locked, permissions), {
+    canDecide: false,
+    canApprove: true,
+  });
+
+  assert.deepEqual(
+    getAdminRequestModerationAccess(locked, {
+      ...permissions,
+      canCreateFromRequest: false,
+    }),
+    { canDecide: false, canApprove: true }
+  );
+
+  assert.deepEqual(
+    getAdminRequestModerationAccess(locked, {
+      ...permissions,
+      canViewProducts: false,
+    }),
+    { canDecide: false, canApprove: false }
+  );
+
+  const noView = parseAdminRequestDetail({
+    request: { ...request, sourceDraftLocked: true },
+  });
+
+  assert.equal(noView.relatedDraftId, undefined);
+
+  assert.deepEqual(getAdminRequestModerationAccess(noView, permissions), {
+    canDecide: false,
+    canApprove: false,
+  });
+
+  for (const changed of [
+    { ...request, status: 'approved' },
+    { ...request, reviewState: 'changes_requested' },
+    { ...request, updatedAt: 'bad' },
+    { ...request, additionalFiles: [null] },
+  ]) {
+    assert.throws(() =>
+      parseAdminProductSource(
+        { request: changed, existingProduct: null },
+        REQUEST
+      )
+    );
+  }
+
+  for (const linked of [false, true]) {
+    const result = parseAdminProductSource(
+      { request, existingProduct: { id, status: 'new', linked } },
+      REQUEST
+    );
+
+    assert.equal(result.existingProduct?.linked, linked);
+  }
+
+  assert.throws(() =>
+    parseAdminProductSource(
+      { request, existingProduct: { id, status: 'new' } },
+      REQUEST
+    )
   );
 });

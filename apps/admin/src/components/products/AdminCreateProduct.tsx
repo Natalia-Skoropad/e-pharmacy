@@ -31,7 +31,14 @@ import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data'
 
 import { CategoryIcon, type BrowserUploadFile } from '@e-pharmacy/ui/forms';
 import { PageHeader } from '@e-pharmacy/ui/layout';
-import { Tabs, TabPanel, type TabItem } from '@e-pharmacy/ui/navigation';
+
+import {
+  LinkButton,
+  Tabs,
+  TabPanel,
+  type TabItem,
+} from '@e-pharmacy/ui/navigation';
+
 import { Button } from '@e-pharmacy/ui/primitives';
 import { ConfirmationModal, InfoTooltip } from '@e-pharmacy/ui/overlays';
 import { ProfileResourceState } from '@e-pharmacy/ui/profile';
@@ -62,11 +69,16 @@ import {
 import {
   createAdminProductDraft,
   getAdminProductCategories,
+  getAdminProductSource,
   uploadAdminProductDocument,
   updateAdminProduct,
   updateAdminProductStatus,
   deleteAdminProductDraft,
 } from '@/lib/api/browser/admin-products.api';
+
+import { getAdminProductRequestDetail } from '@/lib/api/browser/admin-product-requests.api';
+import { getProductRequestImageSrc } from '@/lib/product-requests/product-request-images';
+import { requestTabPath } from '@/lib/product-requests/admin-product-request-detail';
 
 import { getAdminProductDetailImage } from '@/lib/products/admin-product-image';
 
@@ -81,6 +93,9 @@ import {
   productEditorValues,
   productUpdateForm,
   validateProductEdit,
+  productSourceValues,
+  productSourceCreatePayload,
+  sourceDocumentIndex,
 } from '@/lib/products/admin-product-editor';
 
 import {
@@ -129,16 +144,118 @@ const tabs: TabItem<ProductEditorTab>[] = [
 
 //===================================================================
 
-export function AdminCreateProduct() {
+export function AdminCreateProduct({
+  sourceRequestId,
+}: Readonly<{ sourceRequestId?: string }> = {}) {
   const { user } = useAuth();
 
-  return user?.id ? <AdminProductEditor key={user.id} /> : null;
+  if (!user?.id) return null;
+
+  return sourceRequestId ? (
+    <ProductSourceResource
+      key={`${user.id}:${sourceRequestId}`}
+      requestId={sourceRequestId}
+    />
+  ) : (
+    <AdminProductEditor key={user.id} />
+  );
+}
+
+//===================================================================
+
+function ProductSourceResource({ requestId }: Readonly<{ requestId: string }>) {
+  const [attempt, setAttempt] = useState(0);
+
+  const [resource, setResource] = useState<{
+    attempt: number;
+    source?: Awaited<ReturnType<typeof getAdminProductSource>>;
+    error?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    void getAdminProductSource(requestId, { signal: controller.signal })
+      .then((source) => {
+        if (!controller.signal.aborted) setResource({ attempt, source });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setResource({
+            attempt,
+            error:
+              'The source request could not be loaded or is no longer awaiting moderation.',
+          });
+      });
+
+    return () => controller.abort();
+  }, [requestId, attempt]);
+
+  const current = resource?.attempt === attempt ? resource : null;
+  const source = current?.source;
+
+  if (source && !source.existingProduct && !source.request.sourceDraftLocked)
+    return (
+      <AdminProductEditor
+        key={`${requestId}:${source.request.updatedAt}`}
+        source={source.request}
+      />
+    );
+
+  return (
+    <main className={productEditorLayout.page}>
+      <section className={productEditorLayout.contentCard}>
+        <PageHeader
+          title="Create product from request"
+          icon={<FilePlus2 size={23} aria-hidden="true" />}
+        />
+        {!current ? (
+          <ProfileResourceState
+            variant="loading"
+            title="Loading source request"
+            description="Preparing the saved product request…"
+          />
+        ) : source?.existingProduct ? (
+          <>
+            <p>
+              {source.existingProduct.linked
+                ? 'A related product already exists for this request.'
+                : 'A catalog product already uses the source article. No product will be created or linked automatically.'}
+            </p>
+            <LinkButton
+              href={buildAdminProductDetailPath(source.existingProduct.id)}
+            >
+              Open product
+            </LinkButton>
+          </>
+        ) : (
+          <ProfileResourceState
+            variant="error"
+            title="Source request unavailable"
+            description={
+              current.error ??
+              'The source request is locked. Reload the latest data.'
+            }
+            retryLabel="Try again"
+            onRetry={() => setAttempt((value) => value + 1)}
+          />
+        )}
+        <LinkButton
+          href={requestTabPath(requestId, 'details')}
+          variant="secondary"
+        >
+          Back to product request
+        </LinkButton>
+      </section>
+    </main>
+  );
 }
 
 //===================================================================
 
 export function AdminProductEditor({
   detail,
+  source,
   initialTab = 'product-data',
   canEdit = true,
   canDelete = false,
@@ -146,6 +263,7 @@ export function AdminProductEditor({
   reloadState,
 }: Readonly<{
   detail?: AdminProductDetail;
+  source?: Awaited<ReturnType<typeof getAdminProductSource>>['request'];
   initialTab?: ProductDetailTab;
   canEdit?: boolean;
   canDelete?: boolean;
@@ -177,7 +295,9 @@ export function AdminProductEditor({
 
   const originalValues = detail
     ? productEditorValues(detail)
-    : ADMIN_PRODUCT_INITIAL_VALUES;
+    : source
+      ? productSourceValues(source.values)
+      : ADMIN_PRODUCT_INITIAL_VALUES;
 
   const [values, setValues] = useState<AdminProductFormValues>(originalValues);
 
@@ -191,7 +311,16 @@ export function AdminProductEditor({
             id: 'saved-photo',
           },
         ]
-      : []
+      : source?.image
+        ? [
+            {
+              id: 'source-photo',
+              name: source.image.name,
+              type: source.image.type,
+              size: source.image.size,
+            },
+          ]
+        : []
   );
 
   const [documents, setDocuments] = useState<BrowserUploadFile[]>(
@@ -199,21 +328,40 @@ export function AdminProductEditor({
       detail?.additionalFiles.map((file) => ({
         ...file,
         id: file.documentId,
-      })) ?? []
+      })) ??
+      source?.files.map((file, index) => ({
+        id: `source-document-${index}`,
+        name: file.name,
+        type: file.type,
+        size: file.size,
+      })) ??
+      []
   );
 
   const [photoRemoved, setPhotoRemoved] = useState(false);
   const [refreshRequired, setRefreshRequired] = useState(false);
   const published = Boolean(detail && detail.status !== 'new');
-  const existingPhoto = detail ? getAdminProductDetailImage(detail) : null;
+
+  const existingPhoto = detail
+    ? getAdminProductDetailImage(detail)
+    : (getProductRequestImageSrc(
+        source?.image?.dataUrl ?? source?.productImageUrl
+      ) ?? null);
+
+  const sourceFileCount = source?.files.length ?? 0;
+
+  const getSourceIndex = (file: BrowserUploadFile) =>
+    sourceDocumentIndex(file.id, sourceFileCount);
 
   const allowPhotoRemoval =
     !published || !(detail?.productImage || detail?.imageUrl);
 
   const documentsChanged =
-    JSON.stringify(documents.map((file) => file.documentId)) !==
+    JSON.stringify(documents.map((file) => file.id)) !==
     JSON.stringify(
-      detail?.additionalFiles.map((file) => file.documentId) ?? []
+      detail?.additionalFiles.map((file) => file.documentId) ??
+        source?.files.map((_, index) => `source-document-${index}`) ??
+        []
     );
 
   const photoChanged = Boolean(image[0]?.dataUrl) || photoRemoved;
@@ -295,12 +443,18 @@ export function AdminProductEditor({
       image.length > 0 || Boolean(existingPhoto && !photoRemoved),
 
     productImage: image[0]?.dataUrl || !published ? (image[0] ?? null) : null,
-    additionalFiles: documents,
+    additionalFiles: source ? undefined : documents,
   };
 
   const errors = detail
     ? validateProductEdit(values, detail, context)
     : validateAdminProductForm(values, 'draft', context);
+
+  if (source) {
+    const fileError = validateProductRequestAdditionalFiles(documents);
+
+    if (fileError) errors.additionalFiles = fileError;
+  }
 
   if (
     values.categoryId &&
@@ -328,10 +482,12 @@ export function AdminProductEditor({
     !statusBusy &&
     !saved &&
     !unknownOutcome &&
-    documents.every((file) => Boolean(file.documentId));
+    documents.every(
+      (file) => Boolean(file.documentId) || getSourceIndex(file) !== undefined
+    );
 
   const availableCategories = categories ?? [];
-  const savedCategory = detail?.category;
+  const savedCategory = detail?.category ?? source?.category;
 
   const displayCategories =
     savedCategory &&
@@ -494,14 +650,16 @@ export function AdminProductEditor({
     setDocumentError('');
 
     // Keep the completed subset on partial failure. Staged files expire on the server.
-    const completed = files.filter((file) => file.documentId);
+    const completed = files.filter(
+      (file) => file.documentId || getSourceIndex(file) !== undefined
+    );
 
-    setDocuments(completed);
+    setDocuments([...completed]);
 
     try {
       for (const file of files) {
         if (controller.signal.aborted) return;
-        if (file.documentId) continue;
+        if (file.documentId || getSourceIndex(file) !== undefined) continue;
         if (!file.file) throw new Error('Missing local document.');
 
         const metadata = toProductRequestFileMetadata(file);
@@ -654,7 +812,9 @@ export function AdminProductEditor({
 
         additionalFiles:
           !detail || documentsChanged
-            ? documents.map((file) => toProductRequestFileMetadata(file))
+            ? documents
+                .filter((file) => getSourceIndex(file) === undefined)
+                .map((file) => toProductRequestFileMetadata(file))
             : undefined,
       };
 
@@ -673,7 +833,14 @@ export function AdminProductEditor({
             { signal: controller.signal }
           )
         : await createAdminProductDraft(
-            { form },
+            source
+              ? productSourceCreatePayload(
+                  form,
+                  source,
+                  documents.map((file) => file.id),
+                  Boolean(image[0]?.id === 'source-photo' && !photoRemoved)
+                )
+              : { form },
             { signal: controller.signal }
           );
 
@@ -703,6 +870,16 @@ export function AdminProductEditor({
 
         setSaveError(
           'This article is already used by a catalog product or another active request.'
+        );
+      } else if (
+        source &&
+        isApiError(error) &&
+        [403, 404, 409].includes(error.httpStatus ?? 0)
+      ) {
+        setRefreshRequired(true);
+
+        setSaveError(
+          'The source request, permissions or article conflict has changed. Return to the request and reopen the editor.'
         );
       } else if (
         detail &&
@@ -816,6 +993,21 @@ export function AdminProductEditor({
           }
         />
 
+        {source ? (
+          <div>
+            <p>
+              Based on product request {source.name}. Saving creates a New
+              product; the request stays On moderation until activation. Changes
+              to files do not modify the original request.
+            </p>
+            <LinkButton
+              variant="secondary"
+              href={requestTabPath(source.id, 'details')}
+            >
+              Open source request
+            </LinkButton>
+          </div>
+        ) : null}
         {saveError ? (
           <p role="alert" className={css.saveError}>
             {saveError}
@@ -990,7 +1182,54 @@ export function AdminProductEditor({
                               file.documentId
                             )
                           : ''
-                    : undefined
+                    : source
+                      ? async (file) => {
+                          const index = getSourceIndex(file);
+
+                          if (index === undefined) return '';
+
+                          const sourceFile = source.files[index];
+
+                          if (!sourceFile) return '';
+
+                          if (sourceFile.documentId)
+                            return `${adminApiRoutes.productRequests.details(source.id)}/documents/${encodeURIComponent(sourceFile.documentId)}`;
+
+                          // Legacy inline files are not included in the source DTO.
+                          // Load the original only on an explicit download action.
+                          try {
+                            const original = await getAdminProductRequestDetail(
+                              source.id
+                            );
+
+                            const attachment = original.files[index];
+                            const dataUrl = attachment?.dataUrl;
+
+                            if (
+                              original.updatedAt === source.updatedAt &&
+                              attachment &&
+                              attachment.name === sourceFile.name &&
+                              attachment.type === sourceFile.type &&
+                              attachment.size === sourceFile.size &&
+                              typeof dataUrl === 'string' &&
+                              dataUrl.startsWith('data:') &&
+                              !validateProductRequestAdditionalFiles(
+                                [attachment],
+                                { requireDataUrl: true }
+                              )
+                            )
+                              return dataUrl;
+                          } catch {
+                            // Keep the source selection intact after a failed read.
+                          }
+
+                          toast.error(
+                            'Could not download the original document. Open the source request to check its latest files.'
+                          );
+
+                          return '';
+                        }
+                      : undefined
                 }
                 updateValue={updateValue}
                 handleProductImageChange={changeImage}
@@ -1046,7 +1285,7 @@ export function AdminProductEditor({
           onCancel={() => setRemovePhoto(false)}
           onConfirm={() => {
             setImage([]);
-            setPhotoRemoved(Boolean(existingPhoto));
+            setPhotoRemoved(Boolean(existingPhoto || source?.image));
             setImageError('');
             setRemovePhoto(false);
           }}

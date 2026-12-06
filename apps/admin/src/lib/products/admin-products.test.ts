@@ -2,10 +2,20 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 
+import { isISODateTimeString } from '@e-pharmacy/validation/dates';
+
+import {
+  ADMIN_PRODUCT_INITIAL_VALUES,
+  normalizeAdminProductDraft,
+} from '@e-pharmacy/validation/products';
+
 import { parseAdminProductDetail } from '@e-pharmacy/api-client/response';
 
 import {
   productEditorValues,
+  productSourceValues,
+  productSourceCreatePayload,
+  sourceDocumentIndex,
   productUpdateForm,
   validateProductEdit,
 } from './admin-product-editor';
@@ -427,7 +437,21 @@ test('Create Product page uses the protected shared draft editor and a real post
 
   assert.match(route, /permission=\{ADMIN_PERMISSIONS\.products\.view\}/);
   assert.match(route, /permission=\{ADMIN_PERMISSIONS\.products\.create\}/);
-  assert.match(route, /query\.source !== undefined\) notFound\(\)/);
+
+  assert.match(
+    route,
+    /permission=\{ADMIN_PERMISSIONS\.productRequests\.view\}/
+  );
+
+  assert.match(
+    route,
+    /permission=\{ADMIN_PERMISSIONS\.productRequests\.moderate\}/
+  );
+
+  assert.match(
+    route,
+    /typeof source !== 'string' \|\| !isValidObjectId\(source\)/
+  );
 
   assert.match(
     list,
@@ -456,7 +480,7 @@ test('Create Product page uses the protected shared draft editor and a real post
 
   assert.match(
     editor,
-    /createAdminProductDraft\(\{\s*form\s*\},\s*\{\s*signal: controller\.signal\s*,?\s*\}\)/
+    /createAdminProductDraft\(\s*source\s*\? productSourceCreatePayload\([\s\S]*?\)\s*:\s*\{ form \},\s*\{\s*signal: controller\.signal\s*,?\s*\}\s*,?\s*\)/
   );
 
   assert.match(
@@ -488,7 +512,7 @@ test('Create Product page uses the protected shared draft editor and a real post
 
   assert.match(
     editor,
-    /documents\.every\(\(file\) => Boolean\(file\.documentId\)\)/
+    /documents\.every\(\s*\(file\) =>\s*Boolean\(file\.documentId\) \|\| getSourceIndex\(file\) !== undefined\s*\)/
   );
 
   assert.match(api, /adminApiRoutes\.products\.uploadDocument/);
@@ -574,14 +598,19 @@ test('Product details use revision-checked PATCH, retain stored media, support r
 
   assert.match(editor, /expectedRevision: detail.updatedAt/);
   assert.match(editor, /removePhoto: photoRemoved/);
-  assert.match(editor, /image\[0\]\?\.dataUrl \? toProductRequestFileMetadata/);
+
+  assert.match(
+    editor,
+    /image\[0\]\?\.dataUrl\s*\?\s*toProductRequestFileMetadata/
+  );
+
   assert.match(editor, /!detail \|\| documentsChanged/);
-  assert.match(editor, /canEdit && \(!detail \|\| changed\)/);
+  assert.match(editor, /canEdit\s*&&\s*\(!detail \|\| changed\)/);
   assert.match(editor, /if \(detail\) onReload\?\.\(\)/);
 
   assert.match(
     editor,
-    /window.history.pushState\(null, '', buildAdminProductDetailPath/
+    /window\.history\.pushState\(\s*null,\s*'',\s*buildAdminProductDetailPath/
   );
 
   assert.match(resource, /mayEdit && resource.detail.canEdit/);
@@ -910,7 +939,7 @@ test('Status mutations use saved revision, prevent repeat operations and keep th
 
   assert.match(
     editor,
-    /updateAdminProductStatus\(detail.id, \{ action, expectedRevision: detail.updatedAt/
+    /updateAdminProductStatus\(\s*detail\.id,\s*\{\s*action,\s*expectedRevision: detail\.updatedAt/
   );
 
   assert.match(editor, /!statusBusy/);
@@ -920,5 +949,65 @@ test('Status mutations use saved revision, prevent repeat operations and keep th
   assert.match(actions, /<ConfirmationModal/);
   assert.match(overview, /Product status activity/);
   assert.match(overview, /detail.statusActivity.actorName/);
-  assert.match(api, /result.id !== id \|\| result.status !==/);
+  assert.match(api, /result\.id !== id\s*\|\|\s*result\.status !==/);
+});
+
+//===============================================================
+
+test('source product creation copies editable fields and selected source resources without attaching foreign document IDs', () => {
+  const { noteForAdmin: _note, ...fields } = ADMIN_PRODUCT_INITIAL_VALUES;
+
+  const values = productSourceValues({
+    ...fields,
+    name: 'Source product',
+    article: 'SOURCE-1',
+    pharmacyComment: 'Source note',
+  });
+
+  assert.equal(values.name, 'Source product');
+  assert.equal(values.noteForAdmin, 'Source note');
+  assert.equal('pharmacyComment' in values, false);
+
+  const revision = '2026-12-06T12:00:00.000Z';
+
+  assert.ok(isISODateTimeString(revision));
+
+  const source = { id: productId, updatedAt: revision, files: [{}, {}, {}] };
+
+  const uploaded = {
+    documentId: categoryId,
+    name: 'new.pdf',
+    type: 'application/pdf',
+    size: 10,
+  };
+
+  const form = normalizeAdminProductDraft(values, {
+    additionalFiles: [uploaded],
+  });
+
+  const payload = productSourceCreatePayload(
+    form,
+    source,
+    ['source-document-0', 'source-document-2', categoryId],
+    true
+  );
+
+  assert.equal(payload.form.sourceRequestId, productId);
+  assert.equal(payload.expectedSourceRevision, revision);
+  assert.equal(payload.copySourcePhoto, true);
+  assert.deepEqual(payload.sourceDocumentIndexes, [0, 2]);
+  assert.deepEqual(payload.form.additionalFiles, [uploaded]);
+
+  const removed = productSourceCreatePayload(form, source, [categoryId], false);
+
+  assert.deepEqual(removed.sourceDocumentIndexes, []);
+  assert.equal(removed.copySourcePhoto, false);
+
+  for (const id of [
+    'source-document-3',
+    'source-document--1',
+    'source-document-01',
+    categoryId,
+  ])
+    assert.equal(sourceDocumentIndex(id, 3), undefined);
 });

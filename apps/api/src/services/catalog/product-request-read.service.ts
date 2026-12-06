@@ -5,8 +5,11 @@ import { PRODUCT_REQUEST_ERROR_CODES } from '../../constants/catalog/product-req
 import { USER_ROLES } from '../../constants/auth/auth';
 
 import { PharmacyNote } from '../../models/pharmacies/pharmacyNote.model';
-import { ProductRequest } from '../../models/catalog/productRequest.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
+
+import { Product } from '../../models/catalog/product.model';
+import { ProductRequest } from '../../models/catalog/productRequest.model';
+
 import { User } from '../../models/accounts/user.model';
 
 import type {
@@ -601,7 +604,10 @@ export async function getAdminProductRequestOwnerOptionsService(
 
 //===================================================================
 
-export async function getAdminProductRequestByIdService(requestId: string) {
+export async function getAdminProductRequestByIdService(
+  requestId: string,
+  canViewProducts = false
+) {
   if (!Types.ObjectId.isValid(requestId))
     throw httpError(HTTP_STATUS.NOT_FOUND, 'Product request not found.');
 
@@ -636,7 +642,16 @@ export async function getAdminProductRequestByIdService(requestId: string) {
         } | null>()
     : null;
 
+  const relatedDraft =
+    canViewProducts && request.status === 'on_moderation'
+      ? await Product.findOne({ sourceRequestId: request._id, status: 'new' })
+          .select('_id')
+          .lean()
+      : null;
+
   return {
+    ...(relatedDraft ? { relatedDraftId: String(relatedDraft._id) } : {}),
+
     owner: owner
       ? {
           id: String(owner._id),

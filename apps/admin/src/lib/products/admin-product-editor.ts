@@ -1,9 +1,10 @@
 import type {
   AdminProductDetail,
+  AdminProductCreatePayload,
   AdminProductDraftPayload,
 } from '@e-pharmacy/types/products';
 
-import type { AdminProductFormValues } from '@e-pharmacy/validation/products';
+import type { ISODateTimeString } from '@e-pharmacy/types/primitives';
 
 import {
   validateAdminProductForm,
@@ -14,6 +15,8 @@ import type {
   ProductRequestFormValidationContext,
   ProductRequestPayloadFiles,
 } from '@e-pharmacy/validation/product-requests';
+
+import type { AdminProductFormValues } from '@e-pharmacy/validation/products';
 
 //===================================================================
 
@@ -172,5 +175,59 @@ export function productUpdateForm(
       values.noteForAdmin === original.noteForAdmin
         ? (detail.noteForAdmin ?? undefined)
         : form.noteForAdmin,
+  };
+}
+
+//===================================================================
+
+// Source files are selections, not Product document IDs. The server copies bytes.
+export function productSourceValues(
+  values: import('@e-pharmacy/validation/product-requests').ProductRequestFormValues
+): AdminProductFormValues {
+  const { pharmacyComment, ...fields } = values;
+
+  return { ...fields, noteForAdmin: pharmacyComment };
+}
+
+//===================================================================
+
+export function sourceDocumentIndex(
+  id: string,
+  count: number
+): number | undefined {
+  const match = /^source-document-(0|[1-9]\d*)$/.exec(id);
+
+  if (!match) return undefined;
+
+  const index = Number(match[1]);
+
+  return Number.isSafeInteger(index) && index < count ? index : undefined;
+}
+
+//===================================================================
+
+export function productSourceCreatePayload(
+  form: AdminProductDraftPayload,
+
+  source: {
+    id: string;
+    updatedAt: ISODateTimeString;
+    files: readonly unknown[];
+  },
+
+  documentIds: readonly string[],
+  copySourcePhoto: boolean
+): AdminProductCreatePayload {
+  const indexes = documentIds.flatMap((id) => {
+    const index = sourceDocumentIndex(id, source.files.length);
+
+    return index === undefined ? [] : [index];
+  });
+
+  return {
+    form: { ...form, sourceRequestId: source.id },
+    expectedSourceRevision: source.updatedAt,
+    copySourcePhoto,
+    sourceDocumentIndexes: indexes,
   };
 }

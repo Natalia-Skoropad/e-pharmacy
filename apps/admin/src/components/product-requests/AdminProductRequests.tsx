@@ -33,19 +33,17 @@ import {
 
 import { localApiRequest } from '@e-pharmacy/next-api/browser';
 
+import { buildAdminProductDetailPath } from '@/lib/products/admin-products-paths';
+import { ADMIN_ROUTES } from '@/lib/routes';
 import { adminApiRoutes } from '@/lib/api/routes/admin-api-routes';
-
-import {
-  getAdminProductRequestCategories,
-  getAdminProductRequestDetail,
-} from '@/lib/api/browser/admin-product-requests.api';
-
+import { getAdminProductRequestDetail } from '@/lib/api/browser/admin-product-requests.api';
 import { productRequestCommentsApi } from '@/lib/api/browser/admin-product-request-resources.api';
 
 import {
   REQUEST_TABS,
   REQUEST_TAB_LABELS,
   requestTabPath,
+  getAdminRequestModerationAccess,
   type AdminRequestDetail,
   type RequestTab,
 } from '@/lib/product-requests/admin-product-request-detail';
@@ -123,7 +121,7 @@ const choices = [
     label: 'Approve request',
     Icon: CheckCircle,
     style: menuCss.approveAction,
-    help: 'Approve the reviewed request and create or link a catalog product.',
+    help: 'Open the product editor using the reviewed request.',
   },
   {
     action: 'changes_requested',
@@ -167,6 +165,14 @@ export function AdminProductRequestDetails({
     ADMIN_PERMISSIONS.productRequests.edit
   );
 
+  const canViewProducts = canAdmin(access, ADMIN_PERMISSIONS.products.view);
+
+  const canCreateFromRequest =
+    canViewProducts &&
+    canAdmin(access, ADMIN_PERMISSIONS.products.create) &&
+    canModerate &&
+    canAdmin(access, ADMIN_PERMISSIONS.productRequests.view);
+
   const canViewOwner = canAdmin(access, ADMIN_PERMISSIONS.pharmacyOwners.view);
   const [reload, setReload] = useState(0);
 
@@ -183,19 +189,14 @@ export function AdminProductRequestDetails({
   const request = current?.request;
   const [action, setAction] = useState<ModerationAction | null>(null);
   const [reason, setReason] = useState('');
-  const [categoryId, setCategoryId] = useState('');
-
-  const [categories, setCategories] = useState<
-    Array<{ id: string; name: string }>
-  >([]);
-
-  const [categoriesError, setCategoriesError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const canDecide = Boolean(
-    canModerate && request?.status === 'on_moderation' && !request.reviewState
-  );
+  const { canDecide, canApprove } = getAdminRequestModerationAccess(request, {
+    canModerate,
+    canViewProducts,
+    canCreateFromRequest,
+  });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -221,30 +222,21 @@ export function AdminProductRequestDetails({
       });
 
     return () => controller.abort();
-  }, [requestId, reload]);
+  }, [requestId, reload, canViewProducts]);
+
+  useEffect(() => {
+    if (action || busy) return;
+
+    const refresh = () => setReload((value) => value + 1);
+
+    window.addEventListener('focus', refresh);
+
+    return () => window.removeEventListener('focus', refresh);
+  }, [action, busy]);
 
   useEffect(() => {
     dispatchAdminBreadcrumbLabel(request?.name ?? 'Product request');
   }, [pathname, request?.name]);
-
-  useEffect(() => {
-    if (action !== 'approved' || request?.category?.id) return;
-
-    const controller = new AbortController();
-
-    void getAdminProductRequestCategories({ signal: controller.signal })
-      .then((items) => {
-        if (!controller.signal.aborted)
-          setCategories(
-            items.map((item) => ({ id: item.id, name: item.name }))
-          );
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setCategoriesError(true);
-      });
-
-    return () => controller.abort();
-  }, [action, request?.category?.id]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -273,13 +265,8 @@ export function AdminProductRequestDetails({
   const decide = async () => {
     if (!action || busy || !canDecide || !request) return;
 
-    if (action !== 'approved' && !reason.trim()) {
+    if (!reason.trim()) {
       toast.error('A reason is required.');
-      return;
-    }
-
-    if (action === 'approved' && !request.category?.id && !categoryId) {
-      toast.error('Choose a catalog category before approving this request.');
       return;
     }
 
@@ -293,9 +280,7 @@ export function AdminProductRequestDetails({
               reviewState: 'changes_requested',
               reason: reason.trim(),
             }
-          : action === 'rejected'
-            ? { status: 'rejected', reason: reason.trim() }
-            : { status: 'approved', ...(categoryId ? { categoryId } : {}) };
+          : { status: 'rejected', reason: reason.trim() };
 
       await localApiRequest(adminApiRoutes.productRequests.status(requestId), {
         method: 'PATCH',
@@ -306,12 +291,14 @@ export function AdminProductRequestDetails({
       toast.success('Request status updated.');
       setAction(null);
       setReason('');
-      setCategoryId('');
       setReload((v) => v + 1);
       router.refresh();
     } catch {
+      setAction(null);
+      setReload((v) => v + 1);
+
       toast.error(
-        'Could not update request status. Please refresh and try again.'
+        'Could not update request status. Latest request data is being reloaded.'
       );
     } finally {
       setBusy(false);
@@ -369,19 +356,37 @@ export function AdminProductRequestDetails({
                             <button
                               type="button"
                               className={style}
-                              disabled={!canDecide || busy}
+                              disabled={
+                                busy ||
+                                (choice === 'approved'
+                                  ? !canApprove
+                                  : !canDecide)
+                              }
                               onClick={() => {
                                 setMenuOpen(false);
                                 setReason('');
-                                setCategoryId('');
-                                setCategoriesError(false);
-                                setAction(choice);
+
+                                if (choice === 'approved') {
+                                  if (!canApprove) return;
+
+                                  router.push(
+                                    request.relatedDraftId && canViewProducts
+                                      ? buildAdminProductDetailPath(
+                                          request.relatedDraftId
+                                        )
+                                      : `${ADMIN_ROUTES.PRODUCTS}/new?source=${encodeURIComponent(requestId)}`
+                                  );
+                                } else if (canDecide) setAction(choice);
                               }}
                             >
                               <ActionIcon size={17} aria-hidden="true" />
                               {label}
                             </button>
-                            {!canDecide || busy ? (
+
+                            {busy ||
+                            (choice === 'approved'
+                              ? !canApprove
+                              : !canDecide) ? (
                               <InfoTooltip
                                 label={`Why ${label} is unavailable`}
                                 title={label}
@@ -397,7 +402,13 @@ export function AdminProductRequestDetails({
                                         ? 'Only the pharmacy owner can resubmit after corrections.'
                                         : busy
                                           ? 'A moderation decision is being saved.'
-                                          : help,
+                                          : request.sourceDraftLocked ||
+                                              request.relatedDraftId
+                                            ? 'A related product draft exists. Delete that draft before changing this request.'
+                                            : choice === 'approved' &&
+                                                !canCreateFromRequest
+                                              ? 'Products view and create permissions are required.'
+                                              : help,
                                   },
                                 ]}
                               />
@@ -472,6 +483,7 @@ export function AdminProductRequestDetails({
                   <AdminProductRequestOverview
                     request={request}
                     canViewOwner={canViewOwner}
+                    canViewProducts={canViewProducts}
                   />
                 ) : (
                   <AdminProductRequestPanels
@@ -487,14 +499,9 @@ export function AdminProductRequestDetails({
       {action && canDecide && request ? (
         <AdminProductRequestModerationModal
           action={action}
-          request={request}
           reason={reason}
-          categoryId={categoryId}
-          categories={categories}
-          categoriesError={categoriesError}
           busy={busy}
           onReasonChange={setReason}
-          onCategoryChange={setCategoryId}
           onConfirm={() => void decide()}
           onCancel={() => {
             if (!busy) {

@@ -1427,6 +1427,23 @@ test(
             first.id
           );
 
+          assert.equal(
+            (await getAdminProductSource(sourceId)).existingProduct?.linked,
+            true
+          );
+
+          const adminWithProducts = await getAdminProductRequestByIdService(
+            sourceId,
+            true
+          );
+
+          assert.equal(adminWithProducts.relatedDraftId, first.id);
+
+          const adminWithoutProducts =
+            await getAdminProductRequestByIdService(sourceId);
+
+          assert.equal(adminWithoutProducts.relatedDraftId, undefined);
+
           const pending = await getProductRequestByIdService(
             String(ownerA),
             sourceId
@@ -1782,6 +1799,7 @@ test(
           const source = await getAdminProductSource(String(request._id));
 
           assert.equal(source.existingProduct?.id, String(otherProduct._id));
+          assert.equal(source.existingProduct?.linked, false);
 
           const form = adminProductCreateSchema.parse({
             form: {
