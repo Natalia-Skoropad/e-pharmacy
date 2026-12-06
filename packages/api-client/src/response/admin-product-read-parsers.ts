@@ -247,6 +247,7 @@ export function parseAdminProductDetail(value: unknown): AdminProductDetail {
     ...listItem(row),
     categoryId: nullable(row.categoryId, id),
     sourceRequestId: nullable(row.sourceRequestId, id),
+    canEdit: bool(row.canEdit),
     customCategory: nullable(row.customCategory, text),
     description: nullable(row.description, text),
     brand: nullable(row.brand, text),

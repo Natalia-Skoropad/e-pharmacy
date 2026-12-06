@@ -2,6 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 
+import { parseAdminProductDetail } from '@e-pharmacy/api-client/response';
+
+import {
+  productEditorValues,
+  productUpdateForm,
+  validateProductEdit,
+} from './admin-product-editor';
+
 import { getAdminProductThumbnail } from './admin-product-image';
 
 import {
@@ -12,6 +20,8 @@ import {
   DEFAULT_PRODUCT_PAGINATION,
   isAdminProductsFilterRoute,
   parseAdminProductsPath,
+  resolveAdminProductDetailRoute,
+  buildAdminProductDetailPath,
 } from './admin-products-paths';
 
 //===============================================================
@@ -111,7 +121,7 @@ test('Admin Products uses real dates, partial ranges, bounded page sizes and cas
 
 //===============================================================
 
-test('Admin Products registry protects the routes and pharmacy scope, separates statistics and options, and avoids dead detail links', async () => {
+test('Admin Products registry protects the routes and pharmacy scope, separates statistics and options, and links to real detail routes', async () => {
   const read = (path: string) =>
     readFile(new URL(path, import.meta.url), 'utf8');
 
@@ -144,7 +154,17 @@ test('Admin Products registry protects the routes and pharmacy scope, separates 
   assert.match(search, /PAGE_SIZE\s*=\s*50/);
   assert.match(search, /controller\.abort\(\)/);
   assert.match(table, /skeletonRows=\{5\}/);
-  assert.doesNotMatch(table, /href=/);
+
+  assert.equal(
+    (table.match(/href=\{buildAdminProductDetailPath\(row\.id\)\}/g) ?? [])
+      .length,
+    2
+  );
+
+  assert.match(
+    filteredPage,
+    /<AdminProductDetails[\s\S]*productId=\{detail.id\}/
+  );
 });
 
 //===============================================================
@@ -390,6 +410,7 @@ test('Create Product page uses the protected shared draft editor and a real post
     read('../../components/products/AdminCreateProduct.tsx'),
     read('../../components/products/AdminProductsList.tsx'),
     read('../api/browser/admin-products.api.ts'),
+
     read('../../../../../packages/hooks/src/dom/useUnsavedEditorNavigation.ts'),
 
     read(
@@ -433,12 +454,17 @@ test('Create Product page uses the protected shared draft editor and a real post
 
   assert.match(
     editor,
-    /router\.replace\(\s*buildAdminProductsPath\(\{[\s\S]*?productId: result\.id/
+    /router\.replace\(buildAdminProductDetailPath\(result\.id\)\)/
   );
 
   assert.match(editor, /setUnknownOutcome\(true\)/);
   assert.match(editor, /!unknownOutcome/);
-  assert.match(editor, /useUnsavedEditorNavigation\(dirty, pathname\)/);
+
+  assert.match(
+    editor,
+    /useUnsavedEditorNavigation\(dirty, pathname, isInternalPath\)/
+  );
+
   assert.match(editor, /Leave product editor\?/);
   assert.match(editor, /allowNavigationRef\.current = true/);
   assert.match(guard, /window\.addEventListener\('beforeunload'/);
@@ -461,4 +487,166 @@ test('Create Product page uses the protected shared draft editor and a real post
   assert.match(api, /adminApiRoutes\.products\.uploadDocument/);
   assert.match(api, /!isValidObjectId\(documentId\)/);
   assert.match(api, /size !== payload\.size/);
+});
+
+//===================================================================
+
+test('Product detail URLs distinguish all six tabs from filters and creation', () => {
+  for (const tab of [
+    'details',
+    'product-data',
+    'characteristics',
+    'full-description',
+    'note-for-admin',
+    'documents',
+  ] as const) {
+    const path = buildAdminProductDetailPath(productId, tab);
+
+    assert.deepEqual(resolveAdminProductDetailRoute(segments(path)), {
+      id: productId,
+      tab,
+    });
+
+    assert.equal(isAdminProductsFilterRoute(segments(path)), false);
+  }
+
+  assert.equal(resolveAdminProductDetailRoute(['new']), null);
+  assert.equal(resolveAdminProductDetailRoute([productId, 'bad']), null);
+
+  assert.equal(
+    resolveAdminProductDetailRoute([productId, 'documents', 'extra']),
+    null
+  );
+});
+
+//===================================================================
+
+test('Product details use revision-checked PATCH, retain stored media, support read-only, and reload saved data', async () => {
+  const read = (path: string) =>
+    readFile(new URL(path, import.meta.url), 'utf8');
+
+  const [editor, resource, api, guard] = await Promise.all([
+    read('../../components/products/AdminCreateProduct.tsx'),
+    read('../../components/products/AdminProductDetails.tsx'),
+    read('../api/browser/admin-products.api.ts'),
+    read('../../../../../packages/hooks/src/dom/useUnsavedEditorNavigation.ts'),
+  ]);
+
+  assert.match(editor, /expectedRevision: detail.updatedAt/);
+  assert.match(editor, /removePhoto: photoRemoved/);
+  assert.match(editor, /image\[0\]\?\.dataUrl \? toProductRequestFileMetadata/);
+  assert.match(editor, /!detail \|\| documentsChanged/);
+  assert.match(editor, /canEdit && \(!detail \|\| changed\)/);
+  assert.match(editor, /if \(detail\) onReload\?\.\(\)/);
+
+  assert.match(
+    editor,
+    /window.history.pushState\(null, '', buildAdminProductDetailPath/
+  );
+
+  assert.match(resource, /mayEdit && resource.detail.canEdit/);
+  assert.match(resource, /return \(\) => controller.abort\(\)/);
+
+  assert.match(
+    api,
+    /export async function updateAdminProduct\([\s\S]*method: 'PATCH'/
+  );
+
+  assert.match(guard, /isInternalPath\?\.\(destination\)/);
+});
+
+//===================================================================
+
+test('Saved product edits preserve untouched legacy strings and explicit file deletion semantics', () => {
+  const documentId = '507f1f77bcf86cd799439014';
+
+  const saved = parseAdminProductDetail({
+    id: productId,
+    name: 'Старий товар',
+    article: 'OLD-1',
+    category: null,
+    categoryId,
+    status: 'active',
+    imageUrl: null,
+    createdAt: '2026-12-03T00:00:00.000Z',
+    updatedAt: '2026-12-03T00:00:00.000Z',
+    rating: 0,
+    reviewsCount: 0,
+    pharmaciesCount: 0,
+    ownersCount: 0,
+    requestsCount: 0,
+    stockQuantity: 0,
+    reservedQuantity: 0,
+    pharmaciesWithStock: 0,
+    invalidBalances: 0,
+    newOrders: 0,
+    inProgressOrders: 0,
+    eligibleForDeactivation: true,
+    lastSuccessfulOrderAt: null,
+    lastAddedToPharmacyAt: null,
+    sourceRequestId: null,
+    canEdit: true,
+    customCategory: null,
+    brand: 'стара марка',
+    series: null,
+    manufacturer: null,
+    releaseForm: null,
+    activeIngredients: null,
+    activeIngredientCount: null,
+    description: 'Старий опис',
+    noteForAdmin: 'old note',
+    productImage: null,
+
+    additionalFiles: [
+      { name: 'info.pdf', type: 'application/pdf', size: 10, documentId },
+    ],
+
+    createdBy: null,
+    updatedBy: null,
+    lastStockMovementAt: null,
+    missingActivationFields: [],
+  });
+
+  const values = { ...productEditorValues(saved), noteForAdmin: 'New note' };
+
+  const errors = validateProductEdit(values, saved, {
+    additionalFiles: saved.additionalFiles,
+  });
+
+  assert.deepEqual(errors, {});
+
+  const form = productUpdateForm(values, saved, {});
+
+  assert.equal(form.name, saved.name);
+  assert.equal(form.brand, saved.brand);
+  assert.equal(form.description, saved.description);
+  assert.equal(form.noteForAdmin, 'New note');
+  assert.equal(form.productImage, undefined);
+  assert.equal(form.additionalFiles, undefined);
+  assert.equal(form.sourceRequestId, undefined);
+
+  assert.ok(
+    validateProductEdit({ ...values, name: 'Новий товар' }, saved, {}).name
+  );
+
+  assert.ok(validateProductEdit({ ...values, brand: '' }, saved, {}).brand);
+
+  assert.ok(
+    validateProductEdit(values, saved, { additionalFiles: [] }).additionalFiles
+  );
+
+  const draft = {
+    ...saved,
+    status: 'new' as const,
+    name: 'New product',
+    brand: null,
+    description: null,
+  };
+
+  assert.deepEqual(
+    productUpdateForm(productEditorValues(draft), draft, {
+      additionalFiles: [],
+    }).additionalFiles,
+    []
+  );
 });

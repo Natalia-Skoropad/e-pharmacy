@@ -198,7 +198,9 @@ export async function getAdminProductStatisticsService() {
 
 export async function getAdminProductDetailService(
   productId: string,
-  canViewRequests: boolean
+  canViewRequests: boolean,
+  canEdit = false,
+  canManageSource = false
 ) {
   const id = new Types.ObjectId(productId);
 
@@ -241,6 +243,10 @@ export async function getAdminProductDetailService(
     ...listItem(row, categories),
 
     categoryId: row.categoryId ? String(row.categoryId) : null,
+
+    canEdit:
+      canEdit &&
+      (row.status !== 'new' || !row.sourceRequestId || canManageSource),
 
     sourceRequestId:
       canViewRequests && row.sourceRequestId

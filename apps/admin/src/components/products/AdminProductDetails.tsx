@@ -1,0 +1,134 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+
+import { useAuth } from '@e-pharmacy/auth/react';
+import { ProfileResourceState } from '@e-pharmacy/ui/profile';
+import { isApiError } from '@e-pharmacy/api-client/transport';
+import type { AdminProductDetail } from '@e-pharmacy/types/products';
+
+import { getAdminProductDetail } from '@/lib/api/browser/admin-products.api';
+import type { ProductDetailTab } from '@/lib/products/admin-products-paths';
+import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
+
+import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
+import { canAdmin } from '@/lib/permissions/can-admin';
+
+import { AdminProductEditor } from './AdminCreateProduct';
+
+//===================================================================
+
+export function AdminProductDetails({
+  productId,
+  initialTab,
+}: Readonly<{ productId: string; initialTab: ProductDetailTab }>) {
+  const { user } = useAuth();
+  const { access } = useAdminAuthorization();
+  const mayEdit = canAdmin(access, ADMIN_PERMISSIONS.products.edit);
+
+  const mayViewSource = canAdmin(
+    access,
+    ADMIN_PERMISSIONS.productRequests.view
+  );
+
+  const mayModerateSource =
+    mayViewSource &&
+    canAdmin(access, ADMIN_PERMISSIONS.productRequests.moderate);
+
+  return user?.id ? (
+    <ProductDetailResource
+      key={`${user.id}:${productId}:${mayEdit}:${mayViewSource}:${mayModerateSource}`}
+      productId={productId}
+      initialTab={initialTab}
+      mayEdit={mayEdit}
+    />
+  ) : null;
+}
+
+//===================================================================
+
+function ProductDetailResource({
+  productId,
+  initialTab,
+  mayEdit,
+}: Readonly<{
+  productId: string;
+  initialTab: ProductDetailTab;
+  mayEdit: boolean;
+}>) {
+  const [attempt, setAttempt] = useState(0);
+
+  const [resource, setResource] = useState<{
+    attempt: number;
+    detail?: AdminProductDetail;
+    error?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    void getAdminProductDetail(productId, { signal: controller.signal })
+      .then((detail) => {
+        if (detail.id !== productId) throw new Error('Unexpected product ID.');
+        if (!controller.signal.aborted) setResource({ attempt, detail });
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+
+        const status = isApiError(error) ? error.httpStatus : undefined;
+
+        setResource((previous) => ({
+          attempt,
+
+          detail:
+            status === 403 || status === 404 ? undefined : previous?.detail,
+
+          error:
+            status === 404
+              ? 'Product not found'
+              : status === 403
+                ? 'Permission required'
+                : 'Could not load product',
+        }));
+      });
+
+    return () => controller.abort();
+  }, [productId, attempt]);
+
+  if (!resource?.detail && resource?.attempt !== attempt)
+    return (
+      <ProfileResourceState
+        variant="loading"
+        title="Loading product"
+        description="Loading product details…"
+      />
+    );
+
+  if (!resource?.detail)
+    return (
+      <ProfileResourceState
+        variant="error"
+        title={resource?.error ?? 'Could not load product'}
+        description="Check your access or try again."
+        onRetry={() => setAttempt((value) => value + 1)}
+      />
+    );
+
+  const reloadState =
+    resource.attempt !== attempt
+      ? 'loading'
+      : resource.error
+        ? 'error'
+        : undefined;
+
+  return (
+    <AdminProductEditor
+      key={`${productId}:${resource.detail.updatedAt}:${resource.attempt}`}
+      detail={resource.detail}
+      initialTab={initialTab}
+      canEdit={mayEdit && resource.detail.canEdit && !reloadState}
+      reloadState={reloadState}
+      onReload={() => setAttempt((value) => value + 1)}
+    />
+  );
+}

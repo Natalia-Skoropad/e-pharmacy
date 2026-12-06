@@ -87,6 +87,7 @@ export type AdminProductDetail = AdminProductListItem &
   Readonly<{
     categoryId: EntityId | null;
     sourceRequestId: EntityId | null;
+    canEdit: boolean;
     customCategory: string | null;
     description: string | null;
     brand: string | null;

@@ -7,7 +7,11 @@ import { useEffect, useRef, useState } from 'react';
 // A reusable navigation guard for new, copied, and existing editors.
 // In-app links and browser Back show our modal; reload and tab close use the
 // browser's own beforeunload confirmation.
-export function useUnsavedEditorNavigation(isDirty: boolean, pathname: string) {
+export function useUnsavedEditorNavigation(
+  isDirty: boolean,
+  pathname: string,
+  isInternalPath?: (path: string) => boolean
+) {
   const [pendingPath, setPendingPath] = useState<string | null>(null);
   const allowNavigationRef = useRef(false);
 
@@ -57,7 +61,15 @@ export function useUnsavedEditorNavigation(isDirty: boolean, pathname: string) {
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
-      setPendingPath(anchor.pathname + anchor.search + anchor.hash);
+
+      const destination = anchor.pathname + anchor.search + anchor.hash;
+
+      if (isInternalPath?.(destination)) {
+        window.history.pushState(null, '', destination);
+        return;
+      }
+
+      setPendingPath(destination);
     };
 
     const currentPath = window.location.pathname + window.location.search;
@@ -67,7 +79,7 @@ export function useUnsavedEditorNavigation(isDirty: boolean, pathname: string) {
 
       const destination = window.location.pathname + window.location.search;
 
-      if (destination === currentPath) return;
+      if (destination === currentPath || isInternalPath?.(destination)) return;
 
       event.stopImmediatePropagation();
 
@@ -85,7 +97,7 @@ export function useUnsavedEditorNavigation(isDirty: boolean, pathname: string) {
       document.removeEventListener('click', onLinkClick, true);
       window.removeEventListener('popstate', onPopState, true);
     };
-  }, [isDirty, pathname]);
+  }, [isDirty, pathname, isInternalPath]);
 
   return { pendingPath, setPendingPath, allowNavigationRef };
 }

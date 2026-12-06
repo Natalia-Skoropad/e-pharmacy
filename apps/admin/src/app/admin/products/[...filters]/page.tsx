@@ -5,11 +5,14 @@ import { ADMIN_ROUTES } from '@/lib/routes';
 
 import {
   isAdminProductsFilterRoute,
+  resolveAdminProductDetailRoute,
+  buildAdminProductDetailPath,
   parseAdminProductsPath,
   buildAdminProductsPath,
 } from '@/lib/products/admin-products-paths';
 
 import { AdminPermissionGate } from '@/components/auth/AdminPermissionGate';
+import { AdminProductDetails } from '@/components/products/AdminProductDetails';
 import { AdminProductsList } from '@/components/products/AdminProductsList';
 
 //===================================================================
@@ -18,6 +21,21 @@ export default async function FilteredAdminProductsPage({
   params,
 }: Readonly<{ params: Promise<{ filters: string[] }> }>) {
   const { filters: segments } = await params;
+
+  const detail = resolveAdminProductDetailRoute(segments);
+
+  if (detail) {
+    const canonical = buildAdminProductDetailPath(detail.id, detail.tab);
+
+    if (canonical !== `${ADMIN_ROUTES.PRODUCTS}/${segments.join('/')}`)
+      redirect(canonical);
+
+    return (
+      <AdminPermissionGate permission={ADMIN_PERMISSIONS.products.view}>
+        <AdminProductDetails productId={detail.id} initialTab={detail.tab} />
+      </AdminPermissionGate>
+    );
+  }
 
   if (!isAdminProductsFilterRoute(segments)) notFound();
 

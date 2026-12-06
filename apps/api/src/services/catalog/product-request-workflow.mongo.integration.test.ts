@@ -2795,6 +2795,26 @@ test(
       assert.equal(draft.category, null);
       assert.equal(draft.noteForAdmin, 'Internal only');
       assert.equal(draft.sourceRequestId, null);
+      assert.equal(draft.canEdit, false);
+
+      assert.equal(
+        (
+          await getAdminProductDetailService(
+            String(draftId),
+            false,
+            true,
+            false
+          )
+        ).canEdit,
+        false
+      );
+
+      assert.equal(
+        (await getAdminProductDetailService(String(draftId), true, true, true))
+          .canEdit,
+        true
+      );
+
       assert.equal(draft.requestsCount, 1);
 
       assert.equal(

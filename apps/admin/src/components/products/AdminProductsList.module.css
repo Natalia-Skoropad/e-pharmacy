@@ -12,3 +12,11 @@
   overflow-wrap: anywhere;
   white-space: normal;
 }
+
+.breakableLink {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: left;
+}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 
 import {
@@ -11,6 +11,7 @@ import {
   Files,
   LogOut,
   Package,
+  PackageSearch,
   Save,
   Settings,
   StickyNote,
@@ -19,10 +20,9 @@ import {
 } from 'lucide-react';
 
 import { useAuth } from '@e-pharmacy/auth/react';
-import { isApiError } from '@e-pharmacy/api-client/transport';
-import { PRODUCT_REQUEST_ERROR_CODES } from '@e-pharmacy/config/product-requests';
-import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data';
 import { useUnsavedEditorNavigation } from '@e-pharmacy/hooks/dom';
+import { StatusBadge } from '@e-pharmacy/ui/statistics';
+import { isApiError } from '@e-pharmacy/api-client/transport';
 
 import { CategoryIcon, type BrowserUploadFile } from '@e-pharmacy/ui/forms';
 import { PageHeader } from '@e-pharmacy/ui/layout';
@@ -53,16 +53,36 @@ import {
   validateProductRequestImageFile,
 } from '@e-pharmacy/validation/product-requests';
 
+import { PRODUCT_REQUEST_ERROR_CODES } from '@e-pharmacy/config/product-requests';
+import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
+
+import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data';
+import type { AdminProductDetail } from '@e-pharmacy/types/products';
+
 import {
   createAdminProductDraft,
   getAdminProductCategories,
   uploadAdminProductDocument,
+  updateAdminProduct,
 } from '@/lib/api/browser/admin-products.api';
 
 import {
-  buildAdminProductsPath,
-  DEFAULT_PRODUCT_FILTERS,
+  buildAdminProductDetailPath,
+  resolveAdminProductDetailRoute,
+  type ProductDetailTab,
 } from '@/lib/products/admin-products-paths';
+
+import {
+  productEditorValues,
+  productUpdateForm,
+  validateProductEdit,
+} from '@/lib/products/admin-product-editor';
+
+import { getAdminProductDetailImage } from '@/lib/products/admin-product-image';
+import { adminApiRoutes } from '@/lib/api/routes/admin-api-routes';
+import { dispatchAdminBreadcrumbLabel } from '@/lib/layout/breadcrumb-label-event';
+
+import { AdminProductOverview } from './AdminProductOverview';
 
 import css from './AdminCreateProduct.module.css';
 
@@ -100,24 +120,110 @@ const tabs: TabItem<ProductEditorTab>[] = [
 
 export function AdminCreateProduct() {
   const { user } = useAuth();
-
-  return user?.id ? <AdminCreateProductEditor key={user.id} /> : null;
+  return user?.id ? <AdminProductEditor key={user.id} /> : null;
 }
 
 //===================================================================
 
-function AdminCreateProductEditor() {
+export function AdminProductEditor({
+  detail,
+  initialTab = 'product-data',
+  canEdit = true,
+  onReload,
+  reloadState,
+}: Readonly<{
+  detail?: AdminProductDetail;
+  initialTab?: ProductDetailTab;
+  canEdit?: boolean;
+  onReload?: () => void;
+  reloadState?: 'loading' | 'error';
+}> = {}) {
   const router = useRouter();
   const pathname = usePathname();
   const toast = useToast();
-  const [tab, setTab] = useState<ProductEditorTab>('product-data');
+  const [createTab, setCreateTab] = useState<ProductEditorTab>('product-data');
+  const productId = detail?.id;
 
-  const [values, setValues] = useState<AdminProductFormValues>(
-    ADMIN_PRODUCT_INITIAL_VALUES
+  const tab: ProductDetailTab = detail
+    ? (resolveAdminProductDetailRoute(pathname.split('/').slice(3))?.tab ??
+      initialTab)
+    : createTab;
+
+  const setTab = (value: ProductDetailTab) => {
+    if (value === tab) return;
+
+    if (productId)
+      window.history.pushState(
+        null,
+        '',
+        buildAdminProductDetailPath(productId, value)
+      );
+    else if (value !== 'details') setCreateTab(value);
+  };
+
+  const originalValues = detail
+    ? productEditorValues(detail)
+    : ADMIN_PRODUCT_INITIAL_VALUES;
+
+  const [values, setValues] = useState<AdminProductFormValues>(originalValues);
+
+  const [image, setImage] = useState<BrowserUploadFile[]>(() =>
+    detail?.productImage
+      ? [
+          {
+            name: detail.productImage.name,
+            type: detail.productImage.type,
+            size: detail.productImage.size,
+            id: 'saved-photo',
+          },
+        ]
+      : []
   );
 
-  const [image, setImage] = useState<BrowserUploadFile[]>([]);
-  const [documents, setDocuments] = useState<BrowserUploadFile[]>([]);
+  const [documents, setDocuments] = useState<BrowserUploadFile[]>(
+    () =>
+      detail?.additionalFiles.map((file) => ({
+        ...file,
+        id: file.documentId,
+      })) ?? []
+  );
+
+  const [photoRemoved, setPhotoRemoved] = useState(false);
+  const [refreshRequired, setRefreshRequired] = useState(false);
+  const published = Boolean(detail && detail.status !== 'new');
+  const existingPhoto = detail ? getAdminProductDetailImage(detail) : null;
+
+  const allowPhotoRemoval =
+    !published || !(detail?.productImage || detail?.imageUrl);
+
+  const documentsChanged =
+    JSON.stringify(documents.map((file) => file.documentId)) !==
+    JSON.stringify(
+      detail?.additionalFiles.map((file) => file.documentId) ?? []
+    );
+
+  const photoChanged = Boolean(image[0]?.dataUrl) || photoRemoved;
+
+  const changed =
+    JSON.stringify(values) !== JSON.stringify(originalValues) ||
+    photoChanged ||
+    documentsChanged;
+
+  const isInternalPath = useCallback(
+    (destination: string) =>
+      Boolean(
+        productId &&
+        resolveAdminProductDetailRoute(destination.split('/').slice(3))?.id ===
+          productId &&
+        destination.startsWith('/admin/products/')
+      ),
+    [productId]
+  );
+
+  useEffect(() => {
+    if (detail) dispatchAdminBreadcrumbLabel(detail.name);
+  }, [detail, pathname]);
+
   const [imageError, setImageError] = useState('');
   const [documentError, setDocumentError] = useState('');
   const [uploadFeedbackVersion, setUploadFeedbackVersion] = useState(0);
@@ -172,31 +278,39 @@ function AdminCreateProductEditor() {
       : null;
 
   const categoriesLoading = categoryResource?.attempt !== categoryAttempt;
-
-  const dirty =
-    !saved &&
-    (JSON.stringify(values) !== JSON.stringify(ADMIN_PRODUCT_INITIAL_VALUES) ||
-      image.length > 0 ||
-      documents.length > 0 ||
-      processing ||
-      saving);
+  const dirty = !saved && (changed || processing || saving);
 
   const { pendingPath, setPendingPath, allowNavigationRef } =
-    useUnsavedEditorNavigation(dirty, pathname);
+    useUnsavedEditorNavigation(dirty, pathname, isInternalPath);
 
   const context = {
-    hasProductImage: image.length > 0,
-    productImage: image[0] ?? null,
+    hasProductImage:
+      image.length > 0 || Boolean(existingPhoto && !photoRemoved),
+
+    productImage: image[0]?.dataUrl || !published ? (image[0] ?? null) : null,
     additionalFiles: documents,
   };
 
-  const errors = validateAdminProductForm(values, 'draft', context);
+  const errors = detail
+    ? validateProductEdit(values, detail, context)
+    : validateAdminProductForm(values, 'draft', context);
+
+  if (
+    values.categoryId &&
+    categories &&
+    !categories.some((category) => category.id === values.categoryId) &&
+    (!published || values.categoryId !== detail?.categoryId)
+  )
+    errors.categoryId = 'Choose an active catalog category.';
 
   const articleConflict = Boolean(
     values.article && conflictingArticle === values.article
   );
 
   const canSave =
+    canEdit &&
+    (!detail || changed) &&
+    !refreshRequired &&
     Boolean(categories) &&
     !Object.values(errors).some(Boolean) &&
     !articleConflict &&
@@ -208,8 +322,17 @@ function AdminCreateProductEditor() {
     !unknownOutcome &&
     documents.every((file) => Boolean(file.documentId));
 
+  const availableCategories = categories ?? [];
+  const savedCategory = detail?.category;
+
+  const displayCategories =
+    savedCategory &&
+    !availableCategories.some((category) => category.id === savedCategory.id)
+      ? [...availableCategories, savedCategory]
+      : availableCategories;
+
   const categoryOptions = [
-    ...(categories ?? []).map((category) => ({
+    ...displayCategories.map((category) => ({
       value: category.id,
       label: category.name,
 
@@ -222,25 +345,49 @@ function AdminCreateProductEditor() {
         </span>
       ),
     })),
-    {
-      value: PRODUCT_EDITOR_CUSTOM_CATEGORY_OPTION,
-      label: 'Other / custom category',
 
-      content: (
-        <span className={productEditorLayout.optionWithIcon}>
-          <span className={productEditorLayout.optionIcon}>
-            <Settings size={16} aria-hidden="true" />
-          </span>
-          Other / custom category
-        </span>
-      ),
-    },
+    ...(detail?.categoryId &&
+    !displayCategories.some((category) => category.id === detail.categoryId)
+      ? [
+          {
+            value: detail.categoryId,
+            label: `Unavailable category (${detail.categoryId})`,
+          },
+        ]
+      : []),
+
+    ...(!published
+      ? [
+          {
+            value: PRODUCT_EDITOR_CUSTOM_CATEGORY_OPTION,
+            label: 'Other / custom category',
+
+            content: (
+              <span className={productEditorLayout.optionWithIcon}>
+                <span className={productEditorLayout.optionIcon}>
+                  <Settings size={16} aria-hidden="true" />
+                </span>
+                Other / custom category
+              </span>
+            ),
+          },
+        ]
+      : []),
   ];
 
   function updateValue<TField extends keyof AdminProductFormValues>(
     field: TField,
     value: AdminProductFormValues[TField]
   ) {
+    if (
+      !canEdit ||
+      refreshRequired ||
+      saveOperation.current ||
+      saved ||
+      unknownOutcome
+    )
+      return;
+
     setValues((previous) => ({ ...previous, [field]: value }));
 
     if (field === 'article') setConflictingArticle(null);
@@ -250,6 +397,8 @@ function AdminCreateProductEditor() {
 
   async function changeImage(files: BrowserUploadFile[]) {
     if (
+      !canEdit ||
+      refreshRequired ||
       fileOperation.current ||
       saveOperation.current ||
       saved ||
@@ -260,7 +409,9 @@ function AdminCreateProductEditor() {
     const selected = files[0];
 
     if (!selected) {
-      if (image.length) setRemovePhoto(true);
+      if (allowPhotoRemoval && (image.length || existingPhoto))
+        setRemovePhoto(true);
+
       return;
     }
 
@@ -290,13 +441,17 @@ function AdminCreateProductEditor() {
 
       if (controller.signal.aborted) return;
       if (error) setImageError(error);
-      else setImage([next]);
+      else {
+        setImage([next]);
+        setPhotoRemoved(false);
+      }
     } catch {
       if (!controller.signal.aborted)
         setImageError('The selected image could not be read.');
     } finally {
       if (fileOperation.current === controller) {
         fileOperation.current = null;
+
         if (!controller.signal.aborted) setProcessing(false);
       }
     }
@@ -304,6 +459,8 @@ function AdminCreateProductEditor() {
 
   async function changeDocuments(files: BrowserUploadFile[]) {
     if (
+      !canEdit ||
+      refreshRequired ||
       fileOperation.current ||
       saveOperation.current ||
       saved ||
@@ -311,7 +468,10 @@ function AdminCreateProductEditor() {
     )
       return;
 
-    const error = validateProductRequestAdditionalFiles(files);
+    const error =
+      published && detail?.additionalFiles.length && !files.length
+        ? 'Keep at least one document.'
+        : validateProductRequestAdditionalFiles(files);
 
     if (error) {
       setDocumentError(error);
@@ -388,35 +548,50 @@ function AdminCreateProductEditor() {
     setSaveError('');
 
     try {
-      const form = normalizeAdminProductDraft(values, {
-        productImage: image[0]
+      const files = {
+        productImage: image[0]?.dataUrl
           ? toProductRequestFileMetadata(image[0])
           : undefined,
 
-        additionalFiles: documents.map((file) =>
-          toProductRequestFileMetadata(file)
-        ),
-      });
+        additionalFiles:
+          !detail || documentsChanged
+            ? documents.map((file) => toProductRequestFileMetadata(file))
+            : undefined,
+      };
 
-      const result = await createAdminProductDraft(
-        { form },
-        { signal: controller.signal }
-      );
+      const form = detail
+        ? productUpdateForm(values, detail, files)
+        : normalizeAdminProductDraft(values, files);
+
+      const result = detail
+        ? await updateAdminProduct(
+            detail.id,
+            {
+              form,
+              expectedRevision: detail.updatedAt,
+              removePhoto: photoRemoved,
+            },
+            { signal: controller.signal }
+          )
+        : await createAdminProductDraft(
+            { form },
+            { signal: controller.signal }
+          );
 
       if (controller.signal.aborted) return;
 
       setSaved(true);
       allowNavigationRef.current = true;
       setPendingPath(null);
-      toast.success('Product draft created successfully.');
 
-      // Stage 15.12 will replace the filtered registry with the saved detail route.
-      router.replace(
-        buildAdminProductsPath({
-          ...DEFAULT_PRODUCT_FILTERS,
-          productId: result.id,
-        })
+      toast.success(
+        detail
+          ? 'Product changes saved successfully.'
+          : 'Product draft created successfully.'
       );
+
+      if (detail) onReload?.();
+      else router.replace(buildAdminProductDetailPath(result.id));
     } catch (error) {
       if (controller.signal.aborted) return;
 
@@ -426,8 +601,19 @@ function AdminCreateProductEditor() {
       ) {
         setConflictingArticle(values.article);
         setTab('product-data');
+
         setSaveError(
           'This article is already used by a catalog product or another active request.'
+        );
+      } else if (
+        detail &&
+        isApiError(error) &&
+        [403, 404, 409].includes(error.httpStatus ?? 0)
+      ) {
+        setRefreshRequired(true);
+
+        setSaveError(
+          'The product or its permissions have changed. Reload saved data before editing again.'
         );
       } else if (
         isApiError(error) &&
@@ -435,13 +621,18 @@ function AdminCreateProductEditor() {
         [400, 401, 403, 404, 409, 413, 422, 429].includes(error.httpStatus)
       ) {
         setSaveError(
-          'The product draft could not be saved. Check the entered data and uploaded files, then try again.'
+          detail
+            ? 'The product changes could not be saved. Check the entered data and uploaded files, then try again.'
+            : 'The product draft could not be saved. Check the entered data and uploaded files, then try again.'
         );
       } else {
         // A lost POST response does not prove that a name-only draft was not created.
         setUnknownOutcome(true);
+
         setSaveError(
-          'The result of saving is unknown. Check Products before creating another draft to avoid duplicates.'
+          detail
+            ? 'The result of saving is unknown. Reload the saved product before trying again.'
+            : 'The result of saving is unknown. Check Products before creating another draft to avoid duplicates.'
         );
       }
     } finally {
@@ -463,43 +654,52 @@ function AdminCreateProductEditor() {
           icon={<FilePlus2 size={23} aria-hidden="true" />}
           actionsLayout="responsive"
           title={
-            <span className={productEditorLayout.titleWithTooltip}>
-              Create product{' '}
-              <InfoTooltip
-                className={productEditorLayout.titleTooltip}
-                label="How products are created"
-                title="Creating a product"
-                icon={<FilePlus2 size={20} aria-hidden="true" />}
-                escapeOverflow
-                preferTopLayer
-                items={[
-                  {
-                    title: 'Save draft',
-                    description:
-                      'Enter a valid product name. Other fields are optional, but all entered data must be valid.',
-                    icon: <Save size={17} aria-hidden="true" />,
-                  },
-                  {
-                    title: 'Complete product details',
-                    description:
-                      'Before activation, add a photo, unique article, active catalog category, brand, series, manufacturer, description and at least one supporting document.',
-                    icon: <CheckCircle2 size={17} aria-hidden="true" />,
-                  },
-                ]}
-              />
-            </span>
+            detail ? (
+              <span className={productEditorLayout.titleWithTooltip}>
+                {detail.name}{' '}
+                <StatusBadge {...PRODUCT_STATUS_PRESENTATION[detail.status]} />
+              </span>
+            ) : (
+              <span className={productEditorLayout.titleWithTooltip}>
+                Create product{' '}
+                <InfoTooltip
+                  className={productEditorLayout.titleTooltip}
+                  label="How products are created"
+                  title="Creating a product"
+                  icon={<FilePlus2 size={20} aria-hidden="true" />}
+                  escapeOverflow
+                  preferTopLayer
+                  items={[
+                    {
+                      title: 'Save draft',
+                      description:
+                        'Enter a valid product name. Other fields are optional, but all entered data must be valid.',
+                      icon: <Save size={17} aria-hidden="true" />,
+                    },
+                    {
+                      title: 'Complete product details',
+                      description:
+                        'Before activation, add a photo, unique article, active catalog category, brand, series, manufacturer, description and at least one supporting document.',
+                      icon: <CheckCircle2 size={17} aria-hidden="true" />,
+                    },
+                  ]}
+                />
+              </span>
+            )
           }
           actions={
-            <div className={productEditorLayout.headerActions}>
-              <Button
-                iconLeft={<Save size={17} aria-hidden="true" />}
-                isLoading={saving}
-                disabled={!canSave}
-                onClick={() => void saveDraft()}
-              >
-                Save draft
-              </Button>
-            </div>
+            canEdit ? (
+              <div className={productEditorLayout.headerActions}>
+                <Button
+                  iconLeft={<Save size={17} aria-hidden="true" />}
+                  isLoading={saving}
+                  disabled={!canSave}
+                  onClick={() => void saveDraft()}
+                >
+                  {detail ? 'Save changes' : 'Save draft'}
+                </Button>
+              </div>
+            ) : undefined
           }
         />
         {saveError ? (
@@ -507,6 +707,21 @@ function AdminCreateProductEditor() {
             {saveError}
           </p>
         ) : null}
+        {detail && (refreshRequired || unknownOutcome) ? (
+          <Button
+            variant="secondary"
+            onClick={() =>
+              setPendingPath(buildAdminProductDetailPath(detail.id, tab))
+            }
+          >
+            Reload saved product
+          </Button>
+        ) : null}
+
+        {detail && !canEdit && !reloadState ? (
+          <p>Read-only: you do not have permission to edit this product.</p>
+        ) : null}
+
         {!processing &&
         !saving &&
         !saved &&
@@ -534,22 +749,51 @@ function AdminCreateProductEditor() {
         className={productEditorLayout.editorCard}
         aria-label="Product editor sections"
       >
-        <Tabs
+        <Tabs<ProductDetailTab>
           idBase="admin-product-editor"
-          items={tabs}
+          items={
+            detail
+              ? [
+                  {
+                    value: 'details' as const,
+                    label: 'Details',
+                    icon: <PackageSearch size={17} aria-hidden="true" />,
+                  },
+                  ...tabs,
+                ]
+              : tabs
+          }
           activeValue={tab}
           ariaLabel="Product editor sections"
           mobileVisibleCount={1}
           tabletVisibleCount={3}
           onChange={setTab}
         />
-        {categoriesLoading ? (
+
+        {reloadState === 'loading' ? (
+          <ProfileResourceState
+            variant="loading"
+            title="Refreshing product"
+            description="Loading saved product data…"
+          />
+        ) : reloadState === 'error' ? (
+          <ProfileResourceState
+            variant="error"
+            title="Could not refresh product"
+            description="Reload saved data before continuing."
+            onRetry={onReload}
+          />
+        ) : tab === 'details' && detail ? (
+          <TabPanel idBase="admin-product-editor" value={tab} activeValue={tab}>
+            <AdminProductOverview detail={detail} />
+          </TabPanel>
+        ) : canEdit && categoriesLoading ? (
           <ProfileResourceState
             variant="loading"
             title="Loading product editor"
             description="Loading product categories…"
           />
-        ) : !categories ? (
+        ) : canEdit && !categories ? (
           <ProfileResourceState
             variant="error"
             title="Could not load product categories"
@@ -565,8 +809,15 @@ function AdminCreateProductEditor() {
             >
               <ProductEditorPanels
                 variant="product"
+                productMode={
+                  detail
+                    ? published
+                      ? 'edit-published'
+                      : 'edit-draft'
+                    : 'create'
+                }
                 key={uploadFeedbackVersion}
-                activeEditorTab={tab}
+                activeEditorTab={tab === 'details' ? 'product-data' : tab}
                 values={values}
                 errors={
                   articleConflict
@@ -577,10 +828,15 @@ function AdminCreateProductEditor() {
                 noteError={errors.noteForAdmin}
                 onNoteChange={(value) => updateValue('noteForAdmin', value)}
                 validationMode={dirty ? 'draft' : null}
-                canEdit={!saved && !unknownOutcome}
+                canEdit={
+                  canEdit && !saved && !unknownOutcome && !refreshRequired
+                }
                 isMutating={saving}
                 isFileProcessing={processing}
-                displayedImageSrc={image[0]?.dataUrl ?? null}
+                displayedImageSrc={
+                  image[0]?.dataUrl ?? (photoRemoved ? null : existingPhoto)
+                }
+                allowPhotoRemoval={allowPhotoRemoval}
                 productImage={image}
                 productImageError={imageError}
                 articleCheckStatus={articleConflict ? 'conflict' : 'idle'}
@@ -592,7 +848,29 @@ function AdminCreateProductEditor() {
                     : values.categoryId
                 }
                 additionalFiles={documents}
+                allowDocumentRemoval={
+                  !(
+                    published &&
+                    detail?.additionalFiles.length &&
+                    documents.length <= 1
+                  )
+                }
                 additionalFilesError={documentError}
+                onDownloadFile={
+                  detail
+                    ? async (file) =>
+                        file.documentId &&
+                        detail.additionalFiles.some(
+                          (savedFile) =>
+                            savedFile.documentId === file.documentId
+                        )
+                          ? adminApiRoutes.products.document(
+                              detail.id,
+                              file.documentId
+                            )
+                          : ''
+                    : undefined
+                }
                 updateValue={updateValue}
                 handleProductImageChange={changeImage}
                 handleAdditionalFilesChange={changeDocuments}
@@ -618,7 +896,14 @@ function AdminCreateProductEditor() {
             fileOperation.current?.abort();
             setPendingPath(null);
             allowNavigationRef.current = true;
-            router.push(pendingPath);
+
+            if (
+              detail &&
+              (refreshRequired || unknownOutcome) &&
+              pendingPath === buildAdminProductDetailPath(detail.id, tab)
+            )
+              onReload?.();
+            else router.push(pendingPath);
           }}
         />
       ) : null}
@@ -627,7 +912,11 @@ function AdminCreateProductEditor() {
         <ConfirmationModal
           eyebrow="PHOTO"
           title="Remove photo?"
-          text="This photo will be removed. Are you sure?"
+          text={
+            detail
+              ? 'This photo will be removed after you save changes. Are you sure?'
+              : 'This photo will be removed. Are you sure?'
+          }
           destructive
           confirmLabel="Remove photo"
           cancelLabel="Keep photo"
@@ -636,6 +925,7 @@ function AdminCreateProductEditor() {
           onCancel={() => setRemovePhoto(false)}
           onConfirm={() => {
             setImage([]);
+            setPhotoRemoved(Boolean(existingPhoto));
             setImageError('');
             setRemovePhoto(false);
           }}

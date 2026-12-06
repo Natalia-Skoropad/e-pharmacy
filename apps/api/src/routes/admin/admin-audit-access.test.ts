@@ -147,6 +147,16 @@ test('Admin Products detail and filters keep protected relation identities and g
     /sourceRequestId:\s*canViewRequests\s*&&\s*row\.sourceRequestId/
   );
 
+  assert.match(
+    service,
+    /canEdit:\s*canEdit\s*&&[\s\S]*?row\.status !== 'new'[\s\S]*?!row\.sourceRequestId[\s\S]*?canManageSource/
+  );
+
+  assert.match(
+    controller,
+    /access\.canViewRequests,\s*access\.canEdit,\s*access\.canActivateFromRequest/
+  );
+
   assert.match(service, /imageUrl:\s*row\.status\s*===\s*'new'\s*\?\s*null/);
   assert.match(pipeline, /foreignField:\s*'items\.productId'/);
   assert.match(pipeline, /\$eq:\s*\[\s*'\$invalidBalances'\s*,\s*0\s*,?\s*\]/);

@@ -3,13 +3,20 @@ import { isValidObjectId } from '@e-pharmacy/validation/url';
 
 import { resolveAdminPharmaciesRoute } from '@/lib/pharmacies/admin-pharmacy-url';
 import { resolveAdminPharmacyOwnersRoute } from '@/lib/pharmacy-owners/admin-pharmacy-owner-url';
-import { ADMIN_ROUTES } from '@/lib/routes';
+
+import {
+  resolveAdminProductDetailRoute,
+  buildAdminProductDetailPath,
+  PRODUCT_DETAIL_TAB_LABELS,
+} from '@/lib/products/admin-products-paths';
 
 import {
   isRequestTab,
   REQUEST_TAB_LABELS,
   requestTabPath,
 } from '@/lib/product-requests/admin-product-request-detail';
+
+import { ADMIN_ROUTES } from '@/lib/routes';
 
 //===================================================================
 
@@ -201,6 +208,28 @@ export function getAdminBreadcrumbsByPathname(
       { label: 'Products', href: ADMIN_ROUTES.PRODUCTS },
       { label: 'Create product' },
     ];
+  }
+
+  if (isPathWithinRoute(pathname, ADMIN_ROUTES.PRODUCTS)) {
+    const detail = resolveAdminProductDetailRoute(
+      pathname.slice(ADMIN_ROUTES.PRODUCTS.length).split('/').filter(Boolean)
+    );
+
+    if (detail)
+      return [
+        { label: 'Products', href: ADMIN_ROUTES.PRODUCTS },
+        {
+          label: currentDetailLabel ?? 'Product',
+
+          ...(detail.tab !== 'details'
+            ? { href: buildAdminProductDetailPath(detail.id) }
+            : {}),
+        },
+
+        ...(detail.tab !== 'details'
+          ? [{ label: PRODUCT_DETAIL_TAB_LABELS[detail.tab] }]
+          : []),
+      ];
   }
 
   if (isPathWithinRoute(pathname, ADMIN_ROUTES.PRODUCT_REQUESTS)) {

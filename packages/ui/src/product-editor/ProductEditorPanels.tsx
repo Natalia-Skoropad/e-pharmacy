@@ -89,6 +89,7 @@ type ProductEditorFieldChange = {
 
 export type ProductEditorPanelsProps = Readonly<{
   variant: 'request' | 'product';
+  productMode?: 'create' | 'edit-draft' | 'edit-published';
   activeEditorTab: ProductEditorTab;
   saveAction?: ReactNode;
   values: ProductEditorFields;
@@ -106,6 +107,7 @@ export type ProductEditorPanelsProps = Readonly<{
 
   /** Published products with an existing photo must permit replacement, not removal. */
   allowPhotoRemoval?: boolean;
+  allowDocumentRemoval?: boolean;
   articleCheckStatus: 'idle' | 'checking' | 'available' | 'conflict' | 'error';
   articleFormatError: string;
   categoryOptions: SelectOption<string>[];
@@ -123,6 +125,7 @@ export type ProductEditorPanelsProps = Readonly<{
 
 export function ProductEditorPanels({
   variant,
+  productMode = 'create',
   activeEditorTab,
   saveAction,
   values,
@@ -138,6 +141,7 @@ export function ProductEditorPanels({
   productImage,
   productImageError,
   allowPhotoRemoval = true,
+  allowDocumentRemoval = true,
   articleCheckStatus,
   articleFormatError,
   categoryOptions,
@@ -173,7 +177,11 @@ export function ProductEditorPanels({
             description={
               isRequest
                 ? 'Add the product name and details for Admin review. Only a valid name is required for saving a draft.'
-                : 'Add the global product name and details. Only a valid name is required for saving a new draft.'
+                : productMode === 'edit-published'
+                  ? 'Review or update the saved product details. Replace the existing photo instead of removing it.'
+                  : productMode === 'edit-draft'
+                    ? 'Review or update the saved product draft.'
+                    : 'Add the global product name and details. Only a valid name is required for saving a new draft.'
             }
             icon={<Package size={21} aria-hidden="true" />}
           />
@@ -219,6 +227,7 @@ export function ProductEditorPanels({
                 )}
                 required
                 disabled={!canEdit || isMutating || isFileProcessing}
+                readOnly={!isRequest && !canEdit}
                 multiple={false}
                 allowReplacement={!isRequest}
                 allowRemove={allowPhotoRemoval}
@@ -596,7 +605,9 @@ export function ProductEditorPanels({
             description={
               isRequest
                 ? 'Attach at least one supporting document before sending the request for moderation. Drafts can be saved without documents.'
-                : 'Attach at least one supporting document before activating the product. New drafts can be saved without documents.'
+                : productMode === 'edit-published'
+                  ? 'Review or replace supporting documents. Keep at least one document if the product already has saved documents.'
+                  : 'Attach at least one supporting document before activating the product. New drafts can be saved without documents.'
             }
             icon={<Files size={21} aria-hidden="true" />}
           />
@@ -610,6 +621,8 @@ export function ProductEditorPanels({
             error={additionalFilesError || errors.additionalFiles}
             isTouched={Boolean(additionalFilesError || errors.additionalFiles)}
             disabled={!canEdit || isMutating || isFileProcessing}
+            readOnly={!isRequest && !canEdit}
+            allowRemove={allowDocumentRemoval}
             maxFiles={PRODUCT_REQUEST_ATTACHMENT_RULES.maxFiles}
             accept={PRODUCT_REQUEST_ATTACHMENTS_ACCEPT}
             hint={`PDF, DOC, DOCX, JPG, PNG or WEBP. Up to ${PRODUCT_REQUEST_ATTACHMENT_RULES.maxFiles} files, ${PRODUCT_REQUEST_ATTACHMENT_MAX_SIZE_MB} MB each.`}

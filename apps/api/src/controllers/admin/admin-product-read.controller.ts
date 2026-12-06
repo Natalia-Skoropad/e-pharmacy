@@ -66,9 +66,13 @@ export async function getAdminProductDetail(
   req: Request,
   res: ValidatedResponse<unknown, { productId: string }>
 ) {
+  const access = getAdminProductAccess(req.adminAuthorization);
+
   const data = await getAdminProductDetailService(
     res.locals.validated.params.productId,
-    getAdminProductAccess(req.adminAuthorization).canViewRequests
+    access.canViewRequests,
+    access.canEdit,
+    access.canActivateFromRequest
   );
 
   res.setHeader('Cache-Control', 'no-store');

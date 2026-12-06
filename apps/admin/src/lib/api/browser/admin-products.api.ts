@@ -22,6 +22,7 @@ import type {
   AdminProductQuery,
   AdminProductStatusPayload,
   AdminProductCreatePayload,
+  AdminProductDraftPayload,
 } from '@e-pharmacy/types/products';
 
 import { requestProductNavigationRefresh } from '@/lib/products/product-navigation-refresh';
@@ -315,4 +316,41 @@ export async function uploadAdminProductDocument(
     },
     { url: path, method: 'POST' }
   );
+}
+
+//===================================================================
+
+export async function updateAdminProduct(
+  id: string,
+
+  payload: {
+    form: AdminProductDraftPayload;
+    expectedRevision: AdminProductStatusPayload['expectedRevision'];
+    removePhoto?: boolean;
+  },
+
+  options?: ReadOptions
+) {
+  if (!isValidObjectId(id)) throw new Error('Invalid product ID.');
+
+  const path = adminApiRoutes.products.details(id);
+
+  const result = parseApiResponseData(
+    await localApiRequest(path, {
+      method: 'PATCH',
+      body: payload,
+      signal: options?.signal,
+    }),
+
+    (raw) => {
+      if (!isRecord(raw) || raw.id !== id)
+        throw new Error('Invalid product update response.');
+      return { id };
+    },
+    { url: path, method: 'PATCH' }
+  );
+
+  requestProductNavigationRefresh();
+
+  return result;
 }

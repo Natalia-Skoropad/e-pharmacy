@@ -224,3 +224,46 @@ export function countProductFilters(filters: ProductFilters) {
     filters.updated.from || filters.updated.to,
   ].filter(Boolean).length;
 }
+
+//===================================================================
+
+// Details is the canonical bare Product ID route; editor tabs are child paths.
+export const PRODUCT_DETAIL_TAB_LABELS = {
+  details: 'Details',
+  'product-data': 'Product data',
+  characteristics: 'Characteristics',
+  'full-description': 'About product',
+  'note-for-admin': 'Note for Admin',
+  documents: 'Documents',
+} as const;
+
+//===================================================================
+
+export type ProductDetailTab = keyof typeof PRODUCT_DETAIL_TAB_LABELS;
+
+//===================================================================
+
+export function resolveAdminProductDetailRoute(segments: readonly string[]) {
+  const [id, rawTab = 'details'] = segments;
+
+  if (
+    !id ||
+    !isValidObjectId(id) ||
+    segments.length > 2 ||
+    !Object.prototype.hasOwnProperty.call(PRODUCT_DETAIL_TAB_LABELS, rawTab)
+  )
+    return null;
+
+  return { id: id.toLowerCase(), tab: rawTab as ProductDetailTab };
+}
+
+//===================================================================
+
+export function buildAdminProductDetailPath(
+  id: string,
+  tab: ProductDetailTab = 'details'
+) {
+  if (!isValidObjectId(id)) throw new Error('Invalid product ID.');
+
+  return `${ADMIN_ROUTES.PRODUCTS}/${id.toLowerCase()}${tab === 'details' ? '' : `/${tab}`}`;
+}

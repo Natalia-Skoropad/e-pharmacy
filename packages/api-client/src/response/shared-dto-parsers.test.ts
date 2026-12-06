@@ -1373,6 +1373,7 @@ test('Admin Product reads reject inconsistent lifecycle metrics and strip raw do
     ...item,
     categoryId: null,
     sourceRequestId: null,
+    canEdit: true,
     customCategory: null,
     description: null,
     brand: null,
@@ -1403,6 +1404,8 @@ test('Admin Product reads reject inconsistent lifecycle metrics and strip raw do
   const parsed = parseAdminProductDetail(detail);
 
   assert.equal(parsed.noteForAdmin, 'Private note');
+  assert.equal(parsed.canEdit, true);
+  assert.throws(() => parseAdminProductDetail({ ...detail, canEdit: 'true' }));
 
   assert.deepEqual(parsed.additionalFiles, [
     {

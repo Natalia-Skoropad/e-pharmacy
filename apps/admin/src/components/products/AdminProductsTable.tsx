@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
 
+import { TextActionButton } from '@e-pharmacy/ui/primitives';
+
 import {
   DataTable,
   RatingSummary,
@@ -16,6 +18,7 @@ import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
 import type { AdminProductListItem } from '@e-pharmacy/types/products';
 
 import { getAdminProductThumbnail } from '@/lib/products/admin-product-image';
+import { buildAdminProductDetailPath } from '@/lib/products/admin-products-paths';
 
 import css from './AdminProductsList.module.css';
 
@@ -61,7 +64,15 @@ export function AdminProductsTable({
         key: 'id',
         title: <TableHeaderTitle parts={['Product', 'ID']} />,
         width: '11%',
-        render: (row) => row.id,
+
+        render: (row) => (
+          <TextActionButton
+            className={css.breakableLink}
+            href={buildAdminProductDetailPath(row.id)}
+          >
+            {row.id}
+          </TextActionButton>
+        ),
       },
       {
         key: 'article',
@@ -73,7 +84,15 @@ export function AdminProductsTable({
         key: 'name',
         title: <TableHeaderTitle parts={['Product', 'name']} />,
         width: '17%',
-        render: (row) => row.name,
+
+        render: (row) => (
+          <TextActionButton
+            className={css.breakableLink}
+            href={buildAdminProductDetailPath(row.id)}
+          >
+            {row.name}
+          </TextActionButton>
+        ),
       },
       {
         key: 'category',

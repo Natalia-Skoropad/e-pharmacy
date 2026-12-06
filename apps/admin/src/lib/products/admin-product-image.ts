@@ -20,3 +20,19 @@ export function getAdminProductThumbnail(
 
   return getProductRequestImageSrc(product.imageUrl ?? undefined);
 }
+
+//===================================================================
+
+export function getAdminProductDetailImage(
+  product: Pick<
+    import('@e-pharmacy/types/products').AdminProductDetail,
+    'id' | 'productImage' | 'imageUrl' | 'status'
+  >
+): string | null {
+  if (product.productImage && isValidObjectId(product.id))
+    return adminApiRoutes.products.photo(product.id, 'medium');
+
+  if (product.status === 'new') return null;
+
+  return getProductRequestImageSrc(product.imageUrl ?? undefined) ?? null;
+}
