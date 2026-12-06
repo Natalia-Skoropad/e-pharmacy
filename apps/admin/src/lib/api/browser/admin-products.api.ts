@@ -275,3 +275,44 @@ export async function getAdminProductPharmacyOptions(
     parseAdminPharmacyOptionsResponse
   );
 }
+
+//===================================================================
+
+export async function uploadAdminProductDocument(
+  payload: { name: string; type: string; size: number; dataUrl: string },
+  options?: ReadOptions
+) {
+  const path = adminApiRoutes.products.uploadDocument;
+
+  return parseApiResponseData(
+    await localApiRequest(path, {
+      method: 'POST',
+      body: payload,
+      signal: options?.signal,
+    }),
+
+    (raw) => {
+      if (!isRecord(raw) || !isRecord(raw.document))
+        throw new Error('Invalid product document response.');
+
+      const { documentId, name, type, size } = raw.document;
+
+      if (
+        typeof documentId !== 'string' ||
+        !isValidObjectId(documentId) ||
+        name !== payload.name ||
+        type !== payload.type ||
+        size !== payload.size
+      )
+        throw new Error('Invalid product document metadata.');
+
+      return {
+        documentId,
+        name: payload.name,
+        type: payload.type,
+        size: payload.size,
+      };
+    },
+    { url: path, method: 'POST' }
+  );
+}

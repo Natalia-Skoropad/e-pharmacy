@@ -196,6 +196,13 @@ export function getAdminBreadcrumbsByPathname(
     return [{ label: 'Pharmacies' }];
   }
 
+  if (pathname === `${ADMIN_ROUTES.PRODUCTS}/new`) {
+    return [
+      { label: 'Products', href: ADMIN_ROUTES.PRODUCTS },
+      { label: 'Create product' },
+    ];
+  }
+
   if (isPathWithinRoute(pathname, ADMIN_ROUTES.PRODUCT_REQUESTS)) {
     const [id, tab] = pathname
       .slice(ADMIN_ROUTES.PRODUCT_REQUESTS.length)

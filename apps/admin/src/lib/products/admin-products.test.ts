@@ -17,6 +17,9 @@ import {
 //===============================================================
 
 const root = '/admin/products';
+
+//===============================================================
+
 const productId = '507f1f77bcf86cd799439011';
 const categoryId = '507f1f77bcf86cd799439012';
 const pharmacyId = '507f1f77bcf86cd799439013';
@@ -221,7 +224,7 @@ test('Products statistics and the New navigation badge share one authorized, can
 
   assert.match(
     provider,
-    /const userId = canView \? user\?\.id \?\? null : null/
+    /const userId = canView \?\s*\(?user\?\.id \?\? null\)?\s*: null/
   );
 
   assert.match(
@@ -251,7 +254,7 @@ test('Products statistics and the New navigation badge share one authorized, can
 
   assert.match(
     provider,
-    /statistics: userId \? snapshot\?\.statistics \?\? null : null/
+    /statistics: userId \?\s*\(?snapshot\?\.statistics \?\? null\)?\s*: null/
   );
 
   assert.match(
@@ -374,4 +377,88 @@ test('Products navigation refresh is isolated from request counters and releases
       Object.defineProperty(globalThis, 'window', previousWindow);
     else Reflect.deleteProperty(globalThis, 'window');
   }
+});
+
+//===================================================================
+
+test('Create Product page uses the protected shared draft editor and a real post-save destination', async () => {
+  const read = (path: string) =>
+    readFile(new URL(path, import.meta.url), 'utf8');
+
+  const [route, editor, list, api, guard, panels] = await Promise.all([
+    read('../../app/admin/products/new/page.tsx'),
+    read('../../components/products/AdminCreateProduct.tsx'),
+    read('../../components/products/AdminProductsList.tsx'),
+    read('../api/browser/admin-products.api.ts'),
+    read('../../../../../packages/hooks/src/dom/useUnsavedEditorNavigation.ts'),
+
+    read(
+      '../../../../../packages/ui/src/product-editor/ProductEditorPanels.tsx'
+    ),
+  ]);
+
+  assert.match(route, /permission=\{ADMIN_PERMISSIONS\.products\.view\}/);
+  assert.match(route, /permission=\{ADMIN_PERMISSIONS\.products\.create\}/);
+  assert.match(route, /query\.source !== undefined\) notFound\(\)/);
+
+  assert.match(
+    list,
+    /mayCreate \? \([\s\S]*?<LinkButton[\s\S]*?href=\{`\$\{ADMIN_ROUTES\.PRODUCTS\}\/new`\}/
+  );
+
+  assert.doesNotMatch(list, /Product creation is not available yet/);
+  assert.match(editor, /<ProductEditorPanels\s+variant="product"/);
+  assert.match(editor, /productEditorLayout\.editorCard/);
+
+  for (const tab of [
+    'product-data',
+    'characteristics',
+    'full-description',
+    'note-for-admin',
+    'documents',
+  ])
+    assert.match(editor, new RegExp(`value: '${tab}'`));
+
+  assert.match(editor, /validateAdminProductForm\(values, 'draft', context\)/);
+
+  assert.match(
+    editor,
+    /!canSave \|\| saveOperation\.current \|\| fileOperation\.current/
+  );
+
+  assert.match(
+    editor,
+    /createAdminProductDraft\(\{\s*form\s*\},\s*\{\s*signal: controller\.signal\s*,?\s*\}\)/
+  );
+
+  assert.match(
+    editor,
+    /router\.replace\(\s*buildAdminProductsPath\(\{[\s\S]*?productId: result\.id/
+  );
+
+  assert.match(editor, /setUnknownOutcome\(true\)/);
+  assert.match(editor, /!unknownOutcome/);
+  assert.match(editor, /useUnsavedEditorNavigation\(dirty, pathname\)/);
+  assert.match(editor, /Leave product editor\?/);
+  assert.match(editor, /allowNavigationRef\.current = true/);
+  assert.match(guard, /window\.addEventListener\('beforeunload'/);
+  assert.match(guard, /window\.addEventListener\('popstate'/);
+  assert.match(editor, /readFileAsDataUrl\(normalized, controller\.signal\)/);
+  assert.doesNotMatch(editor, /uploadManagedPhoto|\/api\/media/);
+
+  assert.match(
+    panels,
+    /if \(!isRequest\) return validateProductRequestImageFile\(file\)/
+  );
+
+  assert.match(editor, /uploadAdminProductDocument\(/);
+
+  assert.match(
+    editor,
+    /documents\.every\(\(file\) => Boolean\(file\.documentId\)\)/
+  );
+
+  assert.match(api, /adminApiRoutes\.products\.uploadDocument/);
+  assert.match(api, /!isValidObjectId\(documentId\)/);
+  assert.match(api, /size !== payload\.size/);
 });

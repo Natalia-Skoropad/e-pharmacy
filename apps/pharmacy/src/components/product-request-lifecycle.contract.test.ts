@@ -195,10 +195,7 @@ test('editor guards unsaved draft navigation and uses shared detail tabs', async
       'src/components/product-requests/NewProductRequestPageContent/NewProductRequestPageContent.tsx'
     ),
 
-    read(
-      'src/components/product-requests/NewProductRequestPageContent/useUnsavedProductRequestNavigation.ts'
-    ),
-
+    read('../../packages/hooks/src/dom/useUnsavedEditorNavigation.ts'),
     read('../../packages/ui/src/product-editor/ProductEditorPanels.tsx'),
   ]);
 
@@ -303,7 +300,7 @@ test('product request editor keeps all tabs in one card and field panels respons
 
   assert.match(
     editor,
-    /<section className=\{css\.editorCard\}[^>]*>[\s\S]*?<Tabs/
+    /<section className=\{productEditorLayout\.editorCard\}[^>]*>[\s\S]*?<Tabs/
   );
 
   assert.match(editor, /<ProductRequestEditorPanels/);

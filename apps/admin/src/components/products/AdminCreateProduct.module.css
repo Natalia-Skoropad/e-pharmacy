@@ -1,0 +1,17 @@
+.saveError {
+  margin: 0;
+  color: var(--color-error);
+  overflow-wrap: anywhere;
+}
+
+.uploadWarning {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  color: var(--color-error);
+}
+
+.uploadWarning p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

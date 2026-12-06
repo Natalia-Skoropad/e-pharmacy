@@ -204,3 +204,15 @@ test('owner product tabs and sales filters retain canonical breadcrumbs', () => 
     ]
   );
 });
+
+//===================================================================
+
+test('Product create breadcrumbs link to the registry without a detail ID', () => {
+  assert.deepEqual(
+    getAdminBreadcrumbsByPathname(`${ADMIN_ROUTES.PRODUCTS}/new`),
+    [
+      { label: 'Products', href: ADMIN_ROUTES.PRODUCTS },
+      { label: 'Create product' },
+    ]
+  );
+});

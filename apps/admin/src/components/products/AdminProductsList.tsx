@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { Boxes, Plus, FilePlus2, CheckCircle2, XCircle } from 'lucide-react';
 
 import { Button, FiltersButton } from '@e-pharmacy/ui/primitives';
-import { PaginationView } from '@e-pharmacy/ui/navigation';
+import { LinkButton, PaginationView } from '@e-pharmacy/ui/navigation';
 import { CountLabel } from '@e-pharmacy/ui/data-display';
 import { ProfileResourceState } from '@e-pharmacy/ui/profile';
 
@@ -62,7 +62,6 @@ import { AdminProductSearch } from './AdminProductSearch';
 import { AdminProductsTable } from './AdminProductsTable';
 
 import registry from '../product-requests/AdminProductRequestsList.module.css';
-import css from './AdminProductsList.module.css';
 
 //===============================================================
 
@@ -313,21 +312,12 @@ export function AdminProductsList() {
           actionsLayout="responsive"
           actions={
             mayCreate ? (
-              <div className={css.createAction}>
-                <Button
-                  disabled
-                  iconLeft={<Plus size={18} aria-hidden="true" />}
-                  aria-describedby="create-product-unavailable"
-                >
-                  Create product
-                </Button>
-                <span
-                  id="create-product-unavailable"
-                  className={css.createHint}
-                >
-                  Product creation is not available yet.
-                </span>
-              </div>
+              <LinkButton
+                href={`${ADMIN_ROUTES.PRODUCTS}/new`}
+                iconLeft={<Plus size={18} aria-hidden="true" />}
+              >
+                Create product
+              </LinkButton>
             ) : undefined
           }
         />

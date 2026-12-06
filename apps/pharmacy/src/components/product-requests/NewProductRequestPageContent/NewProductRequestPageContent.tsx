@@ -40,7 +40,11 @@ import { useToast } from '@e-pharmacy/ui/feedback';
 import { ConfirmationModal } from '@e-pharmacy/ui/overlays';
 import { PageHeader } from '@e-pharmacy/ui/layout';
 import { StatusBanner } from '@e-pharmacy/ui/statistics';
-import { PRODUCT_EDITOR_CUSTOM_CATEGORY_OPTION } from '@e-pharmacy/ui/product-editor';
+
+import {
+  PRODUCT_EDITOR_CUSTOM_CATEGORY_OPTION,
+  productEditorLayout,
+} from '@e-pharmacy/ui/product-editor';
 
 import { PRODUCT_REQUEST_ERROR_CODES } from '@e-pharmacy/config/product-requests';
 import { isApiError } from '@e-pharmacy/api-client/transport';
@@ -193,8 +197,8 @@ function toFormState(
 
 function renderSelectOption(label: string, icon: ReactNode) {
   return (
-    <span className={css.optionWithIcon}>
-      <span className={css.optionIcon}>{icon}</span>
+    <span className={productEditorLayout.optionWithIcon}>
+      <span className={productEditorLayout.optionIcon}>{icon}</span>
       <span>{label}</span>
     </span>
   );
@@ -1146,7 +1150,7 @@ function NewProductRequestPageContent({
 
   const saveAction = canEdit ? (
     <Button
-      className={css.saveAction}
+      className={productEditorLayout.saveAction}
       type="button"
       isLoading={savingStatus === 'new'}
       disabled={!canSaveDraft}
@@ -1158,7 +1162,7 @@ function NewProductRequestPageContent({
   ) : undefined;
 
   const headerActions = (
-    <div className={css.headerActions}>
+    <div className={productEditorLayout.headerActions}>
       {!requestId ? saveAction : null}
       {showStatusMenu ? (
         <div className={css.statusMenu} ref={statusMenuRef}>
@@ -1281,8 +1285,11 @@ function NewProductRequestPageContent({
 
   if (!requestId && isLoading) {
     return (
-      <main className={css.page} aria-label="Loading product request">
-        <section className={css.contentCard}>
+      <main
+        className={productEditorLayout.page}
+        aria-label="Loading product request"
+      >
+        <section className={productEditorLayout.contentCard}>
           <div className={css.loaderBox}>
             <LoadingSpinner label="Preparing product request..." />
           </div>
@@ -1293,8 +1300,11 @@ function NewProductRequestPageContent({
 
   if (!requestId && loadError) {
     return (
-      <main className={css.page} aria-labelledby="product-request-error-title">
-        <section className={css.contentCard}>
+      <main
+        className={productEditorLayout.page}
+        aria-labelledby="product-request-error-title"
+      >
+        <section className={productEditorLayout.contentCard}>
           <PageHeader
             title={loadError.title}
             titleId="product-request-error-title"
@@ -1312,18 +1322,21 @@ function NewProductRequestPageContent({
   }
 
   return (
-    <main className={css.page} aria-labelledby="product-request-page-title">
-      <section className={css.contentCard}>
+    <main
+      className={productEditorLayout.page}
+      aria-labelledby="product-request-page-title"
+    >
+      <section className={productEditorLayout.contentCard}>
         <PageHeader
           actionsLayout="responsive"
           title={
-            <span className={css.titleWithTooltip}>
+            <span className={productEditorLayout.titleWithTooltip}>
               {titlePrefix ? `${titlePrefix} ` : null}
-              <span className={css.titleEnding}>
+              <span className={productEditorLayout.titleEnding}>
                 {titleEnd}
                 {requestMode !== 'readonly' ? (
                   <InfoTooltip
-                    className={css.titleTooltip}
+                    className={productEditorLayout.titleTooltip}
                     label="How product requests are created and reviewed"
                     title={
                       requestId
@@ -1364,7 +1377,10 @@ function NewProductRequestPageContent({
         />
       </section>
 
-      <section className={css.editorCard} aria-label="Product request sections">
+      <section
+        className={productEditorLayout.editorCard}
+        aria-label="Product request sections"
+      >
         <Tabs
           idBase="product-request-editor"
           items={editorTabs}
@@ -1392,7 +1408,7 @@ function NewProductRequestPageContent({
           />
         ) : activeEditorTab !== 'comments' && activeEditorTab !== 'activity' ? (
           <form
-            className={css.form}
+            className={productEditorLayout.form}
             noValidate
             onSubmit={(event) => event.preventDefault()}
           >

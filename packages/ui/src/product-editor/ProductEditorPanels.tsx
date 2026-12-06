@@ -224,13 +224,13 @@ export function ProductEditorPanels({
                 allowRemove={allowPhotoRemoval}
                 maxFiles={PRODUCT_REQUEST_IMAGE_RULES.maxFiles}
                 accept={PRODUCT_REQUEST_IMAGE_ACCEPT}
-                hint="JPG, PNG or WebP up to 10 MB. Optimized versions are generated automatically."
+                hint={`JPG, PNG or WebP up to ${isRequest ? 10 : 2} MB. Optimized versions are generated automatically.`}
                 validateSelection={(files) => {
                   const file = files[0];
 
                   if (!file) return '';
-
                   if (!file.file) return validateProductRequestImageFile(file);
+                  if (!isRequest) return validateProductRequestImageFile(file);
 
                   if (file.size > 10 * 1024 * 1024)
                     return 'Photo must be no larger than 10 MB.';
