@@ -1,5 +1,6 @@
 import {
   Boxes,
+  PackageSearch,
   Building2,
   FilePenLine,
   FilePlus2,
@@ -38,8 +39,9 @@ function SectionIcon({ section }: Readonly<{ section: AdminAuditSection }>) {
     case 'pharmacies':
       return <Building2 {...props} />;
     case 'ownProducts':
-    case 'products':
       return <Boxes {...props} />;
+    case 'products':
+      return <PackageSearch {...props} />;
     case 'productRequests':
       return <FilePlus2 {...props} />;
     case 'clients':

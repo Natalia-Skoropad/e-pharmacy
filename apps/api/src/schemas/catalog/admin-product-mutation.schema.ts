@@ -27,6 +27,14 @@ export const adminProductCreateSchema = z
   })
 
   .superRefine((input, context) => {
+    if (input.form.customCategory || input.form.noteForAdmin)
+      context.addIssue({
+        code: 'custom',
+
+        message:
+          'Product requests contain notes and proposed categories; products use catalog categories.',
+      });
+
     if (
       Boolean(input.form.sourceRequestId) !==
         Boolean(input.expectedSourceRevision) ||

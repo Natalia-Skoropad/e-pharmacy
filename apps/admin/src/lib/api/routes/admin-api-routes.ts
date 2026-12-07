@@ -26,6 +26,21 @@ export const adminApiRoutes = {
 
     photo: (id: string, size: 'thumb' | 'medium' | 'large') =>
       `/api/admin/products/${encodeURIComponent(id)}/photo/${size}`,
+
+    comments: (id: string) =>
+      `/api/admin/products/${encodeURIComponent(id)}/comments`,
+
+    comment: (id: string, commentId: string) =>
+      `/api/admin/products/${encodeURIComponent(id)}/comments/${encodeURIComponent(commentId)}`,
+
+    activity: (id: string) =>
+      `/api/admin/products/${encodeURIComponent(id)}/activity`,
+
+    activityActors: (id: string) =>
+      `/api/admin/products/${encodeURIComponent(id)}/activity/actors`,
+
+    activityDetail: (id: string, auditLogId: string) =>
+      `/api/admin/products/${encodeURIComponent(id)}/activity/${encodeURIComponent(auditLogId)}`,
   },
 
   productRequests: {

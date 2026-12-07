@@ -64,6 +64,15 @@ import {
 } from '../../controllers/admin/admin-product-request-resources.controller';
 
 import {
+  listProductAdminComments,
+  createProductAdminComment,
+  deleteProductAdminComment,
+  listProductActivity,
+  listProductActivityActors,
+  getProductActivityDetails,
+} from '../../controllers/admin/admin-product-resources.controller';
+
+import {
   listPharmacyOwnerActivityByAdmin,
   listPharmacyActivityByAdmin,
   listPharmacyActivityActorsByAdmin,
@@ -1133,4 +1142,78 @@ adminRoutes.get(
   }),
 
   ctrlWrapper(getRequestActivityDetails)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/products/:productId/comments',
+  requireAdminProductOperation('canView'),
+  validate({ params: adminProductParamsSchema }),
+  ctrlWrapper(listProductAdminComments)
+);
+
+//=================================================================================
+
+adminRoutes.post(
+  '/products/:productId/comments',
+  requireAdminProductOperation('canEdit'),
+
+  validate({
+    params: adminProductParamsSchema,
+    body: createPharmacyAdminCommentSchema,
+  }),
+
+  ctrlWrapper(createProductAdminComment)
+);
+
+//=================================================================================
+
+adminRoutes.delete(
+  '/products/:productId/comments/:commentId',
+  requireAdminProductOperation('canEdit'),
+
+  validate({
+    params: adminProductParamsSchema.extend({
+      commentId: pharmacyAdminCommentParamsSchema.shape.commentId,
+    }),
+  }),
+
+  ctrlWrapper(deleteProductAdminComment)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/products/:productId/activity',
+  requireAdminProductOperation('canViewActivity'),
+
+  validate({
+    params: adminProductParamsSchema,
+    query: adminAuditListQuerySchema,
+  }),
+
+  ctrlWrapper(listProductActivity)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/products/:productId/activity/actors',
+  requireAdminProductOperation('canViewActivity'),
+  validate({ params: adminProductParamsSchema }),
+  ctrlWrapper(listProductActivityActors)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/products/:productId/activity/:auditLogId',
+  requireAdminProductOperation('canViewActivity'),
+
+  validate({
+    params: adminProductParamsSchema.extend(adminAuditLogParamsSchema.shape),
+  }),
+
+  ctrlWrapper(getProductActivityDetails)
 );

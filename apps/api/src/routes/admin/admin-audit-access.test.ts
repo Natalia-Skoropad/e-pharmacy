@@ -228,6 +228,12 @@ test('Admin Products standalone mutations require exact operation rights and pri
     ['delete', '/products/:productId', 'canDelete'],
     ['get', '/products/:productId/documents/:documentId', 'canView'],
     ['get', '/products/:productId/photo/:size', 'canView'],
+    ['get', '/products/:productId/comments', 'canView'],
+    ['post', '/products/:productId/comments', 'canEdit'],
+    ['delete', '/products/:productId/comments/:commentId', 'canEdit'],
+    ['get', '/products/:productId/activity', 'canViewActivity'],
+    ['get', '/products/:productId/activity/actors', 'canViewActivity'],
+    ['get', '/products/:productId/activity/:auditLogId', 'canViewActivity'],
   ]) {
     const start = source.indexOf(`adminRoutes.${method}(\n  '${route}',`);
 

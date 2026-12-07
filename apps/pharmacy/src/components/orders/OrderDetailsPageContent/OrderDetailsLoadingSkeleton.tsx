@@ -1,9 +1,12 @@
+'use client';
+
 import {
   Boxes,
   CreditCard,
   History,
   MessageSquareText,
   Truck,
+  ShoppingBag,
 } from 'lucide-react';
 
 import {
@@ -11,7 +14,8 @@ import {
   ProfileSectionHeader,
 } from '@e-pharmacy/ui/profile';
 
-import { LoadingSpinner } from '@e-pharmacy/ui/primitives';
+import { PageHeader } from '@e-pharmacy/ui/layout';
+import { Tabs } from '@e-pharmacy/ui/navigation';
 
 import css from './OrderDetailsPageContent.module.css';
 
@@ -21,9 +25,43 @@ export function CreateOrderLoading() {
   return (
     <main className={css.page} aria-label="Preparing order" aria-busy="true">
       <section className={css.contentCard}>
-        <div className={css.loaderBox}>
-          <LoadingSpinner label="Preparing order..." />
-        </div>
+        <PageHeader
+          title="Create order"
+          icon={<ShoppingBag size={23} aria-hidden="true" />}
+        />
+      </section>
+
+      <section className={css.contentCard}>
+        <Tabs
+          items={[
+            {
+              value: 'products',
+              label: 'Order products',
+              icon: <Boxes size={17} />,
+            },
+            {
+              value: 'delivery',
+              label: 'Delivery method',
+              icon: <Truck size={17} />,
+            },
+            {
+              value: 'payment',
+              label: 'Payment method',
+              icon: <CreditCard size={17} />,
+            },
+          ]}
+          activeValue="products"
+          ariaLabel="Order details tabs"
+          mobileVisibleCount={1}
+          tabletVisibleCount={3}
+          onChange={() => {}}
+        />
+
+        <ProfileResourceState
+          variant="loading"
+          title="Loading order editor"
+          description="Preparing order details…"
+        />
       </section>
     </main>
   );

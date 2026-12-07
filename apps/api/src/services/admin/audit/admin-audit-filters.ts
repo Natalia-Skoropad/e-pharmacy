@@ -154,6 +154,7 @@ export function buildProductRequestAuditScopeFilter(
 export type ExactAuditScope = Readonly<
   | { pharmacyId: string }
   | { productRequestId: string }
+  | { productId: string }
   | { orderId: string }
   | { ownerId: string }
 >;
@@ -161,6 +162,26 @@ export type ExactAuditScope = Readonly<
 //===============================================================
 
 export function buildExactAuditScopeFilter(scope: ExactAuditScope) {
+  if ('productId' in scope) {
+    if (!Types.ObjectId.isValid(scope.productId))
+      throw new TypeError('Invalid product audit scope.');
+
+    const id = scope.productId.toLowerCase();
+
+    return {
+      section: ADMIN_AUDIT_SECTIONS.PRODUCTS,
+
+      $or: [
+        { entityType: ADMIN_AUDIT_ENTITY_TYPES.PRODUCT, entityId: id },
+        {
+          entityType: ADMIN_AUDIT_ENTITY_TYPES.PRODUCT_COMMENT,
+          scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES.PRODUCT,
+          scopeEntityId: id,
+        },
+      ],
+    };
+  }
+
   if ('ownerId' in scope) {
     const filter: Record<string, unknown> = {
       scopeEntityType: 'pharmacyOwner',

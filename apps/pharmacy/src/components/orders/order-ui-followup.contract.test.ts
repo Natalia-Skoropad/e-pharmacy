@@ -146,7 +146,16 @@ test('new order uses active client badge, matching states and compact controls',
     'utf8'
   );
 
-  assert.match(loader, /className=\{css\.loaderBox\}/);
+  // The creation loader now uses the shared editor resource state rather
+  // than the former standalone spinner card.
+  const createLoader = loader
+    .split('export function CreateOrderLoading()')[1]!
+    .split('const LABELS')[0]!;
+
+  assert.match(createLoader, /<PageHeader\s+title="Create order"/);
+  assert.match(createLoader, /<Tabs\b/);
+  assert.match(createLoader, /<ProfileResourceState\s+variant="loading"/);
+  assert.doesNotMatch(createLoader, /css\.loaderBox|<LoadingSpinner/);
   assert.match(detailsSource, /<StatusBanner[\s\S]{0,180}tone="danger"/);
   assert.match(styles, /\.loaderBox\s*\{/);
   assert.match(styles, /\.methodHeader \.tabSaveButton/);

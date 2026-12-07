@@ -9,6 +9,7 @@ import { StockMovement } from '../../../models/inventory/stockMovement.model';
 import { Order } from '../../../models/orders/order.model';
 import { ProductReview } from '../../../models/reviews/productReview.model';
 import { Client } from '../../../models/clients/client.model';
+import { ProductAdminComment } from '../../../models/admin/comments/productAdminComment.model';
 import { PharmacyNote } from '../../../models/pharmacies/pharmacyNote.model';
 
 //===================================================================
@@ -28,6 +29,9 @@ export async function hasAdminProductDeleteDependencies(
     (await Order.exists({ 'items.productId': id }).session(session ?? null)) ||
     (await ProductReview.exists({ productId: id }).session(session ?? null)) ||
     (await Client.exists({ favoriteProductIds: id }).session(
+      session ?? null
+    )) ||
+    (await ProductAdminComment.exists({ productId: id }).session(
       session ?? null
     )) ||
     (await PharmacyNote.exists({

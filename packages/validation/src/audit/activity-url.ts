@@ -59,6 +59,7 @@ const actionSlugs = new Map(
 export type ActivityUrlContext = Readonly<{
   cabinet?: 'Admin' | 'Pharmacy';
   productRequestScoped?: boolean;
+  productScoped?: boolean;
   pharmacyScoped?: boolean;
   orderScoped?: boolean;
   commentScoped?: 'clients' | 'ownProducts';
@@ -144,6 +145,17 @@ const pharmacyActionSlugs: Partial<Record<AdminAuditAction, string>> = {
 
 //===================================================================
 
+export const PRODUCT_ACTIVITY_ACTIONS = [
+  'product.created',
+  'product.updated',
+  'product.deleted',
+  'product.status.changed',
+  'product.comment.created',
+  'product.comment.deleted',
+] as const satisfies readonly AdminAuditAction[];
+
+//===================================================================
+
 export const ORDER_ACTIVITY_ACTIONS = [
   'order.created',
   'order.updated',
@@ -187,13 +199,15 @@ function normalizeActivityFilters(
   state: ActivityUrlState,
   context: ActivityUrlContext
 ): ActivityUrlState {
-  const scopedSection = context.productRequestScoped
-    ? 'productRequests'
-    : context.pharmacyScoped
-      ? 'pharmacies'
-      : context.orderScoped
-        ? 'orders'
-        : context.commentScoped;
+  const scopedSection = context.productScoped
+    ? 'products'
+    : context.productRequestScoped
+      ? 'productRequests'
+      : context.pharmacyScoped
+        ? 'pharmacies'
+        : context.orderScoped
+          ? 'orders'
+          : context.commentScoped;
 
   const section =
     scopedSection && state.section !== scopedSection
@@ -265,9 +279,22 @@ function normalizeActivityFilters(
     };
   }
 
+  if (section === 'products' || context.productScoped) {
+    return {
+      ...normalized,
+      section: 'products',
+      changeType: '',
+
+      action:
+        PRODUCT_ACTIVITY_ACTIONS.find((action) => action === state.action) ??
+        '',
+    };
+  }
+
   if (section !== 'productRequests' && section !== 'pharmacies') {
     if (
       scopedSection ||
+      state.action.startsWith('product.') ||
       state.action.startsWith('productRequest.') ||
       state.action.startsWith('pharmacy.') ||
       state.action.startsWith('order.') ||
@@ -474,6 +501,7 @@ export function buildActivityUrl(
 
   if (
     state.section &&
+    !(context.productScoped && state.section === 'products') &&
     state.section !== 'productRequests' &&
     state.section !== 'pharmacies' &&
     state.section !== 'orders' &&

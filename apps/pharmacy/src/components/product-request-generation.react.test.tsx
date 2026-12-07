@@ -418,7 +418,7 @@ const adminEditorProps: ProductEditorPanelsProps = {
 
 //===================================================================
 
-test('global product editor uses Admin copy, note and validation without request wording', () => {
+test('global product editor omits request-only note and custom category while retaining validation', () => {
   const note = renderToStaticMarkup(
     <ProductEditorPanels
       {...adminEditorProps}
@@ -426,11 +426,13 @@ test('global product editor uses Admin copy, note and validation without request
     />
   );
 
-  assert.match(note, /id="product-note-for-admin"/);
-  assert.match(note, /name="noteForAdmin"/);
-  assert.match(note, /Internal note/);
-  assert.match(note, /Invalid internal note/);
-  assert.doesNotMatch(note, /Pharmacy note for Admin/);
+  assert.equal(note, '');
+
+  const data = renderToStaticMarkup(
+    <ProductEditorPanels {...adminEditorProps} />
+  );
+
+  assert.doesNotMatch(data, /id="product-custom-category"/);
 
   const characteristics = renderToStaticMarkup(
     <ProductEditorPanels

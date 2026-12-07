@@ -63,16 +63,11 @@ export function validateAdminProductForm(
   return {
     ...errors,
 
-    ...(pharmacyComment
-      ? {
-          noteForAdmin: pharmacyComment.replace(
-            'Pharmacy note',
-            'Note for Admin'
-          ),
-        }
+    ...(pharmacyComment || noteForAdmin.trim()
+      ? { noteForAdmin: 'Notes belong to product requests, not products.' }
       : {}),
 
-    ...(mode === 'activation' && values.categoryMode !== 'catalog'
+    ...(values.categoryMode !== 'catalog'
       ? { categoryMode: PRODUCT_REQUEST_VALIDATION_MESSAGES.required.category }
       : {}),
 
@@ -80,9 +75,7 @@ export function validateAdminProductForm(
       ? { categoryId: PRODUCT_REQUEST_VALIDATION_MESSAGES.required.category }
       : {}),
 
-    ...(mode === 'activation' &&
-    values.categoryMode === 'catalog' &&
-    values.customCategory.trim()
+    ...(values.customCategory.trim()
       ? { customCategory: 'Resolve the proposed category before activation.' }
       : {}),
 
@@ -134,7 +127,7 @@ export function normalizeAdminProductDraft(
     name: request.name,
     article: request.article || undefined,
     categoryId: request.categoryId,
-    customCategory: request.customCategory,
+    customCategory: undefined,
     brand: request.brand,
     series: request.series,
     manufacturer: request.manufacturer,
@@ -142,7 +135,7 @@ export function normalizeAdminProductDraft(
     activeIngredients: request.activeIngredients,
     activeIngredientCount: request.activeIngredientCount,
     description: request.fullDescription,
-    noteForAdmin: request.pharmacyComment,
+    noteForAdmin: undefined,
     productImage: request.productImage,
     additionalFiles: request.additionalFiles,
 

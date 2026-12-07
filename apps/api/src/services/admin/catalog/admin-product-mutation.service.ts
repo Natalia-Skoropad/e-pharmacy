@@ -196,7 +196,7 @@ async function formFields(
     activeIngredients: form.activeIngredients,
     activeIngredientCount: form.activeIngredientCount,
     description: form.description,
-    noteForAdmin: form.noteForAdmin,
+    noteForAdmin: previous?.noteForAdmin,
   };
 }
 
@@ -206,8 +206,21 @@ function validatedUpdateForm(
   form: AdminProductUpdateInput['form'],
   product: ProductEntity
 ): AdminProductDraftInput {
+  if (
+    form.customCategory ||
+    (form.noteForAdmin !== undefined &&
+      form.noteForAdmin !== product.noteForAdmin)
+  )
+    throw httpError(
+      HTTP_STATUS.BAD_REQUEST,
+      'Select a catalog category; notes belong to product requests.'
+    );
+
   if (product.status === 'new') {
-    const result = adminProductDraftSchema.safeParse(form);
+    const result = adminProductDraftSchema.safeParse({
+      ...form,
+      noteForAdmin: undefined,
+    });
 
     if (!result.success)
       throw httpError(HTTP_STATUS.BAD_REQUEST, 'Invalid product draft fields.');
@@ -279,11 +292,7 @@ function validatedUpdateForm(
       shape.description
     ),
 
-    noteForAdmin: validate(
-      form.noteForAdmin,
-      product.noteForAdmin,
-      shape.noteForAdmin
-    ),
+    noteForAdmin: undefined,
   };
 
   if (!result.article || !result.categoryId || result.customCategory)
@@ -358,6 +367,12 @@ export async function createAdminProduct(
 
   canCreateFromRequest = false
 ) {
+  if (form.customCategory || form.noteForAdmin)
+    throw httpError(
+      HTTP_STATUS.BAD_REQUEST,
+      'Select a catalog category; notes belong to product requests.'
+    );
+
   const id = new Types.ObjectId();
 
   if (form.sourceRequestId && !canCreateFromRequest)

@@ -18,6 +18,8 @@ import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 import { Order } from '../../models/orders/order.model';
 import { ProductOffer } from '../../models/inventory/productOffer.model';
 import { User } from '../../models/accounts/user.model';
+
+import { ProductAdminComment } from '../../models/admin/comments/productAdminComment.model';
 import { ProductRequestAdminComment } from '../../models/admin/comments/productRequestAdminComment.model';
 
 import {
@@ -61,6 +63,12 @@ import {
   uploadAdminProductDocument,
   downloadAdminProductDocument,
 } from '../admin/catalog/admin-product-documents';
+
+import {
+  createProductAdminCommentService,
+  deleteProductAdminCommentService,
+  listProductAdminCommentsService,
+} from '../admin/catalog/product-admin-comment.service';
 
 import {
   listAdminAuditLogsService,
@@ -1222,6 +1230,154 @@ test(
         }
       );
 
+      await context.test(
+        'Private Admin product comments are scoped, audited and block draft deletion',
+        async () => {
+          const actor = String(adminUserId);
+
+          const first = await createAdminProduct(
+            adminProductCreateSchema.parse({
+              form: { name: 'Comment audit draft' },
+            }).form,
+            actor
+          );
+
+          productIds.push(new Types.ObjectId(first.id));
+
+          const second = await createAdminProduct(
+            adminProductCreateSchema.parse({
+              form: { name: 'Independent draft' },
+            }).form,
+            actor
+          );
+
+          productIds.push(new Types.ObjectId(second.id));
+
+          const input = {
+            text: 'Private product audit comment',
+            clientRequestId: randomUUID(),
+          };
+
+          const comment = await createProductAdminCommentService(
+            first.id,
+            actor,
+            input,
+            randomUUID()
+          );
+
+          const replay = await createProductAdminCommentService(
+            first.id,
+            actor,
+            input,
+            randomUUID()
+          );
+
+          assert.equal(replay.id, comment.id);
+
+          assert.deepEqual(
+            await listProductAdminCommentsService(second.id),
+            []
+          );
+
+          assert.equal(
+            (await listProductAdminCommentsService(first.id)).length,
+            1
+          );
+
+          await assert.rejects(() =>
+            deleteProductAdminCommentService(
+              second.id,
+              comment.id,
+              actor,
+              randomUUID()
+            )
+          );
+
+          const logs = await listAdminAuditLogsService(
+            { page: 1, perPage: 20 },
+            { productId: first.id }
+          );
+
+          assert.equal(logs.total, 2);
+
+          const created = logs.items.find(
+            (row) => row.action === 'product.comment.created'
+          );
+
+          assert.ok(created);
+
+          const audit = await getAdminAuditLogService(created.id, {
+            productId: first.id,
+          });
+
+          assert.equal(audit.after.text, input.text);
+
+          await assert.rejects(() =>
+            getAdminAuditLogService(created.id, { productId: second.id })
+          );
+
+          const ownerLogs = await listOwnerAuditLogsService(String(ownerA), {
+            page: 1,
+            perPage: 20,
+          });
+
+          assert.ok(!JSON.stringify(ownerLogs).includes(input.text));
+
+          await assert.rejects(() =>
+            getOwnerAuditLogService(String(ownerA), created.id, {})
+          );
+
+          const saved = await Product.findById(first.id);
+
+          assert.ok(saved);
+
+          const revision = saved.updatedAt.toISOString();
+
+          await assert.rejects(
+            () => deleteAdminProduct(first.id, revision, actor),
+            (error: unknown) => (error as HttpError).status === 409
+          );
+
+          await deleteProductAdminCommentService(
+            first.id,
+            comment.id,
+            actor,
+            randomUUID()
+          );
+
+          assert.deepEqual(await listProductAdminCommentsService(first.id), []);
+
+          const after = await listAdminAuditLogsService(
+            { page: 1, perPage: 20 },
+            { productId: first.id }
+          );
+
+          const deleted = after.items.find(
+            (row) => row.action === 'product.comment.deleted'
+          );
+
+          assert.ok(deleted);
+
+          assert.equal(
+            (await getAdminAuditLogService(deleted.id, { productId: first.id }))
+              .before.text,
+            input.text
+          );
+
+          await deleteAdminProduct(first.id, revision, actor);
+
+          const savedSecond = await Product.findById(second.id);
+
+          assert.ok(savedSecond);
+
+          await deleteAdminProduct(
+            second.id,
+            savedSecond.updatedAt.toISOString(),
+            actor
+          );
+        }
+      );
+
       // Stage 15.7 replaces the old one-click approval with an independently
       // persisted draft and an atomic Product/Request activation.
       async function verifySourceWorkflow(custom: boolean) {
@@ -2115,6 +2271,7 @@ test(
                 status,
                 description: 'Старий опис',
                 brand: 'Legacy Brand',
+                noteForAdmin: 'Historical note',
                 price: 19,
                 rating: 4,
                 imageUrl: '/images/legacy.webp',
@@ -2131,7 +2288,6 @@ test(
                 categoryId: String(medicineCategoryId),
                 description: product.description,
                 brand: product.brand,
-                noteForAdmin: 'Edited note',
               };
 
               const revision = product.updatedAt.toISOString();
@@ -2193,7 +2349,7 @@ test(
               assert.equal(first.description, product.description);
               assert.equal(first.price, 19);
               assert.equal(first.rating, 4);
-              assert.equal(first.noteForAdmin, 'Edited note');
+              assert.equal(first.noteForAdmin, 'Historical note');
               assert.equal(first.imageUrl, `/api/media/${firstId}/large`);
               assert.ok(await readManagedPhoto(firstId, 'thumb'));
               assert.ok(await downloadAdminProductPhoto(id, 'large'));
@@ -2660,6 +2816,7 @@ test(
           entityId: { $in: requestIds },
         }),
 
+        ProductAdminComment.deleteMany({ productId: { $in: productIds } }),
         Product.deleteMany({ _id: { $in: productIds } }),
         Pharmacy.deleteMany({ _id: { $in: [pharmacyA, pharmacyB] } }),
         User.deleteMany({ _id: { $in: [ownerA, ownerB, adminUserId] } }),

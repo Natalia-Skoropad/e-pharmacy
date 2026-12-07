@@ -38,6 +38,19 @@ export const backendRoutes = {
 
       photo: (id: EntityId, size: 'thumb' | 'medium' | 'large') =>
         `/admin/products/${segment(id)}/photo/${segment(size)}`,
+
+      comments: (id: EntityId) => `/admin/products/${segment(id)}/comments`,
+
+      comment: (id: EntityId, commentId: EntityId) =>
+        `/admin/products/${segment(id)}/comments/${segment(commentId)}`,
+
+      activity: (id: EntityId) => `/admin/products/${segment(id)}/activity`,
+
+      activityActors: (id: EntityId) =>
+        `/admin/products/${segment(id)}/activity/actors`,
+
+      activityDetail: (id: EntityId, auditLogId: EntityId) =>
+        `/admin/products/${segment(id)}/activity/${segment(auditLogId)}`,
     },
 
     productRequests: {

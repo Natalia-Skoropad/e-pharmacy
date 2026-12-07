@@ -25,7 +25,7 @@ import {
   X,
 } from 'lucide-react';
 
-import { Button, LoadingSpinner } from '@e-pharmacy/ui/primitives';
+import { Button } from '@e-pharmacy/ui/primitives';
 import { CategoryIcon, type SelectOption } from '@e-pharmacy/ui/forms';
 import { InfoTooltip } from '@e-pharmacy/ui/overlays';
 import { Tabs, type TabItem } from '@e-pharmacy/ui/navigation';
@@ -39,6 +39,7 @@ import {
 import { useToast } from '@e-pharmacy/ui/feedback';
 import { ConfirmationModal } from '@e-pharmacy/ui/overlays';
 import { PageHeader } from '@e-pharmacy/ui/layout';
+import { ProfileResourceState } from '@e-pharmacy/ui/profile';
 import { StatusBanner } from '@e-pharmacy/ui/statistics';
 
 import {
@@ -1113,7 +1114,7 @@ function NewProductRequestPageContent({
     : (productImagePreview ?? savedImageSrc ?? null);
 
   const hasHeaderActions = Boolean(
-    request || (!requestId && canEdit && !isLoading && !loadError)
+    request || (!requestId && canEdit && !loadError)
   );
 
   const canModerate =
@@ -1175,7 +1176,7 @@ function NewProductRequestPageContent({
       className={productEditorLayout.saveAction}
       type="button"
       isLoading={savingStatus === 'new'}
-      disabled={!canSaveDraft}
+      disabled={isLoading || !canSaveDraft}
       iconLeft={<Save size={17} aria-hidden="true" />}
       onClick={handleSaveDraft}
     >
@@ -1332,21 +1333,6 @@ function NewProductRequestPageContent({
     </div>
   );
 
-  if (!requestId && isLoading) {
-    return (
-      <main
-        className={productEditorLayout.page}
-        aria-label="Loading product request"
-      >
-        <section className={productEditorLayout.contentCard}>
-          <div className={css.loaderBox}>
-            <LoadingSpinner label="Preparing product request..." />
-          </div>
-        </section>
-      </main>
-    );
-  }
-
   if (!requestId && loadError) {
     return (
       <main
@@ -1377,6 +1363,7 @@ function NewProductRequestPageContent({
     >
       <section className={productEditorLayout.contentCard}>
         <PageHeader
+          className={productEditorLayout.centeredHeader}
           actionsLayout="responsive"
           title={
             <span className={productEditorLayout.titleWithTooltip}>
@@ -1440,11 +1427,16 @@ function NewProductRequestPageContent({
           onChange={onEditorTabChange}
         />
 
-        {requestId &&
-        (loadError ||
+        {!requestId && isLoading ? (
+          <ProfileResourceState
+            variant="loading"
+            title="Loading product request editor"
+            description="Preparing product request details…"
+          />
+        ) : loadError ||
           (isLoading &&
             activeEditorTab !== 'comments' &&
-            activeEditorTab !== 'activity')) ? (
+            activeEditorTab !== 'activity') ? (
           <ProductRequestSectionState
             tab={activeEditorTab}
             error={loadError}

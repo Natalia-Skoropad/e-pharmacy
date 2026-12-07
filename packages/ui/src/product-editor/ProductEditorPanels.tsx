@@ -319,7 +319,13 @@ export function ProductEditorPanels({
             </div>
 
             <div className={css.fieldGroup}>
-              <div className={`${css.fieldsGrid} ${css.categoryFieldsGrid}`}>
+              <div
+                className={
+                  isRequest
+                    ? `${css.fieldsGrid} ${css.categoryFieldsGrid}`
+                    : css.fieldGroup
+                }
+              >
                 <SelectField
                   className={css.categoryField}
                   id={`${fieldPrefix}-category`}
@@ -333,6 +339,7 @@ export function ProductEditorPanels({
                   error={errors.categoryId ?? errors.categoryMode}
                   onChange={(categoryValue) => {
                     if (
+                      isRequest &&
                       categoryValue === PRODUCT_EDITOR_CUSTOM_CATEGORY_OPTION
                     ) {
                       updateValue('categoryMode', 'custom');
@@ -346,36 +353,40 @@ export function ProductEditorPanels({
                   }}
                 />
 
-                <NameInput
-                  className={css.categoryField}
-                  id={`${fieldPrefix}-custom-category`}
-                  name="customCategory"
-                  label="Other category"
-                  hint={
-                    isRequest
-                      ? 'Enter the name that will be used in the global catalog'
-                      : 'Proposed category. Select a catalog category before activation.'
-                  }
-                  placeholder="Enter category name"
-                  value={values.customCategory}
-                  error={errors.customCategory}
-                  isTouched={
-                    isRequest
-                      ? values.categoryMode === 'custom' &&
-                        Boolean(validationMode)
-                      : Boolean(validationMode)
-                  }
-                  required={values.categoryMode === 'custom'}
-                  maxLength={PRODUCT_REQUEST_LIMITS.customCategoryMax}
-                  disabled={fieldsDisabled || values.categoryMode !== 'custom'}
-                  autoComplete="off"
-                  onChange={(event) =>
-                    updateValue(
-                      'customCategory',
-                      normalizeProductRequestLatinInput(event.target.value)
-                    )
-                  }
-                />
+                {isRequest ? (
+                  <NameInput
+                    className={css.categoryField}
+                    id={`${fieldPrefix}-custom-category`}
+                    name="customCategory"
+                    label="Other category"
+                    hint={
+                      isRequest
+                        ? 'Enter the name that will be used in the global catalog'
+                        : 'Proposed category. Select a catalog category before activation.'
+                    }
+                    placeholder="Enter category name"
+                    value={values.customCategory}
+                    error={errors.customCategory}
+                    isTouched={
+                      isRequest
+                        ? values.categoryMode === 'custom' &&
+                          Boolean(validationMode)
+                        : Boolean(validationMode)
+                    }
+                    required={values.categoryMode === 'custom'}
+                    maxLength={PRODUCT_REQUEST_LIMITS.customCategoryMax}
+                    disabled={
+                      fieldsDisabled || values.categoryMode !== 'custom'
+                    }
+                    autoComplete="off"
+                    onChange={(event) =>
+                      updateValue(
+                        'customCategory',
+                        normalizeProductRequestLatinInput(event.target.value)
+                      )
+                    }
+                  />
+                ) : null}
               </div>
             </div>
           </div>
@@ -561,7 +572,7 @@ export function ProductEditorPanels({
         </ProductEditorSection>
       ) : null}
 
-      {activeEditorTab === 'note-for-admin' ? (
+      {isRequest && activeEditorTab === 'note-for-admin' ? (
         <ProductEditorSection titleId="admin-comment-title">
           <ProfileSectionHeader
             action={saveAction}

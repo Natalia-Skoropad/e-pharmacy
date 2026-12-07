@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  buildActivityUrl,
+  parseActivityUrl,
+  PRODUCT_ACTIVITY_ACTIONS,
+} from '@e-pharmacy/validation/audit';
+
+import {
   getPharmacyActivityActions,
   getProductRequestActivityActions,
 } from '@e-pharmacy/validation/audit';
@@ -394,4 +400,35 @@ test('order actions round-trip with the same canonical URLs and independent owne
       .actorType,
     ''
   );
+});
+
+//===================================================================
+
+test('Products exposes all six exact activity actions in global and scoped URLs', () => {
+  const root = '/admin/products/507f191e810c19729de860e1/activity';
+  const context = { cabinet: 'Admin', productScoped: true } as const;
+
+  assert.equal(PRODUCT_ACTIVITY_ACTIONS.length, 6);
+
+  for (const action of PRODUCT_ACTIVITY_ACTIONS) {
+    const state: ActivityUrlState = {
+      ...DEFAULT_ACTIVITY_URL_STATE,
+      section: 'products',
+      action,
+    };
+
+    assert.deepEqual(
+      parseAdminActivityUrl(buildAdminActivityUrl(state).split('/').slice(4)),
+      state
+    );
+
+    const path = buildActivityUrl(state, root, true, context);
+
+    assert.ok(path.startsWith(`${root}/change-type-product-`));
+
+    assert.deepEqual(
+      parseActivityUrl(path.split('/').slice(5), context),
+      state
+    );
+  }
 });

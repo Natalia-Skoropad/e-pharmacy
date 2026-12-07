@@ -18,7 +18,7 @@ import { NameInput, PhoneInput, EmailInput } from '@e-pharmacy/ui/forms';
 import { PageHeader } from '@e-pharmacy/ui/layout';
 import { Tabs } from '@e-pharmacy/ui/navigation';
 import { readFileAsDataUrl } from '@e-pharmacy/ui/media';
-import { Button, LoadingSpinner } from '@e-pharmacy/ui/primitives';
+import { Button } from '@e-pharmacy/ui/primitives';
 import { InfoTooltip, ConfirmationModal } from '@e-pharmacy/ui/overlays';
 import { ProfileResourceState } from '@e-pharmacy/ui/profile';
 
@@ -419,17 +419,6 @@ export function OwnedPharmacyEditor({
     )
   );
 
-  if (loading)
-    return (
-      <main className={css.page} aria-label="Loading pharmacy draft">
-        <section className={css.loadingCard}>
-          <div className={css.loaderBox}>
-            <LoadingSpinner label="Preparing pharmacy..." />
-          </div>
-        </section>
-      </main>
-    );
-
   if (loadError)
     return (
       <ProfileResourceState
@@ -517,7 +506,10 @@ export function OwnedPharmacyEditor({
               <Button
                 iconLeft={<Save size={17} />}
                 disabled={
-                  busy !== null || !canSaveDraft || (hasSavedDraft && !isDirty)
+                  loading ||
+                  busy !== null ||
+                  !canSaveDraft ||
+                  (hasSavedDraft && !isDirty)
                 }
                 isLoading={busy === 'save'}
                 onClick={() => void saveDraft()}
@@ -541,7 +533,7 @@ export function OwnedPharmacyEditor({
             onChange={setTab}
           />
 
-          {tabHasErrors(tab, errors) ? (
+          {!loading && tabHasErrors(tab, errors) ? (
             <p className={css.error} role="alert">
               Correct the highlighted fields in this section.
             </p>
@@ -554,22 +546,30 @@ export function OwnedPharmacyEditor({
             className={css.tabPanel}
             tabIndex={0}
           >
-            <OwnedPharmacyEditorTabContent
-              tab={tab}
-              values={values}
-              busy={busy}
-              errors={errors}
-              fieldError={fieldError}
-              fieldWarning={fieldWarning}
-              input={input}
-              change={change}
-              toast={toast}
-              setErrors={setErrors}
-              documents={documents}
-              setDocuments={setDocuments}
-              pharmacyId={pharmacyId}
-              upload={upload}
-            />
+            {loading ? (
+              <ProfileResourceState
+                variant="loading"
+                title="Loading pharmacy editor"
+                description="Preparing pharmacy details…"
+              />
+            ) : (
+              <OwnedPharmacyEditorTabContent
+                tab={tab}
+                values={values}
+                busy={busy}
+                errors={errors}
+                fieldError={fieldError}
+                fieldWarning={fieldWarning}
+                input={input}
+                change={change}
+                toast={toast}
+                setErrors={setErrors}
+                documents={documents}
+                setDocuments={setDocuments}
+                pharmacyId={pharmacyId}
+                upload={upload}
+              />
+            )}
           </section>
         </div>
       </section>

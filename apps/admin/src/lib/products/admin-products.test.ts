@@ -529,7 +529,6 @@ test('Create Product page uses the protected shared draft editor and a real post
     'product-data',
     'characteristics',
     'full-description',
-    'note-for-admin',
     'documents',
   ])
     assert.match(editor, new RegExp(`value: '${tab}'`));
@@ -585,14 +584,15 @@ test('Create Product page uses the protected shared draft editor and a real post
 
 //===============================================================
 
-test('Product detail URLs distinguish all six tabs from filters and creation', () => {
+test('Product detail URLs distinguish all seven tabs from filters and creation', () => {
   for (const tab of [
     'details',
     'product-data',
     'characteristics',
     'full-description',
-    'note-for-admin',
     'documents',
+    'comments',
+    'activity',
   ] as const) {
     const path = buildAdminProductDetailPath(productId, tab);
 
@@ -742,7 +742,7 @@ test('Saved product edits preserve untouched legacy strings and explicit file de
     missingActivationFields: [],
   });
 
-  const values = { ...productEditorValues(saved), noteForAdmin: 'New note' };
+  const values = { ...productEditorValues(saved), releaseForm: 'Tablets' };
 
   const errors = validateProductEdit(values, saved, {
     additionalFiles: saved.additionalFiles,
@@ -755,7 +755,9 @@ test('Saved product edits preserve untouched legacy strings and explicit file de
   assert.equal(form.name, saved.name);
   assert.equal(form.brand, saved.brand);
   assert.equal(form.description, saved.description);
-  assert.equal(form.noteForAdmin, 'New note');
+  assert.equal(form.noteForAdmin, undefined);
+  assert.equal(form.releaseForm, 'Tablets');
+  assert.equal(values.noteForAdmin, '');
   assert.equal(form.productImage, undefined);
   assert.equal(form.additionalFiles, undefined);
   assert.equal(form.sourceRequestId, undefined);
@@ -1023,11 +1025,16 @@ test('source product creation copies editable fields and selected source resourc
     name: 'Source product',
     article: 'SOURCE-1',
     pharmacyComment: 'Source note',
+    categoryMode: 'custom',
+    customCategory: 'New category',
   });
 
   assert.equal(values.name, 'Source product');
-  assert.equal(values.noteForAdmin, 'Source note');
+  assert.equal(values.noteForAdmin, '');
   assert.equal('pharmacyComment' in values, false);
+  assert.equal(values.categoryMode, 'catalog');
+  assert.equal(values.customCategory, '');
+  assert.equal(values.categoryId, '');
 
   const revision = '2026-12-06T12:00:00.000Z';
 
@@ -1071,4 +1078,26 @@ test('source product creation copies editable fields and selected source resourc
     categoryId,
   ])
     assert.equal(sourceDocumentIndex(id, 3), undefined);
+});
+
+//===================================================================
+
+test('saved products expose private Comments and Activity history without a request-only note tab', async () => {
+  const id = '507f191e810c19729de860e1';
+
+  assert.deepEqual(
+    resolveAdminProductDetailRoute([
+      id,
+      'activity',
+      'change-type-product-comment-created',
+    ]),
+    { id, tab: 'activity' }
+  );
+
+  assert.equal(resolveAdminProductDetailRoute([id, 'note-for-admin']), null);
+
+  assert.equal(
+    buildAdminProductDetailPath(id, 'comments'),
+    `/admin/products/${id}/comments`
+  );
 });

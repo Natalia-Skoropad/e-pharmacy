@@ -112,3 +112,13 @@
     width: fit-content;
   }
 }
+
+@media only screen and (min-width: 768px) {
+  .page .contentCard .centeredHeader {
+    align-items: center;
+  }
+
+  .centeredHeader > :last-child {
+    width: auto;
+  }
+}

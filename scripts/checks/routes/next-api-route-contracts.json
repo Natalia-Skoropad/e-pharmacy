@@ -1669,5 +1669,46 @@
     "methods": {
       "GET": "private"
     }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/products/[productId]/activity/[auditLogId]",
+    "backend": "/admin/products/:productId/activity/:auditLogId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/products/[productId]/activity/actors",
+    "backend": "/admin/products/:productId/activity/actors",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/products/[productId]/activity",
+    "backend": "/admin/products/:productId/activity",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/products/[productId]/comments/[commentId]",
+    "backend": "/admin/products/:productId/comments/:commentId",
+    "methods": {
+      "DELETE": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/products/[productId]/comments",
+    "backend": "/admin/products/:productId/comments",
+    "methods": {
+      "GET": "private",
+      "POST": "private"
+    }
   }
 ]

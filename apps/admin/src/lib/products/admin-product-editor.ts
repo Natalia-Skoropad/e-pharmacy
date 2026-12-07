@@ -27,15 +27,9 @@ export function productEditorValues(
   return {
     name: detail.name,
     article: detail.article ?? '',
-
-    categoryMode: detail.categoryId
-      ? 'catalog'
-      : detail.customCategory
-        ? 'custom'
-        : 'catalog',
-
+    categoryMode: 'catalog',
     categoryId: detail.categoryId ?? '',
-    customCategory: detail.customCategory ?? '',
+    customCategory: '',
     brand: detail.brand ?? '',
     series: detail.series ?? '',
     manufacturer: detail.manufacturer ?? '',
@@ -43,7 +37,7 @@ export function productEditorValues(
     activeIngredients: detail.activeIngredients ?? '',
     activeIngredientCount: detail.activeIngredientCount ?? '',
     fullDescription: detail.description ?? '',
-    noteForAdmin: detail.noteForAdmin ?? '',
+    noteForAdmin: '',
   };
 }
 
@@ -120,6 +114,7 @@ export function productUpdateForm(
 
   const form = {
     ...normalized,
+    noteForAdmin: undefined,
 
     additionalFiles:
       files.additionalFiles === undefined
@@ -171,10 +166,7 @@ export function productUpdateForm(
         ? (detail.description ?? undefined)
         : form.description,
 
-    noteForAdmin:
-      values.noteForAdmin === original.noteForAdmin
-        ? (detail.noteForAdmin ?? undefined)
-        : form.noteForAdmin,
+    noteForAdmin: undefined,
   };
 }
 
@@ -184,9 +176,21 @@ export function productUpdateForm(
 export function productSourceValues(
   values: import('@e-pharmacy/validation/product-requests').ProductRequestFormValues
 ): AdminProductFormValues {
-  const { pharmacyComment, ...fields } = values;
-
-  return { ...fields, noteForAdmin: pharmacyComment };
+  return {
+    name: values.name,
+    article: values.article,
+    categoryMode: 'catalog',
+    categoryId: values.categoryMode === 'catalog' ? values.categoryId : '',
+    customCategory: '',
+    brand: values.brand,
+    series: values.series,
+    manufacturer: values.manufacturer,
+    releaseForm: values.releaseForm,
+    activeIngredients: values.activeIngredients,
+    activeIngredientCount: values.activeIngredientCount,
+    fullDescription: values.fullDescription,
+    noteForAdmin: '',
+  };
 }
 
 //===================================================================

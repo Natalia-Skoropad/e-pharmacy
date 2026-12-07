@@ -794,9 +794,19 @@ test('Admin product drafts require only a valid name and omit empty catalog fiel
   assert.equal('status' in payload, false);
 });
 
+//===================================================================
+
 test('Admin activation shares moderation requirements and disallows an unresolved custom category', () => {
   const { pharmacyComment, ...request } = createSubmissionValues();
-  const form = { ...request, noteForAdmin: pharmacyComment };
+  const form = { ...request, noteForAdmin: '' };
+
+  assert.equal(
+    isAdminProductDraftValid({
+      ...form,
+      noteForAdmin: pharmacyComment || 'Request note',
+    }),
+    false
+  );
 
   assert.equal(
     isAdminProductActivationValid(form, validModerationContext),
@@ -829,7 +839,7 @@ test('Admin activation shares moderation requirements and disallows an unresolve
     customCategory: 'Other category',
   };
 
-  assert.equal(isAdminProductDraftValid(custom), true);
+  assert.equal(isAdminProductDraftValid(custom), false);
 
   assert.equal(
     isAdminProductActivationValid(custom, validModerationContext),
@@ -862,7 +872,8 @@ test('Admin activation shares moderation requirements and disallows an unresolve
 
   assert.equal(payload.article, 'MED-001');
   assert.equal(payload.description, text);
-  assert.equal(payload.noteForAdmin, 'Internal note');
+  assert.equal(payload.noteForAdmin, undefined);
+  assert.equal(payload.customCategory, undefined);
 
   assert.equal(
     isAdminProductDraftValid({ ...form, fullDescription: `${text}A` }),

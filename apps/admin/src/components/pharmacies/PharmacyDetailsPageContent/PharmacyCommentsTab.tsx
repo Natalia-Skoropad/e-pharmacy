@@ -72,7 +72,7 @@ type PharmacyCommentsTabProps = Readonly<{
   pharmacyId: string;
   canManage: boolean;
   onCountChange?: (count: number) => void;
-  resource?: 'pharmacy' | 'product request';
+  resource?: 'pharmacy' | 'product request' | 'product';
   api?: ResourceCommentsApi;
 }>;
 

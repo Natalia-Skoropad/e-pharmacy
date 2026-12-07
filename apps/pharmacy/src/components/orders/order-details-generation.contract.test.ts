@@ -212,7 +212,16 @@ test('explicit order creation uses the same preparing card during route and memb
   for (const source of [details, route, scope])
     assert.match(source, /<CreateOrderLoading \/>/);
 
-  assert.match(skeleton, /<LoadingSpinner label="Preparing order\.\.\."/);
+  // The route loading boundary is rendered on the server. Tabs receives a
+  // local onChange callback, so its containing module must be a client entry.
+  assert.match(skeleton, /^\s*['"]use client['"];?/);
+
+  assert.match(
+    skeleton,
+    /<PageHeader\s+title="Create order"[\s\S]*?<Tabs[\s\S]*?<ProfileResourceState\s+variant="loading"\s+title="Loading order editor"/
+  );
+
+  assert.doesNotMatch(skeleton, /<LoadingSpinner/);
 
   assert.match(
     scope,

@@ -627,5 +627,36 @@
     "methods": {
       "GET": "private"
     }
+  },
+  {
+    "backend": "/admin/products/:productId/activity/:auditLogId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/products/:productId/activity/actors",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/products/:productId/activity",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/products/:productId/comments/:commentId",
+    "methods": {
+      "DELETE": "private"
+    }
+  },
+  {
+    "backend": "/admin/products/:productId/comments",
+    "methods": {
+      "GET": "private",
+      "POST": "private"
+    }
   }
 ]

@@ -699,7 +699,12 @@ test('existing request tabs keep their shell while loading, and Comments uses it
       read('src/components/comments/EntityComments/EntityComments.tsx'),
     ]);
 
-  assert.match(editor, /if \(!requestId && isLoading\)/);
+  assert.match(
+    editor,
+    /<Tabs[\s\S]*?\{!requestId\s*&&\s*isLoading\s*\?\s*\([\s\S]*?<ProfileResourceState\s+variant="loading"/
+  );
+
+  assert.doesNotMatch(editor, /if\s*\(!requestId\s*&&\s*isLoading\)/);
 
   assert.match(
     editor,

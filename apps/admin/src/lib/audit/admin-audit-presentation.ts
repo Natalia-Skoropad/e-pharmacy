@@ -142,6 +142,7 @@ export function getAdminAuditPageLocation(
   // A deleted entity retains its historical name, not a dead detail link.
   // Deleting a comment or document does not delete its parent page.
   if (
+    (item.entityType === 'product' && item.action === 'product.deleted') ||
     (item.entityType === 'productRequest' &&
       item.action === 'productRequest.deleted') ||
     (item.entityType === 'pharmacy' && item.action === 'pharmacy.deleted')
@@ -208,6 +209,26 @@ export function getAdminAuditPageLocation(
             : 'Pharmacy owner',
 
         href: `${ADMIN_ROUTES.PHARMACY_OWNERS}/${encodeURIComponent(ownerId)}`,
+      };
+  }
+
+  if (section === 'products') {
+    const productId =
+      item.entityType === 'product'
+        ? id
+        : item.scopeEntityType === 'product'
+          ? item.scopeEntityId
+          : null;
+
+    if (productId)
+      return {
+        section,
+        entityId: productId,
+
+        label:
+          item.entityType === 'product' ? item.entityLabelSnapshot : 'Product',
+
+        href: `${ADMIN_ROUTES.PRODUCTS}/${encodeURIComponent(productId)}`,
       };
   }
 

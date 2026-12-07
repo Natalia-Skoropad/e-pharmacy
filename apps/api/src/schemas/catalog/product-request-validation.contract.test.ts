@@ -834,6 +834,18 @@ test('standalone Product writes validate revision and reject client-owned status
 
   assert.equal(adminProductCreateSchema.safeParse({ form }).success, true);
 
+  for (const requestOnlyFields of [
+    { customCategory: 'Proposed category' },
+    { noteForAdmin: 'Request-only note' },
+  ]) {
+    assert.equal(
+      adminProductCreateSchema.safeParse({
+        form: { ...form, ...requestOnlyFields },
+      }).success,
+      false
+    );
+  }
+
   assert.equal(
     adminProductCreateSchema.safeParse({ form: { ...form, status: 'active' } })
       .success,

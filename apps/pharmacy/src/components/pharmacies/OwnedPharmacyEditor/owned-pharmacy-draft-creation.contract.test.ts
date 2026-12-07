@@ -46,7 +46,7 @@ test('creation requires a valid named pharmacy before draft saving', () => {
 
   assert.match(
     editor,
-    /disabled=\{\s*busy !== null\s*\|\|\s*!canSaveDraft\s*\|\|\s*\(hasSavedDraft && !isDirty\)\s*\}/
+    /disabled=\{\s*loading\s*\|\|\s*busy\s*!==\s*null\s*\|\|\s*!canSaveDraft\s*\|\|\s*\(\s*hasSavedDraft\s*&&\s*!isDirty\s*\)\s*\}/
   );
 
   assert.match(

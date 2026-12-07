@@ -177,3 +177,33 @@ test('deleted requests and pharmacies have no page href', () => {
     });
   }
 });
+
+//===================================================================
+
+test('Product comment history opens its parent product and deleted products have no page link', () => {
+  const productId = '507f191e810c19729de860e4';
+
+  const audit = {
+    ...baseAudit,
+    section: 'products' as const,
+    action: 'product.comment.deleted' as const,
+    entityType: 'productAdminComment' as const,
+    scopeEntityType: 'product' as const,
+    scopeEntityId: productId,
+  };
+
+  assert.equal(
+    getAdminAuditPageLocation(audit)?.href,
+    `/admin/products/${productId}`
+  );
+
+  assert.equal(
+    getAdminAuditPageLocation({
+      ...audit,
+      action: 'product.deleted',
+      entityType: 'product',
+      entityId: productId,
+    })?.href,
+    undefined
+  );
+});

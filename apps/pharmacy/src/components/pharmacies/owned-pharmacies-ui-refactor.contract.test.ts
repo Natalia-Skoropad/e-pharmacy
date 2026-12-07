@@ -62,13 +62,14 @@ test('owner sidebar counts are scoped, error-safe, refreshable and limited to th
 //===================================================================
 
 test('editor has in-card loader and tablet header actions without changing mobile behavior', () => {
-  assert.match(editor, /<LoadingSpinner label="Preparing pharmacy\.\.\."/);
-  assert.doesNotMatch(editor, /<PageLoader/);
-
   assert.match(
     editor,
-    /<section className=\{css\.loadingCard\}>\s*<div className=\{css\.loaderBox\}>/
+    /<ProfileResourceState\s+variant="loading"\s+title="Loading pharmacy editor"/
   );
+
+  assert.doesNotMatch(editor, /<LoadingSpinner/);
+  assert.doesNotMatch(editor, /<PageLoader/);
+  assert.match(editor, /<PageHeader[\s\S]*?<Tabs[\s\S]*?\{loading\s*\?\s*\(/);
 
   assert.match(
     editorStyles,

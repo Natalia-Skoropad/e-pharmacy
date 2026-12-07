@@ -1,5 +1,10 @@
 import { notFound, redirect } from 'next/navigation';
 
+import {
+  parseActivityUrl,
+  buildActivityUrl,
+} from '@e-pharmacy/validation/audit';
+
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
 import { ADMIN_ROUTES } from '@/lib/routes';
 
@@ -25,7 +30,21 @@ export default async function FilteredAdminProductsPage({
   const detail = resolveAdminProductDetailRoute(segments);
 
   if (detail) {
-    const canonical = buildAdminProductDetailPath(detail.id, detail.tab);
+    const base = buildAdminProductDetailPath(detail.id, detail.tab);
+
+    const canonical =
+      detail.tab === 'activity' && segments.length > 2
+        ? buildActivityUrl(
+            parseActivityUrl(segments.slice(2), {
+              cabinet: 'Admin',
+              productScoped: true,
+            }),
+
+            base,
+            true,
+            { cabinet: 'Admin', productScoped: true }
+          )
+        : base;
 
     if (canonical !== `${ADMIN_ROUTES.PRODUCTS}/${segments.join('/')}`)
       redirect(canonical);

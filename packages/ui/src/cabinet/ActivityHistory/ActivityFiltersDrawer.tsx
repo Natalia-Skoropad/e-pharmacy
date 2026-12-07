@@ -4,7 +4,7 @@ import {
   BriefcaseBusiness,
   FileText,
   MapPinned,
-  Package,
+  PackageSearch,
   FilePlus2,
   ShoppingBag,
   Tags,
@@ -33,6 +33,7 @@ import {
   getOwnerActivityActions,
   getPharmacyActivityActions,
   ORDER_ACTIVITY_ACTIONS,
+  PRODUCT_ACTIVITY_ACTIONS,
 } from '@e-pharmacy/validation/audit';
 
 import { DateFilter, SelectField, type SelectOption } from '../../forms';
@@ -77,6 +78,7 @@ function getActionSection(action: AdminAuditAction): AdminAuditSection {
   if (action.startsWith('productCategory.')) return 'categories';
   if (action.startsWith('position.')) return 'positions';
   if (action.startsWith('client.comment.')) return 'clients';
+  if (action.startsWith('product.')) return 'products';
   if (action.startsWith('productRequest.')) return 'productRequests';
 
   return 'employees';
@@ -95,7 +97,7 @@ function sectionIcon(section: AdminAuditSection) {
     case 'ownProducts':
       return <Boxes size={size} />;
     case 'products':
-      return <Package size={size} />;
+      return <PackageSearch size={size} />;
     case 'productRequests':
       return <FilePlus2 size={size} />;
     case 'orders':
@@ -197,6 +199,7 @@ type ActivityFiltersDrawerProps = Readonly<{
   sectionLabel?: (section: AdminAuditSection) => string;
   pharmacyScoped?: boolean;
   productRequestScoped?: boolean;
+  productScoped?: boolean;
   cabinetLabel: 'Admin' | 'Pharmacy';
   onChange: (filters: ActivityHistoryFilters) => void;
   onClose: () => void;
@@ -215,6 +218,7 @@ export function ActivityFiltersDrawer({
   sectionLabel = getAdminAuditSectionLabel,
   pharmacyScoped = false,
   productRequestScoped = false,
+  productScoped = false,
   cabinetLabel,
   onChange,
   onClose,
@@ -226,12 +230,16 @@ export function ActivityFiltersDrawer({
   });
 
   const sectionOptions =
-    productRequestScoped || pharmacyScoped
+    productScoped || productRequestScoped || pharmacyScoped
       ? SECTION_OPTIONS.filter(
           (option) =>
             !option.value ||
             option.value ===
-              (productRequestScoped ? 'productRequests' : 'pharmacies')
+              (productScoped
+                ? 'products'
+                : productRequestScoped
+                  ? 'productRequests'
+                  : 'pharmacies')
         )
       : availableSections
         ? [
@@ -267,49 +275,63 @@ export function ActivityFiltersDrawer({
             ),
           })),
         ]
-      : filters.section === 'productRequests'
+      : filters.section === 'products' || productScoped
         ? [
             { value: '', label: 'All actions' },
-            ...requestActions.map((action) => ({
+
+            ...PRODUCT_ACTIVITY_ACTIONS.map((action) => ({
               value: action,
               label: getAdminAuditActionLabel(action),
-              content: withIcon(
-                'productRequests',
-                getAdminAuditActionLabel(action)
-              ),
+              content: withIcon('products', getAdminAuditActionLabel(action)),
             })),
           ]
-        : filters.section === 'pharmacies'
+        : filters.section === 'productRequests'
           ? [
               { value: '', label: 'All actions' },
-              ...pharmacyActions.map((action) => ({
+
+              ...requestActions.map((action) => ({
                 value: action,
                 label: getAdminAuditActionLabel(action),
+
                 content: withIcon(
-                  'pharmacies',
+                  'productRequests',
                   getAdminAuditActionLabel(action)
                 ),
               })),
             ]
-          : filters.section === 'orders'
-            ? ACTION_OPTIONS.filter(
-                (option) =>
-                  !option.value ||
-                  ORDER_ACTIVITY_ACTIONS.some(
-                    (action) => action === option.value
-                  )
-              )
-            : ACTION_OPTIONS.filter(
-                (option) =>
-                  !option.value ||
-                  (filters.section &&
-                    getActionSection(option.value) === filters.section &&
-                    !option.value.startsWith('pharmacyEmployee.') &&
-                    !option.value.startsWith('client.comment.') &&
-                    !option.value.startsWith('ownProduct.comment.') &&
-                    (!availableActions ||
-                      availableActions.includes(option.value)))
-              );
+          : filters.section === 'pharmacies'
+            ? [
+                { value: '', label: 'All actions' },
+
+                ...pharmacyActions.map((action) => ({
+                  value: action,
+                  label: getAdminAuditActionLabel(action),
+
+                  content: withIcon(
+                    'pharmacies',
+                    getAdminAuditActionLabel(action)
+                  ),
+                })),
+              ]
+            : filters.section === 'orders'
+              ? ACTION_OPTIONS.filter(
+                  (option) =>
+                    !option.value ||
+                    ORDER_ACTIVITY_ACTIONS.some(
+                      (action) => action === option.value
+                    )
+                )
+              : ACTION_OPTIONS.filter(
+                  (option) =>
+                    !option.value ||
+                    (filters.section &&
+                      getActionSection(option.value) === filters.section &&
+                      !option.value.startsWith('pharmacyEmployee.') &&
+                      !option.value.startsWith('client.comment.') &&
+                      !option.value.startsWith('ownProduct.comment.') &&
+                      (!availableActions ||
+                        availableActions.includes(option.value)))
+                );
 
   return (
     <FilterDrawer
@@ -366,6 +388,7 @@ export function ActivityFiltersDrawer({
         <SelectField
           id="admin-audit-section-filter"
           label="Section name"
+          disabled={productScoped}
           value={filters.section}
           options={sectionOptions}
           isActive={Boolean(filters.section)}

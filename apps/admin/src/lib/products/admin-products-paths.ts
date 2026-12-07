@@ -245,8 +245,9 @@ export const PRODUCT_DETAIL_TAB_LABELS = {
   'product-data': 'Product data',
   characteristics: 'Characteristics',
   'full-description': 'About product',
-  'note-for-admin': 'Note for Admin',
   documents: 'Documents',
+  comments: 'Comments',
+  activity: 'Activity history',
 } as const;
 
 //===============================================================
@@ -261,7 +262,7 @@ export function resolveAdminProductDetailRoute(segments: readonly string[]) {
   if (
     !id ||
     !isValidObjectId(id) ||
-    segments.length > 2 ||
+    (rawTab !== 'activity' && segments.length > 2) ||
     !Object.prototype.hasOwnProperty.call(PRODUCT_DETAIL_TAB_LABELS, rawTab)
   )
     return null;

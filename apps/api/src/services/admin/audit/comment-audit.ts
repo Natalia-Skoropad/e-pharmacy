@@ -24,6 +24,7 @@ const COMMENT_TARGETS: Readonly<Record<string, string>> = {
   'pharmacy.comment': 'pharmacyId',
   'pharmacy.pharmacyComment': 'pharmacyId',
   'pharmacyOwner.comment': 'ownerUserId',
+  'product.comment': 'productId',
   'productRequest.comment': 'productRequestId',
   'productRequest.pharmacyComment': 'productRequestId',
   'client.comment': 'clientId',
@@ -104,13 +105,14 @@ export function projectCommentAudit(
             : null);
 
   const privateText =
-    audience === 'admin' &&
-    (log.action.startsWith('order.comment.') ||
-      log.action.startsWith('client.comment.') ||
-      log.action.startsWith('ownProduct.comment.') ||
-      log.action.startsWith('pharmacyEmployee.comment.') ||
-      log.action.startsWith('pharmacy.pharmacyComment.') ||
-      log.action.startsWith('productRequest.pharmacyComment.'));
+    (audience === 'owner' && log.action.startsWith('product.comment.')) ||
+    (audience === 'admin' &&
+      (log.action.startsWith('order.comment.') ||
+        log.action.startsWith('client.comment.') ||
+        log.action.startsWith('ownProduct.comment.') ||
+        log.action.startsWith('pharmacyEmployee.comment.') ||
+        log.action.startsWith('pharmacy.pharmacyComment.') ||
+        log.action.startsWith('productRequest.pharmacyComment.')));
 
   const authorName =
     stringValue(stored.authorName) ??

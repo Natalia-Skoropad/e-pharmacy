@@ -85,7 +85,6 @@ function validateActivation(product: ProductEntity) {
     activeIngredients: product.activeIngredients,
     activeIngredientCount: product.activeIngredientCount,
     description: product.description,
-    noteForAdmin: product.noteForAdmin,
 
     productImage: product.productImage
       ? {

@@ -6,15 +6,14 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   CheckCircle2,
   ClipboardList,
-  FilePlus2,
   FileText,
   Files,
   LogOut,
   Package,
   PackageSearch,
+  History,
+  MessageSquareText,
   Save,
-  Settings,
-  StickyNote,
   Trash2,
   X,
 } from 'lucide-react';
@@ -22,9 +21,7 @@ import {
 import { useAuth } from '@e-pharmacy/auth/react';
 import { useUnsavedEditorNavigation } from '@e-pharmacy/hooks/dom';
 import { isApiError } from '@e-pharmacy/api-client/transport';
-
 import { PRODUCT_REQUEST_ERROR_CODES } from '@e-pharmacy/config/product-requests';
-import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
 
 import type { AdminProductDetail } from '@e-pharmacy/types/products';
 import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data';
@@ -44,11 +41,9 @@ import { ConfirmationModal, InfoTooltip } from '@e-pharmacy/ui/overlays';
 import { ProfileResourceState } from '@e-pharmacy/ui/profile';
 import { useToast } from '@e-pharmacy/ui/feedback';
 import { readFileAsDataUrl } from '@e-pharmacy/ui/media';
-import { StatusBadge } from '@e-pharmacy/ui/statistics';
 
 import {
   ProductEditorPanels,
-  PRODUCT_EDITOR_CUSTOM_CATEGORY_OPTION,
   productEditorLayout,
   type ProductEditorTab,
 } from '@e-pharmacy/ui/product-editor';
@@ -60,6 +55,8 @@ import {
   type AdminProductFormValues,
 } from '@e-pharmacy/validation/products';
 
+import { parseActivityUrl } from '@e-pharmacy/validation/audit';
+
 import {
   toProductRequestFileMetadata,
   validateProductRequestAdditionalFiles,
@@ -69,6 +66,7 @@ import {
 import {
   createAdminProductDraft,
   getAdminProductCategories,
+  getAdminProductDetail,
   getAdminProductSource,
   uploadAdminProductDocument,
   updateAdminProduct,
@@ -77,10 +75,10 @@ import {
 } from '@/lib/api/browser/admin-products.api';
 
 import { getAdminProductRequestDetail } from '@/lib/api/browser/admin-product-requests.api';
+import { productCommentsApi } from '@/lib/api/browser/admin-product-resources.api';
+
 import { getProductRequestImageSrc } from '@/lib/product-requests/product-request-images';
 import { requestTabPath } from '@/lib/product-requests/admin-product-request-detail';
-
-import { getAdminProductDetailImage } from '@/lib/products/admin-product-image';
 
 import {
   buildAdminProductDetailPath,
@@ -103,9 +101,14 @@ import {
   type ProductStatusAction,
 } from '@/lib/products/admin-product-status';
 
+import { getAdminProductDetailImage } from '@/lib/products/admin-product-image';
+
 import { adminApiRoutes } from '@/lib/api/routes/admin-api-routes';
 import { dispatchAdminBreadcrumbLabel } from '@/lib/layout/breadcrumb-label-event';
 import { ADMIN_ROUTES } from '@/lib/routes';
+
+import { ActivityHistory } from '@/components/activity/ActivityHistory';
+import { PharmacyCommentsTab } from '@/components/pharmacies/PharmacyDetailsPageContent/PharmacyCommentsTab';
 
 import { AdminProductOverview } from './AdminProductOverview';
 import { AdminProductStatusActions } from './AdminProductStatusActions';
@@ -114,7 +117,7 @@ import css from './AdminCreateProduct.module.css';
 
 //===================================================================
 
-const tabs: TabItem<ProductEditorTab>[] = [
+const tabs: TabItem<Exclude<ProductEditorTab, 'note-for-admin'>>[] = [
   {
     value: 'product-data',
     label: 'Product data',
@@ -129,11 +132,6 @@ const tabs: TabItem<ProductEditorTab>[] = [
     value: 'full-description',
     label: 'About product',
     icon: <FileText size={17} aria-hidden="true" />,
-  },
-  {
-    value: 'note-for-admin',
-    label: 'Note for Admin',
-    icon: <StickyNote size={17} aria-hidden="true" />,
   },
   {
     value: 'documents',
@@ -207,7 +205,7 @@ function ProductSourceResource({ requestId }: Readonly<{ requestId: string }>) {
       <section className={productEditorLayout.contentCard}>
         <PageHeader
           title="Create product from request"
-          icon={<FilePlus2 size={23} aria-hidden="true" />}
+          icon={<PackageSearch size={23} aria-hidden="true" />}
         />
         {!current ? (
           <ProfileResourceState
@@ -259,6 +257,7 @@ export function AdminProductEditor({
   initialTab = 'product-data',
   canEdit = true,
   canDelete = false,
+  mayViewActivity = false,
   onReload,
   reloadState,
 }: Readonly<{
@@ -267,14 +266,61 @@ export function AdminProductEditor({
   initialTab?: ProductDetailTab;
   canEdit?: boolean;
   canDelete?: boolean;
+  mayViewActivity?: boolean;
   onReload?: () => void;
   reloadState?: 'loading' | 'error';
 }> = {}) {
   const router = useRouter();
   const pathname = usePathname();
   const toast = useToast();
-  const [createTab, setCreateTab] = useState<ProductEditorTab>('product-data');
+  const [commentsTotal, setCommentsTotal] = useState<number | null>(null);
+
+  const [commentDependencyCheck, setCommentDependencyCheck] = useState<{
+    revision: string;
+    hasDependencies: boolean;
+  } | null>(null);
+
+  const [createTab, setCreateTab] =
+    useState<Exclude<ProductEditorTab, 'note-for-admin'>>('product-data');
+
   const productId = detail?.id;
+  const savedRevision = detail?.updatedAt;
+
+  // Refresh only dependency information after removing the last comment;
+  // never replace the editor's unsaved form or saved revision.
+  useEffect(() => {
+    if (!productId || !savedRevision || !canDelete || commentsTotal !== 0)
+      return;
+
+    const controller = new AbortController();
+
+    void getAdminProductDetail(productId, { signal: controller.signal })
+      .then((fresh) => {
+        if (!controller.signal.aborted && fresh.updatedAt === savedRevision)
+          setCommentDependencyCheck({
+            revision: fresh.updatedAt,
+            hasDependencies: fresh.hasDeleteDependencies,
+          });
+      })
+      .catch(() => {
+        /* Keep the conservative saved dependency state. */
+      });
+
+    return () => controller.abort();
+  }, [productId, savedRevision, canDelete, commentsTotal]);
+
+  const statusDetail = detail
+    ? {
+        ...detail,
+
+        hasDeleteDependencies:
+          (commentsTotal ?? 0) > 0 ||
+          (commentsTotal === 0 &&
+          commentDependencyCheck?.revision === detail.updatedAt
+            ? commentDependencyCheck.hasDependencies
+            : detail.hasDeleteDependencies),
+      }
+    : undefined;
 
   const tab: ProductDetailTab = detail
     ? (resolveAdminProductDetailRoute(pathname.split('/').slice(3))?.tab ??
@@ -290,7 +336,12 @@ export function AdminProductEditor({
         '',
         buildAdminProductDetailPath(productId, value)
       );
-    else if (value !== 'details') setCreateTab(value);
+    else if (
+      value !== 'details' &&
+      value !== 'comments' &&
+      value !== 'activity'
+    )
+      setCreateTab(value);
   };
 
   const originalValues = detail
@@ -519,24 +570,6 @@ export function AdminProductEditor({
           },
         ]
       : []),
-
-    ...(!published
-      ? [
-          {
-            value: PRODUCT_EDITOR_CUSTOM_CATEGORY_OPTION,
-            label: 'Other / custom category',
-
-            content: (
-              <span className={productEditorLayout.optionWithIcon}>
-                <span className={productEditorLayout.optionIcon}>
-                  <Settings size={16} aria-hidden="true" />
-                </span>
-                Other / custom category
-              </span>
-            ),
-          },
-        ]
-      : []),
   ];
 
   function updateValue<TField extends keyof AdminProductFormValues>(
@@ -716,11 +749,17 @@ export function AdminProductEditor({
             : '';
 
   async function runStatusAction(action: ProductStatusAction, reason: string) {
-    if (!detail || saveOperation.current || fileOperation.current || !onReload)
+    if (
+      !detail ||
+      !statusDetail ||
+      saveOperation.current ||
+      fileOperation.current ||
+      !onReload
+    )
       return;
 
     const choice = getProductStatusActions(
-      detail,
+      statusDetail,
       canEdit,
       canDelete,
       statusUnavailable
@@ -928,13 +967,13 @@ export function AdminProductEditor({
       <section className={productEditorLayout.contentCard}>
         <PageHeader
           titleId="create-product-title"
-          icon={<FilePlus2 size={23} aria-hidden="true" />}
+          icon={<PackageSearch size={23} aria-hidden="true" />}
+          className={productEditorLayout.centeredHeader}
           actionsLayout="responsive"
           title={
             detail ? (
               <span className={productEditorLayout.titleWithTooltip}>
-                {detail.name}{' '}
-                <StatusBadge {...PRODUCT_STATUS_PRESENTATION[detail.status]} />
+                {detail.name}
               </span>
             ) : (
               <span className={productEditorLayout.titleWithTooltip}>
@@ -943,7 +982,7 @@ export function AdminProductEditor({
                   className={productEditorLayout.titleTooltip}
                   label="How products are created"
                   title="Creating a product"
-                  icon={<FilePlus2 size={20} aria-hidden="true" />}
+                  icon={<PackageSearch size={20} aria-hidden="true" />}
                   escapeOverflow
                   preferTopLayer
                   items={[
@@ -967,20 +1006,20 @@ export function AdminProductEditor({
           actions={
             canEdit || (detail && canDelete) ? (
               <div className={productEditorLayout.headerActions}>
-                {canEdit ? (
+                {canEdit && !detail ? (
                   <Button
                     iconLeft={<Save size={17} aria-hidden="true" />}
                     isLoading={saving}
                     disabled={!canSave}
                     onClick={() => void saveDraft()}
                   >
-                    {detail ? 'Save changes' : 'Save draft'}
+                    Save draft
                   </Button>
                 ) : null}
 
                 {detail ? (
                   <AdminProductStatusActions
-                    detail={detail}
+                    detail={statusDetail ?? detail}
                     canEdit={canEdit}
                     canDelete={canDelete}
                     unavailable={statusUnavailable}
@@ -995,6 +1034,12 @@ export function AdminProductEditor({
 
         {source ? (
           <div>
+            {source.values.customCategory ? (
+              <p>
+                Requested category: {source.values.customCategory}. Create it in
+                Product categories if needed, then select an existing category.
+              </p>
+            ) : null}
             <p>
               Based on product request {source.name}. Saving creates a New
               product; the request stays On moderation until activation. Changes
@@ -1069,6 +1114,21 @@ export function AdminProductEditor({
                     icon: <PackageSearch size={17} aria-hidden="true" />,
                   },
                   ...tabs,
+                  {
+                    value: 'comments' as const,
+                    label: 'Comments',
+                    icon: <MessageSquareText size={17} aria-hidden="true" />,
+                  },
+
+                  ...(mayViewActivity
+                    ? [
+                        {
+                          value: 'activity' as const,
+                          label: 'Activity history',
+                          icon: <History size={17} aria-hidden="true" />,
+                        },
+                      ]
+                    : []),
                 ]
               : tabs
           }
@@ -1096,6 +1156,34 @@ export function AdminProductEditor({
           <TabPanel idBase="admin-product-editor" value={tab} activeValue={tab}>
             <AdminProductOverview detail={detail} />
           </TabPanel>
+        ) : detail && tab === 'comments' ? (
+          <TabPanel idBase="admin-product-editor" value={tab} activeValue={tab}>
+            <PharmacyCommentsTab
+              pharmacyId={detail.id}
+              resource="product"
+              api={productCommentsApi}
+              canManage={canEdit}
+              onCountChange={setCommentsTotal}
+            />
+          </TabPanel>
+        ) : detail && tab === 'activity' ? (
+          <TabPanel idBase="admin-product-editor" value={tab} activeValue={tab}>
+            {mayViewActivity ? (
+              <ActivityHistory
+                scopeProductId={detail.id}
+                initialState={parseActivityUrl(pathname.split('/').slice(5), {
+                  cabinet: 'Admin',
+                  productScoped: true,
+                })}
+              />
+            ) : (
+              <ProfileResourceState
+                variant="error"
+                title="Permission required"
+                description="You do not have permission to view Activity history."
+              />
+            )}
+          </TabPanel>
         ) : canEdit && categoriesLoading ? (
           <ProfileResourceState
             variant="loading"
@@ -1118,6 +1206,19 @@ export function AdminProductEditor({
             >
               <ProductEditorPanels
                 variant="product"
+                saveAction={
+                  detail && canEdit ? (
+                    <Button
+                      className={productEditorLayout.saveAction}
+                      iconLeft={<Save size={17} aria-hidden="true" />}
+                      isLoading={saving}
+                      disabled={!canSave}
+                      onClick={() => void saveDraft()}
+                    >
+                      Save changes
+                    </Button>
+                  ) : undefined
+                }
                 productMode={
                   detail
                     ? published
@@ -1126,16 +1227,19 @@ export function AdminProductEditor({
                     : 'create'
                 }
                 key={uploadFeedbackVersion}
-                activeEditorTab={tab === 'details' ? 'product-data' : tab}
+                activeEditorTab={
+                  tab === 'details' || tab === 'activity' || tab === 'comments'
+                    ? 'product-data'
+                    : tab
+                }
                 values={values}
                 errors={
                   articleConflict
                     ? { ...errors, article: 'This article is already in use.' }
                     : errors
                 }
-                note={values.noteForAdmin}
-                noteError={errors.noteForAdmin}
-                onNoteChange={(value) => updateValue('noteForAdmin', value)}
+                note=""
+                onNoteChange={() => {}}
                 validationMode={dirty ? 'draft' : null}
                 canEdit={
                   canEdit &&
@@ -1155,11 +1259,7 @@ export function AdminProductEditor({
                 articleCheckStatus={articleConflict ? 'conflict' : 'idle'}
                 articleFormatError={errors.article ?? ''}
                 categoryOptions={categoryOptions}
-                selectedCategoryValue={
-                  values.categoryMode === 'custom'
-                    ? PRODUCT_EDITOR_CUSTOM_CATEGORY_OPTION
-                    : values.categoryId
-                }
+                selectedCategoryValue={values.categoryId}
                 additionalFiles={documents}
                 allowDocumentRemoval={
                   !(

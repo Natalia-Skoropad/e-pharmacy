@@ -45,6 +45,7 @@ export function AdminProductDetails({
       initialTab={initialTab}
       mayEdit={mayEdit}
       mayDelete={mayDelete}
+      mayViewActivity={mayViewActivity}
     />
   ) : null;
 }
@@ -56,11 +57,13 @@ function ProductDetailResource({
   initialTab,
   mayEdit,
   mayDelete,
+  mayViewActivity,
 }: Readonly<{
   productId: string;
   initialTab: ProductDetailTab;
   mayEdit: boolean;
   mayDelete: boolean;
+  mayViewActivity: boolean;
 }>) {
   const [attempt, setAttempt] = useState(0);
 
@@ -134,6 +137,7 @@ function ProductDetailResource({
       initialTab={initialTab}
       canEdit={mayEdit && resource.detail.canEdit && !reloadState}
       canDelete={mayDelete && resource.detail.canDelete && !reloadState}
+      mayViewActivity={mayViewActivity}
       reloadState={reloadState}
       onReload={() => setAttempt((value) => value + 1)}
     />
