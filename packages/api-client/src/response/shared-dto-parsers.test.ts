@@ -1329,6 +1329,15 @@ test('Admin Product reads reject inconsistent lifecycle metrics and strip raw do
 
   const item = {
     ...option,
+
+    scopeInventory: {
+      pharmaciesCount: 1,
+      stockQuantity: 0,
+      reservedQuantity: 0,
+      availableQuantity: 0,
+      price: 25.5,
+    },
+
     rating: 0,
     reviewsCount: 0,
     pharmaciesCount: 1,
@@ -1360,6 +1369,9 @@ test('Admin Product reads reject inconsistent lifecycle metrics and strip raw do
     { inProgressOrders: 1 },
     { status: 'blocked' },
     { rating: 6 },
+    { scopeInventory: undefined },
+    { scopeInventory: { ...item.scopeInventory, price: -1 } },
+    { scopeInventory: { ...item.scopeInventory, availableQuantity: 1 } },
   ]) {
     assert.throws(() =>
       parseAdminProductListResponse({

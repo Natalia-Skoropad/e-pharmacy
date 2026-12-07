@@ -1,10 +1,6 @@
-/* Shared registry layout is imported from AdminProductRequestsList.module.css. */
+/* Product column widths follow the Pharmacy All products registry. */
 .table {
   min-width: 0;
-}
-
-.table table {
-  table-layout: fixed;
 }
 
 .table td,
@@ -13,10 +9,40 @@
   white-space: normal;
 }
 
-.breakableLink {
+.table .breakableLink {
+  display: inline-block;
   min-width: 0;
   max-width: 100%;
-  overflow-wrap: anywhere;
   white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   text-align: left;
+}
+
+.scopeGrid {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.createButton {
+  width: 100%;
+}
+
+@media only screen and (min-width: 768px) {
+  .scopeGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+  }
+
+  .toolbar:has(.createButton) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .createButton {
+    grid-column: 3;
+    grid-row: 1;
+    width: auto;
+    min-width: 160px;
+  }
 }

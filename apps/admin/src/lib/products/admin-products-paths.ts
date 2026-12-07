@@ -9,11 +9,18 @@ import {
   isValidObjectId,
 } from '@e-pharmacy/validation/url';
 
+import { isProductCategorySlug } from '@e-pharmacy/validation/reference-data';
+
+import {
+  ADMIN_PHARMACY_RATINGS,
+  type AdminPharmacyRating,
+} from '@/lib/pharmacies/admin-pharmacy';
+
 import { ADMIN_ROUTES } from '@/lib/routes';
 
 //===============================================================
 
-export const PRODUCT_PAGE_SIZES = [10, 20, 50, 100] as const;
+export const PRODUCT_PAGE_SIZES = [20, 50, 100] as const;
 
 //===============================================================
 
@@ -30,54 +37,65 @@ export type ProductDateRange = Readonly<{ from: string; to: string }>;
 
 export type ProductFilters = Readonly<{
   productId: string;
-  categoryId: string;
+  category: string;
+  ownerId: string;
   pharmacyId: string;
   status: ProductStatus | 'all';
-  addedToPharmacies: 'all' | 'added' | 'not-added';
+  rating: AdminPharmacyRating | 'all';
   created: ProductDateRange;
-  updated: ProductDateRange;
 }>;
 
 //===============================================================
 
 export const DEFAULT_PRODUCT_FILTERS: ProductFilters = {
   productId: '',
-  categoryId: '',
+  category: '',
+  ownerId: '',
   pharmacyId: '',
   status: 'all',
-  addedToPharmacies: 'all',
+  rating: 'all',
   created: { from: '', to: '' },
-  updated: { from: '', to: '' },
 };
 
 //===============================================================
 
 export const DEFAULT_PRODUCT_PAGINATION: ProductPagination = {
   page: 1,
-  perPage: 10,
+  perPage: 20,
 };
 
 //===============================================================
 
 const PREFIXES = [
   'product-id-',
-  'category-id-',
+  'owner-id-',
   'pharmacy-id-',
+  'category-',
   'status-',
-  'added-to-pharmacies-',
+  'rating-',
   'created-from-',
   'created-to-',
-  'updated-from-',
-  'updated-to-',
   'page-',
   'per-page-',
 ];
 
 //===============================================================
 
+// Retired URL segments are accepted only to canonicalize old bookmarks, never emitted.
+const RETIRED_PREFIXES = [
+  'category-id-',
+  'added-to-pharmacies-',
+  'updated-from-',
+  'updated-to-',
+];
+
+//===============================================================
+
 export function isAdminProductsFilterRoute(segments: readonly string[]) {
   return segments.every((segment) =>
-    PREFIXES.some((prefix) => segment.startsWith(prefix))
+    [...PREFIXES, ...RETIRED_PREFIXES].some((prefix) =>
+      segment.startsWith(prefix)
+    )
   );
 }
 
@@ -88,6 +106,8 @@ export function parseAdminProductsPath(segments: readonly string[]) {
   let pagination = { ...DEFAULT_PRODUCT_PAGINATION };
 
   for (const segment of segments) {
+    if (RETIRED_PREFIXES.some((prefix) => segment.startsWith(prefix))) continue;
+
     const prefix = PREFIXES.find((value) => segment.startsWith(value));
 
     if (!prefix) continue;
@@ -96,38 +116,39 @@ export function parseAdminProductsPath(segments: readonly string[]) {
 
     if (
       prefix === 'product-id-' ||
-      prefix === 'category-id-' ||
+      prefix === 'owner-id-' ||
       prefix === 'pharmacy-id-'
     ) {
       if (isValidObjectId(value)) {
         const field =
           prefix === 'product-id-'
             ? 'productId'
-            : prefix === 'category-id-'
-              ? 'categoryId'
+            : prefix === 'owner-id-'
+              ? 'ownerId'
               : 'pharmacyId';
 
         filters[field] = value.toLowerCase();
       }
+    } else if (prefix === 'category-') {
+      const slug = value.replace(/-/g, '_');
+
+      if (isProductCategorySlug(slug)) filters.category = slug;
     } else if (
       prefix === 'status-' &&
       (value === 'new' || value === 'active' || value === 'blocked')
     ) {
       filters.status = value;
+    } else if (prefix === 'rating-') {
+      const rating = ADMIN_PHARMACY_RATINGS.find((band) => band === value);
+
+      if (rating) filters.rating = rating;
     } else if (
-      prefix === 'added-to-pharmacies-' &&
-      (value === 'added' || value === 'not-added')
-    ) {
-      filters.addedToPharmacies = value;
-    } else if (
-      (prefix.startsWith('created-') || prefix.startsWith('updated-')) &&
+      (prefix === 'created-from-' || prefix === 'created-to-') &&
       isDateParam(value)
     ) {
-      const field = prefix.startsWith('created-') ? 'created' : 'updated';
-
-      filters[field] = {
-        ...filters[field],
-        [prefix.endsWith('from-') ? 'from' : 'to']: value,
+      filters.created = {
+        ...filters.created,
+        [prefix === 'created-from-' ? 'from' : 'to']: value,
       };
     } else if (
       prefix === 'page-' &&
@@ -145,9 +166,6 @@ export function parseAdminProductsPath(segments: readonly string[]) {
   if (!isDateRangeValid(filters.created))
     filters = { ...filters, created: DEFAULT_PRODUCT_FILTERS.created };
 
-  if (!isDateRangeValid(filters.updated))
-    filters = { ...filters, updated: DEFAULT_PRODUCT_FILTERS.updated };
-
   return { filters, pagination };
 }
 
@@ -158,18 +176,18 @@ export function buildAdminProductsPath(
   pagination = DEFAULT_PRODUCT_PAGINATION
 ) {
   const segments: string[] = [];
-  if (filters.productId) segments.push(`product-id-${filters.productId}`);
-  if (filters.categoryId) segments.push(`category-id-${filters.categoryId}`);
+  if (filters.ownerId) segments.push(`owner-id-${filters.ownerId}`);
   if (filters.pharmacyId) segments.push(`pharmacy-id-${filters.pharmacyId}`);
+  if (filters.productId) segments.push(`product-id-${filters.productId}`);
+  if (filters.category) segments.push(`category-${filters.category}`);
   if (filters.status !== 'all') segments.push(`status-${filters.status}`);
+  if (filters.rating !== 'all') segments.push(`rating-${filters.rating}`);
 
-  if (filters.addedToPharmacies !== 'all')
-    segments.push(`added-to-pharmacies-${filters.addedToPharmacies}`);
+  if (isDateRangeValid(filters.created)) {
+    if (filters.created.from)
+      segments.push(`created-from-${filters.created.from}`);
 
-  for (const key of ['created', 'updated'] as const) {
-    if (!isDateRangeValid(filters[key])) continue;
-    if (filters[key].from) segments.push(`${key}-from-${filters[key].from}`);
-    if (filters[key].to) segments.push(`${key}-to-${filters[key].to}`);
+    if (filters.created.to) segments.push(`created-to-${filters.created.to}`);
   }
 
   if (
@@ -179,7 +197,7 @@ export function buildAdminProductsPath(
   )
     segments.push(`page-${pagination.page}`);
 
-  if (pagination.perPage !== 10)
+  if (pagination.perPage !== DEFAULT_PRODUCT_PAGINATION.perPage)
     segments.push(`per-page-${pagination.perPage}`);
 
   return segments.length
@@ -195,35 +213,27 @@ export function adminProductQuery(
 ): AdminProductQuery {
   return {
     ...pagination,
-
     productId: filters.productId || undefined,
-    categoryId: filters.categoryId || undefined,
+    categorySlug: filters.category || undefined,
+    ownerId: filters.ownerId || undefined,
     pharmacyId: filters.pharmacyId || undefined,
     status: filters.status === 'all' ? undefined : filters.status,
-
-    addedToPharmacies:
-      filters.addedToPharmacies === 'all'
-        ? undefined
-        : filters.addedToPharmacies,
-
+    rating: filters.rating === 'all' ? undefined : filters.rating,
     createdFrom: filters.created.from || undefined,
     createdTo: filters.created.to || undefined,
-    updatedFrom: filters.updated.from || undefined,
-    updatedTo: filters.updated.to || undefined,
   };
 }
 
 //===============================================================
 
+// As in Own products, scope selection is independent of the registry filters.
 export function countProductFilters(filters: ProductFilters) {
   return [
     filters.productId,
-    filters.categoryId,
-    filters.pharmacyId,
+    filters.category,
     filters.status !== 'all',
-    filters.addedToPharmacies !== 'all',
+    filters.rating !== 'all',
     filters.created.from || filters.created.to,
-    filters.updated.from || filters.updated.to,
   ].filter(Boolean).length;
 }
 

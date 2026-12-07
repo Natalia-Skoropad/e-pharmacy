@@ -5,9 +5,7 @@ import { usePathname } from 'next/navigation';
 
 import { RoleProtectedRoute } from '@e-pharmacy/auth/next';
 import { useAuth } from '@e-pharmacy/auth/react';
-
 import { ErrorPage, PageLoader } from '@e-pharmacy/ui/status-pages';
-import { ProfilePageSkeleton } from '@e-pharmacy/ui/profile';
 
 import { ADMIN_ROUTES } from '@/lib/routes';
 import { canAccessAdminPrivateRoutes } from '@/lib/auth/admin-route-access';
@@ -109,9 +107,8 @@ export function AdminProtectedRoute({ children }: AdminProtectedRouteProps) {
       forbiddenPath={forbiddenPath}
       resolveExternalRedirect={resolveTrustedAdminExternalRedirect}
       loadingFallback={
-        pathname === ADMIN_ROUTES.PROFILE ? (
-          <ProfilePageSkeleton label="Loading admin profile" />
-        ) : (
+        pathname === ADMIN_ROUTES.PROFILE ||
+        pathname.startsWith(`${ADMIN_ROUTES.PROFILE}/`) ? null : (
           <PageLoader label="Checking admin access..." />
         )
       }

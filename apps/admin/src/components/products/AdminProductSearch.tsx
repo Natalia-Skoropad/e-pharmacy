@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Boxes, Search } from 'lucide-react';
+import { PackageSearch, Search } from 'lucide-react';
 
 import { useDebouncedValue } from '@e-pharmacy/hooks/timing';
 
@@ -24,6 +24,8 @@ import { getAdminProductOptions } from '@/lib/api/browser/admin-products.api';
 //===================================================================
 
 const PAGE_SIZE = 50;
+
+//===================================================================
 
 const sanitizeQuery = (value: string) =>
   value.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 120);
@@ -208,7 +210,7 @@ export function AdminProductSearch({
         <InfoTooltip
           label="Product search help"
           title="Product search"
-          icon={<Boxes size={20} aria-hidden="true" />}
+          icon={<PackageSearch size={20} aria-hidden="true" />}
           items={[
             {
               title: 'Search fields',

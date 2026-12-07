@@ -16,7 +16,10 @@ import { ProductOffer } from '../../../models/inventory/productOffer.model';
 import { AdminAuditLog } from '../../../models/audit/adminAuditLog.model';
 import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
 
-import type { AdminProductReadQuery } from '../../../schemas/catalog/admin-product-read.schema';
+import type {
+  AdminProductReadQuery,
+  AdminProductStatisticsQuery,
+} from '../../../schemas/catalog/admin-product-read.schema';
 
 import { HTTP_STATUS } from '../../../constants/http/httpStatus';
 import { ADMIN_AUDIT_ACTIONS } from '../../../constants/admin/audit/admin-audit';
@@ -33,6 +36,9 @@ import {
   adminProductMetricsStages,
   adminProductFilterStages,
   requiresMetricsFilter,
+  adminProductScopeStages,
+  adminProductScopeInventoryStages,
+  adminProductOfferScope,
 } from './admin-product-read-pipeline';
 
 import { hasAdminProductDeleteDependencies } from './admin-product-delete-eligibility';
@@ -40,6 +46,14 @@ import { hasAdminProductDeleteDependencies } from './admin-product-delete-eligib
 //===================================================================
 
 type Metrics = {
+  scopeInventory?: {
+    pharmaciesCount: number;
+    stockQuantity: number;
+    reservedQuantity: number;
+    availableQuantity: number;
+    price: number | null;
+  };
+
   pharmaciesCount: number;
   ownersCount: number;
   requestsCount: number;
@@ -110,6 +124,7 @@ function listItem(row: Row, categories: CategoryMap) {
   return {
     ...base(row, categories),
     ...metrics(row),
+    ...(row.scopeInventory ? { scopeInventory: row.scopeInventory } : {}),
 
     rating: row.rating ?? 0,
     reviewsCount: row.reviewsCount ?? 0,
@@ -139,6 +154,8 @@ async function aggregatePage(
     ...(!optionsOnly && !requiresMetricsFilter(query)
       ? adminProductMetricsStages()
       : []),
+
+    ...(!optionsOnly ? adminProductScopeInventoryStages(query) : []),
   ];
 
   const [result] = await Product.aggregate<{
@@ -191,9 +208,12 @@ export async function listAdminProductsService(
 
 //===================================================================
 
-export async function getAdminProductStatisticsService() {
+export async function getAdminProductStatisticsService(
+  scope: AdminProductStatisticsQuery = {}
+) {
   const rows = await Product.aggregate<{ _id: ProductStatus; count: number }>([
     { $match: { status: { $in: ['new', 'active', 'blocked'] } } },
+    ...adminProductScopeStages(scope),
     { $group: { _id: '$status', count: { $sum: 1 } } },
   ]);
 
@@ -380,7 +400,7 @@ export async function getAdminProductDetailService(
 export async function listAdminProductCategoryOptions(
   query: AdminProductReadQuery
 ) {
-  const scope = { ...query, categoryId: undefined };
+  const scope = { ...query, categoryId: undefined, categorySlug: undefined };
 
   const rows = await Product.aggregate<{ _id: Types.ObjectId }>([
     adminProductMatch(scope),
@@ -448,7 +468,11 @@ export async function listAdminProductPharmacyOptions(
         localField: '_id',
         foreignField: 'productId',
         as: 'offers',
-        pipeline: [{ $project: { pharmacyId: 1, _id: 0 } }],
+
+        pipeline: [
+          ...adminProductOfferScope(scope),
+          { $project: { pharmacyId: 1, _id: 0 } },
+        ],
       },
     },
     { $unwind: '$offers' },

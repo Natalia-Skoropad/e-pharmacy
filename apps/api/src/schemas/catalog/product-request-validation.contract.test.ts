@@ -783,8 +783,17 @@ test('Admin Product activation requires saved files, a catalog category and all 
 //===============================================================
 
 test('Admin Product read queries have bounded pagination, real dates and strict filters', () => {
-  assert.equal(adminProductListQuerySchema.parse({}).perPage, 10);
+  assert.equal(adminProductListQuerySchema.parse({}).perPage, 20);
   assert.equal(adminProductOptionsQuerySchema.parse({}).perPage, 50);
+
+  assert.equal(
+    adminProductListQuerySchema.parse({
+      ownerId: 'a'.repeat(24),
+      categorySlug: 'medical_devices',
+      rating: '0-0.9',
+    }).rating,
+    '0-0.9'
+  );
 
   assert.equal(
     adminProductListQuerySchema.parse({
@@ -800,7 +809,9 @@ test('Admin Product read queries have bounded pagination, real dates and strict 
     { perPage: '101' },
     { page: '0' },
     { pharmacyId: 'bad' },
-    { ownerId: 'a'.repeat(24) },
+    { ownerId: 'bad' },
+    { categorySlug: 'bad slug' },
+    { rating: '5-6' },
     { search: { $ne: '' } },
     { createdFrom: '2026-02-30' },
     { updatedFrom: '2026-12-03', updatedTo: '2026-12-02' },

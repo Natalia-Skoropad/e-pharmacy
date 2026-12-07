@@ -4,6 +4,8 @@ import { OwnerProductSelection } from '../../../models/catalog/ownerProductSelec
 import { ProductRequest } from '../../../models/catalog/productRequest.model';
 import { ProductOffer } from '../../../models/inventory/productOffer.model';
 import { Order } from '../../../models/orders/order.model';
+import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
+import { ProductCategory } from '../../../models/catalog/productCategory.model';
 
 import type { AdminProductReadQuery } from '../../../schemas/catalog/admin-product-read.schema';
 
@@ -13,6 +15,8 @@ import {
 } from '../../../utils/dates/date-range';
 
 import { createSafeRegExp } from '../../../utils/validation/regexp';
+
+import { RATING_BOUNDS } from '../../pharmacies/registry/pharmacy-registry.constants';
 
 //===================================================================
 
@@ -34,6 +38,18 @@ export function adminProductMatch(
 
   if (query.productId) match._id = new Types.ObjectId(query.productId);
   if (query.categoryId) match.categoryId = new Types.ObjectId(query.categoryId);
+
+  if (query.rating) {
+    const { min, max, inclusiveMax } = RATING_BOUNDS[query.rating];
+    const value = { $ifNull: ['$rating', 0] };
+
+    match.$expr = {
+      $and: [
+        { $gte: [value, min] },
+        inclusiveMax ? { $lte: [value, max] } : { $lt: [value, max] },
+      ],
+    };
+  }
 
   if (query.search) {
     const regex = createSafeRegExp(query.search);
@@ -84,42 +100,45 @@ export const adminProductListProjection = {
 
 //===================================================================
 
+const validBalance = {
+  $and: [
+    { $isNumber: '$totalQuantity' },
+    { $isNumber: '$reservedQuantity' },
+    { $isNumber: '$availableQuantity' },
+    { $gte: ['$totalQuantity', 0] },
+    { $gte: ['$reservedQuantity', 0] },
+    { $gte: ['$availableQuantity', 0] },
+    {
+      $eq: [
+        '$totalQuantity',
+        {
+          $add: [
+            {
+              $cond: [
+                { $isNumber: '$reservedQuantity' },
+                '$reservedQuantity',
+                0,
+              ],
+            },
+            {
+              $cond: [
+                { $isNumber: '$availableQuantity' },
+                '$availableQuantity',
+                0,
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+//===================================================================
+
 export function adminProductMetricsStages(): PipelineStage.FacetPipelineStage[] {
   // No pharmacy/owner status filter: even stock in blocked pharmacies prevents deactivation.
   // Detect invalid balances separately; never let a missing/negative balance make a product eligible.
-  const validBalance = {
-    $and: [
-      { $isNumber: '$totalQuantity' },
-      { $isNumber: '$reservedQuantity' },
-      { $isNumber: '$availableQuantity' },
-      { $gte: ['$totalQuantity', 0] },
-      { $gte: ['$reservedQuantity', 0] },
-      { $gte: ['$availableQuantity', 0] },
-      {
-        $eq: [
-          '$totalQuantity',
-          {
-            $add: [
-              {
-                $cond: [
-                  { $isNumber: '$reservedQuantity' },
-                  '$reservedQuantity',
-                  0,
-                ],
-              },
-              {
-                $cond: [
-                  { $isNumber: '$availableQuantity' },
-                  '$availableQuantity',
-                  0,
-                ],
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  };
 
   return [
     {
@@ -296,6 +315,142 @@ export function adminProductMetricsStages(): PipelineStage.FacetPipelineStage[] 
 
 //===================================================================
 
+type OfferScope = Pick<AdminProductReadQuery, 'ownerId' | 'pharmacyId'>;
+
+//===================================================================
+
+/** Both filters intersect at the same offer, not at unrelated pharmacies. */
+export function adminProductOfferScope(
+  scope: OfferScope
+): PipelineStage.FacetPipelineStage[] {
+  const stages: PipelineStage.FacetPipelineStage[] = [];
+
+  if (scope.pharmacyId)
+    stages.push({
+      $match: { pharmacyId: new Types.ObjectId(scope.pharmacyId) },
+    });
+
+  if (scope.ownerId)
+    stages.push(
+      {
+        $lookup: {
+          from: Pharmacy.collection.name,
+          localField: 'pharmacyId',
+          foreignField: '_id',
+          as: 'scopePharmacy',
+
+          pipeline: [
+            { $match: { ownerId: new Types.ObjectId(scope.ownerId) } },
+            { $project: { _id: 1 } },
+          ],
+        },
+      },
+      { $match: { 'scopePharmacy.0': { $exists: true } } },
+      { $unset: 'scopePharmacy' }
+    );
+
+  return stages;
+}
+
+//===================================================================
+
+export function adminProductScopeStages(
+  scope: OfferScope
+): PipelineStage.FacetPipelineStage[] {
+  if (!scope.ownerId && !scope.pharmacyId) return [];
+
+  return [
+    {
+      $lookup: {
+        from: ProductOffer.collection.name,
+        localField: '_id',
+        foreignField: 'productId',
+        as: 'selectedOffer',
+
+        pipeline: [
+          ...adminProductOfferScope(scope),
+          { $limit: 1 },
+          { $project: { _id: 1 } },
+        ],
+      },
+    },
+    { $match: { 'selectedOffer.0': { $exists: true } } },
+    { $unset: 'selectedOffer' },
+  ];
+}
+
+//===================================================================
+
+/** Only list rows use scoped inventory; deactivation always uses global metrics. */
+export function adminProductScopeInventoryStages(
+  scope: OfferScope
+): PipelineStage.FacetPipelineStage[] {
+  return [
+    {
+      $lookup: {
+        from: ProductOffer.collection.name,
+        localField: '_id',
+        foreignField: 'productId',
+        as: 'scopeInventoryRows',
+
+        pipeline: [
+          ...adminProductOfferScope(scope),
+          {
+            $group: {
+              _id: null,
+              pharmaciesCount: { $sum: 1 },
+
+              stockQuantity: {
+                $sum: { $cond: [validBalance, '$totalQuantity', 0] },
+              },
+
+              reservedQuantity: {
+                $sum: { $cond: [validBalance, '$reservedQuantity', 0] },
+              },
+
+              availableQuantity: {
+                $sum: { $cond: [validBalance, '$availableQuantity', 0] },
+              },
+
+              price: {
+                $avg: {
+                  $cond: [
+                    {
+                      $and: [{ $isNumber: '$price' }, { $gte: ['$price', 0] }],
+                    },
+                    '$price',
+                    null,
+                  ],
+                },
+              },
+            },
+          },
+          { $project: { _id: 0 } },
+        ],
+      },
+    },
+    {
+      $set: {
+        scopeInventory: {
+          $ifNull: [
+            { $first: '$scopeInventoryRows' },
+            {
+              pharmaciesCount: 0,
+              stockQuantity: 0,
+              reservedQuantity: 0,
+              availableQuantity: 0,
+              price: null,
+            },
+          ],
+        },
+      },
+    },
+    { $unset: 'scopeInventoryRows' },
+  ];
+}
+
+//===================================================================
+
 export function requiresMetricsFilter(q: AdminProductReadQuery): boolean {
   return Boolean(
     q.addedToPharmacies ||
@@ -314,25 +469,27 @@ export function adminProductFilterStages(
 ): PipelineStage[] {
   const stages: PipelineStage[] = [];
 
-  if (q.pharmacyId)
+  stages.push(...adminProductScopeStages(q));
+
+  if (q.categorySlug) {
     stages.push(
       {
         $lookup: {
-          from: ProductOffer.collection.name,
-          localField: '_id',
-          foreignField: 'productId',
-          as: 'selectedOffer',
+          from: ProductCategory.collection.name,
+          localField: 'categoryId',
+          foreignField: '_id',
+          as: 'selectedCategory',
 
           pipeline: [
-            { $match: { pharmacyId: new Types.ObjectId(q.pharmacyId) } },
-            { $limit: 1 },
+            { $match: { slug: q.categorySlug } },
             { $project: { _id: 1 } },
           ],
         },
       },
-      { $match: { 'selectedOffer.0': { $exists: true } } },
-      { $unset: 'selectedOffer' }
+      { $match: { 'selectedCategory.0': { $exists: true } } },
+      { $unset: 'selectedCategory' }
     );
+  }
 
   if (!requiresMetricsFilter(q)) return stages;
 

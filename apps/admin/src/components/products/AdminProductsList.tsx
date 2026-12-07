@@ -2,7 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { Boxes, Plus, FilePlus2, CheckCircle2, XCircle } from 'lucide-react';
+
+import {
+  PackageSearch,
+  Star,
+  Plus,
+  FilePlus2,
+  CheckCircle2,
+  XCircle,
+} from 'lucide-react';
 
 import { Button, FiltersButton } from '@e-pharmacy/ui/primitives';
 import { LinkButton, PaginationView } from '@e-pharmacy/ui/navigation';
@@ -33,13 +41,12 @@ import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data'
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
 import { canAdmin } from '@/lib/permissions/can-admin';
 
-import { useAdminProductStatistics } from '@/providers/AdminProductStatisticsProvider';
+import { useScopedAdminProductStatistics } from '@/providers/AdminProductStatisticsProvider';
 import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
 
 import {
   getAdminProducts,
   getAdminProductCategoryOptions,
-  getAdminProductPharmacyOptions,
 } from '@/lib/api/browser/admin-products.api';
 
 import {
@@ -49,30 +56,27 @@ import {
   DEFAULT_PRODUCT_FILTERS,
   DEFAULT_PRODUCT_PAGINATION,
   parseAdminProductsPath,
-  PRODUCT_PAGE_SIZES,
   type ProductFilters,
   type ProductPagination,
 } from '@/lib/products/admin-products-paths';
 
 import { ADMIN_ROUTES } from '@/lib/routes';
+import { getAdminPharmacyRegistryOwnerOptions } from '@/lib/api/browser/admin-pharmacy-registry.api';
+import { ADMIN_PHARMACY_RATINGS } from '@/lib/pharmacies/admin-pharmacy';
 
+import { PharmacyOwnerSearch } from '@/components/pharmacy-owners/PharmacyOwnerSearch/PharmacyOwnerSearch';
 import { PharmacySearch } from '@/components/pharmacies/PharmacySearch/PharmacySearch';
 
 import { AdminProductSearch } from './AdminProductSearch';
 import { AdminProductsTable } from './AdminProductsTable';
 
 import registry from '../product-requests/AdminProductRequestsList.module.css';
+import css from './AdminProductsList.module.css';
+import ratingStyles from '../pharmacies/PharmaciesFiltersDrawer/PharmaciesFiltersDrawer.module.css';
 
 //===============================================================
 
 const STAT_CARDS = [
-  {
-    status: 'all',
-    key: 'total',
-    title: 'Total products',
-    tone: 'neutral',
-    icon: Boxes,
-  },
   { status: 'new', key: 'new', title: 'New', tone: 'blue', icon: FilePlus2 },
   {
     status: 'active',
@@ -114,6 +118,7 @@ export function AdminProductsList() {
   const pathname = usePathname();
   const { access } = useAdminAuthorization();
   const mayViewPharmacies = canAdmin(access, ADMIN_PERMISSIONS.pharmacies.view);
+  const mayViewOwners = canAdmin(access, ADMIN_PERMISSIONS.pharmacyOwners.view);
   const mayCreate = canAdmin(access, ADMIN_PERMISSIONS.products.create);
 
   const { filters, pagination } = useMemo(
@@ -124,7 +129,24 @@ export function AdminProductsList() {
     [pathname]
   );
 
-  const forbiddenScope = Boolean(filters.pharmacyId && !mayViewPharmacies);
+  const forbiddenScope = Boolean(
+    (filters.pharmacyId && !mayViewPharmacies) ||
+    (filters.ownerId && !mayViewOwners)
+  );
+
+  const selectedPharmacyId = filters.pharmacyId;
+
+  const loadScopedOwnerOptions = useCallback(
+    (
+      params: Readonly<{ search?: string; limit?: number; page?: number }>,
+      options?: Readonly<{ signal?: AbortSignal }>
+    ) =>
+      getAdminPharmacyRegistryOwnerOptions(
+        { ...params, pharmacyId: selectedPharmacyId },
+        options
+      ),
+    [selectedPharmacyId]
+  );
 
   const params = useMemo(
     () => adminProductQuery(filters, pagination),
@@ -149,12 +171,7 @@ export function AdminProductsList() {
 
   const categoryScopeKey = buildAdminProductsPath({
     ...filters,
-    categoryId: '',
-  });
-
-  const pharmacyScopeKey = buildAdminProductsPath({
-    ...filters,
-    pharmacyId: '',
+    category: '',
   });
 
   const categoryScope = useMemo(
@@ -171,39 +188,17 @@ export function AdminProductsList() {
     [categoryScopeKey]
   );
 
-  const pharmacyScope = useMemo(
-    () =>
-      adminProductQuery(
-        parseAdminProductsPath(
-          pharmacyScopeKey
-            .slice(ADMIN_ROUTES.PRODUCTS.length)
-            .split('/')
-            .filter(Boolean)
-        ).filters,
-        DEFAULT_PRODUCT_PAGINATION
-      ),
-    [pharmacyScopeKey]
-  );
-
-  const loadPharmacyOptions = useCallback(
-    async (search: string, signal: AbortSignal, page = 1) => {
-      const response = await getAdminProductPharmacyOptions(
-        { ...pharmacyScope, page, perPage: 20, search: search || undefined },
-        { signal }
-      );
-
-      return response.items;
-    },
-    [pharmacyScope]
-  );
-
   const [listRetry, setListRetry] = useState(0);
 
   const {
     statistics,
     loading: statisticsLoading,
     retry: retryStatistics,
-  } = useAdminProductStatistics();
+  } = useScopedAdminProductStatistics(
+    filters.ownerId,
+    filters.pharmacyId,
+    !forbiddenScope
+  );
 
   const [categoryRetry, setCategoryRetry] = useState(0);
 
@@ -267,6 +262,11 @@ export function AdminProductsList() {
     navigate(next, { ...pagination, page: 1 });
 
   const activeCount = countProductFilters(filters);
+
+  const hasActiveFilters = Boolean(
+    activeCount || filters.ownerId || filters.pharmacyId || filters.productId
+  );
+
   const data = !forbiddenScope && list?.key === listKey ? list.value : null;
   const loading = !forbiddenScope && list?.key !== listKey;
   const listError = !forbiddenScope && !loading && !data;
@@ -280,7 +280,7 @@ export function AdminProductsList() {
     { value: '', label: 'All categories' },
 
     ...(directory ?? []).map((item) => ({
-      value: item.id,
+      value: item.slug,
       label: item.name,
 
       content: (
@@ -288,12 +288,12 @@ export function AdminProductsList() {
       ),
     })),
 
-    ...(filters.categoryId &&
-    !directory?.some((item) => item.id === filters.categoryId)
+    ...(filters.category &&
+    !directory?.some((item) => item.slug === filters.category)
       ? [
           {
-            value: filters.categoryId,
-            label: `Selected category (${filters.categoryId})`,
+            value: filters.category,
+            label: `Selected category (${filters.category})`,
           },
         ]
       : []),
@@ -308,69 +308,87 @@ export function AdminProductsList() {
         <PageHeader
           title="Products"
           titleId="admin-products-title"
-          icon={<Boxes size={23} aria-hidden="true" />}
-          actionsLayout="responsive"
-          actions={
-            mayCreate ? (
-              <LinkButton
-                href={`${ADMIN_ROUTES.PRODUCTS}/new`}
-                iconLeft={<Plus size={18} aria-hidden="true" />}
-              >
-                Create product
-              </LinkButton>
-            ) : undefined
-          }
+          icon={<PackageSearch size={23} aria-hidden="true" />}
         />
 
-        <div className={registry.requestStatistics}>
-          {statisticsLoading ? (
-            <StatsLoadingSkeleton
-              count={4}
-              columns={4}
-              tabletColumns={2}
-              label="Loading product statistics"
-            />
-          ) : statistics ? (
-            <StatsGrid
-              columns={4}
-              tabletColumns={2}
-              ariaLabel="Product statistics"
-            >
-              {STAT_CARDS.map(({ status, key, title, tone, icon: Icon }) => (
-                <StatsCard
-                  key={status}
-                  title={title}
-                  value={statistics[key]}
-                  tone={tone}
-                  icon={<Icon size={26} aria-hidden="true" />}
-                  className={
-                    filters.status === status ? registry.activeCard : undefined
-                  }
-                  ariaLabel={
-                    status === 'all'
-                      ? 'Clear product status filter'
-                      : `Filter products by ${title}`
-                  }
-                  onClick={() =>
-                    changeFilters({
-                      ...filters,
-                      status: filters.status === status ? 'all' : status,
-                    })
-                  }
-                />
-              ))}
-            </StatsGrid>
-          ) : (
-            <ProfileResourceState
-              variant="error"
-              title="Product statistics could not be loaded"
-              description="Product statistics are temporarily unavailable."
-              retryLabel="Try again"
-              sideActionOnDesktop
-              onRetry={retryStatistics}
-            />
-          )}
-        </div>
+        {(mayViewOwners || mayViewPharmacies) && (
+          <div className={css.scopeGrid}>
+            {mayViewOwners && (
+              <PharmacyOwnerSearch
+                key={filters.pharmacyId}
+                loadOptions={
+                  mayViewPharmacies && selectedPharmacyId
+                    ? loadScopedOwnerOptions
+                    : undefined
+                }
+                value={filters.ownerId}
+                onChange={(ownerId) => changeFilters({ ...filters, ownerId })}
+              />
+            )}
+
+            {mayViewPharmacies && (
+              <PharmacySearch
+                key={filters.ownerId}
+                id="products-pharmacy-search"
+                ownerId={filters.ownerId || undefined}
+                value={filters.pharmacyId}
+                onChange={(pharmacyId) =>
+                  changeFilters({ ...filters, pharmacyId })
+                }
+              />
+            )}
+          </div>
+        )}
+
+        {!forbiddenScope && (
+          <div className={registry.requestStatistics}>
+            {statisticsLoading ? (
+              <StatsLoadingSkeleton
+                count={3}
+                columns={3}
+                tabletColumns={2}
+                label="Loading product statistics"
+              />
+            ) : statistics ? (
+              <StatsGrid
+                columns={3}
+                tabletColumns={2}
+                ariaLabel="Product statistics"
+              >
+                {STAT_CARDS.map(({ status, key, title, tone, icon: Icon }) => (
+                  <StatsCard
+                    key={status}
+                    title={title}
+                    value={statistics[key]}
+                    tone={tone}
+                    icon={<Icon size={26} aria-hidden="true" />}
+                    className={
+                      filters.status === status
+                        ? registry.activeCard
+                        : undefined
+                    }
+                    ariaLabel={`Filter products by ${title}`}
+                    onClick={() =>
+                      changeFilters({
+                        ...filters,
+                        status: filters.status === status ? 'all' : status,
+                      })
+                    }
+                  />
+                ))}
+              </StatsGrid>
+            ) : (
+              <ProfileResourceState
+                variant="error"
+                title="Product statistics could not be loaded"
+                description="The product statistics are temporarily unavailable."
+                retryLabel="Try again"
+                sideActionOnDesktop
+                onRetry={retryStatistics}
+              />
+            )}
+          </div>
+        )}
       </section>
 
       <section
@@ -381,9 +399,11 @@ export function AdminProductsList() {
           {forbiddenScope ? (
             <Button
               variant="secondary"
-              onClick={() => changeFilters({ ...filters, pharmacyId: '' })}
+              onClick={() =>
+                changeFilters({ ...filters, pharmacyId: '', ownerId: '' })
+              }
             >
-              Clear restricted pharmacy filter
+              Clear restricted scope
             </Button>
           ) : (
             <AdminProductSearch
@@ -406,12 +426,11 @@ export function AdminProductsList() {
       </section>
 
       <section className={registry.tableCard} aria-label="Products table">
-        <div className={registry.toolbar}>
+        <div className={`${registry.toolbar} ${css.toolbar}`}>
           <div className={registry.rowsControl}>
             <RowsPerPageSelect
               id="products-rows-per-page"
               value={pagination.perPage}
-              options={PRODUCT_PAGE_SIZES}
               onChange={(perPage) => navigate(filters, { page: 1, perPage })}
             />
           </div>
@@ -423,36 +442,53 @@ export function AdminProductsList() {
             label="products"
             fullWidthOnMobile
           />
+
+          {mayCreate && (
+            <LinkButton
+              className={css.createButton}
+              href={`${ADMIN_ROUTES.PRODUCTS}/new`}
+              size="md"
+              iconLeft={<Plus size={17} aria-hidden="true" />}
+            >
+              Create product
+            </LinkButton>
+          )}
         </div>
 
         {forbiddenScope ? (
           <p role="alert">
-            You do not have permission to filter by pharmacy. Clear the pharmacy
-            filter to view products.
+            You do not have permission to filter by the selected owner or
+            pharmacy. Clear the scope to view products.
           </p>
         ) : listError ? (
           <ProfileResourceState
             variant="error"
-            title="Products could not be loaded"
+            title="Products are temporarily unavailable"
             description="Products are temporarily unavailable. Please try again."
             retryLabel="Try again"
             sideActionOnDesktop
             onRetry={() => setListRetry((v) => v + 1)}
           />
-        ) : (
+        ) : null}
+
+        {!forbiddenScope && (
           <AdminProductsTable
             items={data?.items ?? []}
             loading={loading}
+            singlePharmacy={Boolean(filters.pharmacyId)}
             emptyMessage={
-              activeCount
-                ? 'No products found for the selected filters.'
-                : 'No products yet.'
+              listError
+                ? 'Products are temporarily unavailable.'
+                : hasActiveFilters
+                  ? 'No products found for the selected filters.'
+                  : 'No products yet.'
             }
           />
         )}
-        {!forbiddenScope && !listError && !loading && (
+
+        {!forbiddenScope && (
           <PaginationView
-            currentPage={pagination.page}
+            currentPage={data?.page ?? 1}
             totalPages={Math.max(1, data?.totalPages ?? 1)}
             ariaLabel="Products pagination"
             onPageChange={(page) => navigate(filters, { ...pagination, page })}
@@ -467,22 +503,36 @@ export function AdminProductsList() {
           hasActiveFilters={activeCount > 0}
           onClose={() => setDrawerOpen(false)}
           onReset={() => {
-            changeFilters(DEFAULT_PRODUCT_FILTERS);
+            changeFilters({
+              ...DEFAULT_PRODUCT_FILTERS,
+              ownerId: filters.ownerId,
+              pharmacyId: filters.pharmacyId,
+            });
+
             setDrawerOpen(false);
           }}
         >
+          <DateFilter
+            id="products-created-date"
+            label="Created date"
+            value={filters.created}
+            isActive={Boolean(filters.created.from || filters.created.to)}
+            applyOnSubmit
+            applyLabel="Apply"
+            onChange={(created) => changeFilters({ ...filters, created })}
+          />
+
           <SelectField
             id="products-category"
             label="Product category"
-            value={filters.categoryId}
+            value={filters.category}
             options={categoryOptions}
             disabled={!directory}
-            isActive={Boolean(filters.categoryId)}
-            onChange={(categoryId) => changeFilters({ ...filters, categoryId })}
+            isActive={Boolean(filters.category)}
+            onChange={(category) => changeFilters({ ...filters, category })}
           />
-          {forbiddenScope ? null : categories?.key !== categoryKey ? (
-            <p role="status">Loading product categories...</p>
-          ) : !directory ? (
+
+          {!forbiddenScope && categories?.key === categoryKey && !directory ? (
             <div role="alert">
               <p>Product categories could not be loaded.</p>
               <Button
@@ -514,51 +564,32 @@ export function AdminProductsList() {
             isActive={filters.status !== 'all'}
             onChange={(status) => changeFilters({ ...filters, status })}
           />
-          {mayViewPharmacies && (
-            <PharmacySearch
-              key={pharmacyScopeKey}
-              id="products-pharmacy-search"
-              loadOptions={loadPharmacyOptions}
-              value={filters.pharmacyId}
-              onChange={(pharmacyId) =>
-                changeFilters({ ...filters, pharmacyId })
-              }
-            />
-          )}
 
-          <SelectField<ProductFilters['addedToPharmacies']>
-            id="products-added"
-            label="Added to pharmacies"
-            value={filters.addedToPharmacies}
+          <SelectField<ProductFilters['rating']>
+            id="products-rating"
+            label="Rating"
+            value={filters.rating}
             options={[
-              { value: 'all', label: 'All products' },
-              { value: 'added', label: 'Added' },
-              { value: 'not-added', label: 'Not added' },
+              { value: 'all', label: 'All ratings' },
+              ...ADMIN_PHARMACY_RATINGS.map((rating) => ({
+                value: rating,
+                label: rating,
+
+                content: (
+                  <span className={ratingStyles.ratingOption}>
+                    <span
+                      className={ratingStyles.ratingIcon}
+                      aria-hidden="true"
+                    >
+                      <Star size={15} fill="currentColor" />
+                    </span>
+                    <span>{rating}</span>
+                  </span>
+                ),
+              })),
             ]}
-            isActive={filters.addedToPharmacies !== 'all'}
-            onChange={(addedToPharmacies) =>
-              changeFilters({ ...filters, addedToPharmacies })
-            }
-          />
-
-          <DateFilter
-            id="products-created-date"
-            label="Created date"
-            value={filters.created}
-            isActive={Boolean(filters.created.from || filters.created.to)}
-            applyOnSubmit
-            applyLabel="Apply"
-            onChange={(created) => changeFilters({ ...filters, created })}
-          />
-
-          <DateFilter
-            id="products-updated-date"
-            label="Last update date"
-            value={filters.updated}
-            isActive={Boolean(filters.updated.from || filters.updated.to)}
-            applyOnSubmit
-            applyLabel="Apply"
-            onChange={(updated) => changeFilters({ ...filters, updated })}
+            isActive={filters.rating !== 'all'}
+            onChange={(rating) => changeFilters({ ...filters, rating })}
           />
         </FilterDrawer>
       )}

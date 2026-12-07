@@ -16,6 +16,7 @@ import { ProductRequestCategoryLabel } from '@e-pharmacy/ui/cabinet';
 
 import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
 import type { AdminProductListItem } from '@e-pharmacy/types/products';
+import { formatAmount } from '@e-pharmacy/utils/money';
 
 import { getAdminProductThumbnail } from '@/lib/products/admin-product-image';
 import { buildAdminProductDetailPath } from '@/lib/products/admin-products-paths';
@@ -28,29 +29,25 @@ export function AdminProductsTable({
   items,
   loading,
   emptyMessage,
+  singlePharmacy,
 }: Readonly<{
   items: readonly AdminProductListItem[];
   loading: boolean;
   emptyMessage: string;
+  singlePharmacy: boolean;
 }>) {
   const columns = useMemo<Array<DataTableColumn<AdminProductListItem>>>(
     () => [
       {
         key: 'createdAt',
         title: <TableHeaderTitle parts={['Created', 'date']} />,
-        width: '8%',
+        width: '50px',
         render: (row) => <TableDateTime value={row.createdAt} />,
-      },
-      {
-        key: 'updatedAt',
-        title: <TableHeaderTitle parts={['Last update', 'date']} />,
-        width: '8%',
-        render: (row) => <TableDateTime value={row.updatedAt} />,
       },
       {
         key: 'photo',
         title: <TableHeaderTitle parts={['Product', 'photo']} />,
-        width: '6%',
+        width: '50px',
 
         render: (row) => (
           <TableImagePreview
@@ -63,7 +60,7 @@ export function AdminProductsTable({
       {
         key: 'id',
         title: <TableHeaderTitle parts={['Product', 'ID']} />,
-        width: '11%',
+        width: '80px',
 
         render: (row) => (
           <TextActionButton
@@ -77,13 +74,24 @@ export function AdminProductsTable({
       {
         key: 'article',
         title: <TableHeaderTitle parts={['Product', 'article']} />,
-        width: '8%',
-        render: (row) => row.article || '—',
+        width: '80px',
+
+        render: (row) =>
+          row.article ? (
+            <TextActionButton
+              className={css.breakableLink}
+              href={buildAdminProductDetailPath(row.id)}
+            >
+              {row.article}
+            </TextActionButton>
+          ) : (
+            '—'
+          ),
       },
       {
         key: 'name',
         title: <TableHeaderTitle parts={['Product', 'name']} />,
-        width: '17%',
+        width: '130px',
 
         render: (row) => (
           <TextActionButton
@@ -97,7 +105,7 @@ export function AdminProductsTable({
       {
         key: 'category',
         title: <TableHeaderTitle parts={['Product', 'category']} />,
-        width: '12%',
+        width: '130px',
 
         render: (row) => (
           <ProductRequestCategoryLabel
@@ -107,36 +115,48 @@ export function AdminProductsTable({
         ),
       },
       {
-        key: 'status',
-        title: <TableHeaderTitle parts={['Product', 'status']} />,
-        width: '7%',
-
-        render: (row) => (
-          <StatusBadge {...PRODUCT_STATUS_PRESENTATION[row.status]} />
-        ),
-      },
-      {
-        key: 'ownersCount',
-        title: <TableHeaderTitle parts={['Pharmacy owners', 'count']} />,
-        width: '7%',
-        render: (row) => row.ownersCount,
-      },
-      {
         key: 'pharmaciesCount',
-        title: <TableHeaderTitle parts={['Pharmacies', 'count']} />,
-        width: '6%',
-        render: (row) => row.pharmaciesCount,
+        title: <TableHeaderTitle parts={['Pharms', 'count']} />,
+        width: '50px',
+        render: (row) => row.scopeInventory.pharmaciesCount,
       },
       {
-        key: 'requestsCount',
-        title: <TableHeaderTitle parts={['Product requests', 'count']} />,
-        width: '6%',
-        render: (row) => row.requestsCount,
+        key: 'stockQuantity',
+        width: '40px',
+        title: <TableHeaderTitle parts={['Stock', 'quantity']} />,
+        render: (row) => row.scopeInventory.stockQuantity,
+      },
+      {
+        key: 'reservedQuantity',
+        width: '50px',
+        title: <TableHeaderTitle parts={['Reserved', 'quantity']} />,
+        render: (row) => row.scopeInventory.reservedQuantity,
+      },
+      {
+        key: 'availableQuantity',
+        width: '50px',
+        title: <TableHeaderTitle parts={['Available', 'quantity']} />,
+        render: (row) => row.scopeInventory.availableQuantity,
+      },
+      {
+        key: 'price',
+        width: singlePharmacy ? '50px' : '50px',
+
+        title: (
+          <TableHeaderTitle
+            parts={[singlePharmacy ? 'Current' : 'Average', 'price, ₴']}
+          />
+        ),
+
+        render: (row) =>
+          row.scopeInventory.price === null
+            ? '—'
+            : (formatAmount(row.scopeInventory.price) ?? '—'),
       },
       {
         key: 'rating',
         title: 'Rating',
-        width: '6%',
+        width: '100px',
 
         render: (row) => (
           <RatingSummary
@@ -146,8 +166,17 @@ export function AdminProductsTable({
           />
         ),
       },
+      {
+        key: 'status',
+        title: <TableHeaderTitle parts={['Product', 'status']} />,
+        width: '60px',
+
+        render: (row) => (
+          <StatusBadge {...PRODUCT_STATUS_PRESENTATION[row.status]} />
+        ),
+      },
     ],
-    []
+    [singlePharmacy]
   );
 
   return (
@@ -157,8 +186,7 @@ export function AdminProductsTable({
       items={items}
       getItemKey={(row) => row.id}
       isLoading={loading}
-      skeletonRows={5}
-      minWidth={1400}
+      minWidth={1100}
       ariaLabel="Products"
       labels={{ loading: 'Loading products...', empty: emptyMessage }}
     />

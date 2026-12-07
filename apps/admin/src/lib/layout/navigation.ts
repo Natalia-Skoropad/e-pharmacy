@@ -3,7 +3,7 @@ import { createElement, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 
 import {
-  Boxes,
+  PackageSearch,
   Building2,
   FilePlus2,
   History,
@@ -87,7 +87,7 @@ export const ADMIN_NAVIGATION_DEFINITIONS: readonly AdminNavigationDefinition[] 
     {
       label: 'Products',
       href: ADMIN_ROUTES.PRODUCTS,
-      icon: createNavigationIcon(Boxes),
+      icon: createNavigationIcon(PackageSearch),
       requiredPermission: ADMIN_PERMISSIONS.products.view,
     },
     {

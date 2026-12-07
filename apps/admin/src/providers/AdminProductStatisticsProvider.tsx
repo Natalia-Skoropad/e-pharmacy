@@ -142,3 +142,84 @@ export function useAdminProductStatistics(): ProductStatisticsState {
 
   return value;
 }
+
+//===============================================================
+
+// Global menu statistics stay independent of the optional list scope.
+export function useScopedAdminProductStatistics(
+  ownerId: string,
+  pharmacyId: string,
+  enabled: boolean
+): ProductStatisticsState {
+  const global = useAdminProductStatistics();
+  const { user } = useAuth();
+
+  const scopeKey =
+    enabled && user?.id && (ownerId || pharmacyId)
+      ? `${user.id}:${ownerId}:${pharmacyId}`
+      : '';
+
+  const [snapshot, setSnapshot] = useState<Readonly<{
+    key: string;
+    statistics: AdminProductStatistics | null;
+  }> | null>(null);
+
+  useEffect(() => {
+    if (!scopeKey) return;
+
+    let active: AbortController | null = null;
+
+    const refresh = async () => {
+      active?.abort();
+
+      const controller = new AbortController();
+
+      active = controller;
+
+      try {
+        const statistics = await getAdminProductStatistics(
+          { signal: controller.signal },
+          { ownerId: ownerId || undefined, pharmacyId: pharmacyId || undefined }
+        );
+
+        if (!controller.signal.aborted)
+          setSnapshot({ key: scopeKey, statistics });
+      } catch {
+        if (!controller.signal.aborted)
+          setSnapshot({ key: scopeKey, statistics: null });
+      } finally {
+        if (active === controller) active = null;
+      }
+    };
+
+    const onFocus = () => {
+      if (!active) void refresh();
+    };
+
+    const unsubscribe = subscribeToProductNavigationRefresh(() => {
+      setSnapshot(null);
+      void refresh();
+    });
+
+    window.addEventListener('focus', onFocus);
+
+    void refresh();
+
+    return () => {
+      active?.abort();
+      unsubscribe();
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [scopeKey, ownerId, pharmacyId]);
+
+  if (!enabled)
+    return { statistics: null, loading: false, retry: global.retry };
+
+  if (!scopeKey) return global;
+
+  return {
+    statistics: snapshot?.key === scopeKey ? snapshot.statistics : null,
+    loading: snapshot?.key !== scopeKey,
+    retry: global.retry,
+  };
+}

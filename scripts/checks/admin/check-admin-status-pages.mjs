@@ -42,10 +42,21 @@ const imageContract = admin('src/lib/status-pages/status-page-image.ts');
 
 assert.match(loading, /^\s*['"]use client['"];?/);
 assert.match(loading, /usePathname\(\)/);
+assert.doesNotMatch(loading, /ProfilePageSkeleton/);
+
+assert.doesNotMatch(
+  admin('src/components/auth/AdminProtectedRoute.tsx'),
+  /ProfilePageSkeleton/
+);
+
+assert.match(
+  admin('src/app/admin/profile/loading.tsx'),
+  /<ProfilePageSkeleton/
+);
 
 assert.match(
   loading,
-  /if \(pathname === ['"]\/admin\/profile['"]\)\s*return <ProfilePageSkeleton label="Loading admin profile" \/>/
+  /pathname === ['"]\/admin\/profile['"][\s\S]*?return null/
 );
 
 assert.match(

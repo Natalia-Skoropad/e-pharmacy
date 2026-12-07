@@ -8,12 +8,17 @@ import {
   isDateRangeOrdered,
 } from '../shared/index';
 
+import { productCategorySlugSchema } from './product-category.schema';
+
 //===============================================================
 
 const filters = z.strictObject({
   search: z.string().trim().min(1).max(160).optional(),
   productId: mongoIdSchema.optional(),
   categoryId: mongoIdSchema.optional(),
+  categorySlug: productCategorySlugSchema.optional(),
+  ownerId: mongoIdSchema.optional(),
+  rating: z.enum(['0-0.9', '1-1.9', '2-2.9', '3-3.9', '4-5']).optional(),
   status: z.enum(['new', 'active', 'blocked']).optional(),
   pharmacyId: mongoIdSchema.optional(),
   addedToPharmacies: z.enum(['added', 'not-added']).optional(),
@@ -51,7 +56,23 @@ const paginated = (defaultValue: number) =>
 
 //===============================================================
 
-export const adminProductListQuerySchema = paginated(10);
+export const adminProductListQuerySchema = paginated(20);
+
+//===============================================================
+
+export const adminProductStatisticsQuerySchema = z.strictObject({
+  ownerId: mongoIdSchema.optional(),
+  pharmacyId: mongoIdSchema.optional(),
+});
+
+//===============================================================
+
+export type AdminProductStatisticsQuery = z.infer<
+  typeof adminProductStatisticsQuerySchema
+>;
+
+//===============================================================
+
 export const adminProductOptionsQuerySchema = paginated(50);
 
 //===============================================================

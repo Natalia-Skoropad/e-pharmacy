@@ -75,7 +75,7 @@ test('Admin Products read endpoints are permissioned and validate inputs before 
     ['/products', 'adminProductListQuerySchema'],
     ['/products/options', 'adminProductOptionsQuerySchema'],
     ['/products/category-options', 'adminProductOptionsQuerySchema'],
-    ['/products/statistics', 'emptyQuerySchema'],
+    ['/products/statistics', 'adminProductStatisticsQuerySchema'],
     ['/products/:productId', 'adminProductParamsSchema'],
   ]) {
     const index = source.indexOf(`'${route}'`);
@@ -141,6 +141,15 @@ test('Admin Products detail and filters keep protected relation identities and g
     controller,
     /if\s*\(\s*query\.pharmacyId\s*\)\s*(?:\{\s*)?assertAdminProductOperation\(\s*req\.adminAuthorization\s*,\s*'canViewPharmacies'\s*,?\s*\)/
   );
+
+  assert.match(
+    controller,
+    /if\s*\(\s*query\.ownerId\s*\)\s*assertAdminProductOperation\(\s*req\.adminAuthorization\s*,\s*'canViewOwners'\s*,?\s*\)/
+  );
+
+  assert.match(pipeline, /adminProductOfferScope\(scope\)/);
+  assert.match(pipeline, /\$avg:/);
+  assert.match(service, /adminProductScopeInventoryStages\(query\)/);
 
   assert.match(
     service,

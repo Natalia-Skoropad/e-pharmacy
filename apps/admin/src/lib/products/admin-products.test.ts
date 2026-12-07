@@ -56,22 +56,21 @@ const segments = (path: string) =>
 //===============================================================
 
 test('Admin Products canonical URL round-trips all filters and pagination', () => {
-  const path = `${root}/product-id-${productId}/category-id-${categoryId}/pharmacy-id-${pharmacyId}/status-blocked/added-to-pharmacies-not-added/created-from-2026-01-01/created-to-2026-02-01/updated-from-2026-03-01/updated-to-2026-04-01/page-3/per-page-50`;
+  const path = `${root}/owner-id-${categoryId}/pharmacy-id-${pharmacyId}/product-id-${productId}/category-medical_devices/status-blocked/rating-4-5/created-from-2026-01-01/created-to-2026-02-01/page-3/per-page-50`;
   const { filters, pagination } = parseAdminProductsPath(segments(path));
 
   assert.equal(buildAdminProductsPath(filters, pagination), path);
-  assert.equal(countProductFilters(filters), 7);
+  assert.equal(countProductFilters(filters), 5);
 
   assert.deepEqual(adminProductQuery(filters, pagination), {
     productId,
-    categoryId,
+    categorySlug: 'medical_devices',
+    ownerId: categoryId,
     pharmacyId,
     status: 'blocked',
-    addedToPharmacies: 'not-added',
+    rating: '4-5',
     createdFrom: '2026-01-01',
     createdTo: '2026-02-01',
-    updatedFrom: '2026-03-01',
-    updatedTo: '2026-04-01',
     page: 3,
     perPage: 50,
   });
@@ -113,20 +112,32 @@ test('Admin Products uses real dates, partial ranges, bounded page sizes and cas
     `product-id-${productId.toUpperCase()}`,
     'page-1',
     'per-page-10',
+    'created-to-2026-02-28',
     'updated-to-2026-02-28',
+    'added-to-pharmacies-added',
+    `category-id-${categoryId}`,
   ]);
 
   assert.equal(
     buildAdminProductsPath(parsed.filters, parsed.pagination),
-    `${root}/product-id-${productId}/updated-to-2026-02-28`
+    `${root}/product-id-${productId}/created-to-2026-02-28`
   );
 
   assert.equal(
-    adminProductQuery(parsed.filters, parsed.pagination).updatedFrom,
+    adminProductQuery(parsed.filters, parsed.pagination).createdFrom,
     undefined
   );
 
-  for (const perPage of [10, 20, 50, 100])
+  assert.equal(parsed.pagination.perPage, 20);
+
+  assert.equal(
+    parseAdminProductsPath(['category-medical-devices']).filters.category,
+    'medical_devices'
+  );
+
+  assert.equal(parseAdminProductsPath(['rating-9-10']).filters.rating, 'all');
+
+  for (const perPage of [20, 50, 100])
     assert.equal(
       parseAdminProductsPath([`per-page-${perPage}`]).pagination.perPage,
       perPage
@@ -156,23 +167,78 @@ test('Admin Products registry protects the routes and pharmacy scope, separates 
   );
 
   assert.match(list, /if\s*\(forbiddenScope\)\s*return/);
-  assert.match(list, /useAdminProductStatistics\(\)/);
+  assert.match(list, /useScopedAdminProductStatistics\(/);
   assert.doesNotMatch(list, /getAdminProductStatistics\(/);
   assert.match(list, /getAdminProducts\(params,/);
   assert.match(list, /getAdminProductCategoryOptions\(categoryScope,/);
-  assert.match(list, /getAdminProductPharmacyOptions\(/);
-  assert.match(list, /StatsLoadingSkeleton\s+count=\{4\}/);
+  assert.match(list, /<PharmacyOwnerSearch[\s\S]*<PharmacySearch/);
+
+  // Scope changes must retain the chosen product and the other scope filter.
+  assert.match(
+    list,
+    /onChange=\{\s*\(ownerId\)\s*=>\s*changeFilters\(\s*\{\s*\.\.\.filters,\s*ownerId\s*,?\s*\}\s*\)\s*\}/
+  );
+
+  assert.match(
+    list,
+    /onChange=\{\s*\(pharmacyId\)\s*=>\s*changeFilters\(\s*\{\s*\.\.\.filters,\s*pharmacyId\s*,?\s*\}\s*\)\s*\}/
+  );
+
+  assert.match(
+    list,
+    /getAdminPharmacyRegistryOwnerOptions\(\s*\{\s*\.\.\.params,\s*pharmacyId:\s*selectedPharmacyId\s*,?\s*\}/
+  );
+
+  assert.match(
+    list,
+    /<PharmacyOwnerSearch\s+key=\{filters\.pharmacyId\}\s+loadOptions=\{\s*mayViewPharmacies\s*&&\s*selectedPharmacyId\s*\?\s*loadScopedOwnerOptions\s*:\s*undefined\s*\}/
+  );
+
+  assert.match(
+    list,
+    /<PharmacySearch\s+key=\{filters\.ownerId\}[\s\S]*?ownerId=\{filters\.ownerId\s*\|\|\s*undefined\}/
+  );
+
+  assert.match(
+    search,
+    /getAdminProductOptions\(\s*\{\s*productId:\s*value,\s*page:\s*1,\s*perPage:\s*1,?\s*\}/
+  );
+
+  assert.doesNotMatch(list, /Loading product categories/);
+
+  assert.match(
+    list,
+    /!forbiddenScope\s*&&\s*categories\?\.key\s*===\s*categoryKey\s*&&\s*!directory/
+  );
+
+  assert.match(list, /StatsLoadingSkeleton\s+count=\{3\}/);
   assert.match(list, /window\.history\.replaceState/);
   assert.match(list, /window\.history\.pushState/);
   assert.match(search, /getAdminProductOptions\(/);
   assert.match(search, /PAGE_SIZE\s*=\s*50/);
   assert.match(search, /controller\.abort\(\)/);
-  assert.match(table, /skeletonRows=\{5\}/);
+  assert.doesNotMatch(table, /skeletonRows=/);
+  assert.doesNotMatch(table, /key:\s*'(updatedAt|ownersCount|requestsCount)'/);
+
+  assert.match(
+    table,
+    /key:\s*'price'[\s\S]*?key:\s*'rating'[\s\S]*?key:\s*'status'/
+  );
+
+  assert.match(table, /singlePharmacy\s*\?\s*'Current'\s*:\s*'Average'/);
+
+  assert.match(
+    list,
+    /<DateFilter[\s\S]*?id="products-created-date"[\s\S]*?id="products-category"[\s\S]*?id="products-rating"/
+  );
+
+  assert.doesNotMatch(list, /id="products-(updated-date|added)"/);
+  assert.match(list, /className=\{css.createButton\}/);
 
   assert.equal(
     (table.match(/href=\{buildAdminProductDetailPath\(row\.id\)\}/g) ?? [])
       .length,
-    2
+    3
   );
 
   assert.match(
@@ -275,7 +341,7 @@ test('Products statistics and the New navigation badge share one authorized, can
 
   assert.equal(
     (provider.match(/getAdminProductStatistics\(/g) ?? []).length,
-    1
+    2
   );
 
   assert.match(
@@ -299,7 +365,7 @@ test('Products statistics and the New navigation badge share one authorized, can
   assert.match(provider, /window\.addEventListener\('focus', onFocus\)/);
   assert.match(provider, /unsubscribe\(\)/);
   assert.match(provider, /window\.removeEventListener\('focus', onFocus\)/);
-  assert.match(list, /useAdminProductStatistics\(\)/);
+  assert.match(list, /useScopedAdminProductStatistics\(/);
   assert.match(list, /onRetry=\{retryStatistics\}/);
   assert.doesNotMatch(list, /getAdminProductStatistics\(/);
 
@@ -452,7 +518,7 @@ test('Create Product page uses the protected shared draft editor and a real post
 
   assert.match(
     list,
-    /mayCreate \? \([\s\S]*?<LinkButton[\s\S]*?href=\{`\$\{ADMIN_ROUTES\.PRODUCTS\}\/new`\}/
+    /mayCreate\s*&&\s*\([\s\S]*?<LinkButton[\s\S]*?href=\{`\$\{ADMIN_ROUTES\.PRODUCTS\}\/new`\}/
   );
 
   assert.doesNotMatch(list, /Product creation is not available yet/);

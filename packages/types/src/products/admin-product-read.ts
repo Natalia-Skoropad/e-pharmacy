@@ -17,6 +17,9 @@ export type AdminProductQuery = Readonly<{
   search?: string;
   productId?: EntityId;
   categoryId?: EntityId;
+  categorySlug?: string;
+  ownerId?: EntityId;
+  rating?: '0-0.9' | '1-1.9' | '2-2.9' | '3-3.9' | '4-5';
   status?: ProductStatus;
   pharmacyId?: EntityId;
   addedToPharmacies?: 'added' | 'not-added';
@@ -50,6 +53,15 @@ export type AdminProductOption = Readonly<{
 
 export type AdminProductListItem = AdminProductOption &
   Readonly<{
+    /** List-only offer totals in the selected owner/pharmacy scope. Global lifecycle metrics remain unchanged. */
+    scopeInventory: Readonly<{
+      pharmaciesCount: number;
+      stockQuantity: number;
+      reservedQuantity: number;
+      availableQuantity: number;
+      price: number | null;
+    }>;
+
     rating: number;
     reviewsCount: number;
     pharmaciesCount: number;
@@ -74,6 +86,8 @@ export type AdminProductListResponse =
 export type AdminProductOptionsResponse =
   ApiPaginationResponse<AdminProductOption>;
 
+//===================================================================
+
 export type AdminProductStatistics = Readonly<{
   total: number;
   new: number;
@@ -83,7 +97,7 @@ export type AdminProductStatistics = Readonly<{
 
 //===================================================================
 
-export type AdminProductDetail = AdminProductListItem &
+export type AdminProductDetail = Omit<AdminProductListItem, 'scopeInventory'> &
   Readonly<{
     categoryId: EntityId | null;
     sourceRequestId: EntityId | null;

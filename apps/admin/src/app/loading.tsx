@@ -2,7 +2,6 @@
 
 import { usePathname } from 'next/navigation';
 
-import { ProfilePageSkeleton } from '@e-pharmacy/ui/profile';
 import { PageLoader } from '@e-pharmacy/ui/status-pages';
 
 //===================================================================
@@ -10,8 +9,9 @@ import { PageLoader } from '@e-pharmacy/ui/status-pages';
 function Loading() {
   const pathname = usePathname();
 
-  if (pathname === '/admin/profile')
-    return <ProfilePageSkeleton label="Loading admin profile" />;
+  // The nested profile route owns its in-shell skeleton.
+  if (pathname === '/admin/profile' || pathname.startsWith('/admin/profile/'))
+    return null;
 
   return <PageLoader label="Loading admin cabinet..." />;
 }

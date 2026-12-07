@@ -143,7 +143,31 @@ function base(value: unknown): AdminProductOption {
 
 //===================================================================
 
-function listItem(value: unknown): AdminProductListItem {
+function scopeInventory(value: unknown) {
+  const row = record(value);
+
+  const result = {
+    pharmaciesCount: count(row.pharmaciesCount),
+    stockQuantity: amount(row.stockQuantity),
+    reservedQuantity: amount(row.reservedQuantity),
+    availableQuantity: amount(row.availableQuantity),
+    price: nullable(row.price, amount),
+  };
+
+  if (
+    result.reservedQuantity + result.availableQuantity !==
+    result.stockQuantity
+  )
+    return invalid();
+
+  return result;
+}
+
+//===================================================================
+
+function listItem(
+  value: unknown
+): Omit<AdminProductListItem, 'scopeInventory'> {
   const row = record(value);
 
   const result = {
@@ -188,7 +212,12 @@ export function parseAdminProductListResponse(
   value: unknown
 ): AdminProductListResponse {
   return requirePaginatedResponse(
-    normalizePaginatedResponse(value, { normalizeItem: listItem })
+    normalizePaginatedResponse(value, {
+      normalizeItem: (item) => ({
+        ...listItem(item),
+        scopeInventory: scopeInventory(record(item).scopeInventory),
+      }),
+    })
   );
 }
 

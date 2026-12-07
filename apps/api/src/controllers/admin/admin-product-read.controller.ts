@@ -2,7 +2,12 @@ import type { Request } from 'express';
 
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 import type { ValidatedResponse } from '../../types/http/validated-request';
-import type { AdminProductReadQuery } from '../../schemas/catalog/admin-product-read.schema';
+
+import type {
+  AdminProductReadQuery,
+  AdminProductStatisticsQuery,
+} from '../../schemas/catalog/admin-product-read.schema';
+
 import { sendSuccessResponse } from '../../utils/http/apiResponse';
 
 import {
@@ -24,11 +29,20 @@ type ReadResponse = ValidatedResponse<unknown, unknown, AdminProductReadQuery>;
 
 //=================================================================================
 
-async function readList(req: Request, res: ReadResponse, optionsOnly: boolean) {
-  const query = res.locals.validated.query;
+function assertScopeAccess(req: Request, query: AdminProductStatisticsQuery) {
+  if (query.ownerId)
+    assertAdminProductOperation(req.adminAuthorization, 'canViewOwners');
 
   if (query.pharmacyId)
     assertAdminProductOperation(req.adminAuthorization, 'canViewPharmacies');
+}
+
+//=================================================================================
+
+async function readList(req: Request, res: ReadResponse, optionsOnly: boolean) {
+  const query = res.locals.validated.query;
+
+  assertScopeAccess(req, query);
 
   const data = await listAdminProductsService(query, optionsOnly);
 
@@ -51,10 +65,14 @@ export async function getAdminProductOptions(req: Request, res: ReadResponse) {
 //=================================================================================
 
 export async function getAdminProductStatistics(
-  _req: Request,
-  res: ValidatedResponse
+  req: Request,
+  res: ValidatedResponse<unknown, unknown, AdminProductStatisticsQuery>
 ) {
-  const data = await getAdminProductStatisticsService();
+  const scope = res.locals.validated.query;
+
+  assertScopeAccess(req, scope);
+
+  const data = await getAdminProductStatisticsService(scope);
 
   res.setHeader('Cache-Control', 'no-store');
   sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
@@ -90,8 +108,7 @@ export async function getAdminProductCategoryOptions(
 ) {
   const query = res.locals.validated.query;
 
-  if (query.pharmacyId)
-    assertAdminProductOperation(req.adminAuthorization, 'canViewPharmacies');
+  assertScopeAccess(req, query);
 
   const data = await listAdminProductCategoryOptions(query);
 
@@ -102,9 +119,11 @@ export async function getAdminProductCategoryOptions(
 //=================================================================================
 
 export async function getAdminProductPharmacyOptions(
-  _req: Request,
+  req: Request,
   res: ReadResponse
 ) {
+  assertScopeAccess(req, res.locals.validated.query);
+
   const data = await listAdminProductPharmacyOptions(
     res.locals.validated.query
   );

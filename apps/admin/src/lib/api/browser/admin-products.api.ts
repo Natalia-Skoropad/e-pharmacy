@@ -93,11 +93,17 @@ export async function getAdminProductOptions(
 
 //===================================================================
 
-export async function getAdminProductStatistics(options?: ReadOptions) {
+export async function getAdminProductStatistics(
+  options?: ReadOptions,
+  scope: Pick<AdminProductQuery, 'ownerId' | 'pharmacyId'> = {}
+) {
   return parseApiResponseData(
-    await localApiRequest(adminApiRoutes.products.statistics, {
-      signal: options?.signal,
-    }),
+    await localApiRequest(
+      appendQueryParams(adminApiRoutes.products.statistics, scope),
+      {
+        signal: options?.signal,
+      }
+    ),
 
     parseAdminProductStatistics
   );

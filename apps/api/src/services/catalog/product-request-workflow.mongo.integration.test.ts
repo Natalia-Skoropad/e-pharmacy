@@ -43,6 +43,7 @@ import {
   listAdminProductsService,
   getAdminProductDetailService,
   listAdminProductCategoryOptions,
+  getAdminProductStatisticsService,
   listAdminProductPharmacyOptions,
 } from '../admin/catalog/admin-product-read.service';
 
@@ -2813,6 +2814,7 @@ test(
         totalQuantity: 5,
         availableQuantity: 3,
         reservedQuantity: 2,
+        price: 100,
         createdAt: new Date(),
       });
 
@@ -2991,6 +2993,7 @@ test(
       await pharmacyCollection.insertOne({
         _id: pharmacyId,
         name: `${search} Pharmacy`,
+        ownerId,
       });
 
       try {
@@ -3046,6 +3049,136 @@ test(
         );
       } finally {
         await pharmacyCollection.deleteOne({ _id: pharmacyId });
+      }
+
+      // Isolate scope/price assertions from the existing global lifecycle checks.
+      const secondPharmacy = new Types.ObjectId();
+      const thirdPharmacy = new Types.ObjectId();
+      const anotherOwner = new Types.ObjectId();
+
+      await pharmacyCollection.insertMany([
+        { _id: pharmacyId, name: `${search} Pharmacy`, ownerId },
+        { _id: secondPharmacy, name: `${search} Second`, ownerId },
+        { _id: thirdPharmacy, name: `${search} Third`, ownerId: anotherOwner },
+      ]);
+
+      try {
+        await offers.insertMany([
+          {
+            productId: activeId,
+            pharmacyId: secondPharmacy,
+            price: 200,
+            totalQuantity: 4,
+            reservedQuantity: 1,
+            availableQuantity: 3,
+          },
+          {
+            productId: activeId,
+            pharmacyId: thirdPharmacy,
+            price: 300,
+            totalQuantity: 6,
+            reservedQuantity: 0,
+            availableQuantity: 6,
+          },
+        ]);
+
+        const read = (scope: Record<string, string>) =>
+          listAdminProductsService(
+            adminProductListQuerySchema.parse({
+              productId: String(activeId),
+              ...scope,
+            })
+          );
+
+        const global = (await read({})).items[0];
+
+        assert.ok('scopeInventory' in global);
+
+        assert.deepEqual(global.scopeInventory, {
+          pharmaciesCount: 3,
+          stockQuantity: 15,
+          reservedQuantity: 3,
+          availableQuantity: 12,
+          price: 200,
+        });
+
+        const owner = (await read({ ownerId: String(ownerId) })).items[0];
+
+        assert.ok('scopeInventory' in owner);
+
+        assert.deepEqual(owner.scopeInventory, {
+          pharmaciesCount: 2,
+          stockQuantity: 9,
+          reservedQuantity: 3,
+          availableQuantity: 6,
+          price: 150,
+        });
+
+        // The shared service also returns lightweight search options. Require
+        // the global lifecycle fields on this full list row before reading them.
+        assert.ok('stockQuantity' in owner);
+        assert.ok('eligibleForDeactivation' in owner);
+        assert.equal(owner.stockQuantity, 15); // global, even in scoped response
+        assert.equal(owner.eligibleForDeactivation, false);
+
+        const single = (
+          await read({
+            ownerId: String(ownerId),
+            pharmacyId: String(secondPharmacy),
+          })
+        ).items[0];
+
+        assert.ok('scopeInventory' in single);
+
+        assert.deepEqual(single.scopeInventory, {
+          pharmaciesCount: 1,
+          stockQuantity: 4,
+          reservedQuantity: 1,
+          availableQuantity: 3,
+          price: 200,
+        });
+
+        assert.equal(
+          (
+            await read({
+              ownerId: String(ownerId),
+              pharmacyId: String(thirdPharmacy),
+            })
+          ).total,
+          0
+        );
+
+        assert.deepEqual(
+          await getAdminProductStatisticsService({ ownerId: String(ownerId) }),
+          { total: 1, new: 0, active: 1, blocked: 0 }
+        );
+
+        const category = await ProductCategory.findById(categoryId)
+          .select('slug')
+          .lean<{ slug: string }>();
+
+        assert.ok(category);
+
+        assert.equal(
+          (await read({ categorySlug: category.slug, rating: '0-0.9' })).total,
+          1
+        );
+
+        assert.equal((await read({ rating: '4-5' })).total, 0);
+
+        assert.equal(
+          (await read({ categorySlug: 'unknown_test_category' })).total,
+          0
+        );
+      } finally {
+        await offers.deleteMany({
+          productId: activeId,
+          pharmacyId: { $in: [secondPharmacy, thirdPharmacy] },
+        });
+
+        await pharmacyCollection.deleteMany({
+          _id: { $in: [pharmacyId, secondPharmacy, thirdPharmacy] },
+        });
       }
 
       const active = await getAdminProductDetailService(String(activeId), true);

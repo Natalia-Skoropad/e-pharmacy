@@ -231,6 +231,7 @@ import { productRequestDocumentUploadSchema } from '../../schemas/catalog/produc
 
 import {
   adminProductListQuerySchema,
+  adminProductStatisticsQuerySchema,
   adminProductOptionsQuerySchema,
   adminProductParamsSchema,
 } from '../../schemas/catalog/admin-product-read.schema';
@@ -316,7 +317,7 @@ adminRoutes.get(
 adminRoutes.get(
   '/products/statistics',
   requireAdminProductOperation('canView'),
-  validate({ query: emptyQuerySchema }),
+  validate({ query: adminProductStatisticsQuerySchema }),
   ctrlWrapper(getAdminProductStatistics)
 );
 
