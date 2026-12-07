@@ -489,7 +489,7 @@ test('Admin detail exposes read-only panels and only the allowed moderation acti
 
   assert.match(
     detail,
-    /disabled=\{\s*busy \|\| \(choice === 'approved' \? !canApprove : !canDecide\)\s*\}/
+    /disabled=\{\s*busy\s*\|\|\s*\(\s*choice\s*===\s*'approved'\s*\?\s*!canApprove\s*:\s*!canDecide\s*\)\s*\}/
   );
 
   assert.match(
@@ -907,12 +907,12 @@ test('request status header keeps mobile width and uses the existing moderation 
 
   assert.match(
     detail,
-    /disabled=\{\s*busy \|\| \(choice === 'approved' \? !canApprove : !canDecide\)\s*\}/
+    /disabled=\{\s*busy\s*\|\|\s*\(\s*choice\s*===\s*'approved'\s*\?\s*!canApprove\s*:\s*!canDecide\s*\)\s*\}/
   );
 
   assert.match(
     detail,
-    /\{busy \|\| \(choice === 'approved' \? !canApprove : !canDecide\) \? \(\s*<InfoTooltip/
+    /\{\s*busy\s*\|\|\s*\(\s*choice\s*===\s*'approved'\s*\?\s*!canApprove\s*:\s*!canDecide\s*\)\s*\?\s*\(\s*<InfoTooltip/
   );
 
   assert.match(
@@ -988,6 +988,7 @@ test('source response and moderation access distinguish a linked draft from an u
       ...permissions,
       canCreateFromRequest: false,
     }),
+
     { canDecide: true, canApprove: false }
   );
 
@@ -1050,7 +1051,6 @@ test('source response and moderation access distinguish a linked draft from an u
       { request, existingProduct: { id, status: 'new', linked } },
       REQUEST
     );
-
     assert.equal(result.existingProduct?.linked, linked);
   }
 

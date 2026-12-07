@@ -3,11 +3,8 @@ import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 
 import { isISODateTimeString } from '@e-pharmacy/validation/dates';
-
-import {
-  ADMIN_PRODUCT_INITIAL_VALUES,
-  normalizeAdminProductDraft,
-} from '@e-pharmacy/validation/products';
+import { PRODUCT_REQUEST_INITIAL_VALUES } from '@e-pharmacy/validation/product-requests';
+import { normalizeAdminProductDraft } from '@e-pharmacy/validation/products';
 
 import { parseAdminProductDetail } from '@e-pharmacy/api-client/response';
 
@@ -955,10 +952,8 @@ test('Status mutations use saved revision, prevent repeat operations and keep th
 //===============================================================
 
 test('source product creation copies editable fields and selected source resources without attaching foreign document IDs', () => {
-  const { noteForAdmin: _note, ...fields } = ADMIN_PRODUCT_INITIAL_VALUES;
-
   const values = productSourceValues({
-    ...fields,
+    ...PRODUCT_REQUEST_INITIAL_VALUES,
     name: 'Source product',
     article: 'SOURCE-1',
     pharmacyComment: 'Source note',
