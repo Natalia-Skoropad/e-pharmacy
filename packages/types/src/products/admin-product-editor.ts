@@ -53,7 +53,7 @@ export type AdminProductDocument = Readonly<
 //===================================================================
 
 export type AdminProductStatusPayload = Readonly<{
-  action: 'activate' | 'deactivate' | 'reactivate';
+  action: 'activate' | 'deactivate' | 'reactivate' | 'publish';
   expectedRevision: ISODateTimeString;
   reason?: string;
 }>;

@@ -39,7 +39,10 @@ export async function getArticleConflict(
   }
 
   const productQuery = Product.exists({
-    article: normalizedArticle,
+    $or: [
+      { article: normalizedArticle },
+      { 'pendingPublication.article': normalizedArticle },
+    ],
 
     ...(excludeProductId
       ? { _id: { $ne: new Types.ObjectId(excludeProductId) } }

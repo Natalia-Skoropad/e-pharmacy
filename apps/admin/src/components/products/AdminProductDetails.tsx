@@ -1,13 +1,18 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 
 import { useAuth } from '@e-pharmacy/auth/react';
 import { isApiError } from '@e-pharmacy/api-client/transport';
 import type { AdminProductDetail } from '@e-pharmacy/types/products';
 
 import { getAdminProductDetail } from '@/lib/api/browser/admin-products.api';
-import type { ProductDetailTab } from '@/lib/products/admin-products-paths';
+
+import {
+  resolveAdminProductDetailRoute,
+  type ProductDetailTab,
+} from '@/lib/products/admin-products-paths';
 
 import { canAdmin } from '@/lib/permissions/can-admin';
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
@@ -67,6 +72,12 @@ function ProductDetailResource({
   mayDelete: boolean;
   mayViewActivity: boolean;
 }>) {
+  const pathname = usePathname();
+
+  const tab =
+    resolveAdminProductDetailRoute(pathname.split('/').slice(3))?.tab ??
+    initialTab;
+
   const [attempt, setAttempt] = useState(0);
 
   const [resource, setResource] = useState<{
@@ -130,9 +141,9 @@ function ProductDetailResource({
 
   return (
     <AdminProductEditor
-      key={`${productId}:${resource.detail.updatedAt}:${resource.attempt}`}
+      key={`${productId}:${resource.detail.updatedAt}:${resource.attempt}:${tab}`}
       detail={resource.detail}
-      initialTab={initialTab}
+      initialTab={tab}
       canEdit={mayEdit && resource.detail.canEdit && !reloadState}
       canDelete={mayDelete && resource.detail.canDelete && !reloadState}
       mayViewActivity={mayViewActivity}

@@ -27,6 +27,8 @@ import {
 import {
   addProductToMyPharmacyService,
   getManagedProductDetailsService,
+  getManagedProductPhotoService,
+  getManagedProductFiltersService,
   getManagedProductStatisticsService,
   getManagedProductsService,
   removeProductFromMyPharmacyService,
@@ -108,6 +110,47 @@ export async function getManagedProducts(
   );
 
   sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
+}
+
+//===============================================================
+
+export async function getManagedProductFilters(
+  req: Request,
+  res: ValidatedResponse<unknown, unknown, ProductFiltersQuery>
+): Promise<void> {
+  const data = await getManagedProductFiltersService(
+    res.locals.validated.query,
+    req.user?.id ?? ''
+  );
+
+  res.setHeader('Cache-Control', 'private, no-store');
+  sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
+}
+
+//===============================================================
+
+export async function getManagedProductPhoto(
+  req: Request,
+
+  res: ValidatedResponse<
+    unknown,
+    { productId: string; mediaId: string; size: 'thumb' | 'medium' | 'large' }
+  >
+): Promise<void> {
+  const { productId, mediaId, size } = res.locals.validated.params;
+
+  const bytes = await getManagedProductPhotoService(
+    productId,
+    mediaId,
+    size,
+    req.user?.id ?? ''
+  );
+
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Content-Type', 'image/webp');
+  res.setHeader('Content-Disposition', 'inline');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.status(HTTP_STATUS.OK).send(bytes);
 }
 
 //===============================================================

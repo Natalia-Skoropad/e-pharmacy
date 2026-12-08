@@ -31,6 +31,7 @@ import { Button } from '@e-pharmacy/ui/primitives';
 import {
   ProfileResourceState,
   ProfileSectionHeader,
+  ProductWebsiteLink,
 } from '@e-pharmacy/ui/profile';
 
 import { CategoryIcon } from '@e-pharmacy/ui/forms';
@@ -52,17 +53,20 @@ import {
 } from '@/lib/api/browser/owner-all-products.api';
 
 import { getSafeApiErrorMessage } from '@/lib/errors/get-safe-api-error-message';
+
 import { dispatchPharmacyBreadcrumbLabel } from '@/lib/layout/breadcrumbs';
+import { getClientProductUrl } from '@/lib/layout/external-links';
+
 import { getProductImageSrc } from '@/lib/products/product-images';
 import { resolveOwnerCatalogCategory } from '@/lib/products/owner-catalog-category';
-
-import { getPharmacyProductPath } from '@/lib/routes';
 
 import {
   getAllProductDetailTabPath,
   parseAllProductDetailTabPath,
   type AllProductDetailTab,
 } from '@/lib/products/all-product-detail-tabs';
+
+import { getPharmacyProductPath } from '@/lib/routes';
 
 import { OwnerAddProductConfirmation } from '@/components/all-products/OwnerAddProductConfirmation/OwnerAddProductConfirmation';
 
@@ -108,7 +112,10 @@ function getLoadError(error: unknown) {
 
 //===================================================================
 
-function CatalogTabHeading({ tab }: { tab: AllProductDetailTab }) {
+function CatalogTabHeading({
+  tab,
+  publicProductHref,
+}: Readonly<{ tab: AllProductDetailTab; publicProductHref?: string }>) {
   const presentation = {
     details: {
       title: 'Product details',
@@ -135,7 +142,16 @@ function CatalogTabHeading({ tab }: { tab: AllProductDetailTab }) {
     },
   };
 
-  return <ProfileSectionHeader {...presentation[tab]} />;
+  return (
+    <ProfileSectionHeader
+      {...presentation[tab]}
+      action={
+        tab === 'details' && publicProductHref ? (
+          <ProductWebsiteLink href={publicProductHref} />
+        ) : undefined
+      }
+    />
+  );
 }
 
 //===================================================================
@@ -397,7 +413,12 @@ function AllProductDetailsPageContent({
             }
           />
 
-          <CatalogTabHeading tab={activeTab} />
+          <CatalogTabHeading
+            tab={activeTab}
+            publicProductHref={
+              !isLoading && !error ? getClientProductUrl(product) : undefined
+            }
+          />
           {isLoading || error || !product ? (
             <ProfileResourceState
               variant={error ? 'error' : 'loading'}

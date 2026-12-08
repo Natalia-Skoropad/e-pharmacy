@@ -62,6 +62,7 @@ const ACTION_LABELS: Record<AdminAuditAction, string> = {
   'productRequest.status.changed': 'Product request status changed',
   'product.created': 'Product created',
   'product.updated': 'Product edited',
+  'product.published': 'Product changes published',
   'product.status.changed': 'Product status changed',
   'product.deleted': 'Product deleted',
   'product.comment.created': 'Product comment created',
@@ -174,6 +175,7 @@ const DELETE_ACTIONS: ReadonlySet<AdminAuditAction> = new Set([
 
 const UPDATE_ACTIONS: ReadonlySet<AdminAuditAction> = new Set([
   'product.updated',
+  'product.published',
   'pharmacy.corrections.requested',
   'pharmacy.reactivation.reviewed',
   'pharmacy.verification.withdrawn',

@@ -121,7 +121,14 @@ export function insertEditorTable(
   range: Range | null,
   rows: readonly (readonly string[])[]
 ): HTMLTableCellElement | null {
-  if (!rows.length || !rows[0]?.length || rangeTouchesTable(editor, range))
+  if (
+    !rows.length ||
+    rows.length > TABLE_MAX_ROWS ||
+    !rows[0]?.length ||
+    rows[0].length > TABLE_MAX_COLUMNS ||
+    rows.some((row) => row.length !== rows[0].length) ||
+    rangeTouchesTable(editor, range)
+  )
     return null;
 
   const template = document.createElement('template');

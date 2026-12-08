@@ -658,5 +658,17 @@
       "GET": "private",
       "POST": "private"
     }
+  },
+  {
+    "backend": "/products/management/:productId/photo/:mediaId/:size",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/products/management/filters",
+    "methods": {
+      "GET": "private"
+    }
   }
 ]

@@ -176,6 +176,15 @@ const productSchema = new Schema<ProductEntity>(
       index: true,
     },
 
+    // Working copy is private. Only the publication transaction changes public fields.
+    pendingPublication: {
+      type: Schema.Types.Mixed,
+      select: false,
+      default: undefined,
+    },
+
+    publicUpdatedAt: { type: Date, default: undefined },
+
     // Private coordination marker, not an editor revision or business timestamp.
     inventoryRevision: { type: Number, select: false },
     reactivatedAt: { type: Date, select: false },

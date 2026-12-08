@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { getAdminPublicProductUrl } from '../products/public-product-link';
+
 import {
   resolveExternalAppDestination,
   resolveTrustedAdminExternalRedirectForDestinations,
@@ -170,4 +172,40 @@ test('trusted redirects are limited to configured application origins and paths'
     ),
     null
   );
+});
+
+//===============================================================
+
+test('public product link opens only active products through the configured Client URL', () => {
+  const old = process.env.NEXT_PUBLIC_CLIENT_APP_URL;
+
+  const product = {
+    id: '507f1f77bcf86cd799439011',
+    name: 'VitaBalance Daily Complex',
+    status: 'active',
+  };
+
+  try {
+    process.env.NEXT_PUBLIC_CLIENT_APP_URL =
+      'https://client.example.com/storefront';
+
+    assert.equal(
+      getAdminPublicProductUrl(product),
+      `https://client.example.com/storefront/vitabalance-daily-complex-pr${product.id}`
+    );
+
+    assert.equal(getAdminPublicProductUrl({ ...product, status: 'new' }), null);
+
+    assert.equal(
+      getAdminPublicProductUrl({ ...product, status: 'blocked' }),
+      null
+    );
+
+    assert.equal(getAdminPublicProductUrl({ ...product, id: 'invalid' }), null);
+    process.env.NEXT_PUBLIC_CLIENT_APP_URL = 'javascript:alert(1)';
+    assert.equal(getAdminPublicProductUrl(product), null);
+  } finally {
+    if (old === undefined) delete process.env.NEXT_PUBLIC_CLIENT_APP_URL;
+    else process.env.NEXT_PUBLIC_CLIENT_APP_URL = old;
+  }
 });

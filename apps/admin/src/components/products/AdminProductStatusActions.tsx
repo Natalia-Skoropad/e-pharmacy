@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ClipboardCheck,
   Info,
+  Globe,
   RefreshCw,
   Trash2,
   X,
@@ -23,6 +24,7 @@ import {
 
 import { StatusBadge } from '@e-pharmacy/ui/statistics';
 import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
+import { ADMIN_PRODUCT_DEACTIVATION_REASONS } from '@e-pharmacy/config/reasons';
 import type { AdminProductDetail } from '@e-pharmacy/types/products';
 
 import {
@@ -40,17 +42,20 @@ const actionIcons = {
   deactivate: Ban,
   reactivate: RefreshCw,
   delete: Trash2,
+  publish: Globe,
 };
 
 //===============================================================
 
 const descriptions = {
+  publish:
+    'All saved unpublished changes will become visible to clients on the website. Supporting documents and internal comments remain private.',
   activate:
     'The product will become Active and available in the global catalog.',
   deactivate:
     'The product will become Blocked. It will no longer be available for new purchases or additions to pharmacies. Existing history will be preserved.',
   reactivate:
-    'The product will become Active again. Existing offers, prices and historical records will be preserved.',
+    'The product will become Active again. Any saved unpublished changes will be published. Existing offers, prices and historical records will be preserved.',
   delete:
     'This draft, its private files and internal comments will be permanently deleted. Any unsaved changes will be lost. The audit history will be retained.',
 };
@@ -77,6 +82,7 @@ export function AdminProductStatusActions({
   const [open, setOpen] = useState(false);
   const [action, setAction] = useState<ProductStatusAction | null>(null);
   const [reason, setReason] = useState('');
+  const [publicationConfirmed, setPublicationConfirmed] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -119,6 +125,7 @@ export function AdminProductStatusActions({
     if (!busy) {
       setAction(null);
       setReason('');
+      setPublicationConfirmed(false);
     }
   };
 
@@ -128,6 +135,7 @@ export function AdminProductStatusActions({
       !selected ||
       selected.problems.length ||
       busy ||
+      (action === 'publish' && !publicationConfirmed) ||
       (action === 'deactivate' &&
         (!reason.trim() || reason.trim().length > 1000))
     )
@@ -137,10 +145,11 @@ export function AdminProductStatusActions({
 
     setAction(null);
     setReason('');
+    setPublicationConfirmed(false);
   };
 
   const header =
-    action && action !== 'delete' ? (
+    action && action !== 'delete' && action !== 'publish' ? (
       <div className={menuCss.statusTransition}>
         <StatusBadge {...PRODUCT_STATUS_PRESENTATION[detail.status]} />
         <span aria-hidden="true">→</span>
@@ -155,7 +164,9 @@ export function AdminProductStatusActions({
   const common =
     action && selected
       ? {
-          eyebrow: 'Product status',
+          eyebrow:
+            action === 'publish' ? 'Product publication' : 'Product status',
+
           title: `${selected.label}?`,
           confirmLabel: selected.label,
           cancelLabel: 'Cancel',
@@ -170,7 +181,11 @@ export function AdminProductStatusActions({
 
           headerDetails: header,
           isLoading: busy,
-          confirmDisabled: Boolean(selected.problems.length),
+
+          confirmDisabled:
+            Boolean(selected.problems.length) ||
+            (action === 'publish' && !publicationConfirmed),
+
           onCancel: closeModal,
           onConfirm: () => void submit(),
         }
@@ -210,6 +225,7 @@ export function AdminProductStatusActions({
                   onClick={() => {
                     setOpen(false);
                     setReason('');
+                    setPublicationConfirmed(false);
                     setAction(choice.action);
                   }}
                 >
@@ -243,6 +259,7 @@ export function AdminProductStatusActions({
         <ReasonModal
           {...common}
           tone="danger"
+          reasonOptions={ADMIN_PRODUCT_DEACTIVATION_REASONS}
           value={reason}
           fieldName="productDeactivationReason"
           fieldLabel="Reason for deactivation"
@@ -272,6 +289,35 @@ export function AdminProductStatusActions({
           closeOnEscape={!busy}
           onCancel={common.onCancel}
           onConfirm={common.onConfirm}
+        />
+      ) : common && action === 'publish' ? (
+        <ReasonModal
+          {...common}
+          withoutReason
+          tone="accent"
+          details={
+            <div className={css.publicationDetails}>
+              <strong>Sections with unpublished changes</strong>
+
+              <ul>
+                {(detail.unpublishedSections ?? []).map((section) => (
+                  <li key={section}>{section}</li>
+                ))}
+              </ul>
+
+              <label className={css.publicationConfirm}>
+                <input
+                  type="checkbox"
+                  checked={publicationConfirmed}
+                  disabled={busy}
+                  onChange={(event) =>
+                    setPublicationConfirmed(event.target.checked)
+                  }
+                />
+                Confirm publication of all saved changes
+              </label>
+            </div>
+          }
         />
       ) : common && action ? (
         <ReasonModal

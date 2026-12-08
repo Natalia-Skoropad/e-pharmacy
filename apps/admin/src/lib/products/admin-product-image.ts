@@ -12,7 +12,7 @@ export function getAdminProductThumbnail(
     'id' | 'status' | 'imageUrl' | 'privatePhotoAvailable'
   >
 ): string | undefined {
-  if (product.status === 'new') {
+  if (product.status === 'new' || product.privatePhotoAvailable) {
     return product.privatePhotoAvailable && isValidObjectId(product.id)
       ? adminApiRoutes.products.photo(product.id, 'thumb')
       : undefined;

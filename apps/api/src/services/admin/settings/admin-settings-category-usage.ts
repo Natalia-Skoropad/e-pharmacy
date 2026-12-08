@@ -21,8 +21,20 @@ export async function getCategoryUsageMap(
 
   const [productRows, requestRows] = await Promise.all([
     Product.aggregate<UsageAggregationRow>([
-      { $match: { categoryId: { $in: categoryIds } } },
-      { $group: { _id: '$categoryId', count: { $sum: 1 } } },
+      {
+        $project: {
+          categories: {
+            $setUnion: [
+              ['$categoryId'],
+              [{ $ifNull: ['$pendingPublication.categoryId', null] }],
+            ],
+          },
+        },
+      },
+
+      { $unwind: '$categories' },
+      { $match: { categories: { $in: categoryIds } } },
+      { $group: { _id: '$categories', count: { $sum: 1 } } },
     ]),
 
     ProductRequest.aggregate<UsageAggregationRow>([
@@ -63,10 +75,13 @@ export async function getCategoryUsageInSession(
   categoryId: Types.ObjectId,
   session: ClientSession
 ): Promise<ProductCategoryUsageDto> {
-  const [productsCount, productRequestsCount] = await Promise.all([
-    Product.countDocuments({ categoryId }).session(session),
-    ProductRequest.countDocuments({ categoryId }).session(session),
-  ]);
+  const productsCount = await Product.countDocuments({
+    $or: [{ categoryId }, { 'pendingPublication.categoryId': categoryId }],
+  }).session(session);
+
+  const productRequestsCount = await ProductRequest.countDocuments({
+    categoryId,
+  }).session(session);
 
   return {
     productsCount,

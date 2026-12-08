@@ -29,6 +29,7 @@ import { getMissingProductActivationFields } from '../../../utils/catalog/produc
 import { createSafeRegExp } from '../../../utils/validation/regexp';
 
 import { getProductCategoryReferenceMap } from '../../catalog/product-category.service';
+import { workingProductStages } from '../../catalog/product-publication';
 
 import {
   adminProductMatch,
@@ -73,7 +74,12 @@ type Metrics = {
 type Row = ProductEntity & {
   _id: Types.ObjectId;
   privatePhotoAvailable: boolean;
+  hasUnpublishedChanges?: boolean;
+  publishedName?: string;
+  unpublishedSections?: string[];
 } & Metrics;
+
+//===================================================================
 
 type CategoryMap = Awaited<ReturnType<typeof getProductCategoryReferenceMap>>;
 
@@ -92,7 +98,11 @@ function base(row: Row, categories: CategoryMap) {
     status: row.status,
 
     // New photos have no public URL; the Admin client may use the private Product-ID photo route.
-    imageUrl: row.status === 'new' ? null : row.imageUrl?.trim() || null,
+    imageUrl:
+      row.status === 'new' || row.privatePhotoAvailable
+        ? null
+        : row.imageUrl?.trim() || null,
+
     privatePhotoAvailable: row.privatePhotoAvailable,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -162,11 +172,10 @@ async function aggregatePage(
     items: Row[];
     total: { count: number }[];
   }>([
+    ...workingProductStages(),
     adminProductMatch(query),
     { $project: adminProductListProjection },
-
     ...adminProductFilterStages(query),
-
     { $facet: { items, total: [{ $count: 'count' }] } },
   ]);
 
@@ -239,6 +248,8 @@ export async function getAdminProductDetailService(
 
   const [row] = await Product.aggregate<Row>([
     { $match: { _id: id, status: { $in: ['new', 'active', 'blocked'] } } },
+    ...workingProductStages(),
+
     {
       $project: {
         ...adminProductListProjection,
@@ -347,6 +358,9 @@ export async function getAdminProductDetailService(
       canEdit &&
       (row.status !== 'new' || !row.sourceRequestId || canManageSource),
 
+    hasUnpublishedChanges: Boolean(row.hasUnpublishedChanges),
+    publishedName: row.publishedName ?? row.name,
+    unpublishedSections: row.unpublishedSections ?? [],
     canDelete: mayDelete,
     hasDeleteDependencies,
     statusActivity,
@@ -386,6 +400,7 @@ export async function getAdminProductDetailService(
     updatedBy: row.updatedBy ? String(row.updatedBy) : null,
 
     lastStockMovementAt: lastMovement?.occurredAt.toISOString() ?? null,
+
     // Completeness indicator, not authorization or an activation guarantee.
     missingActivationFields: getMissingProductActivationFields({
       ...row,
@@ -403,6 +418,7 @@ export async function listAdminProductCategoryOptions(
   const scope = { ...query, categoryId: undefined, categorySlug: undefined };
 
   const rows = await Product.aggregate<{ _id: Types.ObjectId }>([
+    ...workingProductStages(),
     adminProductMatch(scope),
     { $project: adminProductListProjection },
     ...adminProductFilterStages(scope),
@@ -459,9 +475,11 @@ export async function listAdminProductPharmacyOptions(
     imageUrl: string | null;
     location: Record<string, unknown> | null;
   }>([
+    ...workingProductStages(),
     adminProductMatch(scope),
     { $project: adminProductListProjection },
     ...adminProductFilterStages(scope),
+
     {
       $lookup: {
         from: ProductOffer.collection.name,
@@ -475,8 +493,10 @@ export async function listAdminProductPharmacyOptions(
         ],
       },
     },
+
     { $unwind: '$offers' },
     { $group: { _id: '$offers.pharmacyId' } },
+
     {
       $lookup: {
         from: Pharmacy.collection.name,
@@ -485,12 +505,16 @@ export async function listAdminProductPharmacyOptions(
         as: 'pharmacy',
       },
     },
+
     { $unwind: '$pharmacy' },
     { $replaceRoot: { newRoot: '$pharmacy' } },
+
     ...pharmacySearch,
+
     { $sort: { name: 1, _id: 1 } },
     { $skip: (query.page - 1) * query.perPage },
     { $limit: query.perPage },
+
     {
       $project: {
         _id: 0,

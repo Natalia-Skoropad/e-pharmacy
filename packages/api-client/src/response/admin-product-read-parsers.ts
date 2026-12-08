@@ -112,7 +112,7 @@ function base(value: unknown): AdminProductOption {
       ? undefined
       : bool(row.privatePhotoAvailable);
 
-  if (privatePhotoAvailable && status !== 'new') return invalid();
+  if (privatePhotoAvailable && imageUrl !== null) return invalid();
 
   const category = nullable(row.category, (v) => {
     const c = parseProductCategoryReference(v);
@@ -275,9 +275,36 @@ export function parseAdminProductDetail(value: unknown): AdminProductDetail {
 
   const result = {
     ...listItem(row),
+
     categoryId: nullable(row.categoryId, id),
     sourceRequestId: nullable(row.sourceRequestId, id),
     canEdit: bool(row.canEdit),
+
+    hasUnpublishedChanges:
+      row.hasUnpublishedChanges === undefined
+        ? false
+        : bool(row.hasUnpublishedChanges),
+
+    publishedName:
+      row.publishedName === undefined
+        ? nonempty(row.name)
+        : nonempty(row.publishedName),
+
+    unpublishedSections:
+      row.unpublishedSections === undefined
+        ? []
+        : Array.isArray(row.unpublishedSections)
+          ? row.unpublishedSections.map((section: unknown) => {
+              if (
+                section !== 'Product data' &&
+                section !== 'Characteristics' &&
+                section !== 'About product'
+              )
+                return invalid();
+              return section;
+            })
+          : invalid(),
+
     canDelete: bool(row.canDelete),
     hasDeleteDependencies: bool(row.hasDeleteDependencies),
 

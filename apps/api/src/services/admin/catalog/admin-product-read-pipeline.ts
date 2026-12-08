@@ -2,10 +2,11 @@ import { Types, type PipelineStage } from 'mongoose';
 
 import { OwnerProductSelection } from '../../../models/catalog/ownerProductSelection.model';
 import { ProductRequest } from '../../../models/catalog/productRequest.model';
+import { ProductCategory } from '../../../models/catalog/productCategory.model';
+
 import { ProductOffer } from '../../../models/inventory/productOffer.model';
 import { Order } from '../../../models/orders/order.model';
 import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
-import { ProductCategory } from '../../../models/catalog/productCategory.model';
 
 import type { AdminProductReadQuery } from '../../../schemas/catalog/admin-product-read.schema';
 
@@ -86,7 +87,7 @@ export const adminProductListProjection = {
 
   privatePhotoAvailable: {
     $and: [
-      { $eq: ['$status', 'new'] },
+      { $or: [{ $eq: ['$status', 'new'] }, '$workingPhotoPrivate'] },
       { $eq: [{ $type: '$productImage.mediaId' }, 'string'] },
     ],
   },
@@ -96,6 +97,9 @@ export const adminProductListProjection = {
   createdAt: 1,
   updatedAt: 1,
   sourceRequestId: 1,
+  hasUnpublishedChanges: 1,
+  unpublishedSections: 1,
+  publishedName: 1,
 } as const;
 
 //===================================================================

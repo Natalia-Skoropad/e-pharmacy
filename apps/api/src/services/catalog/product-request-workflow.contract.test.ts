@@ -3,6 +3,14 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import test from 'node:test';
 
+import type { ProductEntity } from '../../types/catalog/product';
+
+import {
+  publicationDraft,
+  samePublication,
+  workingProduct,
+} from './product-publication';
+
 //===================================================================
 
 test('active product request articles have a storage-level uniqueness backstop', async () => {
@@ -360,9 +368,10 @@ test('standalone Product mutations preserve transactions, private media and arti
 
   assert.match(
     mutation,
-    /await publishProductPhoto\(photo\.mediaId,\s*id,\s*session\)/
+    /pendingPublication:\s*samePublication\(draft, original\)/
   );
 
+  assert.doesNotMatch(mutation, /await publishProductPhoto\(/);
   assert.match(mutation, /await product\.save\(\{[^}]*session/);
   assert.match(mutation, /validateModifiedOnly:\s*published/);
   assert.match(media, /await reserveProductPhoto\(id,\s*reservedIds\)/);
@@ -428,6 +437,14 @@ test('Product lifecycle shares a transaction write lock with every stock-increas
 
   assert.match(status, /status:\s*\{\s*\$in:\s*\['new', 'in_progress'\]\s*\}/);
   assert.match(status, /publishProductPhoto\(newMediaId, id, session\)/);
+
+  assert.match(
+    status,
+    /await publishProductPhoto\(photo\.mediaId, id, session\)/
+  );
+
+  assert.match(status, /product\.set\('pendingPublication', undefined\)/);
+  assert.match(status, /PRODUCT_PUBLISHED/);
   assert.match(status, /PRODUCT_STATUS_CHANGED/);
 
   assert.match(
@@ -475,4 +492,54 @@ test('Product lifecycle shares a transaction write lock with every stock-increas
   );
 
   assert.doesNotMatch(approval, /Product\.create|resolveApprovedProduct/);
+});
+
+//===================================================================
+
+test('working publication snapshots preserve public data and exclude private documents', () => {
+  const published = {
+    name: 'Published name',
+    article: 'PUBLIC-123',
+    categoryId: 'a'.repeat(24),
+    brand: 'Original',
+    description: 'Published description',
+    status: 'active',
+  } as unknown as ProductEntity;
+
+  const original = publicationDraft(published);
+
+  assert.ok(
+    samePublication(
+      original,
+      publicationDraft({ ...published, additionalFiles: [] })
+    )
+  );
+
+  const draft = publicationDraft({
+    ...published,
+    name: 'Working name',
+    brand: undefined,
+  });
+
+  assert.equal(samePublication(original, draft), false);
+  assert.equal(draft.brand, null);
+
+  const combined = { ...published, pendingPublication: draft };
+
+  assert.equal(workingProduct(combined).name, 'Working name');
+  assert.equal(workingProduct(combined).brand, undefined);
+  assert.equal(combined.name, 'Published name');
+  assert.equal(combined.brand, 'Original');
+
+  assert.ok(
+    samePublication(
+      original,
+
+      publicationDraft({
+        ...workingProduct(combined),
+        name: published.name,
+        brand: published.brand,
+      })
+    )
+  );
 });

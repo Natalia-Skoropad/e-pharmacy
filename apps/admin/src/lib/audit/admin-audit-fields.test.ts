@@ -443,6 +443,27 @@ test('product creation presents the complete product form, excluding request-onl
   });
 
   assert.equal(linked.at(-1)?.label, 'Source Request ID');
+
+  const catalogCategory = getProductRequestAuditRows({
+    ...details,
+
+    after: {
+      ...details.after,
+      categoryId: '507f191e810c19729de860e1',
+      categoryName: 'Vitamins',
+      categoryIcon: 'apple',
+      categoryIconSource: 'current_catalog',
+    },
+  }).find((row) => row.field === 'category');
+
+  assert.equal(catalogCategory?.after, 'Vitamins');
+
+  assert.deepEqual(catalogCategory?.afterCategory, {
+    custom: false,
+    icon: 'apple',
+    currentCatalogIcon: true,
+  });
+
   assert.equal(linked.at(-1)?.after, '507f191e810c19729de860e1');
 });
 

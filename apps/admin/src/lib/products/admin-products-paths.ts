@@ -310,3 +310,23 @@ export function isAdminProductInternalPath(
     )?.id === productId
   );
 }
+
+//===============================================================
+
+// Saved product tabs are independent editors. Only navigation within the
+// current tab can bypass its unsaved-changes confirmation.
+export function isAdminProductSameTabPath(
+  productId: string | undefined,
+  tab: ProductDetailTab,
+  destination: string
+): boolean {
+  if (!isAdminProductInternalPath(productId, destination)) return false;
+
+  const path = destination.split(/[?#]/, 1)[0];
+
+  return (
+    resolveAdminProductDetailRoute(
+      path.slice(ADMIN_ROUTES.PRODUCTS.length + 1).split('/')
+    )?.tab === tab
+  );
+}

@@ -7,6 +7,8 @@ import { markdownToHtml } from '../../data-display/MarkdownContent/markdown-to-h
 import {
   readMarkdownTable,
   serializeMarkdownTable,
+  TABLE_MAX_COLUMNS,
+  TABLE_MAX_ROWS,
 } from '../../data-display/MarkdownContent/markdown-table';
 
 //===================================================================
@@ -95,6 +97,28 @@ test('table tools reuse the saved Markdown contract and respect disabled/length 
   assert.match(editor, /moveEditorTableFocus\(/);
   assert.match(editor, /nextValue.length > maxLength/);
   assert.match(editor, /!disabled && tablePanel/);
+  assert.match(editor, /labelledBy=\{`\$\{id\}-table-title`\}/);
+  assert.match(editor, /onClick=\{openTableModal\}/);
+  assert.match(editor, /onClose=\{closeTableModal\}/);
+  assert.match(editor, /window.requestAnimationFrame\(restoreSelection\)/);
+
+  assert.match(
+    editor,
+    /Math\.min\(\s*TABLE_INSERT_MAX,\s*TABLE_MAX_COLUMNS\s*,?\s*\)/
+  );
+
+  assert.match(editor, /candidate.rows\[0\].length > TABLE_MAX_COLUMNS/);
+  assert.match(editor, /tableSize.columns >= TABLE_MAX_COLUMNS/);
+  assert.equal(TABLE_MAX_COLUMNS, 5);
+  assert.equal(TABLE_MAX_ROWS, 20);
+
+  const tableEditor = readFileSync(
+    new URL('./editor-table.ts', import.meta.url),
+    'utf8'
+  );
+
+  assert.match(tableEditor, /rows\[0\].length > TABLE_MAX_COLUMNS/);
+  assert.match(tableEditor, /columns >= TABLE_MAX_COLUMNS/);
   assert.match(editor, /readMarkdownTable\(lines, 0\)/);
 
   const sharedCss = readFileSync(
@@ -107,4 +131,26 @@ test('table tools reuse the saved Markdown contract and respect disabled/length 
 
   assert.match(sharedCss, /overflow-x: auto/);
   assert.match(converter, /scope="col"/);
+});
+
+//===================================================================
+
+test('multiple tables remain independent and legacy wider tables retain their content', () => {
+  const first = [
+    ['First', 'Value'],
+    ['Item', '1'],
+  ];
+
+  const wide = [Array.from({ length: 6 }, (_, index) => `Column ${index + 1}`)];
+  const markdown = `${serializeMarkdownTable(first)}\n\nText between tables\n\n${serializeMarkdownTable(wide)}`;
+  const html = markdownToHtml(markdown);
+
+  assert.equal((html.match(/<table>/g) ?? []).length, 2);
+  assert.match(html, /<p>Text between tables<\/p>/);
+  assert.match(html, /<th scope="col">Column 6<\/th>/);
+
+  assert.deepEqual(
+    readMarkdownTable(serializeMarkdownTable(wide).split('\n'), 0)?.rows,
+    wide
+  );
 });

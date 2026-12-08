@@ -11,7 +11,11 @@ import {
   UsersRound,
 } from 'lucide-react';
 
-import { ProfileSectionHeader } from '@e-pharmacy/ui/profile';
+import {
+  ProfileSectionHeader,
+  ProductWebsiteLink,
+} from '@e-pharmacy/ui/profile';
+
 import { InfoTooltip } from '@e-pharmacy/ui/overlays';
 
 import type { OwnProductDetailTab } from '@/lib/products/own-product-detail-tabs';
@@ -22,7 +26,8 @@ import css from './OwnProductDetailsPageContent.module.css';
 
 export function OwnProductTabHeading({
   tab,
-}: Readonly<{ tab: OwnProductDetailTab }>) {
+  publicProductHref,
+}: Readonly<{ tab: OwnProductDetailTab; publicProductHref?: string }>) {
   const presentation = {
     details: {
       title: 'Product details',
@@ -116,5 +121,14 @@ export function OwnProductTabHeading({
     },
   };
 
-  return <ProfileSectionHeader {...presentation[tab]} />;
+  return (
+    <ProfileSectionHeader
+      {...presentation[tab]}
+      action={
+        tab === 'details' && publicProductHref ? (
+          <ProductWebsiteLink href={publicProductHref} />
+        ) : undefined
+      }
+    />
+  );
 }

@@ -90,7 +90,7 @@ import { requestTabPath } from '@/lib/product-requests/admin-product-request-det
 import {
   buildAdminProductDetailPath,
   resolveAdminProductDetailRoute,
-  isAdminProductInternalPath,
+  isAdminProductSameTabPath,
   type ProductDetailTab,
 } from '@/lib/products/admin-products-paths';
 
@@ -516,23 +516,6 @@ export function AdminProductEditor({
       initialTab)
     : createTab;
 
-  const setTab = (value: ProductDetailTab) => {
-    if (value === tab) return;
-
-    if (productId)
-      window.history.pushState(
-        null,
-        '',
-        buildAdminProductDetailPath(productId, value)
-      );
-    else if (
-      value !== 'details' &&
-      value !== 'comments' &&
-      value !== 'activity'
-    )
-      setCreateTab(value);
-  };
-
   const originalValues = detail
     ? productEditorValues(detail)
     : source
@@ -612,7 +595,7 @@ export function AdminProductEditor({
     documentsChanged;
 
   const isInternalPath = (destination: string) =>
-    isAdminProductInternalPath(productId, destination);
+    isAdminProductSameTabPath(productId, tab, destination);
 
   useEffect(() => {
     if (detail) dispatchAdminBreadcrumbLabel(detail.name);
@@ -677,6 +660,28 @@ export function AdminProductEditor({
 
   const { pendingPath, setPendingPath, allowNavigationRef } =
     useUnsavedEditorNavigation(dirty, pathname, isInternalPath);
+
+  const setTab = (value: ProductDetailTab) => {
+    if (value === tab) return;
+
+    if (productId) {
+      if (saving || statusBusy || saved || reloadState) return;
+
+      const destination = buildAdminProductDetailPath(productId, value);
+
+      if (dirty) {
+        setPendingPath(destination);
+        return;
+      }
+
+      router.push(destination, { scroll: false });
+    } else if (
+      value !== 'details' &&
+      value !== 'comments' &&
+      value !== 'activity'
+    )
+      setCreateTab(value);
+  };
 
   const context = {
     hasProductImage:
@@ -994,7 +999,9 @@ export function AdminProductEditor({
       toast.success(
         action === 'delete'
           ? 'Product deleted successfully.'
-          : 'Product status updated successfully.'
+          : action === 'publish'
+            ? 'Product changes published successfully.'
+            : 'Product status updated successfully.'
       );
 
       if (action === 'delete') router.replace(ADMIN_ROUTES.PRODUCTS);
@@ -1095,7 +1102,8 @@ export function AdminProductEditor({
         error.backendCode === PRODUCT_REQUEST_ERROR_CODES.ARTICLE_CONFLICT
       ) {
         setConflictingArticle(values.article);
-        setTab('product-data');
+
+        if (!detail) setCreateTab('product-data');
 
         setSaveError(
           'This article is already used by a catalog product or another active request.'
@@ -1240,6 +1248,16 @@ export function AdminProductEditor({
             ) : undefined
           }
         />
+
+        {detail?.hasUnpublishedChanges ? (
+          <p className={css.publicationNotice} role="status">
+            <Info size={17} aria-hidden="true" /> Saved changes have not been
+            published on the website.{' '}
+            {detail.status === 'active'
+              ? 'Use Publish changes on website in Manage product status.'
+              : 'Saved changes will be published on reactivation.'}
+          </p>
+        ) : null}
 
         {source ? (
           <div>
@@ -1544,7 +1562,7 @@ export function AdminProductEditor({
               pendingPath === buildAdminProductDetailPath(detail.id, tab)
             )
               onReload?.();
-            else router.push(pendingPath);
+            else router.push(pendingPath, { scroll: false });
           }}
         />
       ) : null}

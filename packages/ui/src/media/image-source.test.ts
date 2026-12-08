@@ -54,6 +54,13 @@ test('selects the correct managed photo derivative and preserves old sources', (
 
   assert.equal(chooseManagedPhotoSize(image, 'large'), image);
 
+  const privatePhoto = `/api/products/${'a'.repeat(24)}/photo/${'b'.repeat(24)}/large`;
+
+  assert.equal(
+    chooseManagedPhotoSize(privatePhoto, 'thumb'),
+    privatePhoto.replace('/large', '/thumb')
+  );
+
   assert.equal(
     chooseManagedPhotoSize('data:image/png;base64,AA==', 'thumb'),
     'data:image/png;base64,AA=='

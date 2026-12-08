@@ -4,9 +4,17 @@ import { Types, type ClientSession } from 'mongoose';
 import { Product } from '../../../models/catalog/product.model';
 import { ProductRequest } from '../../../models/catalog/productRequest.model';
 import { ProductRequestDocumentFile } from '../../../models/catalog/productRequestDocumentFile.model';
+
 import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
 
 import { HTTP_STATUS } from '../../../constants/http/httpStatus';
+
+import {
+  ADMIN_AUDIT_ACTIONS,
+  ADMIN_AUDIT_ENTITY_TYPES,
+  ADMIN_AUDIT_SECTIONS,
+} from '../../../constants/admin/audit/admin-audit';
+
 import { PRODUCT_REQUEST_ERROR_CODES } from '../../../constants/catalog/product-request';
 import { PRODUCT_REQUEST_ATTACHMENT_RULES } from '../../../constants/catalog/product-request-validation';
 
@@ -29,12 +37,6 @@ import {
   getProductCategoryReferenceMap,
   getProductCategoryReferenceOrThrow,
 } from '../../catalog/product-category.service';
-
-import {
-  ADMIN_AUDIT_ACTIONS,
-  ADMIN_AUDIT_ENTITY_TYPES,
-  ADMIN_AUDIT_SECTIONS,
-} from '../../../constants/admin/audit/admin-audit';
 
 import { appendAdminAuditLog } from '../audit/admin-audit-write.service';
 
@@ -114,7 +116,12 @@ export async function getAdminProductSource(id: string) {
 
   const matching =
     linked ??
-    (await Product.findOne({ article: request.article })
+    (await Product.findOne({
+      $or: [
+        { article: request.article },
+        { 'pendingPublication.article': request.article },
+      ],
+    })
       .select('_id status')
       .lean());
 

@@ -347,8 +347,11 @@ test('product and request category audit captures names in the transaction and m
 
   assert.match(category, /hasOwnProperty.call\(snapshot, 'categoryName'\)/);
   assert.match(category, /current catalog name/);
-  assert.match(category, /\.select\('_id name icon'\)/);
-  assert.match(category, /hasOwnProperty.call\(snapshot, 'categoryIcon'\)/);
+  assert.match(category, /\.select\('_id name slug icon'\)/);
+  assert.match(category, /!hasCategoryIcon\(snapshot\)/);
+  assert.match(category, /typeof snapshot.categoryIcon === 'string'/);
+  assert.match(category, /snapshot.categoryIcon.trim\(\)/);
+  assert.match(category, /resolveProductCategoryIcon\(category\)/);
   assert.match(category, /snapshot.categoryIconSource = 'current_catalog'/);
   assert.match(category, /\.session\(options.session \?\? null\)/);
 });

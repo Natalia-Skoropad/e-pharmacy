@@ -54,6 +54,7 @@ export function productActivationProblems(
   if (
     detail.status === 'blocked' &&
     detail.productImage &&
+    !detail.privatePhotoAvailable &&
     detail.imageUrl !== `/api/media/${detail.productImage.mediaId}/large`
   )
     fields.push('productImage');
@@ -105,6 +106,17 @@ export function getProductStatusActions(
   }[] = [];
 
   if (canEdit && detail.canEdit) {
+    if (detail.status === 'active')
+      actions.push({
+        action: 'publish',
+        label: 'Publish changes on website',
+        problems: unavailable
+          ? [unavailable]
+          : detail.hasUnpublishedChanges
+            ? []
+            : ['There are no saved unpublished changes.'],
+      });
+
     const action =
       detail.status === 'new'
         ? 'activate'

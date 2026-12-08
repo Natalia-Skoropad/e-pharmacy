@@ -408,7 +408,7 @@ test('Products exposes all six exact activity actions in global and scoped URLs'
   const root = '/admin/products/507f191e810c19729de860e1/activity';
   const context = { cabinet: 'Admin', productScoped: true } as const;
 
-  assert.equal(PRODUCT_ACTIVITY_ACTIONS.length, 6);
+  assert.equal(PRODUCT_ACTIVITY_ACTIONS.length, 7);
 
   for (const action of PRODUCT_ACTIVITY_ACTIONS) {
     const state: ActivityUrlState = {

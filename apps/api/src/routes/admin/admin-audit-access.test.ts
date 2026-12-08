@@ -193,7 +193,11 @@ test('Admin Products detail and filters keep protected relation identities and g
     /ProductCategory\.exists\(\{\s*_id:\s*row.categoryId,\s*status:\s*'active'\s*\}\)/
   );
 
-  assert.match(service, /imageUrl:\s*row\.status\s*===\s*'new'\s*\?\s*null/);
+  assert.match(
+    service,
+    /imageUrl:\s*row\.status\s*===\s*'new'\s*\|\|\s*row\.privatePhotoAvailable\s*\?\s*null/
+  );
+
   assert.match(pipeline, /foreignField:\s*'items\.productId'/);
   assert.match(pipeline, /\$eq:\s*\[\s*'\$invalidBalances'\s*,\s*0\s*,?\s*\]/);
   assert.match(pipeline, /\$eq:\s*\[\s*'\$newOrders'\s*,\s*0\s*,?\s*\]/);

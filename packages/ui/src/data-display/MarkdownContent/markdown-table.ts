@@ -8,7 +8,7 @@ export type MarkdownTable = Readonly<{
 
 export const TABLE_INSERT_MAX = 6;
 export const TABLE_MAX_ROWS = 20;
-export const TABLE_MAX_COLUMNS = 10;
+export const TABLE_MAX_COLUMNS = 5;
 
 //===================================================================
 

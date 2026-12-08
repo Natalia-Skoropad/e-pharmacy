@@ -29,7 +29,10 @@ import { isApiError } from '@e-pharmacy/api-client/transport';
 import { getProductCategories } from '@/lib/api/browser';
 import { removeOwnerOwnProduct } from '@/lib/api/browser/owner-own-products.api';
 import { getOwnerCatalogProductDetails } from '@/lib/api/browser/owner-all-products.api';
+
 import { getSafeApiErrorMessage } from '@/lib/errors/get-safe-api-error-message';
+
+import { getClientProductUrl } from '@/lib/layout/external-links';
 import { dispatchPharmacyBreadcrumbLabel } from '@/lib/layout/breadcrumbs';
 
 import { usePharmacyProfile } from '@/providers/PharmacyProfileProvider';
@@ -324,7 +327,12 @@ function OwnProductDetailsPageContent({
             }
           />
           {activeTab !== 'comments' ? (
-            <OwnProductTabHeading tab={activeTab} />
+            <OwnProductTabHeading
+              tab={activeTab}
+              publicProductHref={
+                !isLoading && !error ? getClientProductUrl(product) : undefined
+              }
+            />
           ) : null}
           {activeTab === 'statistics' ? (
             <OwnProductStatisticsTab productId={productId} />

@@ -5,6 +5,7 @@ import { ProductRequest } from '../../../models/catalog/productRequest.model';
 import { ProductCategory } from '../../../models/catalog/productCategory.model';
 import { ProductDocumentFile } from '../../../models/catalog/productDocumentFile.model';
 import { OwnerProductSelection } from '../../../models/catalog/ownerProductSelection.model';
+
 import { ProductOffer } from '../../../models/inventory/productOffer.model';
 import { Order } from '../../../models/orders/order.model';
 import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
@@ -15,6 +16,11 @@ import type { ProductEntity } from '../../../types/catalog/product';
 
 import { adminProductActivationSchema } from '../../../schemas/catalog/admin-product.schema';
 import type { AdminProductStatusInput } from '../../../schemas/catalog/admin-product-mutation.schema';
+
+import {
+  PRODUCT_PUBLICATION_FIELDS,
+  workingProduct,
+} from '../../catalog/product-publication';
 
 import { lockProductArticles } from '../../catalog/product-article-lock';
 import { assertArticleAvailable } from '../../catalog/product-request-articles';
@@ -41,7 +47,7 @@ import {
 //===================================================================
 
 const fields =
-  '+sourceRequestId +customCategory +noteForAdmin +productImage +additionalFiles';
+  '+sourceRequestId +customCategory +noteForAdmin +productImage +additionalFiles +pendingPublication';
 
 //===================================================================
 
@@ -49,6 +55,7 @@ const transitions = {
   activate: { from: 'new', to: 'active' },
   deactivate: { from: 'active', to: 'blocked' },
   reactivate: { from: 'blocked', to: 'active' },
+  publish: { from: 'active', to: 'active' },
 } as const;
 
 //===================================================================
@@ -187,6 +194,44 @@ async function assertActivationResources(
         'Attached product document is missing or incomplete.'
       );
   }
+}
+
+//===================================================================
+
+async function applyPendingPublication(
+  id: string,
+  product: import('mongoose').HydratedDocument<ProductEntity>,
+  session: ClientSession
+) {
+  const draft = product.pendingPublication;
+
+  if (!draft) conflict('There are no saved unpublished changes.');
+
+  await lockProductArticles(session, [product.article, draft.article]);
+  await assertArticleAvailable(draft.article, undefined, session, id, true);
+
+  const category = await ProductCategory.updateOne(
+    { _id: draft.categoryId, status: 'active' },
+    { $inc: { usageRevision: 1 } },
+    { session, timestamps: false }
+  );
+
+  if (category.matchedCount !== 1)
+    conflict('Select an active product category before publication.');
+
+  const photo = draft.productImage;
+
+  if (photo && photo.mediaId !== product.productImage?.mediaId) {
+    // Commit the immutable public-media marker in the SAME transaction.
+    await publishProductPhoto(photo.mediaId, id, session);
+
+    product.imageUrl = `/api/media/${photo.mediaId}/large`;
+  }
+
+  for (const field of PRODUCT_PUBLICATION_FIELDS)
+    product.set(field, draft[field] ?? undefined);
+
+  product.set('pendingPublication', undefined);
 }
 
 //===================================================================
@@ -384,8 +429,18 @@ export async function changeAdminProductStatus(
 
       if (input.action === 'deactivate') {
         await assertNoStockOrOpenOrders(id, session);
+      } else if (input.action === 'publish') {
+        await applyPendingPublication(id, product, session);
       } else {
-        await assertActivationResources(id, product, session);
+        const working = workingProduct(product.toObject() as ProductEntity);
+
+        if (product.pendingPublication)
+          await lockProductArticles(session, [
+            product.article,
+            working.article,
+          ]);
+
+        await assertActivationResources(id, working, session);
 
         if (input.action === 'activate') {
           if (
@@ -418,20 +473,43 @@ export async function changeAdminProductStatus(
             imageUrl: `/api/media/${newMediaId}/large`,
           });
         } else {
-          // Historical public IDs remain immutable; reactivate only valid saved media.
-          const mediaId = product.productImage?.mediaId;
+          // Reactivation is a publication of the saved working version. Validate
+          // private variants before promoting them; public markers are not visible
+          // to out-of-transaction photo reads until commit.
+          const mediaId = working.productImage?.mediaId;
+
+          const privateReplacement = Boolean(
+            product.pendingPublication &&
+            mediaId !== product.productImage?.mediaId
+          );
 
           if (
             !mediaId ||
-            product.imageUrl !== `/api/media/${mediaId}/large` ||
-            !(await readManagedPhoto(mediaId, 'thumb')) ||
-            !(await readManagedPhoto(mediaId, 'medium')) ||
-            !(await readManagedPhoto(mediaId, 'large'))
+            (!privateReplacement &&
+              product.imageUrl !== `/api/media/${mediaId}/large`) ||
+            !(await readManagedPhoto(mediaId, 'thumb', privateReplacement)) ||
+            !(await readManagedPhoto(mediaId, 'medium', privateReplacement)) ||
+            !(await readManagedPhoto(mediaId, 'large', privateReplacement))
           )
             throw httpError(
               HTTP_STATUS.BAD_REQUEST,
               'Replace the missing product photo before reactivation.'
             );
+
+          if (product.pendingPublication) {
+            await applyPendingPublication(id, product, session);
+
+            await auditProductMutation({
+              actorUserId: actor,
+              entityId: id,
+              entityLabel: product.name,
+              action: ADMIN_AUDIT_ACTIONS.PRODUCT_PUBLISHED,
+              before,
+              after: productAuditSnapshot(product),
+              session,
+              requestId: auditRequestId,
+            });
+          }
 
           await restoreMissingOffers(id, product.price ?? 0, session);
 
@@ -441,7 +519,8 @@ export async function changeAdminProductStatus(
 
       product.status = transitions[input.action].to;
 
-      if (input.action !== 'reactivate') product.inStock = false;
+      if (input.action === 'activate' || input.action === 'deactivate')
+        product.inStock = false;
 
       product.updatedBy = new Types.ObjectId(actor);
 
@@ -449,10 +528,13 @@ export async function changeAdminProductStatus(
         Math.max(Date.now(), product.updatedAt.getTime() + 1)
       );
 
+      product.publicUpdatedAt = product.updatedAt;
+
       await product.save({
         session,
         timestamps: false,
-        validateModifiedOnly: input.action === 'deactivate',
+        validateModifiedOnly:
+          input.action === 'deactivate' || input.action === 'publish',
       });
 
       if (source)
@@ -469,7 +551,12 @@ export async function changeAdminProductStatus(
         actorUserId: actor,
         entityId: id,
         entityLabel: product.name,
-        action: ADMIN_AUDIT_ACTIONS.PRODUCT_STATUS_CHANGED,
+
+        action:
+          input.action === 'publish'
+            ? ADMIN_AUDIT_ACTIONS.PRODUCT_PUBLISHED
+            : ADMIN_AUDIT_ACTIONS.PRODUCT_STATUS_CHANGED,
+
         before,
         after: productAuditSnapshot(product),
         reason: input.reason,

@@ -36,6 +36,7 @@ import {
   resolveAdminProductDetailRoute,
   buildAdminProductDetailPath,
   isAdminProductInternalPath,
+  isAdminProductSameTabPath,
 } from './admin-products-paths';
 
 //===============================================================
@@ -724,9 +725,22 @@ test('Product details use revision-checked PATCH, retain stored media, support r
 
   assert.match(
     editor,
-    /window\.history\.pushState\(\s*null,\s*'',\s*buildAdminProductDetailPath/
+    /const destination = buildAdminProductDetailPath\(productId, value\)/
   );
 
+  assert.match(
+    editor,
+    /if \(dirty\) \{\s*setPendingPath\(destination\);\s*return;/
+  );
+
+  assert.match(editor, /router\.push\(destination, \{ scroll: false \}\)/);
+
+  assert.match(
+    resource,
+    /key=\{`\$\{productId\}:\$\{resource\.detail\.updatedAt\}:\$\{resource\.attempt\}:\$\{tab\}`\}/
+  );
+
+  assert.match(editor, /else router\.push\(pendingPath, \{ scroll: false \}\)/);
   assert.match(resource, /mayEdit && resource.detail.canEdit/);
   assert.match(resource, /return \(\) => controller.abort\(\)/);
 
@@ -1001,8 +1015,32 @@ test('Product status actions use persisted eligibility, independent delete right
       v.action,
       v.problems.length,
     ]),
-    [['deactivate', 0]]
+    [
+      ['publish', 1],
+      ['deactivate', 0],
+    ]
   );
+
+  const pending = { ...active, hasUnpublishedChanges: true };
+
+  assert.deepEqual(
+    getProductStatusActions(pending, true, true, '').map((v) => [
+      v.action,
+      v.problems.length,
+    ]),
+    [
+      ['publish', 0],
+      ['deactivate', 0],
+    ]
+  );
+
+  assert.equal(
+    getProductStatusActions(pending, true, true, 'Unsaved changes')[0]
+      ?.problems[0],
+    'Unsaved changes'
+  );
+
+  assert.equal(getProductStatusActions(pending, false, true, '').length, 0);
 
   const ineligible = {
     ...active,
@@ -1062,7 +1100,11 @@ test('Status mutations use saved revision, prevent repeat operations and keep th
   ]);
 
   assert.doesNotMatch(editor, /const isInternalPath\s*=\s*useCallback/);
-  assert.match(editor, /isAdminProductInternalPath\(productId, destination\)/);
+
+  assert.match(
+    editor,
+    /isAdminProductSameTabPath\(productId, tab, destination\)/
+  );
 
   assert.match(
     editor,
@@ -1109,6 +1151,8 @@ test('Status mutations use saved revision, prevent repeat operations and keep th
   assert.match(editor, /!statusBusy/);
   assert.match(editor, /setRefreshRequired\(true\)/);
   assert.match(actions, /Manage product status/);
+  assert.match(actions, /reasonOptions=\{ADMIN_PRODUCT_DEACTIVATION_REASONS\}/);
+  assert.match(actions, /onValueChange=\{setReason\}/);
   assert.match(actions, /<ReasonModal[\s\S]*?maxLength=\{1000\}/);
   assert.match(actions, /<ConfirmationModal/);
   assert.match(overview, /Product status activity/);
@@ -1298,5 +1342,68 @@ test('saved product loading keeps the canonical tabs and header visible and uses
   assert.match(
     panels,
     /<div className=\{css.fieldGroup\}>\s*\{isRequest\s*\?\s*\(\s*<div className=\{`\$\{css.fieldsGrid\} \$\{css.categoryFieldsGrid\}`}>([\s\S]*?)\)\s*:\s*\(?\s*categoryField/
+  );
+});
+
+//===============================================================
+
+test('saved product tab navigation guards changes across every tab, but not within a tab', () => {
+  const tabs = [
+    'details',
+    'product-data',
+    'characteristics',
+    'full-description',
+    'documents',
+    'comments',
+    'activity',
+  ] as const;
+
+  for (const from of tabs) {
+    for (const to of tabs) {
+      assert.equal(
+        isAdminProductSameTabPath(
+          productId,
+          from,
+          buildAdminProductDetailPath(productId, to)
+        ),
+        from === to
+      );
+    }
+
+    assert.equal(
+      isAdminProductSameTabPath(
+        productId,
+        from,
+        buildAdminProductDetailPath(categoryId, from)
+      ),
+      false
+    );
+  }
+
+  assert.equal(
+    isAdminProductSameTabPath(
+      productId,
+      'activity',
+      `${root}/${productId}/activity/section-products/change-type-product-created`
+    ),
+    true
+  );
+
+  assert.equal(
+    isAdminProductSameTabPath(
+      productId,
+      'product-data',
+      `${root}/${productId}/product-data?x=1`
+    ),
+    true
+  );
+
+  assert.equal(
+    isAdminProductSameTabPath(
+      undefined,
+      'product-data',
+      `${root}/${productId}/product-data`
+    ),
+    false
   );
 });

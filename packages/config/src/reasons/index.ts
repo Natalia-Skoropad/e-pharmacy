@@ -118,6 +118,20 @@ export const ADMIN_PRODUCT_REQUEST_REJECTION_REASONS: readonly ReasonOption[] =
 
 //===================================================================
 
+export const ADMIN_PRODUCT_DEACTIVATION_REASONS: readonly ReasonOption[] = [
+  { code: 'discontinued', label: 'Product has been discontinued' },
+  { code: 'obsolete', label: 'Product has been replaced by a newer version' },
+  { code: 'supplier_unavailable', label: 'Product is no longer supplied' },
+  { code: 'catalog_cleanup', label: 'Product is no longer needed in the catalog' },
+  {
+    code: 'regulatory_change',
+    label: 'Product no longer meets catalog or regulatory requirements',
+  },
+  { code: 'other', label: 'Other reason' },
+];
+
+//===================================================================
+
 export const ADMIN_OWNER_BLOCK_REASONS: readonly ReasonOption[] = [
   {
     code: 'identity_verification',

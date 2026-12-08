@@ -8,6 +8,7 @@ import { chooseSeedImageSize, normalizeImageSource } from '../image-source';
 
 import {
   chooseManagedPhotoSize,
+  isPrivateProductPhotoUrl,
   type ManagedPhotoSize,
 } from '../managed-photo-url';
 
@@ -88,6 +89,11 @@ function ShimmerImageContent({
     <Wrap className={clsx(css.wrap, wrapClassName)}>
       <Image
         {...props}
+        unoptimized={
+          props.unoptimized ||
+          (typeof imageSource === 'string' &&
+            isPrivateProductPhotoUrl(imageSource))
+        }
         src={imageSource}
         alt={alt}
         fill

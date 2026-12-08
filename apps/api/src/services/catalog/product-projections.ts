@@ -4,8 +4,9 @@ import { PHARMACY_STATUSES } from '../../constants/auth/auth';
 
 import { Client } from '../../models/clients/client.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
-import { ProductOffer } from '../../models/inventory/productOffer.model';
 import { Order } from '../../models/orders/order.model';
+
+import { ProductOffer } from '../../models/inventory/productOffer.model';
 import { StockMovement } from '../../models/inventory/stockMovement.model';
 
 import type {
@@ -330,12 +331,14 @@ export function serializeProductCardSummary(
 
     inStock: pharmaciesCount > 0,
     rating: product.rating ?? 0,
-
     reviewsCount: product.reviewsCount ?? 0,
     isFavorite: favoriteIds.has(productId),
-
     createdAt: requireISODateTime(product.createdAt, 'product.createdAt'),
-    updatedAt: requireISODateTime(product.updatedAt, 'product.updatedAt'),
+
+    updatedAt: requireISODateTime(
+      product.publicUpdatedAt ?? product.updatedAt,
+      'product.updatedAt'
+    ),
   };
 }
 
@@ -397,14 +400,15 @@ export function serializeProductDetails(
     foundInPharmaciesCount: availableOffers.length,
     availableInPharmaciesCount: availableOffers.length,
     offers,
-
     inStock: availableOffers.length > 0,
     rating: product.rating ?? 0,
-
     reviewsCount: product.reviewsCount ?? 0,
     isFavorite: favoriteIds.has(productId),
-
     createdAt: requireISODateTime(product.createdAt, 'product.createdAt'),
-    updatedAt: requireISODateTime(product.updatedAt, 'product.updatedAt'),
+
+    updatedAt: requireISODateTime(
+      product.publicUpdatedAt ?? product.updatedAt,
+      'product.updatedAt'
+    ),
   };
 }

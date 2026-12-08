@@ -81,8 +81,15 @@ test('global and own product loaders stay below tab heading, never block the ent
     assert.doesNotMatch(source, /<LoadingSpinner[^>]*fullPage/);
   }
 
-  assert.match(global, /<CatalogTabHeading tab=\{activeTab\}/);
-  assert.match(own, /<OwnProductTabHeading tab=\{activeTab\}/);
+  assert.match(global, /<CatalogTabHeading\s+tab=\{activeTab\}/);
+  assert.match(own, /<OwnProductTabHeading\s+tab=\{activeTab\}/);
+
+  for (const source of [global, own]) {
+    assert.match(
+      source,
+      /publicProductHref=\{\s*!isLoading\s*&&\s*!error\s*\?\s*getClientProductUrl\(product\)\s*:\s*undefined\s*\}/
+    );
+  }
 });
 
 //===================================================================

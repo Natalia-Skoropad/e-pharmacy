@@ -1,33 +1,41 @@
 import mongoose, { Types } from 'mongoose';
 
+import type { ProductEntity } from '../../types/catalog/product';
+import type { ProductFilterOptionsResponseDto } from '../../types/catalog/product';
+
 import { USER_ROLES } from '../../constants/auth/auth';
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 import { PRODUCT_MANAGEMENT_ERROR_CODES } from '../../constants/catalog/product-management';
 import { API_MESSAGES } from '../../constants/shared/messages';
 
 import { Product } from '../../models/catalog/product.model';
-import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
-
-import {
-  assertOwnerCatalogAccess,
-  getOwnerSelectedProductIds,
-  addOwnerCatalogProduct,
-} from './owner-product-catalog.service';
+import { OwnerProductSelection } from '../../models/catalog/ownerProductSelection.model';
+import { ProductCategory } from '../../models/catalog/productCategory.model';
 
 import { ProductOffer } from '../../models/inventory/productOffer.model';
-import { OwnerProductSelection } from '../../models/catalog/ownerProductSelection.model';
 import { StockMovement } from '../../models/inventory/stockMovement.model';
+
 import { PharmacyNote } from '../../models/pharmacies/pharmacyNote.model';
+import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
+
 import { Order } from '../../models/orders/order.model';
 
-import type { ManagedProductsQuery } from '../../schemas/catalog/product.schema';
-
-import { recordInitialStockArrival } from '../inventory/stock-movement-write.service';
+import type {
+  ManagedProductsQuery,
+  ProductFiltersQuery,
+} from '../../schemas/catalog/product.schema';
 
 import { httpError } from '../../utils/http/httpError';
 import { isDuplicateProductOfferError } from '../../utils/database/mongoError';
 
-import { getProductsByScope, getProductDetailsByScope } from './product-shared';
+import { recordInitialStockArrival } from '../inventory/stock-movement-write.service';
+
+import {
+  readManagedPhoto,
+  type ManagedPhotoSize,
+} from '../media/managed-photo.service';
+
+import { requirePharmacyCapability } from '../pharmacies/pharmacy-membership.service';
 
 import {
   lockActiveProduct,
@@ -35,6 +43,9 @@ import {
 } from './product-inventory-lock';
 
 import type { ProductManagementActor } from './product-management-access';
+import { serializeProductCategoryReference } from './product-category.service';
+import { workingProductStages } from './product-publication';
+import { getProductsByScope, getProductDetailsByScope } from './product-shared';
 
 import {
   getCurrentUserPharmacyForManagedProductRead,
@@ -42,6 +53,12 @@ import {
   resolveManagedProductsAccess,
   getCurrentUserPharmacyForProductManagement,
 } from './product-management-access';
+
+import {
+  assertOwnerCatalogAccess,
+  getOwnerSelectedProductIds,
+  addOwnerCatalogProduct,
+} from './owner-product-catalog.service';
 
 //===============================================================
 
@@ -255,6 +272,141 @@ export async function getManagedProductDetailsService(
     'management',
     offerVisibility
   );
+}
+
+//===============================================================
+
+export async function getManagedProductFiltersService(
+  query: ProductFiltersQuery,
+  actorId: string
+): Promise<ProductFilterOptionsResponseDto> {
+  await assertOwnerCatalogAccess(actorId);
+
+  if (query.pharmacyId)
+    await requirePharmacyCapability(actorId, 'read_products', {
+      pharmacyId: query.pharmacyId,
+    });
+
+  const filter: Record<string, unknown> = {
+    status: { $in: ['active', 'blocked'] },
+  };
+
+  if (query.productId) filter._id = new Types.ObjectId(query.productId);
+
+  if (query.pharmacyId || query.inStock !== undefined) {
+    const offerFilter = {
+      ...(query.pharmacyId ? { pharmacyId: query.pharmacyId } : {}),
+
+      ...(query.inStock !== undefined
+        ? { availableQuantity: query.inStock ? { $gt: 0 } : 0 }
+        : {}),
+    };
+
+    const productIds = await ProductOffer.distinct('productId', offerFilter);
+
+    if (query.inStock === false && !query.pharmacyId) {
+      const availableIds = await ProductOffer.distinct('productId', {
+        availableQuantity: { $gt: 0 },
+      });
+
+      filter._id = {
+        ...(query.productId
+          ? { $eq: new Types.ObjectId(query.productId) }
+          : {}),
+
+        $nin: availableIds,
+      };
+    } else {
+      filter._id = {
+        ...(query.productId
+          ? { $eq: new Types.ObjectId(query.productId) }
+          : {}),
+
+        $in: productIds,
+      };
+    }
+  }
+
+  const rows = await Product.aggregate<{ _id: Types.ObjectId }>([
+    { $match: filter },
+    ...workingProductStages(),
+    { $group: { _id: '$categoryId' } },
+  ]);
+
+  const categories = await ProductCategory.find({
+    _id: { $in: rows.map((row) => row._id) },
+  })
+    .sort({ sortOrder: 1, name: 1, _id: 1 })
+    .select('_id name slug color icon')
+    .lean<
+      Array<{
+        _id: Types.ObjectId;
+        name: string;
+        slug: string;
+        color?: string;
+        icon?: string;
+      }>
+    >();
+
+  return {
+    categories: [
+      { value: 'all', label: 'All categories' },
+      ...categories.map((row) => {
+        const category = serializeProductCategoryReference(row);
+
+        return {
+          value: category.slug,
+          label: category.name,
+
+          ...(category.icon ? { icon: category.icon } : {}),
+        };
+      }),
+    ],
+
+    availability: [
+      { value: 'all', label: 'All products' },
+      { value: 'in-stock', label: 'Available in pharmacies' },
+      { value: 'out-of-stock', label: 'Not available in pharmacies' },
+    ],
+
+    sort: [
+      { value: 'newest', label: 'Newest first' },
+      { value: 'rating-desc', label: 'Rating: highest first' },
+      { value: 'rating-asc', label: 'Rating: lowest first' },
+      { value: 'name-asc', label: 'Name: A to Z' },
+      { value: 'name-desc', label: 'Name: Z to A' },
+    ],
+  };
+}
+
+//===============================================================
+
+export async function getManagedProductPhotoService(
+  productId: string,
+  mediaId: string,
+  size: ManagedPhotoSize,
+  actorId: string
+) {
+  await assertOwnerCatalogAccess(actorId);
+
+  const product = await Product.findOne({
+    _id: productId,
+    status: { $in: ['active', 'blocked'] },
+
+    $or: [
+      { 'pendingPublication.productImage.mediaId': mediaId },
+      { 'productImage.mediaId': mediaId },
+    ],
+  })
+    .select('+pendingPublication')
+    .lean<ProductEntity>();
+
+  const bytes = product ? await readManagedPhoto(mediaId, size, true) : null;
+
+  if (!bytes)
+    throw httpError(HTTP_STATUS.NOT_FOUND, 'Product photo was not found.');
+
+  return bytes;
 }
 
 //===============================================================

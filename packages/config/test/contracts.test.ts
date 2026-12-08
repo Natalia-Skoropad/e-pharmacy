@@ -8,6 +8,7 @@ import {
   MAX_PHARMACY_GROUPS_PER_CART,
 } from '../src/cart/index.ts';
 
+import { ADMIN_PRODUCT_DEACTIVATION_REASONS } from '../src/reasons/index.ts';
 import { ALL_PRODUCT_CATEGORIES_FILTER_OPTION } from '../src/products/index.ts';
 
 import {
@@ -53,4 +54,28 @@ test('keeps the cart pharmacy-group limit contract explicit', () => {
   assert.equal(Number.isInteger(MAX_PHARMACY_GROUPS_PER_CART), true);
   assert.equal(MAX_PHARMACY_GROUPS_PER_CART > 0, true);
   assert.equal(CART_PHARMACY_LIMIT_ERROR_CODE, 'CART_PHARMACY_LIMIT_EXCEEDED');
+});
+
+//===================================================================
+
+test('product deactivation provides distinct preset reasons and an Other option', () => {
+  const reasons = ADMIN_PRODUCT_DEACTIVATION_REASONS;
+
+  assert.equal(reasons.at(-1)?.code, 'other');
+
+  assert.equal(
+    new Set(reasons.map((reason) => reason.code)).size,
+    reasons.length
+  );
+
+  assert.equal(
+    new Set(reasons.map((reason) => reason.label)).size,
+    reasons.length
+  );
+
+  assert.ok(
+    reasons.every(
+      (reason) => reason.label.trim().length > 0 && reason.label.length <= 1000
+    )
+  );
 });

@@ -28,9 +28,6 @@ import { CloseIconButton } from '../../primitives/CloseIconButton/CloseIconButto
 import ModalBase from '../../overlays/ModalBase/ModalBase';
 import ModalRoot from '../../overlays/ModalRoot/ModalRoot';
 
-import FormFieldLayout from '../FormFieldLayout/FormFieldLayout';
-import { SelectField } from '../SelectField/SelectField';
-
 import { markdownToHtml } from '../../data-display/MarkdownContent/markdown-to-html';
 
 import {
@@ -39,6 +36,9 @@ import {
   TABLE_MAX_COLUMNS,
   TABLE_MAX_ROWS,
 } from '../../data-display/MarkdownContent/markdown-table';
+
+import FormFieldLayout from '../FormFieldLayout/FormFieldLayout';
+import { SelectField } from '../SelectField/SelectField';
 
 import {
   editEditorTable,
@@ -410,15 +410,13 @@ function MarkdownTextarea({
     return true;
   };
 
-  const toggleTablePanel = () => {
+  const openTableModal = () => {
     const editor = editorRef.current;
 
     if (disabled || !editor) return;
 
-    if (tablePanel) {
-      setTablePanel(null);
-      return;
-    }
+    saveSelection();
+    setTableError('');
 
     const range = savedRangeRef.current;
     const cell = getEditorTableCell(editor, range);
@@ -442,10 +440,38 @@ function MarkdownTextarea({
     }
   };
 
+  // ModalBase isolates background content until its portal is removed. Restore
+  // the saved caret after closing rather than focusing an inert editor.
+  const closeTableModal = () => {
+    setTablePanel(null);
+    window.requestAnimationFrame(restoreSelection);
+  };
+
+  const finishTableChange = (editor: HTMLElement, target: HTMLElement) => {
+    if (emitValue()) {
+      const range = document.createRange();
+
+      range.selectNodeContents(target);
+      range.collapse(true);
+      savedRangeRef.current = range;
+      setInsideTable(Boolean(getEditorTableCell(editor, range)));
+    }
+
+    closeTableModal();
+  };
+
   const insertTable = (rows: number, columns: number) => {
     const editor = editorRef.current;
 
-    if (disabled || !editor) return;
+    if (
+      disabled ||
+      !editor ||
+      rows < 1 ||
+      rows > TABLE_MAX_ROWS ||
+      columns < 1 ||
+      columns > TABLE_MAX_COLUMNS
+    )
+      return;
 
     const cell = insertEditorTable(
       editor,
@@ -456,14 +482,13 @@ function MarkdownTextarea({
       )
     );
 
-    if (!cell) return;
-
-    setTablePanel(null);
-
-    if (emitValue()) {
-      focusTablePosition(editor, cell);
-      saveSelection();
+    if (!cell) {
+      setTableError('Select a paragraph before inserting a table.');
+      closeTableModal();
+      return;
     }
+
+    finishTableChange(editor, cell);
   };
 
   const changeTable = (action: TableAction) => {
@@ -473,18 +498,17 @@ function MarkdownTextarea({
 
     const cell = getEditorTableCell(editor, savedRangeRef.current);
 
-    if (!cell) return;
+    if (!cell) {
+      setTableError('Select a table cell again before editing.');
+      closeTableModal();
+      return;
+    }
 
     const target = editEditorTable(editor, cell, action);
 
     if (!target) return;
 
-    setTablePanel(null);
-
-    if (emitValue()) {
-      focusTablePosition(editor, target);
-      saveSelection();
-    }
+    finishTableChange(editor, target);
   };
 
   const handleEditorKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -638,6 +662,27 @@ function MarkdownTextarea({
       return;
     }
 
+    if (!cell) {
+      for (let index = 0; index < lines.length; index += 1) {
+        const candidate = readMarkdownTable(lines, index);
+
+        if (!candidate) continue;
+
+        if (
+          candidate.rows.length > TABLE_MAX_ROWS ||
+          candidate.rows[0].length > TABLE_MAX_COLUMNS
+        ) {
+          setTableError(
+            `Tables can contain at most ${TABLE_MAX_ROWS} rows and ${TABLE_MAX_COLUMNS} columns.`
+          );
+
+          return;
+        }
+
+        index = candidate.nextIndex - 1;
+      }
+    }
+
     if (!cell && table && table.nextIndex === lines.length) {
       const target = insertEditorTable(editor, range, table.rows);
 
@@ -775,141 +820,14 @@ function MarkdownTextarea({
             disabled={disabled}
             aria-label="Table tools"
             title="Insert or edit table"
-            aria-expanded={Boolean(tablePanel) && !disabled}
-            aria-controls={
-              tablePanel && !disabled ? `${id}-table-tools` : undefined
-            }
+            aria-haspopup="dialog"
             onMouseDown={saveSelection}
-            onClick={toggleTablePanel}
+            onClick={openTableModal}
           >
             <Table2 size={18} aria-hidden="true" />
           </button>
         </div>
 
-        {!disabled && tablePanel ? (
-          <div
-            className={css.tableTools}
-            id={`${id}-table-tools`}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                setTablePanel(null);
-                restoreSelection();
-              }
-            }}
-          >
-            <div className={css.tableToolsHeader}>
-              <strong>
-                {tablePanel === 'insert' ? 'Insert table' : 'Edit table'}
-              </strong>
-              <CloseIconButton
-                label="Close table tools"
-                onClick={() => {
-                  setTablePanel(null);
-                  restoreSelection();
-                }}
-              />
-            </div>
-            {tablePanel === 'insert' ? (
-              <>
-                <p className={css.linkModalHint}>
-                  Choose rows and columns. The first row is the header.
-                </p>
-                <div
-                  className={css.tablePicker}
-                  role="group"
-                  aria-label="Table size"
-                >
-                  {Array.from({ length: TABLE_INSERT_MAX }, (_, row) => (
-                    <div className={css.tablePickerRow} key={row}>
-                      {Array.from({ length: TABLE_INSERT_MAX }, (_, column) => (
-                        <button
-                          key={column}
-                          type="button"
-                          className={clsx(
-                            css.tablePickerCell,
-                            row < tableSize.rows &&
-                              column < tableSize.columns &&
-                              css.tablePickerSelected
-                          )}
-                          aria-label={`Insert ${row + 1} rows and ${column + 1} columns`}
-                          title={`${row + 1} × ${column + 1}`}
-                          onMouseEnter={() =>
-                            setTableSize({ rows: row + 1, columns: column + 1 })
-                          }
-                          onFocus={() =>
-                            setTableSize({ rows: row + 1, columns: column + 1 })
-                          }
-                          onMouseDown={(event) => event.preventDefault()}
-                          onClick={() => insertTable(row + 1, column + 1)}
-                        />
-                      ))}
-                    </div>
-                  ))}
-                </div>
-                <p className={css.linkModalHint} aria-live="polite">
-                  {tableSize.rows} × {tableSize.columns}
-                </p>
-              </>
-            ) : (
-              <>
-                <p className={css.linkModalHint}>
-                  Edit the selected row or column. Use Tab / Shift+Tab to move
-                  between cells.
-                </p>
-                <div className={css.tableActions}>
-                  {(
-                    [
-                      [
-                        'row-above',
-                        'Add row above',
-                        tableSize.rows >= TABLE_MAX_ROWS,
-                      ],
-                      [
-                        'row-below',
-                        'Add row below',
-                        tableSize.rows >= TABLE_MAX_ROWS,
-                      ],
-                      [
-                        'column-left',
-                        'Add column left',
-                        tableSize.columns >= TABLE_MAX_COLUMNS,
-                      ],
-                      [
-                        'column-right',
-                        'Add column right',
-                        tableSize.columns >= TABLE_MAX_COLUMNS,
-                      ],
-                      ['delete-row', 'Delete row', tableSize.rows <= 1],
-                      [
-                        'delete-column',
-                        'Delete column',
-                        tableSize.columns <= 1,
-                      ],
-                      ['delete-table', 'Delete table', false],
-                    ] as const
-                  ).map(([action, text, unavailable]) => (
-                    <Button
-                      key={action}
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={unavailable}
-                      className={
-                        action.startsWith('delete')
-                          ? css.tableDeleteAction
-                          : undefined
-                      }
-                      onClick={() => changeTable(action)}
-                    >
-                      {text}
-                    </Button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        ) : null}
         {tableError && !disabled ? (
           <p className={css.tableError} role="status">
             {tableError}
@@ -955,6 +873,158 @@ function MarkdownTextarea({
           ) : null}
         </div>
       </div>
+
+      {!disabled && tablePanel ? (
+        <ModalRoot>
+          <ModalBase
+            isOpen
+            labelledBy={`${id}-table-title`}
+            dialogClassName={clsx(css.linkModal, css.tableModal)}
+            restoreFocus={false}
+            onClose={closeTableModal}
+          >
+            <div className={css.linkModalContent}>
+              <div className={css.linkModalHeader}>
+                <div className={css.linkModalHeaderCopy}>
+                  <p className={css.linkModalKicker}>TEXT FORMATTING</p>
+                  <h3 className={css.linkModalTitle} id={`${id}-table-title`}>
+                    {tablePanel === 'insert' ? 'Insert table' : 'Edit table'}
+                  </h3>
+                </div>
+
+                <CloseIconButton
+                  label="Close table tools"
+                  onClick={closeTableModal}
+                />
+              </div>
+              {tablePanel === 'insert' ? (
+                <>
+                  <p className={css.linkModalHint}>
+                    Choose rows and columns. The first row is the header. You
+                    can use up to 5 columns.
+                  </p>
+                  <div
+                    className={css.tablePicker}
+                    role="group"
+                    aria-label="Table size"
+                  >
+                    {Array.from({ length: TABLE_INSERT_MAX }, (_, row) => (
+                      <div className={css.tablePickerRow} key={row}>
+                        {Array.from(
+                          {
+                            length: Math.min(
+                              TABLE_INSERT_MAX,
+                              TABLE_MAX_COLUMNS
+                            ),
+                          },
+                          (_, column) => (
+                            <button
+                              key={column}
+                              type="button"
+                              className={clsx(
+                                css.tablePickerCell,
+                                row < tableSize.rows &&
+                                  column < tableSize.columns &&
+                                  css.tablePickerSelected
+                              )}
+                              aria-label={`Insert ${row + 1} rows and ${column + 1} columns`}
+                              title={`${row + 1} × ${column + 1}`}
+                              onMouseEnter={() =>
+                                setTableSize({
+                                  rows: row + 1,
+                                  columns: column + 1,
+                                })
+                              }
+                              onFocus={() =>
+                                setTableSize({
+                                  rows: row + 1,
+                                  columns: column + 1,
+                                })
+                              }
+                              onClick={() => insertTable(row + 1, column + 1)}
+                            />
+                          )
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <p className={css.linkModalHint} aria-live="polite">
+                    {tableSize.rows} × {tableSize.columns}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className={css.linkModalHint}>
+                    Choose an action for the selected row or column. Use Tab /
+                    Shift+Tab in the editor to move between cells.
+                  </p>
+                  <div className={css.tableActions}>
+                    {(
+                      [
+                        [
+                          'row-above',
+                          'Add row above',
+                          tableSize.rows >= TABLE_MAX_ROWS,
+                        ],
+                        [
+                          'row-below',
+                          'Add row below',
+                          tableSize.rows >= TABLE_MAX_ROWS,
+                        ],
+                        [
+                          'column-left',
+                          'Add column left',
+                          tableSize.columns >= TABLE_MAX_COLUMNS,
+                        ],
+                        [
+                          'column-right',
+                          'Add column right',
+                          tableSize.columns >= TABLE_MAX_COLUMNS,
+                        ],
+                        ['delete-row', 'Delete row', tableSize.rows <= 1],
+                        [
+                          'delete-column',
+                          'Delete column',
+                          tableSize.columns <= 1,
+                        ],
+                        ['delete-table', 'Delete table', false],
+                      ] as const
+                    ).map(([action, text, unavailable]) => (
+                      <Button
+                        key={action}
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={unavailable}
+                        className={
+                          action.startsWith('delete')
+                            ? css.tableDeleteAction
+                            : undefined
+                        }
+                        onClick={() => changeTable(action)}
+                      >
+                        {text}
+                      </Button>
+                    ))}
+                  </div>
+                </>
+              )}
+              <div className={css.linkModalActions}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className={css.linkCancelButton}
+                  iconLeft={<X size={17} aria-hidden="true" />}
+                  onClick={closeTableModal}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          </ModalBase>
+        </ModalRoot>
+      ) : null}
 
       {isLinkModalOpen ? (
         <ModalRoot>

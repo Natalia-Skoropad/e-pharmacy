@@ -4,6 +4,7 @@ import test from 'node:test';
 import type { CurrentPharmacySummary } from '@e-pharmacy/types/pharmacies';
 
 import { getPublicPharmacyLinkState } from './public-pharmacy-link-state';
+import { getClientProductUrl } from './external-links';
 
 //===================================================================
 
@@ -71,6 +72,7 @@ test('allows active and on-moderation pharmacies through the canonical URL helpe
       });
 
       assert.equal(state.status, 'available');
+
       assert.equal(
         state.status === 'available' && state.href.includes('care-pharmacy-'),
         true
@@ -115,5 +117,31 @@ test('cached profile remains usable during background loading or refresh error',
         'available'
       );
     }
+  });
+});
+
+//===============================================================
+
+test('product storefront link uses the public product route and hides unpublished products', () => {
+  withClientAppUrl(() => {
+    const product = {
+      id: '507f1f77bcf86cd799439011',
+      name: 'VitaBalance Daily Complex',
+      status: 'active',
+    };
+
+    assert.equal(
+      getClientProductUrl(product),
+      `https://client.example.com/vitabalance-daily-complex-pr${product.id}`
+    );
+
+    assert.equal(
+      getClientProductUrl({ ...product, status: 'blocked' }),
+      undefined
+    );
+
+    assert.equal(getClientProductUrl({ ...product, status: 'new' }), undefined);
+    assert.equal(getClientProductUrl({ ...product, id: 'invalid' }), undefined);
+    assert.equal(getClientProductUrl(null), undefined);
   });
 });

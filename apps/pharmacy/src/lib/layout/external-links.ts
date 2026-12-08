@@ -1,5 +1,10 @@
 import type { PharmacyProfile } from '@e-pharmacy/types/pharmacies';
-import { buildPublicEntitySlugId } from '@e-pharmacy/validation/url';
+
+import {
+  buildPublicEntitySlugId,
+  isValidObjectId,
+  parsePublicEntitySlugId,
+} from '@e-pharmacy/validation/url';
 
 import {
   getClientAppConfiguration,
@@ -40,4 +45,38 @@ export function getClientPharmacyUrl(
   )}`;
 
   return new URL(pharmacyPath, clientApp.origin).toString();
+}
+
+//===================================================================
+
+export function getClientProductUrl(
+  product?: Readonly<{
+    id: string;
+    name: string;
+    status: string;
+    publicSlugId?: string;
+  }> | null
+): string | undefined {
+  if (product?.status !== 'active' || !isValidObjectId(product.id))
+    return undefined;
+
+  const result = getClientAppConfiguration();
+
+  if (!result.ok) return undefined;
+
+  const publicSlug = product.publicSlugId;
+  const parsed = publicSlug ? parsePublicEntitySlugId(publicSlug) : null;
+
+  const slug =
+    publicSlug &&
+    /^[a-z0-9а-яіїєґ-]+$/iu.test(publicSlug) &&
+    parsed?.entityType === 'product' &&
+    parsed.id === product.id
+      ? publicSlug
+      : buildPublicEntitySlugId('product', product.name, product.id);
+
+  return new URL(
+    `${result.config.basePath}/${slug}`,
+    result.config.origin
+  ).toString();
 }

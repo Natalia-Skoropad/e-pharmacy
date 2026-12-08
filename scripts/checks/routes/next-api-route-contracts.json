@@ -873,9 +873,9 @@
   {
     "app": "pharmacy",
     "route": "/products/filters",
-    "backend": "/products/filters",
+    "backend": "/products/management/filters",
     "methods": {
-      "GET": "public"
+      "GET": "private"
     }
   },
   {
@@ -1709,6 +1709,14 @@
     "methods": {
       "GET": "private",
       "POST": "private"
+    }
+  },
+  {
+    "app": "pharmacy",
+    "route": "/products/[productId]/photo/[mediaId]/[size]",
+    "backend": "/products/management/:productId/photo/:mediaId/:size",
+    "methods": {
+      "GET": "private"
     }
   }
 ]

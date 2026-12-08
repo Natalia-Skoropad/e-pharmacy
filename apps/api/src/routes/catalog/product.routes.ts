@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { z } from 'zod';
 
 import {
   addProductToMyPharmacy,
@@ -7,6 +8,8 @@ import {
   getFavoriteProducts,
   getPendingProductReviews,
   getManagedProductDetails,
+  getManagedProductPhoto,
+  getManagedProductFilters,
   getManagedProductReviews,
   getManagedProductStatistics,
   getManagedProducts,
@@ -92,11 +95,41 @@ productRoutes.get(
 //=================================================================================
 
 productRoutes.get(
+  '/management/filters',
+  authenticate,
+  authorizeRoles(USER_ROLES.PHARMACY),
+  validate({ query: productFiltersQuerySchema }),
+  ctrlWrapper(getManagedProductFilters)
+);
+
+//=================================================================================
+
+productRoutes.get(
   '/management/:productId',
   authenticate,
   authorizeRoles(USER_ROLES.PHARMACY, USER_ROLES.ADMIN),
   validate({ params: productIdParamsSchema }),
   ctrlWrapper(getManagedProductDetails)
+);
+
+//=================================================================================
+
+productRoutes.get(
+  '/management/:productId/photo/:mediaId/:size',
+  authenticate,
+  authorizeRoles(USER_ROLES.PHARMACY),
+
+  validate({
+    params: z
+      .object({
+        productId: z.string().regex(/^[a-f0-9]{24}$/),
+        mediaId: z.string().regex(/^[a-f0-9]{24}$/),
+        size: z.enum(['thumb', 'medium', 'large']),
+      })
+      .strict(),
+  }),
+
+  ctrlWrapper(getManagedProductPhoto)
 );
 
 //=================================================================================

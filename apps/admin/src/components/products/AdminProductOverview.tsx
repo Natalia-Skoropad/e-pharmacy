@@ -6,14 +6,20 @@ import {
 } from '@e-pharmacy/ui/media';
 
 import { StatusBadge } from '@e-pharmacy/ui/statistics';
-import { formatShortDate } from '@e-pharmacy/utils/date';
-import { ProfileSectionHeader } from '@e-pharmacy/ui/profile';
+
+import {
+  ProfileSectionHeader,
+  ProductWebsiteLink,
+} from '@e-pharmacy/ui/profile';
+
 import { TextActionButton } from '@e-pharmacy/ui/primitives';
 import { ProductRequestCategoryLabel } from '@e-pharmacy/ui/cabinet';
 
 import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
 import type { AdminProductDetail } from '@e-pharmacy/types/products';
+import { formatShortDate } from '@e-pharmacy/utils/date';
 
+import { getAdminPublicProductUrl } from '@/lib/products/public-product-link';
 import { getAdminProductDetailImage } from '@/lib/products/admin-product-image';
 import { ADMIN_ROUTES } from '@/lib/routes';
 
@@ -25,6 +31,7 @@ export function AdminProductOverview({
   detail,
 }: Readonly<{ detail: AdminProductDetail }>) {
   const photo = getAdminProductDetailImage(detail);
+  const publicProductHref = getAdminPublicProductUrl(detail);
 
   return (
     <section
@@ -36,6 +43,11 @@ export function AdminProductOverview({
         titleId="product-overview-title"
         description="Review the saved product and its current status."
         icon={<PackageSearch size={21} aria-hidden="true" />}
+        action={
+          publicProductHref ? (
+            <ProductWebsiteLink href={publicProductHref} />
+          ) : undefined
+        }
       />
 
       <div className={css.detailsGrid}>

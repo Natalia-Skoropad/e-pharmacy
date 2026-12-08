@@ -123,7 +123,7 @@ export type AdminProductUpdateInput = z.infer<typeof adminProductUpdateSchema>;
 // Status changes are deliberately separate from saving editable form values.
 export const adminProductStatusSchema = z
   .strictObject({
-    action: z.enum(['activate', 'deactivate', 'reactivate']),
+    action: z.enum(['activate', 'deactivate', 'reactivate', 'publish']),
     expectedRevision: sharedExpectedRevisionSchema,
     reason: z.string().trim().min(1).max(1000).optional(),
   })

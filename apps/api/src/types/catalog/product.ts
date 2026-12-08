@@ -30,7 +30,25 @@ export type ProductStoredDocument = {
 
 //===============================================================
 
+export type ProductPublicationDraft = {
+  name: string;
+  article: string;
+  categoryId: Types.ObjectId;
+  brand: string | null;
+  series: string | null;
+  manufacturer: string | null;
+  releaseForm: string | null;
+  activeIngredients: string | null;
+  activeIngredientCount: string | null;
+  description: string | null;
+  productImage: ProductStoredImage | null;
+};
+
+//===============================================================
+
 export type ProductEntity = {
+  pendingPublication?: ProductPublicationDraft;
+  publicUpdatedAt?: Date;
   name: string;
   slug?: string;
   article?: string;

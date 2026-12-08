@@ -102,6 +102,9 @@ export type AdminProductDetail = Omit<AdminProductListItem, 'scopeInventory'> &
     categoryId: EntityId | null;
     sourceRequestId: EntityId | null;
     canEdit: boolean;
+    hasUnpublishedChanges?: boolean;
+    publishedName?: string;
+    unpublishedSections?: readonly string[];
     canDelete: boolean;
     hasDeleteDependencies: boolean;
 

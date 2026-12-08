@@ -43,6 +43,7 @@ export const ADMIN_AUDIT_ACTIONS = [
   'productRequest.status.changed',
   'product.created',
   'product.updated',
+  'product.published',
   'product.status.changed',
   'product.deleted',
   'product.comment.created',

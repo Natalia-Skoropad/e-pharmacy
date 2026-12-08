@@ -18,6 +18,7 @@ import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 import { Order } from '../../models/orders/order.model';
 import { ProductOffer } from '../../models/inventory/productOffer.model';
 import { User } from '../../models/accounts/user.model';
+import { resolveProductCategoryIcon } from '../../constants/catalog/product-category';
 
 import { ProductAdminComment } from '../../models/admin/comments/productAdminComment.model';
 import { ProductRequestAdminComment } from '../../models/admin/comments/productRequestAdminComment.model';
@@ -70,6 +71,8 @@ import {
   listProductAdminCommentsService,
 } from '../admin/catalog/product-admin-comment.service';
 
+import { resolveProductRequestAuditCategoryNames } from '../admin/audit/admin-audit-product-request-category';
+
 import {
   listAdminAuditLogsService,
   getAdminAuditLogService,
@@ -100,6 +103,10 @@ import {
 
 import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
 
+import { getProductDetailsService } from './product-public.service';
+import { getArticleConflict } from './product-request-articles';
+import { moderateProductRequestByAdminService } from './product-request-moderation.service';
+
 import {
   createOwnerProductRequestNoteService,
   deleteOwnerProductRequestNoteService,
@@ -123,7 +130,10 @@ import {
   getAdminProductRequestStatisticsService,
 } from './product-request-read.service';
 
-import { moderateProductRequestByAdminService } from './product-request-moderation.service';
+import {
+  getManagedProductDetailsService,
+  getManagedProductPhotoService,
+} from './product-management.service';
 
 import { getTestProductCategoryId } from './__tests__/product-category-test.helper';
 
@@ -690,12 +700,44 @@ test(
           });
 
           const category = await ProductCategory.findById(medicineCategoryId)
-            .select('name icon')
-            .lean();
+            .select('name slug icon')
+            .lean<{ name: string; slug: string; icon?: string | null }>();
 
           assert.ok(category);
           assert.equal(creationDetails.after.categoryName, category.name);
-          assert.equal(creationDetails.after.categoryIcon, category.icon);
+
+          const categoryIcon = resolveProductCategoryIcon(category);
+
+          assert.equal(creationDetails.after.categoryIcon, categoryIcon);
+
+          // Older audit rows sometimes recorded a null icon. Resolve it on
+          // read without overwriting the stored name or historical icons.
+          const legacyCategory: typeof creationDetails.after = {
+            ...creationDetails.after,
+            categoryIcon: null,
+          };
+
+          const historicalCategory = {
+            ...creationDetails.after,
+            categoryName: 'Historical category name',
+            categoryIcon: 'heart-pulse',
+          };
+
+          await resolveProductRequestAuditCategoryNames(
+            historicalCategory,
+            legacyCategory,
+            { legacyRead: true }
+          );
+
+          assert.equal(legacyCategory.categoryIcon, categoryIcon);
+          assert.equal(legacyCategory.categoryIconSource, 'current_catalog');
+
+          assert.equal(
+            historicalCategory.categoryName,
+            'Historical category name'
+          );
+
+          assert.equal(historicalCategory.categoryIcon, 'heart-pulse');
 
           assert.equal(
             creationDetails.after.categoryId,
@@ -2133,6 +2175,7 @@ test(
             const form = adminProductCreateSchema.parse({
               form: {
                 name: 'Draft with private files',
+                categoryId: String(medicineCategoryId),
 
                 productImage: {
                   name: 'Test.png',
@@ -2158,6 +2201,32 @@ test(
             assert.equal(product.status, 'new');
             assert.equal(product.article, undefined);
             assert.equal(product.imageUrl, undefined);
+
+            const creation = await AdminAuditLog.findOne({
+              entityType: 'product',
+              entityId: productId,
+              action: 'product.created',
+            }).lean<{ _id: Types.ObjectId }>();
+
+            assert.ok(creation);
+
+            const creationDetails = await getAdminAuditLogService(
+              String(creation._id),
+              { productId }
+            );
+
+            const category = await ProductCategory.findById(medicineCategoryId)
+              .select('name slug icon')
+              .lean<{ name: string; slug: string; icon?: string | null }>();
+
+            assert.ok(category);
+            assert.equal(creationDetails.after.categoryName, category.name);
+
+            assert.equal(
+              creationDetails.after.categoryIcon,
+              resolveProductCategoryIcon(category)
+            );
+
             mediaId = product.productImage?.mediaId;
             assert.ok(mediaId);
             assert.equal(await readManagedPhoto(mediaId, 'large'), null);
@@ -2460,24 +2529,47 @@ test(
               );
 
               const first = await Product.findById(id).select(
-                '+productImage +noteForAdmin'
+                '+productImage +pendingPublication +noteForAdmin'
               );
 
-              assert.ok(first?.productImage?.mediaId);
+              assert.ok(first?.pendingPublication?.productImage?.mediaId);
 
-              const firstId = first.productImage.mediaId;
+              const firstId = first.pendingPublication.productImage.mediaId;
 
               ids.push(firstId);
-              publishedIds.push(firstId);
               assert.equal(first.status, status);
               assert.equal(first.name, product.name);
               assert.equal(first.description, product.description);
               assert.equal(first.price, 19);
               assert.equal(first.rating, 4);
               assert.equal(first.noteForAdmin, 'Historical note');
-              assert.equal(first.imageUrl, `/api/media/${firstId}/large`);
-              assert.ok(await readManagedPhoto(firstId, 'thumb'));
+              assert.equal(first.imageUrl, '/images/legacy.webp');
+              assert.equal(await readManagedPhoto(firstId, 'thumb'), null);
               assert.ok(await downloadAdminProductPhoto(id, 'large'));
+
+              assert.ok(
+                await getManagedProductPhotoService(
+                  id,
+                  firstId,
+                  'large',
+                  String(ownerA)
+                )
+              );
+
+              assert.equal(
+                await removeUnreferencedProductPhoto(firstId),
+                false
+              );
+
+              const workingDetail = await getAdminProductDetailService(
+                id,
+                true
+              );
+
+              assert.equal(workingDetail.hasUnpublishedChanges, true);
+              assert.deepEqual(workingDetail.unpublishedSections, [
+                'Product data',
+              ]);
 
               await assert.rejects(
                 updateAdminProduct(
@@ -2485,38 +2577,88 @@ test(
                   edit(revision, { productImage: image }),
                   actor
                 ),
+
                 (error: unknown) => (error as HttpError).status === 409
               );
 
-              assert.ok(await readManagedPhoto(firstId, 'large'));
+              let nextRevision = first.updatedAt.toISOString();
 
-              assert.equal(
-                (await Product.findById(id))?.imageUrl,
-                first.imageUrl
-              );
+              if (status === 'active') {
+                const publication = await changeAdminProductStatus(
+                  id,
+
+                  adminProductStatusSchema.parse({
+                    action: 'publish',
+                    expectedRevision: nextRevision,
+                  }),
+
+                  actor
+                );
+
+                publishedIds.push(firstId);
+                nextRevision = publication.updatedAt;
+                assert.ok(await readManagedPhoto(firstId, 'large'));
+
+                assert.equal(
+                  (await Product.findById(id))?.imageUrl,
+                  `/api/media/${firstId}/large`
+                );
+
+                assert.equal(
+                  (await getAdminProductDetailService(id, true))
+                    .hasUnpublishedChanges,
+                  false
+                );
+              }
 
               await updateAdminProduct(
                 id,
-                edit(first.updatedAt.toISOString(), { productImage: image }),
+                edit(nextRevision, { productImage: image }),
                 actor
               );
 
-              const second = await Product.findById(id).select('+productImage');
+              const second = await Product.findById(id).select(
+                '+productImage +pendingPublication'
+              );
 
-              assert.ok(second?.productImage?.mediaId);
+              assert.ok(second?.pendingPublication?.productImage?.mediaId);
 
-              const secondId = second.productImage.mediaId;
+              const secondId = second.pendingPublication.productImage.mediaId;
 
               ids.push(secondId);
-              publishedIds.push(secondId);
               assert.notEqual(firstId, secondId);
-              assert.ok(await readManagedPhoto(firstId, 'large'));
-              assert.ok(await readManagedPhoto(secondId, 'large'));
+              assert.equal(await readManagedPhoto(secondId, 'large'), null);
 
               assert.equal(
-                await removeUnreferencedProductPhoto(firstId),
+                await removeUnreferencedProductPhoto(secondId),
                 false
               );
+
+              if (status === 'active') {
+                assert.ok(await readManagedPhoto(firstId, 'large'));
+
+                await changeAdminProductStatus(
+                  id,
+
+                  adminProductStatusSchema.parse({
+                    action: 'publish',
+                    expectedRevision: second.updatedAt.toISOString(),
+                  }),
+
+                  actor
+                );
+
+                publishedIds.push(secondId);
+                assert.ok(await readManagedPhoto(secondId, 'large'));
+                assert.ok(await readManagedPhoto(firstId, 'large'));
+              } else {
+                assert.equal(
+                  await readManagedPhoto(firstId, 'large', true),
+                  null
+                );
+
+                assert.equal(second.imageUrl, '/images/legacy.webp');
+              }
 
               assert.equal(
                 await AdminAuditLog.countDocuments({
@@ -2662,9 +2804,118 @@ test(
               (error: unknown) => (error as HttpError).status === 409
             );
 
+            const workingForm = {
+              name: 'Updated lifecycle product',
+              article: `LIFECYCLE-WORK-${suffix.slice(-8)}`,
+              categoryId: String(medicineCategoryId),
+              brand: 'Test Brand',
+              series: 'Test Series',
+              manufacturer: 'Test Manufacturer',
+              description: published.description,
+            };
+
+            await updateAdminProduct(
+              id,
+
+              adminProductUpdateSchema.parse({
+                form: workingForm,
+                expectedRevision: active.updatedAt,
+              }),
+
+              actor
+            );
+
+            const staged = await Product.findById(id).select(
+              '+pendingPublication'
+            );
+
+            assert.ok(staged?.pendingPublication);
+            assert.equal(staged.name, published.name);
+            assert.equal(staged.article, published.article);
+            assert.equal(staged.pendingPublication.name, workingForm.name);
+
+            assert.equal(
+              staged.pendingPublication.article,
+              workingForm.article
+            );
+
+            const workingDetails = await getAdminProductDetailService(id, true);
+
+            assert.equal(workingDetails.name, workingForm.name);
+            assert.equal(workingDetails.hasUnpublishedChanges, true);
+
+            const publicDetails = await getProductDetailsService(id);
+
+            const pharmacyDetails = await getManagedProductDetailsService(
+              id,
+              { userId: String(ownerA), role: 'pharmacy' },
+              true
+            );
+
+            assert.equal(publicDetails.product.name, published.name);
+            assert.equal(publicDetails.product.article, published.article);
+            assert.equal(pharmacyDetails.product.name, workingForm.name);
+            assert.equal(pharmacyDetails.product.article, workingForm.article);
+
+            assert.equal(
+              pharmacyDetails.product.publicSlugId,
+              publicDetails.product.publicSlugId
+            );
+
+            assert.ok(await getArticleConflict(workingForm.article));
+
+            await assert.rejects(
+              changeAdminProductStatus(
+                id,
+
+                adminProductStatusSchema.parse({
+                  action: 'publish',
+                  expectedRevision: active.updatedAt,
+                }),
+
+                actor
+              ),
+
+              (error: unknown) => (error as HttpError).status === 409
+            );
+
+            const promoted = await changeAdminProductStatus(
+              id,
+
+              adminProductStatusSchema.parse({
+                action: 'publish',
+                expectedRevision: staged.updatedAt.toISOString(),
+              }),
+
+              actor
+            );
+
+            assert.equal(promoted.status, 'active');
+            assert.equal((await Product.findById(id))?.name, workingForm.name);
+
+            assert.equal(
+              (await getProductDetailsService(id)).product.name,
+              workingForm.name
+            );
+
+            assert.equal(
+              (await getAdminProductDetailService(id, true))
+                .hasUnpublishedChanges,
+              false
+            );
+
+            assert.equal(
+              await AdminAuditLog.countDocuments({
+                entityType: 'product',
+                entityId: id,
+                action: 'product.published',
+              }),
+              1
+            );
+
             const deactivate = adminProductStatusSchema.parse({
               action: 'deactivate',
-              expectedRevision: active.updatedAt,
+              expectedRevision: promoted.updatedAt,
               reason: 'Sold out',
             });
 

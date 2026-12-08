@@ -148,6 +148,7 @@ const pharmacyActionSlugs: Partial<Record<AdminAuditAction, string>> = {
 export const PRODUCT_ACTIVITY_ACTIONS = [
   'product.created',
   'product.updated',
+  'product.published',
   'product.deleted',
   'product.status.changed',
   'product.comment.created',

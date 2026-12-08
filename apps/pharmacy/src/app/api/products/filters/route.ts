@@ -1,12 +1,9 @@
 import { apiRoutes as API_ROUTES } from '@e-pharmacy/api-client/contracts';
-import { createPublicGetProxyRoute } from '@e-pharmacy/next-api/proxy';
-
-import { PUBLIC_CACHE_REVALIDATE_SECONDS } from '@/lib/api/public-cache-policy';
+import { createPrivateProxyRoute } from '@e-pharmacy/next-api/proxy';
 
 //===================================================================
 
-export const GET = createPublicGetProxyRoute({
-  revalidate: PUBLIC_CACHE_REVALIDATE_SECONDS.dictionary,
-  staleWhileRevalidate: PUBLIC_CACHE_REVALIDATE_SECONDS.dictionary,
-  backendPath: API_ROUTES.products.filters,
+export const GET = createPrivateProxyRoute({
+  backendPath: API_ROUTES.products.managementFilters,
+  method: 'GET',
 });

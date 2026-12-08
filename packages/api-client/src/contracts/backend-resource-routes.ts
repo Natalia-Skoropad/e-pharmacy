@@ -347,9 +347,17 @@ export const backendRoutes = {
     list: '/products',
     managementList: '/products/management',
     managementStatistics: '/products/management/statistics',
+    managementFilters: '/products/management/filters',
 
     managementDetails: (productId: EntityId) =>
       `/products/management/${segment(productId)}`,
+
+    managementPhoto: (
+      productId: EntityId,
+      mediaId: EntityId,
+      size: 'thumb' | 'medium' | 'large'
+    ) =>
+      `/products/management/${segment(productId)}/photo/${segment(mediaId)}/${segment(size)}`,
 
     managementReviews: (productId: EntityId) =>
       `/products/management/${segment(productId)}/reviews`,

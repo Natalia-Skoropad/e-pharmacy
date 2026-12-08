@@ -2,6 +2,7 @@ import mongoose, { Types, type ClientSession } from 'mongoose';
 
 import { Product } from '../../../models/catalog/product.model';
 import { ProductCategory } from '../../../models/catalog/productCategory.model';
+
 import { ProductAdminComment } from '../../../models/admin/comments/productAdminComment.model';
 
 import { HTTP_STATUS } from '../../../constants/http/httpStatus';
@@ -41,6 +42,12 @@ import {
 import { lockProductArticles } from '../../catalog/product-article-lock';
 
 import {
+  publicationDraft,
+  workingProduct,
+  samePublication,
+} from '../../catalog/product-publication';
+
+import {
   storeManagedPhoto,
   copyPublicRequestPhoto,
   readManagedPhoto,
@@ -48,8 +55,6 @@ import {
   isManagedPhotoUrl,
   type ManagedPhotoSize,
 } from '../../media/managed-photo.service';
-
-import { publishProductPhoto } from '../../media/product-photo-lifecycle';
 
 import { hasAdminProductDeleteDependencies } from './admin-product-delete-eligibility';
 
@@ -74,7 +79,7 @@ import {
 //===================================================================
 
 const internalFields =
-  '+sourceRequestId +customCategory +noteForAdmin +productImage +additionalFiles';
+  '+sourceRequestId +customCategory +noteForAdmin +productImage +additionalFiles +pendingPublication';
 
 //===================================================================
 
@@ -354,7 +359,14 @@ async function cleanupPhoto(mediaId?: string) {
   if (!mediaId) return;
 
   try {
-    if (!(await Product.exists({ 'productImage.mediaId': mediaId })))
+    if (
+      !(await Product.exists({
+        $or: [
+          { 'productImage.mediaId': mediaId },
+          { 'pendingPublication.productImage.mediaId': mediaId },
+        ],
+      }))
+    )
       await removePrivateProductPhoto(mediaId);
   } catch {
     /* keep private orphan rather than risk deleting a committed photo */
@@ -457,9 +469,12 @@ export async function createAdminProduct(
 
       if (
         lockedSource &&
-        (await Product.exists({ article: lockedSource.article }).session(
-          session
-        ))
+        (await Product.exists({
+          $or: [
+            { article: lockedSource.article },
+            { 'pendingPublication.article': lockedSource.article },
+          ],
+        }).session(session))
       )
         conflict(
           'A catalog product already uses the source article. Open the existing product instead.'
@@ -587,16 +602,22 @@ export async function updateAdminProduct(
       );
 
       const published = product.status !== 'new';
-      const form = validatedUpdateForm(input.form, product);
-      const before = productAuditSnapshot(product);
+      const persisted = product.toObject() as ProductEntity;
+      const working = workingProduct(persisted);
+      const form = validatedUpdateForm(input.form, working);
+      const before = productAuditSnapshot(working);
 
-      oldMediaId = product.productImage?.mediaId;
+      oldMediaId = working.productImage?.mediaId;
 
-      await lockProductArticles(session, [product.article, form.article]);
+      await lockProductArticles(session, [
+        product.article,
+        working.article,
+        form.article,
+      ]);
 
       // Approved legacy requests may share the current article. Only a changed
       // article is a new reservation; all other request conflicts remain checked.
-      if (form.article && (form.article !== product.article || !published))
+      if (form.article && (form.article !== working.article || !published))
         await assertArticleAvailable(
           form.article,
 
@@ -609,7 +630,7 @@ export async function updateAdminProduct(
           published
         );
 
-      const fields = await formFields(form, session, product);
+      const fields = await formFields(form, session, working);
 
       const files =
         form.additionalFiles === undefined
@@ -624,7 +645,7 @@ export async function updateAdminProduct(
       if (
         published &&
         input.removePhoto &&
-        (product.productImage || product.imageUrl)
+        (working.productImage || product.imageUrl)
       )
         throw httpError(
           HTTP_STATUS.BAD_REQUEST,
@@ -637,26 +658,42 @@ export async function updateAdminProduct(
           'Keep at least one saved product document.'
         );
 
-      if (published && photo)
-        await publishProductPhoto(photo.mediaId, id, session);
-
-      product.set({
+      const next = {
+        ...working,
         ...fields,
 
-        ...(published && photo
-          ? { imageUrl: `/api/media/${photo.mediaId}/large` }
-          : {}),
+        ...(published ? { customCategory: working.customCategory } : {}),
 
         productImage: input.removePhoto
           ? undefined
-          : (photo ?? product.productImage),
+          : (photo ?? working.productImage),
 
         additionalFiles: files,
-      });
+      };
 
-      const after = productAuditSnapshot(product);
+      const after = productAuditSnapshot(next);
 
       if (!productChangedFields(before, after).length) return;
+
+      if (published) {
+        const draft = publicationDraft(next);
+        const original = publicationDraft(persisted);
+
+        product.set({
+          pendingPublication: samePublication(draft, original)
+            ? undefined
+            : draft,
+
+          publicUpdatedAt: product.publicUpdatedAt ?? product.updatedAt,
+          additionalFiles: files,
+        });
+      } else {
+        product.set({
+          ...fields,
+          productImage: next.productImage,
+          additionalFiles: files,
+        });
+      }
 
       product.updatedBy = new Types.ObjectId(actor);
 
@@ -679,7 +716,7 @@ export async function updateAdminProduct(
       await auditProductMutation({
         actorUserId: actor,
         entityId: id,
-        entityLabel: product.name,
+        entityLabel: next.name,
         action: ADMIN_AUDIT_ACTIONS.PRODUCT_UPDATED,
         before,
         after,
@@ -760,7 +797,11 @@ export async function downloadAdminProductPhoto(
   id: string,
   size: ManagedPhotoSize
 ) {
-  const product = await Product.findById(id).select('+productImage');
+  const stored = await Product.findById(id)
+    .select('+productImage +pendingPublication')
+    .lean<ProductEntity>();
+
+  const product = stored ? workingProduct(stored) : null;
 
   const bytes = product?.productImage?.mediaId
     ? await readManagedPhoto(product.productImage.mediaId, size, true)

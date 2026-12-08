@@ -105,6 +105,7 @@ async function hasProductReference(id: string): Promise<boolean> {
     await Product.exists({
       $or: [
         { 'productImage.mediaId': id },
+        { 'pendingPublication.productImage.mediaId': id },
         {
           imageUrl: {
             $in: ['thumb', 'medium', 'large'].map(

@@ -1,4 +1,4 @@
-import { Types } from 'mongoose';
+import { Types, type PipelineStage } from 'mongoose';
 
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 import { API_MESSAGES } from '../../constants/shared/messages';
@@ -7,12 +7,7 @@ import { Product } from '../../models/catalog/product.model';
 import { ProductOffer } from '../../models/inventory/productOffer.model';
 
 import type { ManagedProductsQuery } from '../../schemas/catalog/product.schema';
-
-import {
-  findProductCategoryBySlug,
-  getProductCategoryReferenceMap,
-  getProductCategoryReferenceOrThrow,
-} from './product-category.service';
+import type { PublishedProductEntity } from '../../types/catalog/product';
 
 import { httpError } from '../../utils/http/httpError';
 
@@ -28,6 +23,7 @@ import {
 } from '../../utils/validation/regexp';
 
 import type { ProductOfferVisibility } from './product-projections';
+import { workingProductStages } from './product-publication';
 
 import {
   getClientFavorites,
@@ -37,9 +33,89 @@ import {
   serializeProductDetails,
 } from './product-projections';
 
+import {
+  findProductCategoryBySlug,
+  getProductCategoryReferenceMap,
+  getProductCategoryReferenceOrThrow,
+} from './product-category.service';
+
 //===============================================================
 
 type ProductsQuery = ManagedProductsQuery;
+
+//===============================================================
+
+type ManagedProductRow = PublishedProductEntity & { _id: Types.ObjectId };
+
+//===============================================================
+
+function workingMatch(filter: Record<string, unknown>): PipelineStage.Match {
+  return { $match: Product.find(filter).cast(Product) };
+}
+
+//===============================================================
+
+function managedProductPipeline(
+  filter: Record<string, unknown>
+): PipelineStage[] {
+  return [
+    { $match: { status: { $in: ['active', 'blocked'] } } },
+
+    ...workingProductStages(),
+
+    workingMatch(filter),
+    {
+      $addFields: {
+        // Keep the public URL canonical while the working title is different.
+        slug: { $ifNull: ['$slug', '$publishedName'] },
+
+        imageUrl: {
+          $cond: [
+            {
+              $and: [
+                '$workingPhotoPrivate',
+                { $eq: [{ $type: '$productImage.mediaId' }, 'string'] },
+              ],
+            },
+            {
+              $concat: [
+                '/api/products/',
+                { $toString: '$_id' },
+                '/photo/',
+                '$productImage.mediaId',
+                '/large',
+              ],
+            },
+            '$imageUrl',
+          ],
+        },
+        publicUpdatedAt: '$updatedAt',
+      },
+    },
+    {
+      $project: {
+        pendingPublication: 0,
+        productImage: 0,
+        additionalFiles: 0,
+        sourceRequestId: 0,
+        noteForAdmin: 0,
+        customCategory: 0,
+      },
+    },
+  ];
+}
+
+//===============================================================
+
+function getWorkingProducts(
+  filter: Record<string, unknown>,
+  stages: PipelineStage[] = []
+) {
+  return Product.aggregate<ManagedProductRow>([
+    ...managedProductPipeline(filter),
+    ...stages,
+  ]);
+}
 
 //===============================================================
 
@@ -438,23 +514,25 @@ export async function getProductsByScope(
 
   const ownerCalendarQuery =
     ownerFirstAdded && !query.pharmacyId
-      ? Product.find(calendarProductFilter)
-          .select('_id')
-          .lean()
-          .then((products) => {
-            const matching = new Set(products.map(({ _id }) => String(_id)));
+      ? (scope === 'management'
+          ? getWorkingProducts(calendarProductFilter, [
+              { $project: { _id: 1 } },
+            ])
+          : Product.find(calendarProductFilter).select('_id').lean()
+        ).then((products) => {
+          const matching = new Set(products.map(({ _id }) => String(_id)));
 
-            return [
-              ...new Set(
-                ownerFirstAdded
-                  .filter(({ _id }) => matching.has(String(_id)))
-                  .map(({ addedAt }) => getBusinessCalendarDate(addedAt))
-                  .filter((date): date is string => Boolean(date))
-              ),
-            ]
-              .sort()
-              .map((_id) => ({ _id }));
-          })
+          return [
+            ...new Set(
+              ownerFirstAdded
+                .filter(({ _id }) => matching.has(String(_id)))
+                .map(({ addedAt }) => getBusinessCalendarDate(addedAt))
+                .filter((date): date is string => Boolean(date))
+            ),
+          ]
+            .sort()
+            .map((_id) => ({ _id }));
+        })
       : null;
 
   const availableAddedDatesQuery =
@@ -466,7 +544,9 @@ export async function getProductsByScope(
             $lookup: {
               from: Product.collection.name,
               let: { productId: '$productId' },
+
               pipeline: [
+                ...(scope === 'management' ? workingProductStages() : []),
                 {
                   $match: {
                     ...calendarProductFilter,
@@ -521,21 +601,28 @@ export async function getProductsByScope(
         : null;
 
   const productsQuery = dateOrder
-    ? Product.find(filter)
-        .lean()
-        .then((matching) => {
-          const byId = new Map(
-            matching.map((product) => [String(product._id), product])
-          );
+    ? (scope === 'management'
+        ? getWorkingProducts(filter)
+        : Product.find(filter).lean()
+      ).then((matching) => {
+        const byId = new Map(
+          matching.map((product) => [String(product._id), product])
+        );
 
-          return dateOrder
-            .map(({ _id }) => byId.get(String(_id)))
-            .filter((product): product is (typeof matching)[number] =>
-              Boolean(product)
-            )
-            .slice(skip, skip + query.perPage);
-        })
-    : Product.find(filter).sort(sort).skip(skip).limit(query.perPage).lean();
+        return dateOrder
+          .map(({ _id }) => byId.get(String(_id)))
+          .filter((product): product is (typeof matching)[number] =>
+            Boolean(product)
+          )
+          .slice(skip, skip + query.perPage);
+      })
+    : scope === 'management'
+      ? getWorkingProducts(filter, [
+          { $sort: sort },
+          { $skip: skip },
+          { $limit: query.perPage },
+        ])
+      : Product.find(filter).sort(sort).skip(skip).limit(query.perPage).lean();
 
   const [
     products,
@@ -546,7 +633,14 @@ export async function getProductsByScope(
     availableAddedDatesRows,
   ] = await Promise.all([
     productsQuery,
-    Product.countDocuments(filter),
+
+    scope === 'management'
+      ? Product.aggregate<{ count: number }>([
+          ...managedProductPipeline(filter),
+          { $count: 'count' },
+        ]).then((rows) => rows[0]?.count ?? 0)
+      : Product.countDocuments(filter),
+
     getClientFavorites(userId),
 
     options.ownedPharmacyIds
@@ -638,10 +732,15 @@ export async function getProductDetailsByScope(
   scope: 'public' | 'management',
   offerVisibility: ProductOfferVisibility = { mode: 'public' }
 ) {
-  const product = await Product.findOne({
+  const filter = {
     _id: productId,
     status: scope === 'public' ? 'active' : { $in: ['active', 'blocked'] },
-  }).lean();
+  };
+
+  const product =
+    scope === 'management'
+      ? (await getWorkingProducts(filter, [{ $limit: 1 }]))[0]
+      : await Product.findOne(filter).lean();
 
   if (!product) {
     throw httpError(HTTP_STATUS.NOT_FOUND, API_MESSAGES.PRODUCT_NOT_FOUND);
