@@ -3,6 +3,7 @@ import { isValidationResultValid } from '../shared';
 import {
   PRODUCT_REQUEST_ARTICLE_PATTERN,
   PRODUCT_REQUEST_LIMITS,
+  PRODUCT_REQUEST_DESCRIPTION_PATTERN,
   PRODUCT_REQUEST_LONG_TEXT_PATTERN,
   PRODUCT_REQUEST_SHORT_TEXT_PATTERN,
   PRODUCT_REQUEST_VALIDATION_MESSAGES,
@@ -196,7 +197,11 @@ export function validateProductRequestForm(
 
     const error = buildPatternError(
       values[field],
-      PRODUCT_REQUEST_LONG_TEXT_PATTERN,
+
+      field === 'fullDescription'
+        ? PRODUCT_REQUEST_DESCRIPTION_PATTERN
+        : PRODUCT_REQUEST_LONG_TEXT_PATTERN,
+
       PRODUCT_REQUEST_VALIDATION_MESSAGES.format.longText
     );
 

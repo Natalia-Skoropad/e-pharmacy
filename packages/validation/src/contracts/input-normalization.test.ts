@@ -112,3 +112,16 @@ test('Latin short text input capitalizes the first letter and ignores non-Latin 
     'Main street #5'
   );
 });
+
+//===================================================================
+
+test('pharmacy rich text allows Markdown table separators and escaped cell content', () => {
+  assert.equal(
+    buildTextEditorError(
+      '| Service | Hours |\n| --- | --- |\n| A \\| B | 9 AM |'
+    ),
+    ''
+  );
+
+  assert.notEqual(buildTextEditorError('| Service | Київ |'), '');
+});

@@ -880,3 +880,59 @@ test('Admin activation shares moderation requirements and disallows an unresolve
     false
   );
 });
+
+//===================================================================
+
+test('Markdown tables survive request and product description validation and normalization', () => {
+  const fullDescription =
+    'Detailed composition for this test product.\n\n| Ingredient | Amount |\n| --- | --- |\n| Vitamin C | 80 mg |\n| A \\| B | 5 mg |';
+
+  const request = createSubmissionValues({ fullDescription });
+
+  assert.equal(
+    isProductRequestSubmissionValid(request, validModerationContext),
+    true
+  );
+
+  assert.equal(
+    normalizeProductRequestForm(request, 'new').fullDescription,
+    fullDescription
+  );
+
+  const { pharmacyComment, ...fields } = request;
+  const form = { ...fields, noteForAdmin: '' };
+
+  assert.equal(isAdminProductDraftValid(form), true);
+
+  assert.equal(
+    isAdminProductActivationValid(form, validModerationContext),
+    true
+  );
+
+  assert.equal(normalizeAdminProductDraft(form).description, fullDescription);
+  assert.notEqual(pharmacyComment, undefined);
+
+  assert.equal(
+    isProductRequestSubmissionValid(
+      { ...request, pharmacyComment: 'Note | pipe' },
+      validModerationContext
+    ),
+    false
+  );
+
+  assert.equal(
+    isAdminProductDraftValid({
+      ...form,
+      fullDescription: `${fullDescription}\nКирилиця`,
+    }),
+    false
+  );
+
+  assert.equal(
+    isAdminProductDraftValid({
+      ...form,
+      fullDescription: fullDescription + 'A'.repeat(5000),
+    }),
+    false
+  );
+});

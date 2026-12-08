@@ -33,4 +33,4 @@ export const WORKING_HOURS_PATTERN =
   /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun):\s*(?:Closed|(?:[01]\d|2[0-3]):[0-5]\d-(?:[01]\d|2[0-3]):[0-5]\d)(?:;\s*(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun):\s*(?:Closed|(?:[01]\d|2[0-3]):[0-5]\d-(?:[01]\d|2[0-3]):[0-5]\d))*$/;
 
 export const TEXT_EDITOR_PATTERN =
-  /^[A-Za-z0-9\s.,!?;:'"“”()\-–—/#%+*\[\]_:?&=@~\n\r]+$/;
+  /^[A-Za-z0-9\s.,!?;:'"“”()\-–—/#%+*\[\]_:?&=@~|\\\n\r]+$/;

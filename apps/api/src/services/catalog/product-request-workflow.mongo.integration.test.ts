@@ -1548,10 +1548,14 @@ test(
 
           if (custom) originalPublicMediaId = originalImageUrl.split('/')[3];
 
-          const description =
-            'Complete source product description for the new catalog activation workflow. '.repeat(
-              2
-            );
+          const description = [
+            'Complete source product description for the new catalog activation workflow.',
+            '',
+            '| Ingredient | Amount |',
+            '| --- | --- |',
+            '| Ingredient A | 10 mg |',
+            '| A \\| B | 5 mg |',
+          ].join('\n');
 
           const request = await ProductRequest.create({
             _id: requestId,
@@ -1596,6 +1600,7 @@ test(
 
           assert.equal(preview.request.id, sourceId);
           assert.equal(preview.request.updatedAt, revision);
+          assert.equal(preview.request.fullDescription, description);
           assert.equal(preview.existingProduct, null);
 
           assert.equal(
@@ -1674,6 +1679,7 @@ test(
           assert.ok(firstDraft?.productImage?.mediaId);
           mediaIds.add(firstDraft.productImage.mediaId);
           assert.equal(firstDraft.status, 'new');
+          assert.equal(firstDraft.description, description);
           assert.equal(String(firstDraft.sourceRequestId), sourceId);
 
           assert.equal(
@@ -1891,6 +1897,7 @@ test(
           );
 
           assert.ok(product?.productImage?.mediaId);
+          assert.equal(product.description, description);
           mediaIds.add(product.productImage.mediaId);
           assert.equal(product.status, 'active');
           assert.equal(product.article, article);

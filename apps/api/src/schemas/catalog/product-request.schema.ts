@@ -16,7 +16,7 @@ import {
 } from '../shared/date.schema';
 
 import { optionalTrimmedTextSchema } from '../shared/optional-text.schema';
-import { productCategorySlugSchema } from './product-category.schema';
+
 import { PRODUCT_REQUEST_CATEGORY_MODES } from '../../constants/catalog/product-request';
 
 import {
@@ -24,11 +24,14 @@ import {
   PRODUCT_REQUEST_ATTACHMENT_RULES,
   PRODUCT_REQUEST_IMAGE_RULES,
   PRODUCT_REQUEST_LIMITS,
+  PRODUCT_REQUEST_DESCRIPTION_PATTERN,
   PRODUCT_REQUEST_LONG_TEXT_PATTERN,
   PRODUCT_REQUEST_SHORT_TEXT_PATTERN,
   PRODUCT_REQUEST_STATUSES,
   PRODUCT_REQUEST_VALIDATION_MESSAGES,
 } from '../../constants/catalog/product-request-validation';
+
+import { productCategorySlugSchema } from './product-category.schema';
 
 //===============================================================
 
@@ -362,7 +365,7 @@ export const productRequestFormSchema = z
     fullDescription: optionalTrimmedTextSchema({
       maxLength: PRODUCT_REQUEST_LIMITS.fullDescriptionMax,
       maxMessage: PRODUCT_REQUEST_VALIDATION_MESSAGES.limits.fullDescription,
-      pattern: PRODUCT_REQUEST_LONG_TEXT_PATTERN,
+      pattern: PRODUCT_REQUEST_DESCRIPTION_PATTERN,
       patternMessage: PRODUCT_REQUEST_VALIDATION_MESSAGES.format.longText,
     }).refine(
       (value) =>

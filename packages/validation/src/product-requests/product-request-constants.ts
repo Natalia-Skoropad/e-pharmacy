@@ -76,6 +76,10 @@ export const PRODUCT_REQUEST_SHORT_TEXT_PATTERN =
 export const PRODUCT_REQUEST_LONG_TEXT_PATTERN =
   /^[A-Za-z0-9\s.,!?;:'"“”()[\]_\-–—/#%+*&=~@\n\r]+$/;
 
+// Markdown pipe tables and escaped cell separators are allowed only in descriptions.
+export const PRODUCT_REQUEST_DESCRIPTION_PATTERN =
+  /^[A-Za-z0-9\s.,!?;:'"“”()[\]_\-–—/#%+*&=~@|\\\n\r]+$/;
+
 //===================================================================
 
 export const PRODUCT_REQUEST_VALIDATION_MESSAGES = {

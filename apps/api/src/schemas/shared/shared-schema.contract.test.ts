@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
 
+import { sharedTextEditorSchema } from './shared-validation.schema';
+
 import {
   booleanQuerySchema,
   createPerPageSchema,
@@ -56,4 +58,17 @@ test('shared boolean and optional text helpers normalize query values', () => {
 
   assert.equal(optionalText.parse('   '), undefined);
   assert.equal(optionalText.parse('  value  '), 'value');
+});
+
+//===============================================================
+
+test('shared pharmacy text editor schema accepts Markdown tables and escaped separators', () => {
+  const description = '| Service | Hours |\n| --- | --- |\n| A \\| B | 9 AM |';
+
+  assert.equal(sharedTextEditorSchema.parse(description), description);
+
+  assert.equal(
+    sharedTextEditorSchema.safeParse('| Service | Київ |').success,
+    false
+  );
 });

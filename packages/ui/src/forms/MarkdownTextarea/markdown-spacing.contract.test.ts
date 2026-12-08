@@ -2,6 +2,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
+import { markdownToHtml } from '../../data-display/MarkdownContent/markdown-to-html';
+
+import {
+  readMarkdownTable,
+  serializeMarkdownTable,
+} from '../../data-display/MarkdownContent/markdown-table';
+
 //===================================================================
 
 const editor = readFileSync(
@@ -24,4 +31,80 @@ test('intentional paragraph spacing survives editor serialization and rendering'
   assert.match(editor, /Add paragraph spacing/);
   assert.match(converter, /line\.trim\(\) === '&nbsp;'/);
   assert.match(converter, /blocks\.push\('<p><br><\/p>'\)/);
+});
+
+//===================================================================
+
+test('pipe tables round-trip escaped separators, empty cells and inline formatting', () => {
+  const rows = [
+    ['Active ingredient', 'Amount per capsule'],
+    ['**Vitamin C**', '80 mg'],
+    ['*Vitamin D3*', ''],
+    ['A | B', 'Path \\ Guide'],
+    ['[Guide](https://example.com?a=1|2&b=3)', '***Note***'],
+  ];
+
+  const markdown = serializeMarkdownTable(rows);
+
+  assert.deepEqual(readMarkdownTable(markdown.split('\n'), 0)?.rows, rows);
+
+  const html = markdownToHtml(`## Composition\n\n${markdown}\n\nMore details`);
+
+  assert.match(html, /<h2>Composition<\/h2>/);
+  assert.match(html, /<thead><tr><th scope="col">Active ingredient<\/th>/);
+  assert.match(html, /<td><strong>Vitamin C<\/strong><\/td>/);
+  assert.match(html, /<td><em>Vitamin D3<\/em><\/td><td><br><\/td>/);
+  assert.match(html, /A \| B/);
+  assert.match(html, /href="https:\/\/example.com\?a=1\|2&amp;b=3"/);
+  assert.match(html, /<strong><em>Note<\/em><\/strong>/);
+  assert.match(html, /<\/table><\/div><p>More details<\/p>/);
+});
+
+//===================================================================
+
+test('tables do not consume paragraphs or malformed rows and keep HTML escaped', () => {
+  const markdown =
+    '| H | Value |\n| --- | --- |\n| <img src=x onerror=alert(1)> | [bad](javascript:alert(1)) |\n| incomplete |\nPlain text';
+
+  const html = markdownToHtml(markdown);
+
+  assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.doesNotMatch(html, /<img|href="javascript:/);
+  assert.match(html, /<\/table><\/div><p>\| incomplete \|<br>Plain text<\/p>/);
+  assert.doesNotMatch(markdownToHtml('| H | Value |\n| -- | --- |'), /<table>/);
+  assert.doesNotMatch(markdownToHtml('| H | Value |\n| --- |'), /<table>/);
+
+  assert.match(
+    markdownToHtml('Text\n| H |\n| --- |\n| Cell |'),
+    /<p>Text<\/p><div/
+  );
+
+  assert.match(
+    markdownToHtml('**[Guide](https://example.com/a**b**)**'),
+    /<strong><a href="https:\/\/example.com\/a\*\*b\*\*">Guide<\/a><\/strong>/
+  );
+});
+
+//===================================================================
+
+test('table tools reuse the saved Markdown contract and respect disabled/length guards', () => {
+  assert.match(editor, /aria-label="Table tools"/);
+  assert.match(editor, /serializeEditorTable\(table, serializeInlineNode\)/);
+  assert.match(editor, /insertEditorTable\(/);
+  assert.match(editor, /editEditorTable\(/);
+  assert.match(editor, /moveEditorTableFocus\(/);
+  assert.match(editor, /nextValue.length > maxLength/);
+  assert.match(editor, /!disabled && tablePanel/);
+  assert.match(editor, /readMarkdownTable\(lines, 0\)/);
+
+  const sharedCss = readFileSync(
+    new URL(
+      '../../data-display/MarkdownContent/MarkdownTable.module.css',
+      import.meta.url
+    ),
+    'utf8'
+  );
+
+  assert.match(sharedCss, /overflow-x: auto/);
+  assert.match(converter, /scope="col"/);
 });

@@ -100,3 +100,10 @@ or displaying a known legacy image; it disables Next.js srcset optimization.
 non-catalog images; its plain `<img>` is not a substitute for responsive
 product/pharmacy catalog photos. Source bytes are still created by the
 Stage 14.18.159 upload pipeline and Stage 14.18.162 seed derivatives.
+
+
+## Markdown tables
+
+`MarkdownTextarea` and `MarkdownContent` share the same restricted Markdown table format and scoped responsive table styles. Use Table tools outside a table to insert a 1–6 row/column grid (first row is a header); inside a cell, use the same button to insert/delete rows and columns or remove the table. The editing controls allow growth up to 20 rows and 10 columns. A standalone copied pipe table can also be pasted into the editor. The existing description length limit includes the Markdown syntax.
+
+The table is inserted after the selected text block without deleting that block. Cells are single-line, with existing inline bold, italic and safe links. Tab and Shift+Tab navigate between cells and out of the table. Wide tables scroll inside their own region. Pipe/backslash escapes preserve literal cell text. Raw HTML remains escaped; no HTML clipboard import, merged cells, manually resized columns or alignment controls are introduced. Structural DOM actions do not implement custom undo/redo; use the explicit row/column tools. No storage format, API route or dependency changes.

@@ -975,3 +975,46 @@ test('Product lifecycle accepts only explicit actions and saved revision; deacti
   ])
     assert.equal(adminProductStatusSchema.safeParse(payload).success, false);
 });
+
+//===============================================================
+
+test('API accepts Markdown tables in product and request descriptions without allowing them in notes', () => {
+  const fullDescription =
+    'Detailed composition for the test product.\n\n| Ingredient | Amount |\n| --- | --- |\n| A \\| B | 80 mg |\n| Vitamin D3 | 10 mcg |';
+
+  const request = productRequestFormSchema.parse({
+    ...validSubmission,
+    fullDescription,
+  });
+
+  assert.equal(request.fullDescription, fullDescription);
+
+  const product = adminProductDraftSchema.parse({
+    name: 'Test product',
+    description: fullDescription,
+  });
+
+  assert.equal(product.description, fullDescription);
+
+  assert.equal(
+    adminProductCreateSchema.safeParse({ form: product }).success,
+    true
+  );
+
+  assert.equal(
+    productRequestFormSchema.safeParse({
+      ...validSubmission,
+      fullDescription,
+      pharmacyComment: 'A | B',
+    }).success,
+    false
+  );
+
+  assert.equal(
+    adminProductDraftSchema.safeParse({
+      name: 'Test product',
+      description: fullDescription + ' Київ',
+    }).success,
+    false
+  );
+});

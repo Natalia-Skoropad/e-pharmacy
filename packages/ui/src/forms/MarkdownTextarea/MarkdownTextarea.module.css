@@ -365,3 +365,74 @@
   text-decoration: none;
   background-size: 100% 1px;
 }
+
+.tableTools {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  padding: 12px;
+  background-color: var(--color-background-soft);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.tableToolsHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--color-text-primary);
+}
+
+.tablePicker {
+  display: grid;
+  width: max-content;
+  max-width: 100%;
+  gap: 4px;
+}
+
+.tablePickerRow {
+  display: flex;
+  gap: 4px;
+}
+
+.tablePickerCell {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  cursor: pointer;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.tablePickerSelected {
+  background-color: var(--color-accent-light);
+  border-color: var(--color-accent);
+}
+
+.tablePickerCell:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.tableActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tableDeleteAction {
+  color: var(--color-error);
+}
+
+.tableError {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: var(--fz-14);
+  color: var(--color-error);
+  background-color: var(--color-error-soft);
+}
+
+.editable :is(th, td):focus-within {
+  background-color: var(--color-accent-light);
+}

@@ -9,6 +9,7 @@ import {
   List,
   ListOrdered,
   Pilcrow,
+  Table2,
   Plus,
   X,
 } from 'lucide-react';
@@ -18,6 +19,7 @@ import {
   useRef,
   useState,
   type ClipboardEvent as ReactClipboardEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 
 import Button from '../../primitives/Button/Button';
@@ -31,6 +33,25 @@ import { SelectField } from '../SelectField/SelectField';
 
 import { markdownToHtml } from '../../data-display/MarkdownContent/markdown-to-html';
 
+import {
+  readMarkdownTable,
+  TABLE_INSERT_MAX,
+  TABLE_MAX_COLUMNS,
+  TABLE_MAX_ROWS,
+} from '../../data-display/MarkdownContent/markdown-table';
+
+import {
+  editEditorTable,
+  focusTablePosition,
+  getEditorTableCell,
+  insertEditorTable,
+  moveEditorTableFocus,
+  rangeTouchesTable,
+  serializeEditorTable,
+  type TableAction,
+} from './editor-table';
+
+import tableCss from '../../data-display/MarkdownContent/MarkdownTable.module.css';
 import css from './MarkdownTextarea.module.css';
 
 //===================================================================
@@ -80,6 +101,7 @@ const BLOCK_TAGS = new Set([
   'H6',
   'UL',
   'OL',
+  'TABLE',
 ]);
 
 //===================================================================
@@ -140,6 +162,20 @@ function serializeBlockNode(node: Node): string {
   if (node.nodeType !== Node.ELEMENT_NODE) return '';
 
   const element = node as HTMLElement;
+
+  if (
+    element.tagName === 'TABLE' ||
+    element.hasAttribute('data-markdown-table')
+  ) {
+    const table =
+      element.tagName === 'TABLE'
+        ? (element as HTMLTableElement)
+        : element.querySelector('table');
+
+    return table
+      ? `\n\n${serializeEditorTable(table, serializeInlineNode)}\n\n`
+      : '';
+  }
 
   if (element.tagName === 'UL') return `${serializeList(element, false)}\n\n`;
   if (element.tagName === 'OL') return `${serializeList(element, true)}\n\n`;
@@ -275,6 +311,10 @@ function MarkdownTextarea({
   const [blockType, setBlockType] = useState<EditorBlockType>('p');
   const [linkUrl, setLinkUrl] = useState('');
   const [linkError, setLinkError] = useState('');
+  const [insideTable, setInsideTable] = useState(false);
+  const [tablePanel, setTablePanel] = useState<'insert' | 'edit' | null>(null);
+  const [tableSize, setTableSize] = useState({ rows: 2, columns: 2 });
+  const [tableError, setTableError] = useState('');
   const hasError = Boolean(isTouched && error);
 
   const describedBy =
@@ -288,6 +328,12 @@ function MarkdownTextarea({
     if (!editor || value === lastEmittedValueRef.current) return;
 
     editor.innerHTML = markdownToHtml(value);
+
+    editor.querySelectorAll('[data-markdown-table]').forEach((region) => {
+      region.removeAttribute('tabindex');
+    });
+
+    savedRangeRef.current = null;
     lastEmittedValueRef.current = value;
   }, [value]);
 
@@ -311,6 +357,7 @@ function MarkdownTextarea({
 
     if (editor.contains(range.commonAncestorContainer)) {
       savedRangeRef.current = range.cloneRange();
+      setInsideTable(Boolean(getEditorTableCell(editor, range)));
     }
   };
 
@@ -322,7 +369,7 @@ function MarkdownTextarea({
 
     editor.focus();
 
-    if (!range) return;
+    if (!range || !editor.contains(range.commonAncestorContainer)) return;
 
     const selection = window.getSelection();
 
@@ -335,23 +382,147 @@ function MarkdownTextarea({
   const emitValue = () => {
     const editor = editorRef.current;
 
-    if (!editor) return;
+    if (!editor) return false;
 
     const nextValue = editorToMarkdown(editor);
 
     if (typeof maxLength === 'number' && nextValue.length > maxLength) {
-      editor.innerHTML = markdownToHtml(value);
-      lastEmittedValueRef.current = value;
+      const previous = lastEmittedValueRef.current ?? value;
 
+      editor.innerHTML = markdownToHtml(previous);
+
+      editor.querySelectorAll('[data-markdown-table]').forEach((region) => {
+        region.removeAttribute('tabindex');
+      });
+
+      savedRangeRef.current = null;
+      setInsideTable(false);
+      setTablePanel(null);
+      setTableError(`The text must be at most ${maxLength} characters.`);
+
+      return false;
+    }
+
+    setTableError('');
+    lastEmittedValueRef.current = nextValue;
+    onValueChange(nextValue);
+
+    return true;
+  };
+
+  const toggleTablePanel = () => {
+    const editor = editorRef.current;
+
+    if (disabled || !editor) return;
+
+    if (tablePanel) {
+      setTablePanel(null);
       return;
     }
 
-    lastEmittedValueRef.current = nextValue;
-    onValueChange(nextValue);
+    const range = savedRangeRef.current;
+    const cell = getEditorTableCell(editor, range);
+
+    if (cell) {
+      const table = cell.closest('table');
+
+      if (!table) return;
+
+      setTableSize({
+        rows: table.rows.length,
+        columns: table.rows[0].cells.length,
+      });
+
+      setTablePanel('edit');
+    } else if (!rangeTouchesTable(editor, range)) {
+      setTableSize({ rows: 2, columns: 2 });
+      setTablePanel('insert');
+    } else {
+      setTableError('Select a single table cell or a paragraph first.');
+    }
+  };
+
+  const insertTable = (rows: number, columns: number) => {
+    const editor = editorRef.current;
+
+    if (disabled || !editor) return;
+
+    const cell = insertEditorTable(
+      editor,
+      savedRangeRef.current,
+
+      Array.from({ length: rows }, () =>
+        Array.from({ length: columns }, () => '')
+      )
+    );
+
+    if (!cell) return;
+
+    setTablePanel(null);
+
+    if (emitValue()) {
+      focusTablePosition(editor, cell);
+      saveSelection();
+    }
+  };
+
+  const changeTable = (action: TableAction) => {
+    const editor = editorRef.current;
+
+    if (disabled || !editor) return;
+
+    const cell = getEditorTableCell(editor, savedRangeRef.current);
+
+    if (!cell) return;
+
+    const target = editEditorTable(editor, cell, action);
+
+    if (!target) return;
+
+    setTablePanel(null);
+
+    if (emitValue()) {
+      focusTablePosition(editor, target);
+      saveSelection();
+    }
+  };
+
+  const handleEditorKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (tablePanel) setTablePanel(null);
+    if (disabled || (event.key !== 'Tab' && event.key !== 'Enter')) return;
+
+    const editor = editorRef.current;
+    const selection = window.getSelection();
+
+    if (!editor || !selection?.rangeCount) return;
+
+    const cell = getEditorTableCell(editor, selection.getRangeAt(0));
+
+    if (!cell) return;
+
+    // Cells are single-line Markdown fields. Tab/Shift+Tab moves through them.
+    event.preventDefault();
+
+    if (event.key === 'Tab') {
+      moveEditorTableFocus(editor, cell, event.shiftKey);
+      saveSelection();
+      emitValue();
+    }
   };
 
   const runCommand = (command: string, commandValue?: string) => {
     if (disabled) return;
+
+    const editor = editorRef.current;
+
+    if (!editor) return;
+
+    if (
+      rangeTouchesTable(editor, savedRangeRef.current) &&
+      (!getEditorTableCell(editor, savedRangeRef.current) ||
+        (command !== 'bold' && command !== 'italic'))
+    )
+      return;
 
     restoreSelection();
     document.execCommand(command, false, commandValue);
@@ -360,7 +531,10 @@ function MarkdownTextarea({
   };
 
   const addParagraphSpacing = () => {
-    if (disabled) return;
+    const editor = editorRef.current;
+
+    if (disabled || !editor || rangeTouchesTable(editor, savedRangeRef.current))
+      return;
 
     restoreSelection();
     document.execCommand('insertHTML', false, '<p><br></p>');
@@ -400,6 +574,14 @@ function MarkdownTextarea({
 
     if (!editor) return;
 
+    if (
+      rangeTouchesTable(editor, range) &&
+      !getEditorTableCell(editor, range)
+    ) {
+      setLinkError('Select text within a single table cell.');
+      return;
+    }
+
     const selection = window.getSelection();
 
     const safeRange =
@@ -438,9 +620,40 @@ function MarkdownTextarea({
   const handlePaste = (event: ReactClipboardEvent<HTMLDivElement>) => {
     event.preventDefault();
 
-    const plainText = event.clipboardData.getData('text/plain');
+    if (disabled) return;
 
-    document.execCommand('insertText', false, plainText);
+    const plainText = event.clipboardData.getData('text/plain');
+    const editor = editorRef.current;
+    const selection = window.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+
+    if (!editor) return;
+
+    const cell = getEditorTableCell(editor, range);
+    const lines = plainText.trim().replaceAll('\r\n', '\n').split('\n');
+    const table = readMarkdownTable(lines, 0);
+
+    if (rangeTouchesTable(editor, range) && !cell) {
+      setTableError('Select a single cell or a paragraph before pasting.');
+      return;
+    }
+
+    if (!cell && table && table.nextIndex === lines.length) {
+      const target = insertEditorTable(editor, range, table.rows);
+
+      if (target && emitValue()) {
+        focusTablePosition(editor, target);
+        saveSelection();
+      }
+
+      return;
+    }
+
+    document.execCommand(
+      'insertText',
+      false,
+      cell ? plainText.replace(/\s*[\r\n]+\s*/g, ' ') : plainText
+    );
 
     window.requestAnimationFrame(() => {
       saveSelection();
@@ -472,7 +685,7 @@ function MarkdownTextarea({
             compact
             value={blockType}
             options={BLOCK_STYLE_OPTIONS}
-            disabled={disabled}
+            disabled={disabled || insideTable}
             onChange={(nextBlockType) => {
               setBlockType(nextBlockType);
               runCommand('formatBlock', nextBlockType);
@@ -510,7 +723,7 @@ function MarkdownTextarea({
           <button
             className={css.toolButton}
             type="button"
-            disabled={disabled}
+            disabled={disabled || insideTable}
             aria-label="Bulleted list"
             title="Bulleted list"
             onMouseDown={saveSelection}
@@ -522,7 +735,7 @@ function MarkdownTextarea({
           <button
             className={css.toolButton}
             type="button"
-            disabled={disabled}
+            disabled={disabled || insideTable}
             aria-label="Numbered list"
             title="Numbered list"
             onMouseDown={saveSelection}
@@ -534,7 +747,7 @@ function MarkdownTextarea({
           <button
             className={css.toolButton}
             type="button"
-            disabled={disabled}
+            disabled={disabled || insideTable}
             aria-label="Add paragraph spacing"
             title="Insert space between paragraphs"
             onMouseDown={saveSelection}
@@ -555,12 +768,162 @@ function MarkdownTextarea({
           >
             <Link2 size={17} aria-hidden="true" />
           </button>
+
+          <button
+            className={css.toolButton}
+            type="button"
+            disabled={disabled}
+            aria-label="Table tools"
+            title="Insert or edit table"
+            aria-expanded={Boolean(tablePanel) && !disabled}
+            aria-controls={
+              tablePanel && !disabled ? `${id}-table-tools` : undefined
+            }
+            onMouseDown={saveSelection}
+            onClick={toggleTablePanel}
+          >
+            <Table2 size={18} aria-hidden="true" />
+          </button>
         </div>
+
+        {!disabled && tablePanel ? (
+          <div
+            className={css.tableTools}
+            id={`${id}-table-tools`}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                setTablePanel(null);
+                restoreSelection();
+              }
+            }}
+          >
+            <div className={css.tableToolsHeader}>
+              <strong>
+                {tablePanel === 'insert' ? 'Insert table' : 'Edit table'}
+              </strong>
+              <CloseIconButton
+                label="Close table tools"
+                onClick={() => {
+                  setTablePanel(null);
+                  restoreSelection();
+                }}
+              />
+            </div>
+            {tablePanel === 'insert' ? (
+              <>
+                <p className={css.linkModalHint}>
+                  Choose rows and columns. The first row is the header.
+                </p>
+                <div
+                  className={css.tablePicker}
+                  role="group"
+                  aria-label="Table size"
+                >
+                  {Array.from({ length: TABLE_INSERT_MAX }, (_, row) => (
+                    <div className={css.tablePickerRow} key={row}>
+                      {Array.from({ length: TABLE_INSERT_MAX }, (_, column) => (
+                        <button
+                          key={column}
+                          type="button"
+                          className={clsx(
+                            css.tablePickerCell,
+                            row < tableSize.rows &&
+                              column < tableSize.columns &&
+                              css.tablePickerSelected
+                          )}
+                          aria-label={`Insert ${row + 1} rows and ${column + 1} columns`}
+                          title={`${row + 1} × ${column + 1}`}
+                          onMouseEnter={() =>
+                            setTableSize({ rows: row + 1, columns: column + 1 })
+                          }
+                          onFocus={() =>
+                            setTableSize({ rows: row + 1, columns: column + 1 })
+                          }
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => insertTable(row + 1, column + 1)}
+                        />
+                      ))}
+                    </div>
+                  ))}
+                </div>
+                <p className={css.linkModalHint} aria-live="polite">
+                  {tableSize.rows} × {tableSize.columns}
+                </p>
+              </>
+            ) : (
+              <>
+                <p className={css.linkModalHint}>
+                  Edit the selected row or column. Use Tab / Shift+Tab to move
+                  between cells.
+                </p>
+                <div className={css.tableActions}>
+                  {(
+                    [
+                      [
+                        'row-above',
+                        'Add row above',
+                        tableSize.rows >= TABLE_MAX_ROWS,
+                      ],
+                      [
+                        'row-below',
+                        'Add row below',
+                        tableSize.rows >= TABLE_MAX_ROWS,
+                      ],
+                      [
+                        'column-left',
+                        'Add column left',
+                        tableSize.columns >= TABLE_MAX_COLUMNS,
+                      ],
+                      [
+                        'column-right',
+                        'Add column right',
+                        tableSize.columns >= TABLE_MAX_COLUMNS,
+                      ],
+                      ['delete-row', 'Delete row', tableSize.rows <= 1],
+                      [
+                        'delete-column',
+                        'Delete column',
+                        tableSize.columns <= 1,
+                      ],
+                      ['delete-table', 'Delete table', false],
+                    ] as const
+                  ).map(([action, text, unavailable]) => (
+                    <Button
+                      key={action}
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={unavailable}
+                      className={
+                        action.startsWith('delete')
+                          ? css.tableDeleteAction
+                          : undefined
+                      }
+                      onClick={() => changeTable(action)}
+                    >
+                      {text}
+                    </Button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        ) : null}
+        {tableError && !disabled ? (
+          <p className={css.tableError} role="status">
+            {tableError}
+          </p>
+        ) : null}
 
         <div className={css.inputWrap}>
           <div
             ref={editorRef}
-            className={`${css.editable} ${expanded ? css.editableExpanded : ''}`}
+            className={clsx(
+              css.editable,
+              tableCss.tables,
+              expanded && css.editableExpanded
+            )}
             id={id}
             role="textbox"
             aria-label={label}
@@ -573,8 +936,12 @@ function MarkdownTextarea({
             suppressContentEditableWarning
             spellCheck
             onInput={emitValue}
+            onKeyDown={handleEditorKeyDown}
             onKeyUp={saveSelection}
-            onMouseUp={saveSelection}
+            onMouseUp={() => {
+              setTablePanel(null);
+              saveSelection();
+            }}
             onBlur={saveSelection}
             onPaste={handlePaste}
           />
