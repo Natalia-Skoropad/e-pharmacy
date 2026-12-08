@@ -64,7 +64,9 @@ function Value({
   }
 
   if (
-    (field === 'fullDescription' || field === 'pharmacyComment') &&
+    (field === 'fullDescription' ||
+      field === 'description' ||
+      field === 'pharmacyComment') &&
     typeof value === 'string' &&
     value.trim()
   ) {

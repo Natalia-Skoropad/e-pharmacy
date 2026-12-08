@@ -320,10 +320,20 @@ test('S14.18.94 audit writer handles legacy actors without name, without trustin
 
 //===============================================================
 
-test('product request category audit captures names in the transaction and marks legacy lookup', () => {
+test('product and request category audit captures names in the transaction and marks legacy lookup', () => {
   const write = read('admin-audit-write.service.ts');
   const history = read('admin-audit-read.service.ts');
   const category = read('admin-audit-product-request-category.ts');
+
+  assert.match(
+    write,
+    /entityType === ADMIN_AUDIT_ENTITY_TYPES\.PRODUCT_REQUEST\s*\|\|\s*entityType === ADMIN_AUDIT_ENTITY_TYPES\.PRODUCT\)/
+  );
+
+  assert.match(
+    history,
+    /details\.entityType === 'productRequest'\s*\|\|\s*details\.entityType === 'product'\)/
+  );
 
   assert.match(
     write,

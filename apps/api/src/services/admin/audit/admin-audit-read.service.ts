@@ -243,7 +243,8 @@ export async function getAdminAuditLogService(
   let details = serializeAuditDetails(auditLog);
 
   if (
-    details.entityType === 'productRequest' &&
+    (details.entityType === 'productRequest' ||
+      details.entityType === 'product') &&
     details.changedFields.some(
       (field) => field === 'categoryId' || field === 'categoryMode'
     )

@@ -167,7 +167,7 @@ test('product request audit uses one four-column table with the pharmacy layout 
 
   assert.match(
     modal,
-    /details.entityType === 'productRequest' \? \(\s*<ProductRequestAuditChanges/
+    /details\.entityType === 'productRequest'\s*\|\|\s*details\.entityType === 'product'\s*\?\s*\(\s*<ProductRequestAuditChanges/
   );
 
   assert.match(modal, /columns=\{CHANGE_COLUMNS\}/);
@@ -255,5 +255,36 @@ test('change color help escapes the table and scrolls; request page link uses th
   assert.match(
     tooltip,
     /availableAbove > availableBelow && \(scrollable \|\| availableBelow < 230\)/
+  );
+});
+
+//===================================================================
+
+test('product activity uses the section-first filter and protected product page preview', async () => {
+  const [drawer, activity, pageLink] = await Promise.all([
+    source(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityFiltersDrawer.tsx'
+    ),
+
+    source('./ActivityHistory.tsx'),
+
+    source(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivitySectionLink.tsx'
+    ),
+  ]);
+
+  assert.doesNotMatch(drawer, /disabled=\{productScoped\}/);
+
+  assert.match(
+    drawer,
+    /id="admin-audit-action-filter"[\s\S]*?disabled=\{!filters\.section\}/
+  );
+
+  assert.doesNotMatch(activity, /section:\s*'products' as const/);
+  assert.match(activity, /getAdminProductDetailImage\(product\)/);
+
+  assert.match(
+    pageLink,
+    /location\.section === 'products'\s*\|\|[\s\S]*?<TableImagePreview\s+src=\{photoUrl\}/
   );
 });

@@ -292,6 +292,7 @@ test('standalone Product mutations preserve transactions, private media and arti
     approval,
     lifecycle,
     maintenance,
+    deleteEligibility,
   ] = await Promise.all([
     read('src/services/admin/catalog/admin-product-mutation.service.ts'),
     read('src/services/admin/catalog/admin-product-documents.ts'),
@@ -300,10 +301,50 @@ test('standalone Product mutations preserve transactions, private media and arti
     read('src/services/catalog/product-request-moderation.service.ts'),
     read('src/services/media/product-photo-lifecycle.ts'),
     read('src/scripts/maintenance/reconcile-product-photos.ts'),
+    read('src/services/admin/catalog/admin-product-delete-eligibility.ts'),
   ]);
 
   assert.match(mutation, /session\.withTransaction/);
+
+  assert.match(
+    mutation,
+    /Product\.create\([\s\S]*?\.catch\(\(error: unknown\)\s*=>/
+  );
+
+  assert.match(
+    mutation,
+    /!form\.article\s*&&\s*isMissingProductArticleDuplicateKeyError\(error\)/
+  );
+
+  assert.match(mutation, /PRODUCT_DRAFT_INDEX_MIGRATION_REQUIRED/);
   assert.match(mutation, /draftOnly\s*&&\s*product\.status\s*!==\s*'new'/);
+
+  const deleteDraft = mutation.slice(
+    mutation.indexOf('export async function deleteAdminProduct('),
+    mutation.indexOf('export async function downloadAdminProductPhoto(')
+  );
+
+  assert.doesNotMatch(deleteEligibility, /ProductAdminComment/);
+
+  for (const model of [
+    'ProductOffer',
+    'StockMovement',
+    'OwnerProductSelection',
+    'ProductRequest',
+    'Order',
+    'ProductReview',
+    'Client',
+    'PharmacyNote',
+  ]) {
+    assert.match(deleteEligibility, new RegExp(`${model}\\.exists\\(`));
+  }
+
+  assert.match(
+    deleteDraft,
+    /await transaction\(async \(session\) => \{[\s\S]*?hasAdminProductDeleteDependencies\(id, session\)[\s\S]*?PRODUCT_DELETED[\s\S]*?await ProductAdminComment\.deleteMany\(\{\s*productId:\s*id\s*,?\s*\}\)\.session\(\s*session\s*,?\s*\)[\s\S]*?await Product\.deleteOne\(\{\s*_id:\s*id,\s*status:\s*'new'\s*,?\s*\}\)\.session\(\s*session\s*,?\s*\)/
+  );
+
+  assert.doesNotMatch(deleteDraft, /AdminAuditLog\.(?:deleteOne|deleteMany)/);
   assert.match(mutation, /product\.updatedAt\.toISOString\(\) !== revision/);
   assert.match(mutation, /storeManagedPhoto\(image\.dataUrl, true\)/);
 

@@ -12,6 +12,7 @@ import {
   Package,
   PackageSearch,
   History,
+  Info,
   MessageSquareText,
   Save,
   Trash2,
@@ -28,6 +29,7 @@ import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data'
 
 import { CategoryIcon, type BrowserUploadFile } from '@e-pharmacy/ui/forms';
 import { PageHeader } from '@e-pharmacy/ui/layout';
+import { RatingSummary } from '@e-pharmacy/ui/data-display';
 
 import {
   LinkButton,
@@ -38,12 +40,18 @@ import {
 
 import { Button } from '@e-pharmacy/ui/primitives';
 import { ConfirmationModal, InfoTooltip } from '@e-pharmacy/ui/overlays';
-import { ProfileResourceState } from '@e-pharmacy/ui/profile';
+
+import {
+  ProfileResourceState,
+  ProfileSectionHeader,
+} from '@e-pharmacy/ui/profile';
+
 import { useToast } from '@e-pharmacy/ui/feedback';
 import { readFileAsDataUrl } from '@e-pharmacy/ui/media';
 
 import {
   ProductEditorPanels,
+  ProductEditorSection,
   productEditorLayout,
   type ProductEditorTab,
 } from '@e-pharmacy/ui/product-editor';
@@ -66,7 +74,6 @@ import {
 import {
   createAdminProductDraft,
   getAdminProductCategories,
-  getAdminProductDetail,
   getAdminProductSource,
   uploadAdminProductDocument,
   updateAdminProduct,
@@ -141,6 +148,231 @@ const tabs: TabItem<Exclude<ProductEditorTab, 'note-for-admin'>>[] = [
 ];
 
 //===================================================================
+
+function productEditorTabs(
+  isDetail: boolean,
+  mayViewActivity: boolean
+): TabItem<ProductDetailTab>[] {
+  if (!isDetail) return tabs;
+
+  return [
+    {
+      value: 'details',
+      label: 'Details',
+      icon: <PackageSearch size={17} aria-hidden="true" />,
+    },
+
+    ...tabs,
+
+    {
+      value: 'comments',
+      label: 'Comments',
+      icon: <MessageSquareText size={17} aria-hidden="true" />,
+    },
+
+    ...(mayViewActivity
+      ? [
+          {
+            value: 'activity' as const,
+            label: 'Activity history',
+            icon: <History size={17} aria-hidden="true" />,
+          },
+        ]
+      : []),
+  ];
+}
+
+//===============================================================
+
+const productSections = {
+  details: {
+    title: 'Product details',
+    description: 'Review the saved product and its current status.',
+    icon: PackageSearch,
+    loadingTitle: 'Loading product details',
+    loadingDescription: 'The product overview is being loaded.',
+  },
+
+  'product-data': {
+    title: 'Product data',
+    description: 'Review or update the saved product details.',
+    icon: Package,
+    loadingTitle: 'Loading product data',
+    loadingDescription: 'The saved product data is being loaded.',
+  },
+
+  characteristics: {
+    title: 'Characteristics',
+    description: 'Enter the main properties of the global product.',
+    icon: ClipboardList,
+    loadingTitle: 'Loading characteristics',
+    loadingDescription: 'The product characteristics are being loaded.',
+  },
+
+  'full-description': {
+    title: 'About product',
+    description:
+      'Describe this product in detail using the same editor as About pharmacy.',
+    icon: FileText,
+    loadingTitle: 'Loading product description',
+    loadingDescription: 'The product description is being loaded.',
+  },
+
+  documents: {
+    title: 'Documents',
+    description: 'Review the supporting documents for this product.',
+    icon: Files,
+    loadingTitle: 'Loading documents',
+    loadingDescription: 'The supporting documents are being loaded.',
+  },
+
+  comments: {
+    title: 'Comments',
+    description: 'Private working notes visible to authorized Admin employees.',
+    icon: MessageSquareText,
+    loadingTitle: 'Loading comments',
+    loadingDescription: 'The private product notes are being loaded.',
+  },
+
+  activity: {
+    title: 'Activity history',
+    description: 'Review the recorded changes to this product.',
+    icon: History,
+    loadingTitle: 'Loading activity history',
+    loadingDescription: 'The product history is being loaded.',
+  },
+} satisfies Record<
+  ProductDetailTab,
+  {
+    title: string;
+    description: string;
+    icon: typeof Package;
+    loadingTitle: string;
+    loadingDescription: string;
+  }
+>;
+
+//===============================================================
+
+function ProductSectionState({
+  tab,
+  error,
+  onRetry,
+}: Readonly<{
+  tab: ProductDetailTab;
+  error?: { title: string; description: string };
+  onRetry?: () => void;
+}>) {
+  const section = productSections[tab];
+  const Icon = section.icon;
+
+  return (
+    <TabPanel idBase="admin-product-editor" value={tab} activeValue={tab}>
+      <ProductEditorSection titleId="product-resource-title">
+        <ProfileSectionHeader
+          title={section.title}
+          titleId="product-resource-title"
+          description={section.description}
+          icon={<Icon size={21} aria-hidden="true" />}
+        />
+
+        <ProfileResourceState
+          variant={error ? 'error' : 'loading'}
+          title={error?.title ?? section.loadingTitle}
+          description={error?.description ?? section.loadingDescription}
+          retryLabel="Try again"
+          sideActionOnDesktop={Boolean(error)}
+          onRetry={onRetry}
+        />
+      </ProductEditorSection>
+    </TabPanel>
+  );
+}
+
+//===============================================================
+
+// The initial detail request must not hide the page header or its tabs.
+// The active tab follows the same canonical URL as the hydrated editor.
+export function AdminProductDetailLoading({
+  productId,
+  initialTab,
+  mayViewActivity,
+  error,
+  onRetry,
+}: Readonly<{
+  productId: string;
+  initialTab: ProductDetailTab;
+  mayViewActivity: boolean;
+  error?: string;
+  onRetry?: () => void;
+}>) {
+  const pathname = usePathname();
+
+  const tab =
+    resolveAdminProductDetailRoute(pathname.split('/').slice(3))?.tab ??
+    initialTab;
+
+  return (
+    <main
+      className={productEditorLayout.page}
+      aria-labelledby="create-product-title"
+    >
+      <section className={productEditorLayout.contentCard}>
+        <PageHeader
+          title="Product"
+          titleId="create-product-title"
+          icon={<PackageSearch size={23} aria-hidden="true" />}
+          className={productEditorLayout.detailHeader}
+          actionsLayout="responsive"
+          titleDetails={
+            !error ? (
+              <RatingSummary
+                className={css.titleRating}
+                isLoading
+                rating={null}
+                reviewsCount={0}
+              />
+            ) : undefined
+          }
+        />
+      </section>
+
+      <section
+        className={productEditorLayout.editorCard}
+        aria-label="Product editor sections"
+      >
+        <Tabs<ProductDetailTab>
+          idBase="admin-product-editor"
+          items={productEditorTabs(true, mayViewActivity)}
+          activeValue={tab}
+          ariaLabel="Product editor sections"
+          mobileVisibleCount={1}
+          tabletVisibleCount={3}
+          onChange={(value) => {
+            if (value !== tab)
+              window.history.pushState(
+                null,
+                '',
+                buildAdminProductDetailPath(productId, value)
+              );
+          }}
+        />
+
+        <ProductSectionState
+          tab={tab}
+          error={
+            error
+              ? { title: error, description: 'Check your access or try again.' }
+              : undefined
+          }
+          onRetry={onRetry}
+        />
+      </section>
+    </main>
+  );
+}
+
+//===============================================================
 
 export function AdminCreateProduct({
   sourceRequestId,
@@ -273,54 +505,11 @@ export function AdminProductEditor({
   const router = useRouter();
   const pathname = usePathname();
   const toast = useToast();
-  const [commentsTotal, setCommentsTotal] = useState<number | null>(null);
-
-  const [commentDependencyCheck, setCommentDependencyCheck] = useState<{
-    revision: string;
-    hasDependencies: boolean;
-  } | null>(null);
 
   const [createTab, setCreateTab] =
     useState<Exclude<ProductEditorTab, 'note-for-admin'>>('product-data');
 
   const productId = detail?.id;
-  const savedRevision = detail?.updatedAt;
-
-  // Refresh only dependency information after removing the last comment;
-  // never replace the editor's unsaved form or saved revision.
-  useEffect(() => {
-    if (!productId || !savedRevision || !canDelete || commentsTotal !== 0)
-      return;
-
-    const controller = new AbortController();
-
-    void getAdminProductDetail(productId, { signal: controller.signal })
-      .then((fresh) => {
-        if (!controller.signal.aborted && fresh.updatedAt === savedRevision)
-          setCommentDependencyCheck({
-            revision: fresh.updatedAt,
-            hasDependencies: fresh.hasDeleteDependencies,
-          });
-      })
-      .catch(() => {
-        /* Keep the conservative saved dependency state. */
-      });
-
-    return () => controller.abort();
-  }, [productId, savedRevision, canDelete, commentsTotal]);
-
-  const statusDetail = detail
-    ? {
-        ...detail,
-
-        hasDeleteDependencies:
-          (commentsTotal ?? 0) > 0 ||
-          (commentsTotal === 0 &&
-          commentDependencyCheck?.revision === detail.updatedAt
-            ? commentDependencyCheck.hasDependencies
-            : detail.hasDeleteDependencies),
-      }
-    : undefined;
 
   const tab: ProductDetailTab = detail
     ? (resolveAdminProductDetailRoute(pathname.split('/').slice(3))?.tab ??
@@ -737,32 +926,33 @@ export function AdminProductEditor({
     }
   }
 
-  const statusUnavailable =
+  // Deleting a draft discards its unsaved fields and files. Only pending
+  // operations or an uncertain saved revision prevent a destructive request.
+  const deleteUnavailable =
     reloadState || refreshRequired || unknownOutcome || saved
       ? 'Reload saved product data before continuing.'
       : processing || saving || statusBusy
         ? 'Wait for the current operation to finish.'
-        : changed
-          ? 'Save or discard unsaved changes before managing the product status.'
-          : imageError || documentError
-            ? 'Resolve the file errors before managing the product status.'
-            : '';
+        : '';
+
+  const statusUnavailable =
+    deleteUnavailable ||
+    (changed
+      ? 'Save or discard unsaved changes before managing the product status.'
+      : imageError || documentError
+        ? 'Resolve the file errors before managing the product status.'
+        : '');
 
   async function runStatusAction(action: ProductStatusAction, reason: string) {
-    if (
-      !detail ||
-      !statusDetail ||
-      saveOperation.current ||
-      fileOperation.current ||
-      !onReload
-    )
+    if (!detail || saveOperation.current || fileOperation.current || !onReload)
       return;
 
     const choice = getProductStatusActions(
-      statusDetail,
+      detail,
       canEdit,
       canDelete,
-      statusUnavailable
+      statusUnavailable,
+      deleteUnavailable
     ).find((item) => item.action === action);
 
     if (
@@ -935,10 +1125,14 @@ export function AdminProductEditor({
         error.httpStatus &&
         [400, 401, 403, 404, 409, 413, 422, 429].includes(error.httpStatus)
       ) {
+        const fallback = detail
+          ? 'The product changes could not be saved. Check the entered data and uploaded files, then try again.'
+          : 'The product draft could not be saved. Check the entered data and uploaded files, then try again.';
+
+        // Show the API's safe rejection message and request reference rather than
+        // hiding the reason for a rejected draft behind a generic message.
         setSaveError(
-          detail
-            ? 'The product changes could not be saved. Check the entered data and uploaded files, then try again.'
-            : 'The product draft could not be saved. Check the entered data and uploaded files, then try again.'
+          `${error.message.trim() || fallback}${error.requestId ? ` (Request ID: ${error.requestId})` : ''}`
         );
       } else {
         // A lost POST response does not prove that a name-only draft was not created.
@@ -968,8 +1162,22 @@ export function AdminProductEditor({
         <PageHeader
           titleId="create-product-title"
           icon={<PackageSearch size={23} aria-hidden="true" />}
-          className={productEditorLayout.centeredHeader}
+          className={
+            detail
+              ? productEditorLayout.detailHeader
+              : productEditorLayout.centeredHeader
+          }
           actionsLayout="responsive"
+          titleDetails={
+            detail ? (
+              <RatingSummary
+                className={css.titleRating}
+                isLoading={reloadState === 'loading'}
+                rating={detail.rating}
+                reviewsCount={detail.reviewsCount}
+              />
+            ) : undefined
+          }
           title={
             detail ? (
               <span className={productEditorLayout.titleWithTooltip}>
@@ -1019,10 +1227,11 @@ export function AdminProductEditor({
 
                 {detail ? (
                   <AdminProductStatusActions
-                    detail={statusDetail ?? detail}
+                    detail={detail}
                     canEdit={canEdit}
                     canDelete={canDelete}
                     unavailable={statusUnavailable}
+                    deleteUnavailable={deleteUnavailable}
                     busy={statusBusy}
                     onConfirm={runStatusAction}
                   />
@@ -1045,6 +1254,7 @@ export function AdminProductEditor({
               product; the request stays On moderation until activation. Changes
               to files do not modify the original request.
             </p>
+
             <LinkButton
               variant="secondary"
               href={requestTabPath(source.id, 'details')}
@@ -1053,9 +1263,11 @@ export function AdminProductEditor({
             </LinkButton>
           </div>
         ) : null}
+
         {saveError ? (
           <p role="alert" className={css.saveError}>
-            {saveError}
+            <Info size={17} aria-hidden="true" />
+            <span>{saveError}</span>
           </p>
         ) : null}
 
@@ -1105,33 +1317,7 @@ export function AdminProductEditor({
       >
         <Tabs<ProductDetailTab>
           idBase="admin-product-editor"
-          items={
-            detail
-              ? [
-                  {
-                    value: 'details' as const,
-                    label: 'Details',
-                    icon: <PackageSearch size={17} aria-hidden="true" />,
-                  },
-                  ...tabs,
-                  {
-                    value: 'comments' as const,
-                    label: 'Comments',
-                    icon: <MessageSquareText size={17} aria-hidden="true" />,
-                  },
-
-                  ...(mayViewActivity
-                    ? [
-                        {
-                          value: 'activity' as const,
-                          label: 'Activity history',
-                          icon: <History size={17} aria-hidden="true" />,
-                        },
-                      ]
-                    : []),
-                ]
-              : tabs
-          }
+          items={productEditorTabs(Boolean(detail), mayViewActivity)}
           activeValue={tab}
           ariaLabel="Product editor sections"
           mobileVisibleCount={1}
@@ -1140,16 +1326,14 @@ export function AdminProductEditor({
         />
 
         {reloadState === 'loading' ? (
-          <ProfileResourceState
-            variant="loading"
-            title="Refreshing product"
-            description="Loading saved product data…"
-          />
+          <ProductSectionState tab={tab} />
         ) : reloadState === 'error' ? (
-          <ProfileResourceState
-            variant="error"
-            title="Could not refresh product"
-            description="Reload saved data before continuing."
+          <ProductSectionState
+            tab={tab}
+            error={{
+              title: 'Could not refresh product',
+              description: 'Reload saved data before continuing.',
+            }}
             onRetry={onReload}
           />
         ) : tab === 'details' && detail ? (
@@ -1163,7 +1347,6 @@ export function AdminProductEditor({
               resource="product"
               api={productCommentsApi}
               canManage={canEdit}
-              onCountChange={setCommentsTotal}
             />
           </TabPanel>
         ) : detail && tab === 'activity' ? (
@@ -1185,16 +1368,14 @@ export function AdminProductEditor({
             )}
           </TabPanel>
         ) : canEdit && categoriesLoading ? (
-          <ProfileResourceState
-            variant="loading"
-            title="Loading product editor"
-            description="Loading product categories…"
-          />
+          <ProductSectionState tab={tab} />
         ) : canEdit && !categories ? (
-          <ProfileResourceState
-            variant="error"
-            title="Could not load product categories"
-            description="Please try again."
+          <ProductSectionState
+            tab={tab}
+            error={{
+              title: 'Could not load product categories',
+              description: 'Please try again.',
+            }}
             onRetry={() => setCategoryAttempt((previous) => previous + 1)}
           />
         ) : (

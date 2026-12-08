@@ -37,6 +37,7 @@ type OwnerOptionsLoader = (
 type PharmacyOwnerSearchProps = Readonly<{
   value: string;
   disabled?: boolean;
+  requireOwnerForPharmacy?: boolean;
   onChange: (ownerId: string) => void;
   loadOptions?: OwnerOptionsLoader;
 }>;
@@ -74,6 +75,7 @@ function toSearchableOption(
 export function PharmacyOwnerSearch({
   value,
   disabled = false,
+  requireOwnerForPharmacy = false,
   onChange,
   loadOptions = getAdminPharmacyOwnerOptions,
 }: PharmacyOwnerSearchProps) {
@@ -258,6 +260,17 @@ export function PharmacyOwnerSearch({
                 'Find a pharmacy owner by their full name, account ID, email address, or phone number.',
               icon: <Search size={17} aria-hidden="true" />,
             },
+
+            ...(requireOwnerForPharmacy
+              ? [
+                  {
+                    title: 'Select an owner first',
+                    description:
+                      'Pharmacy search is disabled until you select a pharmacy owner. Only pharmacies belonging to that owner can be selected. Clearing or changing the owner resets the pharmacy filter.',
+                    icon: <UserCog size={17} aria-hidden="true" />,
+                  },
+                ]
+              : []),
           ]}
         />
       }

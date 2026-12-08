@@ -570,6 +570,11 @@ test('existing request save actions belong to editable tabs and long names do no
   assert.match(editor, /actionsLayout="responsive"/);
 
   assert.match(
+    editor,
+    /requestId\s*\?\s*productEditorLayout.detailHeader\s*:\s*productEditorLayout.centeredHeader/
+  );
+
+  assert.match(
     headerStyles,
     /\.header\.responsiveActions\s*\{[^}]*display: grid/
   );

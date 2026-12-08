@@ -102,7 +102,62 @@ const GROUPS = [
 //===============================================================
 
 type AuditItem = Pick<AdminAuditListItem, 'action' | 'changedFields'>;
-type Field = (typeof GROUPS)[number]['fields'][number];
+
+//===============================================================
+
+type Field = Readonly<{
+  key: string;
+  label: string;
+  sources: readonly string[];
+}>;
+
+//===============================================================
+
+type AuditGroup = Readonly<{
+  title: (typeof GROUPS)[number]['title'] | 'Source';
+  fields: readonly Field[];
+}>;
+
+//===============================================================
+
+const PRODUCT_GROUPS: readonly AuditGroup[] = [
+  ...GROUPS.filter((group) => group.title !== 'Note for Admin').map(
+    (group) => ({
+      title: group.title,
+
+      fields: group.fields
+        .filter((field) => field.key !== 'customCategory')
+        .map((field) =>
+          field.key === 'fullDescription'
+            ? {
+                key: 'description',
+                label: field.label,
+                sources: ['description'],
+              }
+            : field.key === 'category'
+              ? { ...field, sources: ['categoryId', 'categoryName'] }
+              : field
+        ),
+    })
+  ),
+  {
+    title: 'Source',
+
+    fields: [
+      {
+        key: 'sourceRequestId',
+        label: 'Source Request ID',
+        sources: ['sourceRequestId'],
+      },
+    ],
+  },
+];
+
+//===============================================================
+
+function auditGroups(item: AuditItem): readonly AuditGroup[] {
+  return item.action.startsWith('product.') ? PRODUCT_GROUPS : GROUPS;
+}
 
 //===============================================================
 
@@ -162,6 +217,7 @@ export type ProductRequestAuditRow = Readonly<{
 function includeField(item: AuditItem, field: Field): boolean {
   // Creation is a form snapshot, including fields not filled yet.
   return (
+    (item.action === 'product.created' && field.key !== 'sourceRequestId') ||
     item.action === 'productRequest.created' ||
     field.sources.some((source) => item.changedFields.includes(source))
   );
@@ -169,17 +225,16 @@ function includeField(item: AuditItem, field: Field): boolean {
 
 //===============================================================
 
-function fieldLabel(
-  field: Field,
-  group: (typeof GROUPS)[number]['title']
-): string {
-  return group === 'Status' ? field.label : `${field.label} (${group})`;
+function fieldLabel(field: Field, group: AuditGroup['title']): string {
+  return group === 'Status' || group === 'Source'
+    ? field.label
+    : `${field.label} (${group})`;
 }
 
 //===============================================================
 
 export function getProductRequestAuditFieldLabels(item: AuditItem): string[] {
-  return GROUPS.flatMap((group) =>
+  return auditGroups(item).flatMap((group) =>
     group.fields
       .filter((field) => includeField(item, field))
       .map((field) => fieldLabel(field, group.title))
@@ -252,7 +307,7 @@ function displayValue(
 
   // Long text is stored as consecutive chunks, not a comma-separated list.
   if (
-    ['fullDescription', 'pharmacyComment'].includes(field) &&
+    ['fullDescription', 'description', 'pharmacyComment'].includes(field) &&
     Array.isArray(value)
   )
     return value.join('');
@@ -288,9 +343,16 @@ function statusValue(
 export function getProductRequestAuditRows(
   details: AdminAuditDetails
 ): readonly ProductRequestAuditRow[] {
-  return GROUPS.flatMap((group) =>
+  return auditGroups(details).flatMap((group) =>
     group.fields
-      .filter((field) => includeField(details, field))
+      .filter(
+        (field) =>
+          includeField(details, field) &&
+          (field.key !== 'sourceRequestId' ||
+            Boolean(
+              details.before.sourceRequestId || details.after.sourceRequestId
+            ))
+      )
       .map((field): ProductRequestAuditRow => {
         const before = displayValue(details.before, field.key);
 

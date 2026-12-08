@@ -275,7 +275,7 @@ export function ActivityFiltersDrawer({
             ),
           })),
         ]
-      : filters.section === 'products' || productScoped
+      : filters.section === 'products'
         ? [
             { value: '', label: 'All actions' },
 
@@ -388,7 +388,6 @@ export function ActivityFiltersDrawer({
         <SelectField
           id="admin-audit-section-filter"
           label="Section name"
-          disabled={productScoped}
           value={filters.section}
           options={sectionOptions}
           isActive={Boolean(filters.section)}

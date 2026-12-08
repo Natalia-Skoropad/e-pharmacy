@@ -115,6 +115,7 @@ export function ActivityPageLink({
     <span className={css.sectionLink}>
       {location.section === 'clients' ||
       location.section === 'ownProducts' ||
+      location.section === 'products' ||
       location.section === 'pharmacies' ||
       location.section === 'pharmacyOwners' ||
       location.section === 'employees' ||

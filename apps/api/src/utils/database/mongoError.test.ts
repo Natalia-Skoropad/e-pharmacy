@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   hasMongoDuplicateKeyCode,
   isMongoDuplicateKeyError,
+  isMissingProductArticleDuplicateKeyError,
   isDuplicatePharmacyReviewError,
   isDuplicateProductReviewError,
 } from './mongoError';
@@ -12,11 +13,11 @@ import {
 
 function duplicateKeyError(
   keyPattern: Record<string, number>,
-  keyValue?: Record<string, string>
+  keyValue?: Record<string, unknown>
 ): Error & {
   code: number;
   keyPattern: Record<string, number>;
-  keyValue?: Record<string, string>;
+  keyValue?: Record<string, unknown>;
 } {
   return Object.assign(new Error('E11000 duplicate key error'), {
     code: 11000,
@@ -95,4 +96,31 @@ test('strict duplicate-key guard still requires Error for reading Mongo metadata
   );
 
   assert.equal(isMongoDuplicateKeyError({ code: 11000 }), false);
+});
+
+//===============================================================
+
+test('missing article duplicate detection distinguishes legacy index conflicts from other duplicate keys', () => {
+  assert.equal(
+    isMissingProductArticleDuplicateKeyError(
+      duplicateKeyError({ article: 1 }, { article: null })
+    ),
+    true
+  );
+
+  for (const error of [
+    duplicateKeyError({ article: 1 }, { article: 'ARTICLE-123' }),
+
+    duplicateKeyError(
+      { article: 1, status: 1 },
+      { article: null, status: 'new' }
+    ),
+
+    duplicateKeyError({ sourceRequestId: 1 }, { sourceRequestId: null }),
+    duplicateKeyError({ slug: 1 }, { slug: null }),
+    duplicateKeyError({ article: 1 }),
+    { code: 11000 },
+  ]) {
+    assert.equal(isMissingProductArticleDuplicateKeyError(error), false);
+  }
 });

@@ -364,7 +364,8 @@ export function ActivityHistoryView({
 
         render: (item) => {
           const changedFields =
-            item.entityType === 'productRequest'
+            item.entityType === 'productRequest' ||
+            item.entityType === 'product'
               ? getProductRequestAuditFieldLabels(item)
               : item.changedFields
                   .filter(

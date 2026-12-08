@@ -178,7 +178,8 @@ export async function appendAdminAuditLog({
   const changedFields = normalizeChangedFields(fields, before, after);
 
   if (
-    entityType === ADMIN_AUDIT_ENTITY_TYPES.PRODUCT_REQUEST &&
+    (entityType === ADMIN_AUDIT_ENTITY_TYPES.PRODUCT_REQUEST ||
+      entityType === ADMIN_AUDIT_ENTITY_TYPES.PRODUCT) &&
     changedFields.some(
       (field) => field === 'categoryId' || field === 'categoryMode'
     )

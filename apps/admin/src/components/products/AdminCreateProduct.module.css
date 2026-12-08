@@ -1,7 +1,29 @@
 .saveError {
   margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 10px 14px;
+  font-size: var(--fz-14);
+  line-height: var(--lh-base);
   color: var(--color-error);
+  background-color: var(--color-error-soft);
+  border-radius: var(--radius-md);
   overflow-wrap: anywhere;
+}
+
+.saveError svg {
+  flex-shrink: 0;
+}
+
+.saveError span {
+  min-width: 0;
+}
+
+.titleRating {
+  width: fit-content;
 }
 
 .uploadWarning {

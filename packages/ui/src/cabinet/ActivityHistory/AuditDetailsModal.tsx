@@ -243,7 +243,12 @@ export function AuditDetailsModal({
   const reviewFields = details?.changedFields ?? [];
 
   const visibleFields = reviewFields.filter((field) => {
-    if (details?.entityType === 'productRequest') return false;
+    if (
+      details?.entityType === 'productRequest' ||
+      details?.entityType === 'product'
+    )
+      return false;
+
     if (details?.entityType !== 'pharmacy') return true;
 
     // Legacy revision tokens and section bookkeeping are internal audit
@@ -613,7 +618,8 @@ export function AuditDetailsModal({
                 <h3 id="audit-changes-title">Changes</h3>
               </div>
 
-              {details.entityType === 'productRequest' ? (
+              {details.entityType === 'productRequest' ||
+              details.entityType === 'product' ? (
                 <ProductRequestAuditChanges details={details} />
               ) : (
                 <DataTable

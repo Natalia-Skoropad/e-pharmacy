@@ -106,6 +106,8 @@ export function PharmacySearch({
   }> | null>(null);
 
   useEffect(() => {
+    if (disabled) return;
+
     const controller = new AbortController();
     const requestQuery = debouncedQuery;
 
@@ -166,11 +168,12 @@ export function PharmacySearch({
       });
 
     return () => controller.abort();
-  }, [debouncedQuery, loadOptions, ownerId, page, reloadPage]);
+  }, [debouncedQuery, disabled, loadOptions, ownerId, page, reloadPage]);
 
   // A deep link can select a pharmacy outside the first 20 suggestions.
   useEffect(() => {
-    if (!value || selected?.value === value) return;
+    if (disabled || !value || selected?.value === value) return;
+
     const controller = new AbortController();
 
     void (
@@ -194,7 +197,7 @@ export function PharmacySearch({
       });
 
     return () => controller.abort();
-  }, [loadOptions, ownerId, selected?.value, value]);
+  }, [disabled, loadOptions, ownerId, selected?.value, value]);
 
   const currentSuggestions = suggestions?.query === debouncedQuery;
 
@@ -267,7 +270,8 @@ export function PharmacySearch({
       loadingMessage="Loading pharmacies..."
       isActive={Boolean(value)}
       isOptionsLoading={
-        !currentSuggestions || Boolean(value && selected?.value !== value)
+        !disabled &&
+        (!currentSuggestions || Boolean(value && selected?.value !== value))
       }
       filterOptions={false}
       disabled={disabled}

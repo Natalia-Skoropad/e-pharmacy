@@ -6,7 +6,8 @@ import {
 } from '@e-pharmacy/ui/media';
 
 import { StatusBadge } from '@e-pharmacy/ui/statistics';
-import { RatingSummary, TableDateTime } from '@e-pharmacy/ui/data-display';
+import { formatShortDate } from '@e-pharmacy/utils/date';
+import { ProfileSectionHeader } from '@e-pharmacy/ui/profile';
 import { TextActionButton } from '@e-pharmacy/ui/primitives';
 import { ProductRequestCategoryLabel } from '@e-pharmacy/ui/cabinet';
 
@@ -26,7 +27,17 @@ export function AdminProductOverview({
   const photo = getAdminProductDetailImage(detail);
 
   return (
-    <div className={css.detailsTab}>
+    <section
+      className={css.detailsTab}
+      aria-labelledby="product-overview-title"
+    >
+      <ProfileSectionHeader
+        title="Product details"
+        titleId="product-overview-title"
+        description="Review the saved product and its current status."
+        icon={<PackageSearch size={21} aria-hidden="true" />}
+      />
+
       <div className={css.detailsGrid}>
         <div className={css.visualCard}>
           {photo ? (
@@ -57,6 +68,7 @@ export function AdminProductOverview({
                 ? 'This product is active.'
                 : 'This product is blocked.'}
           </p>
+
           <dl className={css.metadata}>
             <div className={css.metadataItem}>
               <dt>Status</dt>
@@ -90,37 +102,12 @@ export function AdminProductOverview({
 
             <div className={css.metadataItem}>
               <dt>Created date</dt>
-              <dd>
-                <TableDateTime value={detail.createdAt} />
-              </dd>
+              <dd>{formatShortDate(detail.createdAt) ?? '—'}</dd>
             </div>
 
             <div className={css.metadataItem}>
               <dt>Last update date</dt>
-              <dd>
-                <TableDateTime value={detail.updatedAt} />
-              </dd>
-            </div>
-
-            <div className={css.metadataItem}>
-              <dt>Created by (ID)</dt>
-              <dd>{detail.createdBy ?? '—'}</dd>
-            </div>
-
-            <div className={css.metadataItem}>
-              <dt>Updated by (ID)</dt>
-              <dd>{detail.updatedBy ?? '—'}</dd>
-            </div>
-
-            <div className={css.metadataItem}>
-              <dt>Rating</dt>
-              <dd>
-                <RatingSummary
-                  rating={detail.rating}
-                  reviewsCount={detail.reviewsCount}
-                  size="sm"
-                />
-              </dd>
+              <dd>{formatShortDate(detail.updatedAt) ?? '—'}</dd>
             </div>
 
             {detail.sourceRequestId ? (
@@ -169,6 +156,7 @@ export function AdminProductOverview({
                     <span aria-hidden="true">→</span>
                   </>
                 ) : null}
+
                 <StatusBadge
                   {...PRODUCT_STATUS_PRESENTATION[detail.statusActivity.after]}
                 />
@@ -201,6 +189,6 @@ export function AdminProductOverview({
           </p>
         )}
       </section>
-    </div>
+    </section>
   );
 }

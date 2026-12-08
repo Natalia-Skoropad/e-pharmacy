@@ -95,7 +95,8 @@ export function getProductStatusActions(
   detail: AdminProductDetail,
   canEdit: boolean,
   canDelete: boolean,
-  unavailable: string
+  unavailable: string,
+  deleteUnavailable: string = unavailable
 ) {
   const actions: {
     action: ProductStatusAction;
@@ -135,8 +136,8 @@ export function getProductStatusActions(
       action: 'delete',
       label: 'Delete product',
 
-      problems: unavailable
-        ? [unavailable]
+      problems: deleteUnavailable
+        ? [deleteUnavailable]
         : detail.hasDeleteDependencies
           ? ['This product has dependent business records.']
           : [],

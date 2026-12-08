@@ -122,3 +122,23 @@
     width: auto;
   }
 }
+
+/* Saved entity titles can wrap without centering the status action beside
+   a multi-line heading. On phones the action follows the title/details. */
+.page .contentCard .detailHeader {
+  align-items: start;
+}
+
+.detailHeader > :last-child {
+  min-width: 0;
+}
+
+.detailHeader .headerActions {
+  justify-content: flex-end;
+}
+
+@media only screen and (min-width: 768px) {
+  .page .contentCard .detailHeader > :last-child {
+    align-self: start;
+  }
+}

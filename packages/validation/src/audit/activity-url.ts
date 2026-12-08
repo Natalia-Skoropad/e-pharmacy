@@ -279,7 +279,7 @@ function normalizeActivityFilters(
     };
   }
 
-  if (section === 'products' || context.productScoped) {
+  if (section === 'products') {
     return {
       ...normalized,
       section: 'products',
@@ -452,6 +452,16 @@ export function parseActivityUrl(
       '';
 
     next.changeType = '';
+
+    // Older scoped Products links omitted the section segment. Preserve
+    // their selected action, but leave a fresh activity page unfiltered.
+    if (
+      context.productScoped &&
+      !segments.some((segment) => segment.startsWith('section-')) &&
+      PRODUCT_ACTIVITY_ACTIONS.some((action) => action === next.action)
+    ) {
+      next.section = 'products';
+    }
   }
 
   return normalizeActivityFilters(next, context);
@@ -476,6 +486,7 @@ export function buildActivityUrl(
 
   // Both entity sections precede their exact action.
   if (
+    (context.productScoped && state.section === 'products') ||
     state.section === 'productRequests' ||
     state.section === 'pharmacies' ||
     state.section === 'orders' ||

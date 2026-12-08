@@ -152,7 +152,10 @@ test('new order uses active client badge, matching states and compact controls',
     .split('export function CreateOrderLoading()')[1]!
     .split('const LABELS')[0]!;
 
-  assert.match(createLoader, /<PageHeader\s+title="Create order"/);
+  assert.match(createLoader, /<OrderHeaderSkeleton\s+title="Create order"/);
+  assert.match(loader, /<OrderHeaderSkeleton\s+title="Loading order details"/);
+  assert.match(createLoader, /css\.createLoadingState/);
+  assert.match(styles, /\.createLoadingState\s*\{[^}]*margin-top:\s*20px/);
   assert.match(createLoader, /<Tabs\b/);
   assert.match(createLoader, /<ProfileResourceState\s+variant="loading"/);
   assert.doesNotMatch(createLoader, /css\.loaderBox|<LoadingSpinner/);

@@ -567,3 +567,45 @@ test('owner comment uses a single owner row and legacy Admin author IDs keep the
   assert.equal(details.before.ownerUserId, 'owner');
   assert.equal(details.before.text, 'Admin text');
 });
+
+//===============================================================
+
+test('Product creation audit keeps source references only when linked', () => {
+  const log = {
+    _id: 'audit',
+    actorUserId: 'admin',
+    actorNameSnapshot: 'Admin',
+    action: 'product.created',
+    section: 'products',
+    entityType: 'product',
+    entityId: 'product',
+    entityLabelSnapshot: 'Test product',
+    before: { exists: false },
+    after: { exists: true, name: 'Test product', sourceRequestId: null },
+    changedFields: ['exists', 'name', 'sourceRequestId'],
+    requestId: 'request',
+    createdAt: new Date('2026-12-08T12:00:00Z'),
+  } as unknown as LeanAuditLog;
+
+  assert.deepEqual(serializeAuditListItem(log).changedFields, [
+    'exists',
+    'name',
+  ]);
+
+  assert.equal(serializeAuditDetails(log).after.sourceRequestId, null);
+  assert.ok(log.changedFields.includes('sourceRequestId'));
+
+  const linked: LeanAuditLog = {
+    ...log,
+    after: { ...log.after, sourceRequestId: '507f191e810c19729de860e1' },
+  };
+
+  assert.ok(
+    serializeAuditListItem(linked).changedFields.includes('sourceRequestId')
+  );
+
+  assert.equal(
+    serializeAuditDetails(linked).after.sourceRequestId,
+    '507f191e810c19729de860e1'
+  );
+});

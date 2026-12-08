@@ -424,11 +424,58 @@ test('Products exposes all six exact activity actions in global and scoped URLs'
 
     const path = buildActivityUrl(state, root, true, context);
 
-    assert.ok(path.startsWith(`${root}/change-type-product-`));
+    assert.ok(path.startsWith(`${root}/section-products/change-type-product-`));
 
     assert.deepEqual(
       parseActivityUrl(path.split('/').slice(5), context),
       state
     );
   }
+});
+
+//===================================================================
+
+test('product activity starts without a section and requires it before filtering actions', () => {
+  const root = '/admin/products/507f191e810c19729de860e1/activity';
+  const context = { cabinet: 'Admin', productScoped: true } as const;
+
+  assert.deepEqual(parseActivityUrl([], context), DEFAULT_ACTIVITY_URL_STATE);
+
+  assert.equal(
+    buildActivityUrl(
+      { ...DEFAULT_ACTIVITY_URL_STATE, action: 'product.created' },
+      root,
+      true,
+      context
+    ),
+    root
+  );
+
+  assert.equal(
+    buildActivityUrl(
+      { ...DEFAULT_ACTIVITY_URL_STATE, section: 'products' },
+      root,
+      true,
+      context
+    ),
+    `${root}/section-products`
+  );
+
+  assert.equal(
+    parseActivityUrl(
+      ['section-pharmacies', 'change-type-product-created'],
+      context
+    ).action,
+    ''
+  );
+
+  const legacy = parseActivityUrl(['change-type-product-created'], context);
+
+  assert.equal(legacy.section, 'products');
+  assert.equal(legacy.action, 'product.created');
+
+  assert.equal(
+    buildActivityUrl(legacy, root, true, context),
+    `${root}/section-products/change-type-product-created`
+  );
 });

@@ -52,7 +52,7 @@ const descriptions = {
   reactivate:
     'The product will become Active again. Existing offers, prices and historical records will be preserved.',
   delete:
-    'This draft and its private files will be permanently deleted. The audit record will be retained.',
+    'This draft, its private files and internal comments will be permanently deleted. Any unsaved changes will be lost. The audit history will be retained.',
 };
 
 //===============================================================
@@ -62,6 +62,7 @@ export function AdminProductStatusActions({
   canEdit,
   canDelete,
   unavailable,
+  deleteUnavailable,
   busy,
   onConfirm,
 }: Readonly<{
@@ -69,6 +70,7 @@ export function AdminProductStatusActions({
   canEdit: boolean;
   canDelete: boolean;
   unavailable: string;
+  deleteUnavailable: string;
   busy: boolean;
   onConfirm: (action: ProductStatusAction, reason: string) => Promise<void>;
 }>) {
@@ -105,7 +107,8 @@ export function AdminProductStatusActions({
     detail,
     canEdit,
     canDelete,
-    unavailable
+    unavailable,
+    deleteUnavailable
   );
 
   const selected = choices.find((choice) => choice.action === action);

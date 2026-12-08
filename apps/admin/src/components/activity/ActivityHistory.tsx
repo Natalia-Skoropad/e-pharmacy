@@ -174,7 +174,6 @@ export function ActivityHistory({
 
   const scopedInitialFilters: ActivityHistoryFilters = {
     ...initialState,
-    ...(scopeProductId ? { section: 'products' as const } : {}),
 
     actorType:
       initialState.actorType === 'pharmacyOwner'
@@ -692,7 +691,7 @@ export function ActivityHistory({
     filters.dateFrom || filters.dateTo,
     filters.action,
     filters.changeType,
-    scopeProductId ? '' : filters.section,
+    filters.section,
     filters.actorType,
     filters.employeeUserId,
     filters.ownerUserId,
@@ -734,11 +733,7 @@ export function ActivityHistory({
     setListError(null);
   };
 
-  const updateFilters = (incomingFilters: ActivityHistoryFilters) => {
-    const nextFilters = scopeProductId
-      ? { ...incomingFilters, section: 'products' as const }
-      : incomingFilters;
-
+  const updateFilters = (nextFilters: ActivityHistoryFilters) => {
     beginListRefresh();
     setFilters(nextFilters);
     setPage(1);

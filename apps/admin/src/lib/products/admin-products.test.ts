@@ -60,7 +60,7 @@ test('Admin Products canonical URL round-trips all filters and pagination', () =
   const { filters, pagination } = parseAdminProductsPath(segments(path));
 
   assert.equal(buildAdminProductsPath(filters, pagination), path);
-  assert.equal(countProductFilters(filters), 5);
+  assert.equal(countProductFilters(filters), 7);
 
   assert.deepEqual(adminProductQuery(filters, pagination), {
     productId,
@@ -150,13 +150,20 @@ test('Admin Products registry protects the routes and pharmacy scope, separates 
   const read = (path: string) =>
     readFile(new URL(path, import.meta.url), 'utf8');
 
-  const [page, filteredPage, list, search, table] = await Promise.all([
-    read('../../app/admin/products/page.tsx'),
-    read('../../app/admin/products/[...filters]/page.tsx'),
-    read('../../components/products/AdminProductsList.tsx'),
-    read('../../components/products/AdminProductSearch.tsx'),
-    read('../../components/products/AdminProductsTable.tsx'),
-  ]);
+  const [page, filteredPage, list, search, table, ownerSearch, pharmacySearch] =
+    await Promise.all([
+      read('../../app/admin/products/page.tsx'),
+      read('../../app/admin/products/[...filters]/page.tsx'),
+      read('../../components/products/AdminProductsList.tsx'),
+      read('../../components/products/AdminProductSearch.tsx'),
+      read('../../components/products/AdminProductsTable.tsx'),
+
+      read(
+        '../../components/pharmacy-owners/PharmacyOwnerSearch/PharmacyOwnerSearch.tsx'
+      ),
+
+      read('../../components/pharmacies/PharmacySearch/PharmacySearch.tsx'),
+    ]);
 
   for (const route of [page, filteredPage])
     assert.match(route, /permission=\{ADMIN_PERMISSIONS\.products\.view\}/);
@@ -173,15 +180,33 @@ test('Admin Products registry protects the routes and pharmacy scope, separates 
   assert.match(list, /getAdminProductCategoryOptions\(categoryScope,/);
   assert.match(list, /<PharmacyOwnerSearch[\s\S]*<PharmacySearch/);
 
-  // Scope changes must retain the chosen product and the other scope filter.
+  // Unique component identities prevent duplicated selects when both scope IDs are empty.
+  assert.match(list, /key=\{`owner-search:\$\{filters\.pharmacyId\}`\}/);
+  assert.match(list, /key=\{`pharmacy-search:\$\{filters\.ownerId\}`\}/);
+  assert.match(list, /requireOwnerForPharmacy/);
+  assert.match(ownerSearch, /requireOwnerForPharmacy\s*\?\s*\[/);
+
+  assert.match(
+    ownerSearch,
+    /Pharmacy search is disabled until you select a pharmacy owner/
+  );
+
+  assert.match(
+    pharmacySearch,
+    /useEffect\(\(\)\s*=>\s*\{\s*if\s*\(disabled\)\s*return/
+  );
+
+  assert.match(list, /disabled=\{!mayViewOwners\s*\|\|\s*!filters\.ownerId\}/);
+
+  // Owner changes clear only the dependent pharmacy, retaining product selection.
   assert.match(
     list,
-    /onChange=\{\s*\(ownerId\)\s*=>\s*changeFilters\(\s*\{\s*\.\.\.filters,\s*ownerId\s*,?\s*\}\s*\)\s*\}/
+    /changeFilters\(\s*\{\s*\.\.\.filters,\s*ownerId,\s*pharmacyId:\s*''\s*,?\s*\}\s*\)/
   );
 
   assert.match(
     list,
-    /onChange=\{\s*\(pharmacyId\)\s*=>\s*changeFilters\(\s*\{\s*\.\.\.filters,\s*pharmacyId\s*,?\s*\}\s*\)\s*\}/
+    /if\s*\(mayViewOwners\s*&&\s*filters\.ownerId\)\s*\{?\s*changeFilters\(\s*\{\s*\.\.\.filters,\s*pharmacyId\s*,?\s*\}\s*\)/
   );
 
   assert.match(
@@ -191,12 +216,38 @@ test('Admin Products registry protects the routes and pharmacy scope, separates 
 
   assert.match(
     list,
-    /<PharmacyOwnerSearch\s+key=\{filters\.pharmacyId\}\s+loadOptions=\{\s*mayViewPharmacies\s*&&\s*selectedPharmacyId\s*\?\s*loadScopedOwnerOptions\s*:\s*undefined\s*\}/
+    /<PharmacySearch[\s\S]*?ownerId=\{filters\.ownerId\s*\|\|\s*undefined\}/
   );
 
   assert.match(
     list,
-    /<PharmacySearch\s+key=\{filters\.ownerId\}[\s\S]*?ownerId=\{filters\.ownerId\s*\|\|\s*undefined\}/
+    /onReset=\{\(\)\s*=>\s*\{\s*changeFilters\(DEFAULT_PRODUCT_FILTERS\)/
+  );
+
+  const ownerOnly = parseAdminProductsPath([`owner-id-${categoryId}`]).filters;
+
+  assert.equal(countProductFilters(ownerOnly), 1);
+
+  const orphan = parseAdminProductsPath([
+    `pharmacy-id-${pharmacyId}`,
+    `product-id-${productId}`,
+    'page-2',
+  ]);
+
+  assert.equal(orphan.filters.pharmacyId, '');
+  assert.equal(orphan.pagination.page, 1);
+
+  assert.equal(
+    buildAdminProductsPath(orphan.filters, orphan.pagination),
+    `${root}/product-id-${productId}`
+  );
+
+  assert.equal(
+    adminProductQuery(
+      { ...DEFAULT_PRODUCT_FILTERS, pharmacyId },
+      DEFAULT_PRODUCT_PAGINATION
+    ).pharmacyId,
+    undefined
   );
 
   assert.match(
@@ -891,6 +942,24 @@ test('Product status actions use persisted eligibility, independent delete right
     [['Unsaved changes'], ['Unsaved changes']]
   );
 
+  // A draft can be deleted even when its fields or selected files are invalid
+  // or unsaved. Activation still requires saved, valid data.
+  for (const problem of ['Unsaved changes', 'File errors']) {
+    assert.deepEqual(
+      getProductStatusActions(draft, true, true, problem, '').map(
+        (choice) => choice.problems
+      ),
+      [[problem], []]
+    );
+  }
+
+  assert.deepEqual(
+    getProductStatusActions(draft, true, true, 'Busy', 'Busy').map(
+      (choice) => choice.problems
+    ),
+    [['Busy'], ['Busy']]
+  );
+
   assert.deepEqual(
     getProductStatusActions(
       { ...draft, hasDeleteDependencies: true },
@@ -1002,6 +1071,36 @@ test('Status mutations use saved revision, prevent repeat operations and keep th
 
   assert.match(editor, /deleteAdminProductDraft\(detail.id, detail.updatedAt/);
 
+  // The UI must trust the server's real dependency state, not comment counts.
+  assert.doesNotMatch(
+    editor,
+    /commentsTotal|commentDependencyCheck|statusDetail|hasDeleteDependencies\s*:/
+  );
+
+  assert.match(editor, /<PharmacyCommentsTab[\s\S]*?resource="product"/);
+  assert.match(editor, /<AdminProductStatusActions[\s\S]*?detail=\{detail\}/);
+  assert.match(editor, /deleteUnavailable=\{deleteUnavailable\}/);
+
+  assert.match(
+    editor,
+    /getProductStatusActions\(\s*detail,\s*canEdit,\s*canDelete,\s*statusUnavailable,\s*deleteUnavailable\s*,?\s*\)/
+  );
+
+  assert.match(
+    actions,
+    /getProductStatusActions\(\s*detail,\s*canEdit,\s*canDelete,\s*unavailable,\s*deleteUnavailable\s*,?\s*\)/
+  );
+
+  const deleteGuard = editor.slice(
+    editor.indexOf('const deleteUnavailable ='),
+    editor.indexOf('const statusUnavailable =')
+  );
+
+  assert.ok(deleteGuard.includes('statusBusy'));
+  assert.ok(deleteGuard.includes('refreshRequired'));
+  assert.doesNotMatch(deleteGuard, /\b(?:changed|imageError|documentError)\b/);
+  assert.match(actions, /Any unsaved changes will be lost/);
+
   assert.match(
     editor,
     /updateAdminProductStatus\(\s*detail\.id,\s*\{\s*action,\s*expectedRevision: detail\.updatedAt/
@@ -1099,5 +1198,105 @@ test('saved products expose private Comments and Activity history without a requ
   assert.equal(
     buildAdminProductDetailPath(id, 'comments'),
     `/admin/products/${id}/comments`
+  );
+});
+
+//===============================================================
+
+test('saved product loading keeps the canonical tabs and header visible and uses the active section resource state', async () => {
+  const read = (path: string) =>
+    readFile(new URL(path, import.meta.url), 'utf8');
+
+  const [editor, resource, overview, styles, layout, panels] =
+    await Promise.all([
+      read('../../components/products/AdminCreateProduct.tsx'),
+      read('../../components/products/AdminProductDetails.tsx'),
+      read('../../components/products/AdminProductOverview.tsx'),
+      read('../../components/products/AdminCreateProduct.module.css'),
+
+      read(
+        '../../../../../packages/ui/src/product-editor/ProductEditorLayout.module.css'
+      ),
+
+      read(
+        '../../../../../packages/ui/src/product-editor/ProductEditorPanels.tsx'
+      ),
+    ]);
+
+  assert.match(
+    resource,
+    /if\s*\(!resource\?\.detail\)\s*return\s*\(\s*<AdminProductDetailLoading/
+  );
+
+  const shell = editor
+    .split('export function AdminProductDetailLoading(')[1]!
+    .split('export function AdminCreateProduct(')[0]!;
+
+  assert.match(
+    shell,
+    /<PageHeader[\s\S]*?<Tabs<ProductDetailTab>[\s\S]*?<ProductSectionState/
+  );
+
+  assert.match(shell, /items=\{productEditorTabs\(true, mayViewActivity\)\}/);
+  assert.match(shell, /buildAdminProductDetailPath\(productId, value\)/);
+
+  assert.match(
+    editor,
+    /items=\{productEditorTabs\(Boolean\(detail\), mayViewActivity\)\}/
+  );
+
+  for (const label of [
+    'Loading product details',
+    'Loading product data',
+    'Loading characteristics',
+    'Loading product description',
+    'Loading documents',
+  ])
+    assert.ok(editor.includes(label));
+
+  assert.match(
+    editor,
+    /<ProductEditorSection[\s\S]*?<ProfileSectionHeader[\s\S]*?<ProfileResourceState/
+  );
+
+  assert.match(
+    editor,
+    /reloadState === 'loading'\s*\?\s*\(?\s*<ProductSectionState tab=\{tab\}/
+  );
+
+  assert.match(
+    editor,
+    /categoriesLoading\s*\?\s*\(?\s*<ProductSectionState tab=\{tab\}/
+  );
+
+  assert.match(
+    editor,
+    /titleDetails=\{[\s\S]*?<RatingSummary[\s\S]*?rating=\{detail.rating\}[\s\S]*?reviewsCount=\{detail.reviewsCount\}/
+  );
+
+  assert.match(overview, /formatShortDate\(detail.createdAt\)/);
+  assert.match(overview, /formatShortDate\(detail.updatedAt\)/);
+
+  assert.doesNotMatch(
+    overview,
+    /<dt>(Rating|Created by \(ID\)|Updated by \(ID\))<\/dt>/
+  );
+
+  assert.match(
+    layout,
+    /\.page \.contentCard \.detailHeader\s*\{[^}]*align-items:\s*start/
+  );
+
+  assert.match(
+    styles,
+    /\.saveError\s*\{[^}]*background-color:\s*var\(--color-error-soft\)/
+  );
+
+  assert.match(editor, /<p role="alert" className=\{css.saveError\}>\s*<Info/);
+  assert.match(editor, /error.message.trim\(\) \|\| fallback/);
+
+  assert.match(
+    panels,
+    /<div className=\{css.fieldGroup\}>\s*\{isRequest\s*\?\s*\(\s*<div className=\{`\$\{css.fieldsGrid\} \$\{css.categoryFieldsGrid\}`}>([\s\S]*?)\)\s*:\s*\(?\s*categoryField/
   );
 });

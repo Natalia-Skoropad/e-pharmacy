@@ -218,7 +218,7 @@ test('explicit order creation uses the same preparing card during route and memb
 
   assert.match(
     skeleton,
-    /<PageHeader\s+title="Create order"[\s\S]*?<Tabs[\s\S]*?<ProfileResourceState\s+variant="loading"\s+title="Loading order editor"/
+    /<OrderHeaderSkeleton\s+title="Create order"[\s\S]*?<Tabs[\s\S]*?<ProfileResourceState\s+variant="loading"\s+title="Loading order editor"/
   );
 
   assert.doesNotMatch(skeleton, /<LoadingSpinner/);

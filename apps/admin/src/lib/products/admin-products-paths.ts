@@ -163,6 +163,11 @@ export function parseAdminProductsPath(segments: readonly string[]) {
     }
   }
 
+  if (!filters.ownerId && filters.pharmacyId) {
+    filters = { ...filters, pharmacyId: '' };
+    pagination = { ...pagination, page: 1 };
+  }
+
   if (!isDateRangeValid(filters.created))
     filters = { ...filters, created: DEFAULT_PRODUCT_FILTERS.created };
 
@@ -176,8 +181,12 @@ export function buildAdminProductsPath(
   pagination = DEFAULT_PRODUCT_PAGINATION
 ) {
   const segments: string[] = [];
+
   if (filters.ownerId) segments.push(`owner-id-${filters.ownerId}`);
-  if (filters.pharmacyId) segments.push(`pharmacy-id-${filters.pharmacyId}`);
+
+  if (filters.ownerId && filters.pharmacyId)
+    segments.push(`pharmacy-id-${filters.pharmacyId}`);
+
   if (filters.productId) segments.push(`product-id-${filters.productId}`);
   if (filters.category) segments.push(`category-${filters.category}`);
   if (filters.status !== 'all') segments.push(`status-${filters.status}`);
@@ -216,7 +225,7 @@ export function adminProductQuery(
     productId: filters.productId || undefined,
     categorySlug: filters.category || undefined,
     ownerId: filters.ownerId || undefined,
-    pharmacyId: filters.pharmacyId || undefined,
+    pharmacyId: (filters.ownerId && filters.pharmacyId) || undefined,
     status: filters.status === 'all' ? undefined : filters.status,
     rating: filters.rating === 'all' ? undefined : filters.rating,
     createdFrom: filters.created.from || undefined,
@@ -226,9 +235,11 @@ export function adminProductQuery(
 
 //===============================================================
 
-// As in Own products, scope selection is independent of the registry filters.
+// Reset filters includes the owner and pharmacy scope.
 export function countProductFilters(filters: ProductFilters) {
   return [
+    filters.ownerId,
+    filters.pharmacyId,
     filters.productId,
     filters.category,
     filters.status !== 'all',

@@ -6,7 +6,6 @@ import {
   History,
   MessageSquareText,
   Truck,
-  ShoppingBag,
 } from 'lucide-react';
 
 import {
@@ -14,22 +13,41 @@ import {
   ProfileSectionHeader,
 } from '@e-pharmacy/ui/profile';
 
-import { PageHeader } from '@e-pharmacy/ui/layout';
 import { Tabs } from '@e-pharmacy/ui/navigation';
 
 import css from './OrderDetailsPageContent.module.css';
 
 //===================================================================
 
+function OrderHeaderSkeleton({ title }: Readonly<{ title: string }>) {
+  return (
+    <section className={`${css.contentCard} ${css.headerCard}`}>
+      <h1 className="visually-hidden" id="order-details-page-title">
+        {title}
+      </h1>
+
+      <div className={css.orderHeaderSkeleton} aria-hidden="true">
+        <div className={css.skeletonTitleRow}>
+          <span className={`${css.skeletonPulse} ${css.skeletonTitleIcon}`} />
+          <span className={`${css.skeletonPulse} ${css.skeletonHeading}`} />
+        </div>
+
+        <div className={css.skeletonBadgeRow}>
+          <span className={`${css.skeletonPulse} ${css.skeletonBadge}`} />
+          <span className={`${css.skeletonPulse} ${css.skeletonBadge}`} />
+        </div>
+        <span className={`${css.skeletonPulse} ${css.skeletonBanner}`} />
+      </div>
+    </section>
+  );
+}
+
+//===================================================================
+
 export function CreateOrderLoading() {
   return (
     <main className={css.page} aria-label="Preparing order" aria-busy="true">
-      <section className={css.contentCard}>
-        <PageHeader
-          title="Create order"
-          icon={<ShoppingBag size={23} aria-hidden="true" />}
-        />
-      </section>
+      <OrderHeaderSkeleton title="Create order" />
 
       <section className={css.contentCard}>
         <Tabs
@@ -57,11 +75,13 @@ export function CreateOrderLoading() {
           onChange={() => {}}
         />
 
-        <ProfileResourceState
-          variant="loading"
-          title="Loading order editor"
-          description="Preparing order details…"
-        />
+        <div className={css.createLoadingState}>
+          <ProfileResourceState
+            variant="loading"
+            title="Loading order editor"
+            description="Preparing order details…"
+          />
+        </div>
       </section>
     </main>
   );
@@ -115,24 +135,7 @@ export function OrderDetailsLoadingSkeleton({
       aria-label="Loading order details"
       aria-busy="true"
     >
-      <section className={`${css.contentCard} ${css.headerCard}`}>
-        <h1 className="visually-hidden" id="order-details-page-title">
-          Loading order details
-        </h1>
-
-        <div className={css.orderHeaderSkeleton} aria-hidden="true">
-          <div className={css.skeletonTitleRow}>
-            <span className={`${css.skeletonPulse} ${css.skeletonTitleIcon}`} />
-            <span className={`${css.skeletonPulse} ${css.skeletonHeading}`} />
-          </div>
-
-          <div className={css.skeletonBadgeRow}>
-            <span className={`${css.skeletonPulse} ${css.skeletonBadge}`} />
-            <span className={`${css.skeletonPulse} ${css.skeletonBadge}`} />
-          </div>
-          <span className={`${css.skeletonPulse} ${css.skeletonBanner}`} />
-        </div>
-      </section>
+      <OrderHeaderSkeleton title="Loading order details" />
 
       <section className={css.contentCard}>
         <div className={css.skeletonTabs} aria-hidden="true">

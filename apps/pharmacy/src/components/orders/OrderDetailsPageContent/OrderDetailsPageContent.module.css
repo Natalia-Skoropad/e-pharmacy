@@ -1905,6 +1905,10 @@
   min-height: 44px;
 }
 
+.createLoadingState {
+  margin-top: 20px;
+}
+
 .orderHeaderSkeleton {
   display: grid;
   gap: 16px;

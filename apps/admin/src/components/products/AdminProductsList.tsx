@@ -262,11 +262,7 @@ export function AdminProductsList() {
     navigate(next, { ...pagination, page: 1 });
 
   const activeCount = countProductFilters(filters);
-
-  const hasActiveFilters = Boolean(
-    activeCount || filters.ownerId || filters.pharmacyId || filters.productId
-  );
-
+  const hasActiveFilters = activeCount > 0;
   const data = !forbiddenScope && list?.key === listKey ? list.value : null;
   const loading = !forbiddenScope && list?.key !== listKey;
   const listError = !forbiddenScope && !loading && !data;
@@ -315,26 +311,33 @@ export function AdminProductsList() {
           <div className={css.scopeGrid}>
             {mayViewOwners && (
               <PharmacyOwnerSearch
-                key={filters.pharmacyId}
+                key={`owner-search:${filters.pharmacyId}`}
+                requireOwnerForPharmacy
                 loadOptions={
                   mayViewPharmacies && selectedPharmacyId
                     ? loadScopedOwnerOptions
                     : undefined
                 }
                 value={filters.ownerId}
-                onChange={(ownerId) => changeFilters({ ...filters, ownerId })}
+                onChange={(ownerId) => {
+                  if (ownerId === filters.ownerId) return;
+
+                  changeFilters({ ...filters, ownerId, pharmacyId: '' });
+                }}
               />
             )}
 
             {mayViewPharmacies && (
               <PharmacySearch
-                key={filters.ownerId}
+                key={`pharmacy-search:${filters.ownerId}`}
+                disabled={!mayViewOwners || !filters.ownerId}
                 id="products-pharmacy-search"
                 ownerId={filters.ownerId || undefined}
                 value={filters.pharmacyId}
-                onChange={(pharmacyId) =>
-                  changeFilters({ ...filters, pharmacyId })
-                }
+                onChange={(pharmacyId) => {
+                  if (mayViewOwners && filters.ownerId)
+                    changeFilters({ ...filters, pharmacyId });
+                }}
               />
             )}
           </div>
@@ -503,12 +506,7 @@ export function AdminProductsList() {
           hasActiveFilters={activeCount > 0}
           onClose={() => setDrawerOpen(false)}
           onReset={() => {
-            changeFilters({
-              ...DEFAULT_PRODUCT_FILTERS,
-              ownerId: filters.ownerId,
-              pharmacyId: filters.pharmacyId,
-            });
-
+            changeFilters(DEFAULT_PRODUCT_FILTERS);
             setDrawerOpen(false);
           }}
         >

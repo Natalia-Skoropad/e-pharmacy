@@ -372,3 +372,120 @@ test('moderation combines status, review state and cancellation; reasons stay se
     undefined
   );
 });
+
+//===================================================================
+
+test('product creation presents the complete product form, excluding request-only fields', () => {
+  const details = requestAudit({
+    entityType: 'product',
+    section: 'products',
+    action: 'product.created',
+    before: { exists: false },
+
+    after: {
+      exists: true,
+      name: 'Test product',
+      status: 'new',
+      categoryId: null,
+      customCategory: null,
+      noteForAdmin: null,
+      sourceRequestId: null,
+    },
+
+    changedFields: [
+      'exists',
+      'name',
+      'status',
+      'categoryId',
+      'customCategory',
+      'noteForAdmin',
+      'sourceRequestId',
+    ],
+  });
+
+  const rows = getProductRequestAuditRows(details);
+
+  assert.deepEqual(
+    rows.map((row) => row.label),
+    [
+      'Product image (Product data)',
+      'Product name (Product data)',
+      'Product article (Product data)',
+      'Category (Product data)',
+      'Brand (Characteristics)',
+      'Series / Line (Characteristics)',
+      'Manufacturer (Characteristics)',
+      'Release form (Characteristics)',
+      'Active ingredients (Characteristics)',
+      'Active ingredient count (Characteristics)',
+      'About product (About product)',
+      'Files and documents (Documents)',
+      'Status',
+    ]
+  );
+
+  assert.equal(
+    rows.find((row) => row.field === 'description')?.developerField,
+    'description'
+  );
+
+  assert.equal(
+    rows.find((row) => row.field === 'status')?.afterStatus?.value,
+    'new'
+  );
+
+  assert.equal(rows[0].before, null);
+  assert.equal(rows[0].after, null);
+
+  const linked = getProductRequestAuditRows({
+    ...details,
+    after: { ...details.after, sourceRequestId: '507f191e810c19729de860e1' },
+  });
+
+  assert.equal(linked.at(-1)?.label, 'Source Request ID');
+  assert.equal(linked.at(-1)?.after, '507f191e810c19729de860e1');
+});
+
+//===================================================================
+
+test('product edit groups photo hashes, category and actual product description like requests', () => {
+  const rows = getProductRequestAuditRows(
+    requestAudit({
+      entityType: 'product',
+      section: 'products',
+      action: 'product.updated',
+
+      changedFields: [
+        'productImageFingerprint',
+        'categoryId',
+        'description',
+        'noteForAdmin',
+      ],
+
+      before: {
+        productImageName: 'photo.webp',
+        productImageFingerprint: 'a'.repeat(64),
+      },
+
+      after: {
+        productImageName: 'photo.webp',
+        productImageFingerprint: 'b'.repeat(64),
+        categoryId: '507f191e810c19729de860e1',
+        categoryName: 'Medicine',
+        categoryIcon: 'pill',
+        description: ['First chunk', ' second chunk'],
+        noteForAdmin: 'Legacy note',
+      },
+    })
+  );
+
+  assert.deepEqual(
+    rows.map((row) => row.field),
+    ['productImage', 'category', 'description']
+  );
+
+  assert.equal(rows[0].after, 'photo.webp (image changed)');
+  assert.equal(rows[1].after, 'Medicine');
+  assert.equal(rows[1].afterCategory?.icon, 'pill');
+  assert.equal(rows[2].after, 'First chunk second chunk');
+});

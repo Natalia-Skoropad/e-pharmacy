@@ -88,3 +88,19 @@ export function isDuplicateProductArticleError(error: unknown): boolean {
 
   return Boolean(error.keyPattern?.article || error.keyValue?.article);
 }
+
+//===============================================================
+
+// A missing optional article is indexed as null by a legacy full unique index.
+// Match the single article key only; never treat unrelated duplicate keys as
+// evidence that the draft index migration is required.
+export function isMissingProductArticleDuplicateKeyError(
+  error: unknown
+): boolean {
+  return (
+    isMongoDuplicateKeyError(error) &&
+    error.keyPattern?.article === 1 &&
+    Object.keys(error.keyPattern).length === 1 &&
+    error.keyValue?.article === null
+  );
+}

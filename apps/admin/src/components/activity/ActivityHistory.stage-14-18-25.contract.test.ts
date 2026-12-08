@@ -65,7 +65,7 @@ test('audit details render rich text, working hours and comment text', () => {
 
   assert.match(
     productChanges,
-    /field === 'fullDescription' \|\| field === 'pharmacyComment'/
+    /field === 'fullDescription'\s*\|\|\s*field === 'description'\s*\|\|\s*field === 'pharmacyComment'/
   );
 
   assert.match(

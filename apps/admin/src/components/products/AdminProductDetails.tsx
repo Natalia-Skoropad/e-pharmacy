@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 
 import { useAuth } from '@e-pharmacy/auth/react';
-import { ProfileResourceState } from '@e-pharmacy/ui/profile';
 import { isApiError } from '@e-pharmacy/api-client/transport';
 import type { AdminProductDetail } from '@e-pharmacy/types/products';
 
@@ -15,7 +14,10 @@ import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
 
 import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
 
-import { AdminProductEditor } from './AdminCreateProduct';
+import {
+  AdminProductDetailLoading,
+  AdminProductEditor,
+} from './AdminCreateProduct';
 
 //===============================================================
 
@@ -104,21 +106,17 @@ function ProductDetailResource({
     return () => controller.abort();
   }, [productId, attempt]);
 
-  if (!resource?.detail && resource?.attempt !== attempt)
-    return (
-      <ProfileResourceState
-        variant="loading"
-        title="Loading product"
-        description="Loading product details…"
-      />
-    );
-
   if (!resource?.detail)
     return (
-      <ProfileResourceState
-        variant="error"
-        title={resource?.error ?? 'Could not load product'}
-        description="Check your access or try again."
+      <AdminProductDetailLoading
+        productId={productId}
+        initialTab={initialTab}
+        mayViewActivity={mayViewActivity}
+        error={
+          resource?.attempt === attempt
+            ? (resource.error ?? 'Could not load product')
+            : undefined
+        }
         onRetry={() => setAttempt((value) => value + 1)}
       />
     );

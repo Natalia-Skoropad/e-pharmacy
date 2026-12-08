@@ -89,7 +89,11 @@ export async function auditProductMutation(input: {
   requestId?: string;
   reason?: string;
 }): Promise<void> {
-  const changedFields = productChangedFields(input.before, input.after);
+  const changedFields = productChangedFields(input.before, input.after).filter(
+    (field) =>
+      field !== 'sourceRequestId' ||
+      Boolean(input.before.sourceRequestId || input.after.sourceRequestId)
+  );
 
   if (!changedFields.length) return;
 

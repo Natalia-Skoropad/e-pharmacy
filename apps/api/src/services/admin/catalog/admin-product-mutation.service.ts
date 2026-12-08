@@ -2,12 +2,20 @@ import mongoose, { Types, type ClientSession } from 'mongoose';
 
 import { Product } from '../../../models/catalog/product.model';
 import { ProductCategory } from '../../../models/catalog/productCategory.model';
+import { ProductAdminComment } from '../../../models/admin/comments/productAdminComment.model';
 
 import { HTTP_STATUS } from '../../../constants/http/httpStatus';
 import { PRODUCT_REQUEST_IMAGE_RULES } from '../../../constants/catalog/product-request-validation';
 
 import { httpError } from '../../../utils/http/httpError';
-import { hasMongoDuplicateKeyCode } from '../../../utils/database/mongoError';
+
+import {
+  hasMongoDuplicateKeyCode,
+  isMongoDuplicateKeyError,
+  isMissingProductArticleDuplicateKeyError,
+} from '../../../utils/database/mongoError';
+
+import { logger } from '../../../utils/logging/logger';
 import { decodeAndVerifyDocumentUpload } from '../../../utils/documents/documentUpload';
 
 import {
@@ -510,7 +518,30 @@ export async function createAdminProduct(
           },
         ],
         { session }
-      );
+      ).catch((error: unknown) => {
+        if (hasMongoDuplicateKeyCode(error)) {
+          // Do not log key values, Mongo's raw error message, or the draft body.
+          logger.error('Product draft insert encountered a duplicate key', {
+            requestId,
+
+            keyFields: isMongoDuplicateKeyError(error)
+              ? Object.keys(error.keyPattern ?? {})
+              : [],
+
+            missingArticle: !form.article,
+          });
+
+          if (!form.article && isMissingProductArticleDuplicateKeyError(error))
+            throw httpError(
+              HTTP_STATUS.CONFLICT,
+              'The database article index does not support multiple drafts without articles. Ask the administrator to run the Product draft index migration on this database.',
+              undefined,
+              'PRODUCT_DRAFT_INDEX_MIGRATION_REQUIRED'
+            );
+        }
+
+        throw error;
+      });
 
       await auditProductMutation({
         actorUserId: actor,
@@ -707,7 +738,17 @@ export async function deleteAdminProduct(
     });
 
     await reconcileAdminProductDocuments(new Types.ObjectId(id), [], session);
-    await Product.deleteOne({ _id: id, status: 'new' }).session(session);
+
+    // As with product requests, private comments belong to the draft.
+    // Keep their existing audit events; remove only the live comment records.
+    await ProductAdminComment.deleteMany({ productId: id }).session(session);
+
+    const deleted = await Product.deleteOne({ _id: id, status: 'new' }).session(
+      session
+    );
+
+    if (deleted.deletedCount !== 1)
+      conflict('The product changed before it could be deleted.');
   });
 
   await cleanupPhoto(mediaId);

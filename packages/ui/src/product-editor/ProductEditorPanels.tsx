@@ -166,6 +166,36 @@ export function ProductEditorPanels({
 
   const fieldsDisabled = !canEdit || (!isRequest && isMutating);
 
+  const categoryField = (
+    <SelectField
+      className={css.categoryField}
+      id={`${fieldPrefix}-category`}
+      label="Category"
+      hint="Select a catalog category for this product or device"
+      required
+      reserveMessageSpace
+      value={selectedCategoryValue}
+      options={categoryOptions}
+      disabled={fieldsDisabled}
+      error={errors.categoryId ?? errors.categoryMode}
+      onChange={(categoryValue) => {
+        if (
+          isRequest &&
+          categoryValue === PRODUCT_EDITOR_CUSTOM_CATEGORY_OPTION
+        ) {
+          updateValue('categoryMode', 'custom');
+          updateValue('categoryId', '');
+
+          return;
+        }
+
+        updateValue('categoryMode', 'catalog');
+        updateValue('categoryId', categoryValue);
+        updateValue('customCategory', '');
+      }}
+    />
+  );
+
   return (
     <>
       {activeEditorTab === 'product-data' ? (
@@ -319,41 +349,9 @@ export function ProductEditorPanels({
             </div>
 
             <div className={css.fieldGroup}>
-              <div
-                className={
-                  isRequest
-                    ? `${css.fieldsGrid} ${css.categoryFieldsGrid}`
-                    : css.fieldGroup
-                }
-              >
-                <SelectField
-                  className={css.categoryField}
-                  id={`${fieldPrefix}-category`}
-                  label="Category"
-                  hint="Select a catalog category for this product or device"
-                  required
-                  reserveMessageSpace
-                  value={selectedCategoryValue}
-                  options={categoryOptions}
-                  disabled={fieldsDisabled}
-                  error={errors.categoryId ?? errors.categoryMode}
-                  onChange={(categoryValue) => {
-                    if (
-                      isRequest &&
-                      categoryValue === PRODUCT_EDITOR_CUSTOM_CATEGORY_OPTION
-                    ) {
-                      updateValue('categoryMode', 'custom');
-                      updateValue('categoryId', '');
-                      return;
-                    }
-
-                    updateValue('categoryMode', 'catalog');
-                    updateValue('categoryId', categoryValue);
-                    updateValue('customCategory', '');
-                  }}
-                />
-
-                {isRequest ? (
+              {isRequest ? (
+                <div className={`${css.fieldsGrid} ${css.categoryFieldsGrid}`}>
+                  {categoryField}
                   <NameInput
                     className={css.categoryField}
                     id={`${fieldPrefix}-custom-category`}
@@ -386,8 +384,10 @@ export function ProductEditorPanels({
                       )
                     }
                   />
-                ) : null}
-              </div>
+                </div>
+              ) : (
+                categoryField
+              )}
             </div>
           </div>
         </ProductEditorSection>

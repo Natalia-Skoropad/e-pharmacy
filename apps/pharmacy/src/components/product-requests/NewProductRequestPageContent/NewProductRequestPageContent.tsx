@@ -1363,7 +1363,11 @@ function NewProductRequestPageContent({
     >
       <section className={productEditorLayout.contentCard}>
         <PageHeader
-          className={productEditorLayout.centeredHeader}
+          className={
+            requestId
+              ? productEditorLayout.detailHeader
+              : productEditorLayout.centeredHeader
+          }
           actionsLayout="responsive"
           title={
             <span className={productEditorLayout.titleWithTooltip}>

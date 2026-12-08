@@ -433,6 +433,7 @@ test('global product editor omits request-only note and custom category while re
   );
 
   assert.doesNotMatch(data, /id="product-custom-category"/);
+  assert.doesNotMatch(data, /class="[^"]*categoryFieldsGrid/);
 
   const characteristics = renderToStaticMarkup(
     <ProductEditorPanels

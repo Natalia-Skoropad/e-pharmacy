@@ -154,8 +154,11 @@ export function serializeAuditListItem(
       comment?.changedFields ??
       log.changedFields.filter(
         (field) =>
-          !orderStatusChange ||
-          (field !== 'rejectionReason' && field !== 'rejectedByType')
+          (!orderStatusChange ||
+            (field !== 'rejectionReason' && field !== 'rejectedByType')) &&
+          (log.entityType !== ADMIN_AUDIT_ENTITY_TYPES.PRODUCT ||
+            field !== 'sourceRequestId' ||
+            Boolean(log.before?.sourceRequestId || log.after?.sourceRequestId))
       ),
 
     ...(statusBefore ? { statusBefore } : {}),

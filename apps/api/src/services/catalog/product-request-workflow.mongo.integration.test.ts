@@ -1231,7 +1231,7 @@ test(
       );
 
       await context.test(
-        'Private Admin product comments are scoped, audited and block draft deletion',
+        'Private Admin product comments are scoped, audited and removed with their draft',
         async () => {
           const actor = String(adminUserId);
 
@@ -1333,10 +1333,17 @@ test(
 
           const revision = saved.updatedAt.toISOString();
 
-          await assert.rejects(
-            () => deleteAdminProduct(first.id, revision, actor),
-            (error: unknown) => (error as HttpError).status === 409
+          const detail = await getAdminProductDetailService(
+            first.id,
+            true,
+            true,
+            true,
+            true,
+            true
           );
+
+          assert.equal(detail.canDelete, true);
+          assert.equal(detail.hasDeleteDependencies, false);
 
           await deleteProductAdminCommentService(
             first.id,
@@ -1364,7 +1371,118 @@ test(
             input.text
           );
 
+          // Keep explicit comment deletion coverage above, then verify cascade
+          // deletion with multiple live comments and another independent draft.
+          const retainedComment = await createProductAdminCommentService(
+            first.id,
+            actor,
+            {
+              text: 'Comment retained in audit',
+              clientRequestId: randomUUID(),
+            },
+            randomUUID()
+          );
+
+          await createProductAdminCommentService(
+            first.id,
+            actor,
+            { text: 'Another draft comment', clientRequestId: randomUUID() },
+            randomUUID()
+          );
+
+          const independentComment = await createProductAdminCommentService(
+            second.id,
+            actor,
+            { text: 'Independent comment', clientRequestId: randomUUID() },
+            randomUUID()
+          );
+
+          const currentLogs = await listAdminAuditLogsService(
+            { page: 1, perPage: 20 },
+            { productId: first.id }
+          );
+
+          const retainedAudit = currentLogs.items.find(
+            (row) =>
+              row.action === 'product.comment.created' &&
+              row.entityId === retainedComment.id
+          );
+
+          assert.ok(retainedAudit);
+
+          // A genuine business reference must still prevent deletion and
+          // must leave the draft and its comments intact.
+          const selection = await OwnerProductSelection.collection.insertOne({
+            productId: new Types.ObjectId(first.id),
+            ownerId: ownerA,
+          });
+
+          try {
+            assert.equal(
+              (
+                await getAdminProductDetailService(
+                  first.id,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true
+                )
+              ).hasDeleteDependencies,
+              true
+            );
+
+            await assert.rejects(
+              () => deleteAdminProduct(first.id, revision, actor),
+              (error: unknown) => (error as HttpError).status === 409
+            );
+
+            assert.ok(await Product.exists({ _id: first.id }));
+
+            assert.equal(
+              await ProductAdminComment.countDocuments({ productId: first.id }),
+              2
+            );
+          } finally {
+            await OwnerProductSelection.collection.deleteOne({
+              _id: selection.insertedId,
+            });
+          }
+
           await deleteAdminProduct(first.id, revision, actor);
+
+          assert.equal(await Product.exists({ _id: first.id }), null);
+
+          assert.equal(
+            await ProductAdminComment.countDocuments({ productId: first.id }),
+            0
+          );
+
+          assert.equal(
+            (await listProductAdminCommentsService(second.id))[0]?.id,
+            independentComment.id
+          );
+
+          const finalLogs = await listAdminAuditLogsService(
+            { page: 1, perPage: 20 },
+            { productId: first.id }
+          );
+
+          assert.ok(
+            finalLogs.items.some((row) => row.action === 'product.deleted')
+          );
+
+          assert.equal(finalLogs.total, currentLogs.total + 1);
+
+          assert.equal(
+            (await getAdminAuditLogService(retainedAudit.id)).after.text,
+            'Comment retained in audit'
+          );
+
+          assert.equal(
+            (await getAdminAuditLogService(deleted.id)).before.text,
+            input.text
+          );
 
           const savedSecond = await Product.findById(second.id);
 
