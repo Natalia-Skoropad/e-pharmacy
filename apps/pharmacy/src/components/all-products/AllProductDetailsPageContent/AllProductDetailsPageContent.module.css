@@ -320,7 +320,7 @@
 
 .characteristicsPanel {
   display: grid;
-  gap: 14px;
+  gap: 24px;
   min-width: 0;
   padding: 20px;
   background-color: var(--color-surface);
@@ -336,8 +336,12 @@
   overflow-wrap: anywhere;
 }
 
-.characteristicsDescription p {
-  margin: 0;
+.characteristicsDescription > div {
+  color: var(--color-text-secondary);
+}
+
+.characteristicsDescription table {
+  color: inherit;
 }
 
 @media only screen and (min-width: 768px) {

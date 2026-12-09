@@ -38,6 +38,9 @@ export const TAX_ID_MAX_LENGTH = 10;
 export const IBAN_MAX_LENGTH = 29;
 export const PAYMENT_PURPOSE_MAX_LENGTH = 500;
 
+// Original GridFS master, distinct from form limits on optimized/new uploads.
+export const MANAGED_PHOTO_MASTER_MAX_BYTES = 10 * 1024 * 1024;
+
 export const PICTURE_FILE_MAX_BYTES = 450 * 1024;
 export const PICTURE_DATA_URL_MAX_LENGTH = 700_000;
 export const PICTURE_HTTP_URL_MAX_LENGTH = 2_048;

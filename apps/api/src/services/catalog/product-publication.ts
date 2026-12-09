@@ -7,8 +7,8 @@ import type {
 
 //===============================================================
 
-// Public readers use the existing top-level fields. Only authorized management
-// readers overlay this complete working copy. Never spread it into a public DTO.
+// All catalog readers use the existing top-level published fields. Only the
+// Admin editor and mutation workflow overlay the private working copy.
 export const PRODUCT_PUBLICATION_FIELDS = [
   'name',
   'article',

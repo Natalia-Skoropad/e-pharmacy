@@ -2,6 +2,7 @@ import { Types, type PipelineStage } from 'mongoose';
 
 import type {
   ProductEntity,
+  ProductPublicationDraft,
   ProductStatus,
 } from '../../../types/catalog/product';
 
@@ -77,6 +78,7 @@ type Row = ProductEntity & {
   hasUnpublishedChanges?: boolean;
   publishedName?: string;
   unpublishedSections?: string[];
+  publishedValues?: ProductPublicationDraft & { imageUrl?: string | null };
 } & Metrics;
 
 //===================================================================
@@ -145,7 +147,11 @@ function listItem(row: Row, categories: CategoryMap) {
 
 async function categoryMap(rows: Row[]) {
   return getProductCategoryReferenceMap(
-    rows.flatMap((row) => (row.categoryId ? [row.categoryId] : []))
+    rows.flatMap((row) =>
+      [row.categoryId, row.publishedValues?.categoryId].filter(
+        (id): id is Types.ObjectId => Boolean(id)
+      )
+    )
   );
 }
 
@@ -172,7 +178,6 @@ async function aggregatePage(
     items: Row[];
     total: { count: number }[];
   }>([
-    ...workingProductStages(),
     adminProductMatch(query),
     { $project: adminProductListProjection },
     ...adminProductFilterStages(query),
@@ -248,11 +253,47 @@ export async function getAdminProductDetailService(
 
   const [row] = await Product.aggregate<Row>([
     { $match: { _id: id, status: { $in: ['new', 'active', 'blocked'] } } },
+    {
+      $addFields: {
+        publishedValues: {
+          $cond: [
+            { $eq: [{ $type: '$pendingPublication' }, 'object'] },
+            Object.fromEntries(
+              [
+                'name',
+                'article',
+                'categoryId',
+                'brand',
+                'series',
+                'manufacturer',
+                'releaseForm',
+                'activeIngredients',
+                'activeIngredientCount',
+                'description',
+                'productImage',
+                'imageUrl',
+              ].map((field) => [field, { $ifNull: [`$${field}`, null] }])
+            ),
+            null,
+          ],
+        },
+      },
+    },
     ...workingProductStages(),
 
     {
       $project: {
         ...adminProductListProjection,
+
+        // Only the editor may request a private replacement photo.
+        privatePhotoAvailable: {
+          $and: [
+            { $or: [{ $eq: ['$status', 'new'] }, '$workingPhotoPrivate'] },
+            { $eq: [{ $type: '$productImage.mediaId' }, 'string'] },
+          ],
+        },
+
+        publishedValues: 1,
         description: 1,
         customCategory: 1,
         brand: 1,
@@ -361,6 +402,40 @@ export async function getAdminProductDetailService(
     hasUnpublishedChanges: Boolean(row.hasUnpublishedChanges),
     publishedName: row.publishedName ?? row.name,
     unpublishedSections: row.unpublishedSections ?? [],
+
+    publishedValues: row.publishedValues
+      ? {
+          name: row.publishedValues.name,
+          article: row.publishedValues.article,
+          categoryId: String(row.publishedValues.categoryId),
+
+          category:
+            categories.get(String(row.publishedValues.categoryId)) ?? null,
+
+          brand: row.publishedValues.brand ?? null,
+          series: row.publishedValues.series ?? null,
+          manufacturer: row.publishedValues.manufacturer ?? null,
+          releaseForm: row.publishedValues.releaseForm ?? null,
+          activeIngredients: row.publishedValues.activeIngredients ?? null,
+
+          activeIngredientCount:
+            row.publishedValues.activeIngredientCount ?? null,
+
+          description: row.publishedValues.description ?? null,
+
+          productImage: row.publishedValues.productImage
+            ? {
+                name: row.publishedValues.productImage.name,
+                type: row.publishedValues.productImage.type,
+                size: row.publishedValues.productImage.size,
+                mediaId: row.publishedValues.productImage.mediaId,
+              }
+            : null,
+
+          imageUrl: row.publishedValues.imageUrl ?? null,
+        }
+      : null,
+
     canDelete: mayDelete,
     hasDeleteDependencies,
     statusActivity,
@@ -398,7 +473,6 @@ export async function getAdminProductDetailService(
 
     createdBy: row.createdBy ? String(row.createdBy) : null,
     updatedBy: row.updatedBy ? String(row.updatedBy) : null,
-
     lastStockMovementAt: lastMovement?.occurredAt.toISOString() ?? null,
 
     // Completeness indicator, not authorization or an activation guarantee.
@@ -418,7 +492,6 @@ export async function listAdminProductCategoryOptions(
   const scope = { ...query, categoryId: undefined, categorySlug: undefined };
 
   const rows = await Product.aggregate<{ _id: Types.ObjectId }>([
-    ...workingProductStages(),
     adminProductMatch(scope),
     { $project: adminProductListProjection },
     ...adminProductFilterStages(scope),
@@ -475,7 +548,6 @@ export async function listAdminProductPharmacyOptions(
     imageUrl: string | null;
     location: Record<string, unknown> | null;
   }>([
-    ...workingProductStages(),
     adminProductMatch(scope),
     { $project: adminProductListProjection },
     ...adminProductFilterStages(scope),

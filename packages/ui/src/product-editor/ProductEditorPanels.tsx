@@ -9,6 +9,7 @@ import {
   Package,
   PackageSearch,
   StickyNote,
+  Trash2,
 } from 'lucide-react';
 
 import {
@@ -42,6 +43,7 @@ import { PharmacyPhotoPlaceholder } from '../media/PharmacyPhotoPlaceholder';
 import { ResponsivePhoto } from '../media/ResponsivePhoto';
 
 import { ProfileSectionHeader } from '../profile/ProfileSectionHeader';
+import { Button } from '../primitives';
 
 import { ProductEditorSection } from './ProductEditorSection';
 
@@ -92,6 +94,7 @@ export type ProductEditorPanelsProps = Readonly<{
   productMode?: 'create' | 'edit-draft' | 'edit-published';
   activeEditorTab: ProductEditorTab;
   saveAction?: ReactNode;
+  publicationReview?: ReactNode;
   values: ProductEditorFields;
   errors: ProductEditorErrors;
   note: string;
@@ -105,7 +108,7 @@ export type ProductEditorPanelsProps = Readonly<{
   productImage: BrowserUploadFile[];
   productImageError: string;
 
-  /** Published products with an existing photo must permit replacement, not removal. */
+  /** Hosts enforce required-media rules before a removal is persisted. */
   allowPhotoRemoval?: boolean;
   allowDocumentRemoval?: boolean;
   articleCheckStatus: 'idle' | 'checking' | 'available' | 'conflict' | 'error';
@@ -128,6 +131,7 @@ export function ProductEditorPanels({
   productMode = 'create',
   activeEditorTab,
   saveAction,
+  publicationReview,
   values,
   errors,
   note,
@@ -208,13 +212,15 @@ export function ProductEditorPanels({
               isRequest
                 ? 'Add the product name and details for Admin review. Only a valid name is required for saving a draft.'
                 : productMode === 'edit-published'
-                  ? 'Review or update the saved product details. Replace the existing photo instead of removing it.'
+                  ? 'Review or update the published product details. To remove an existing photo, choose a replacement before saving.'
                   : productMode === 'edit-draft'
                     ? 'Review or update the saved product draft. A valid name and unique article are required to save.'
                     : 'Add the global product name and details. A valid name and unique article are required to save a draft.'
             }
             icon={<Package size={21} aria-hidden="true" />}
           />
+
+          {publicationReview}
 
           <div className={css.imageGrid}>
             <div className={css.imagePreview}>
@@ -290,6 +296,24 @@ export function ProductEditorPanels({
                 }}
                 onChange={(files) => void handleProductImageChange(files)}
               />
+              {!isRequest &&
+              productMode === 'edit-published' &&
+              displayedImageSrc &&
+              !productImage.length &&
+              canEdit &&
+              allowPhotoRemoval ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className={css.removeLegacyPhoto}
+                  disabled={isMutating || isFileProcessing}
+                  iconLeft={<Trash2 size={16} aria-hidden="true" />}
+                  onClick={() => void handleProductImageChange([])}
+                >
+                  Remove photo
+                </Button>
+              ) : null}
             </div>
           </div>
 
@@ -406,6 +430,8 @@ export function ProductEditorPanels({
             }
             icon={<ClipboardList size={21} aria-hidden="true" />}
           />
+
+          {publicationReview}
 
           <div className={css.fieldGroups}>
             <div className={css.fieldGroup}>
@@ -552,6 +578,8 @@ export function ProductEditorPanels({
             description="Describe this product in detail using the same editor as About pharmacy."
             icon={<FileText size={21} aria-hidden="true" />}
           />
+
+          {publicationReview}
 
           <MarkdownTextarea
             id={`${fieldPrefix}-full-description`}

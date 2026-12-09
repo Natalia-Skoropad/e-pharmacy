@@ -36,3 +36,17 @@ export function getAdminProductDetailImage(
 
   return getProductRequestImageSrc(product.imageUrl ?? undefined) ?? null;
 }
+
+//===================================================================
+
+// The private photo endpoint returns the working image; ordinary product views
+// must use the published URL, even when an unpublished replacement exists.
+export function getAdminProductDisplayImage(
+  product: import('@e-pharmacy/types/products').AdminProductDetail
+): string | null {
+  if (product.status === 'new') return getAdminProductDetailImage(product);
+
+  const display = product.publishedValues ?? product;
+
+  return getProductRequestImageSrc(display.imageUrl ?? undefined) ?? null;
+}

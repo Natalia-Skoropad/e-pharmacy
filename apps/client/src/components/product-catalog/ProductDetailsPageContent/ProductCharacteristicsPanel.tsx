@@ -42,9 +42,13 @@ export function ProductCharacteristicsPanel({
         </div>
       </header>
 
-      <div className={aboutCss.description}>
+      <div
+        className={`${aboutCss.description} ${aboutCss.productCharacteristics}`}
+      >
         <ProductCharacteristicsList product={product} />
+
         <MarkdownContent
+          className={aboutCss.productDescription}
           value={(
             description || 'Detailed description is not available yet.'
           ).replace(/^#(?=\s+\S)/gm, '##')}

@@ -730,6 +730,33 @@ test('Admin Product activation requires saved files, a catalog category and all 
 
   assert.equal(adminProductActivationSchema.safeParse(complete).success, true);
 
+  for (const size of [3 * 1024 * 1024, 10 * 1024 * 1024]) {
+    assert.equal(
+      adminProductActivationSchema.safeParse({
+        ...complete,
+        productImage: { ...complete.productImage, size },
+      }).success,
+      true
+    );
+  }
+
+  assert.equal(
+    adminProductActivationSchema.safeParse({
+      ...complete,
+      productImage: { ...complete.productImage, size: 10 * 1024 * 1024 + 1 },
+    }).success,
+    false
+  );
+
+  assert.equal(
+    adminProductDraftSchema.safeParse({
+      name: complete.name,
+      article: complete.article,
+      productImage: { ...validProductImage, size: 2 * 1024 * 1024 + 1 },
+    }).success,
+    false
+  );
+
   for (const field of [
     'article',
     'categoryId',
@@ -952,6 +979,43 @@ test('Product update admits unchanged legacy text for service validation only', 
   );
 
   assert.equal(adminProductCreateSchema.safeParse({ form }).success, false);
+
+  assert.equal(
+    adminProductUpdateSchema.safeParse({
+      form,
+      expectedRevision,
+      discardPublicationField: 'name',
+    }).success,
+    true
+  );
+
+  assert.equal(
+    adminProductUpdateSchema.safeParse({
+      form,
+      expectedRevision,
+      discardPublicationField: 'status',
+    }).success,
+    false
+  );
+
+  assert.equal(
+    adminProductUpdateSchema.safeParse({
+      form,
+      expectedRevision,
+      discardPublicationField: 'productImage',
+      removePhoto: true,
+    }).success,
+    false
+  );
+
+  assert.equal(
+    adminProductUpdateSchema.safeParse({
+      form: { ...form, additionalFiles: [] },
+      expectedRevision,
+      discardPublicationField: 'name',
+    }).success,
+    false
+  );
 
   assert.equal(
     adminProductUpdateSchema.safeParse({

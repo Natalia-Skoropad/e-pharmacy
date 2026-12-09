@@ -69,7 +69,7 @@ import {
 
 import { buildAdminPharmacyDetailUrl } from '@/lib/pharmacies/admin-pharmacy-url';
 import { getProductRequestImageSrc } from '@/lib/product-requests/product-request-images';
-import { getAdminProductDetailImage } from '@/lib/products/admin-product-image';
+import { getAdminProductDisplayImage } from '@/lib/products/admin-product-image';
 
 import { canAdmin } from '@/lib/permissions/can-admin';
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
@@ -268,8 +268,8 @@ export function ActivityHistory({
         if (!controller.signal.aborted)
           setProductPagePreview({
             id: product.id,
-            name: product.name,
-            pictureUrl: getAdminProductDetailImage(product) ?? undefined,
+            name: product.publishedValues?.name ?? product.name,
+            pictureUrl: getAdminProductDisplayImage(product) ?? undefined,
           });
       })
       .catch(() => {

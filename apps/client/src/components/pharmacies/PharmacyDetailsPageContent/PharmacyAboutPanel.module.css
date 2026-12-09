@@ -85,3 +85,14 @@
   font-size: var(--fz-14);
   color: var(--color-text-secondary);
 }
+
+/* Product characteristics and the formatted description are separate sections. */
+.productCharacteristics {
+  gap: 24px;
+}
+
+.productCharacteristics .productDescription,
+.productCharacteristics .productDescription strong,
+.productCharacteristics .productDescription table {
+  color: var(--color-text-secondary);
+}

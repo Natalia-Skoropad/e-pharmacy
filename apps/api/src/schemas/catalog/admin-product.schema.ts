@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { PRODUCT_REQUEST_VALIDATION_MESSAGES } from '../../constants/catalog/product-request-validation';
+import { MANAGED_PHOTO_MASTER_MAX_BYTES } from '../../constants/shared/validation';
 
 import { getMissingProductActivationFields } from '../../utils/catalog/product-required-fields';
 
@@ -74,7 +75,9 @@ const imageFields = requestFields.productImage.unwrap().shape;
 const storedImageSchema = z.strictObject({
   name: imageFields.name,
   type: imageFields.type,
-  size: imageFields.size,
+
+  // Saved metadata describes the original GridFS master, not an upload body.
+  size: z.number().int().min(1).max(MANAGED_PHOTO_MASTER_MAX_BYTES),
   mediaId: mongoIdSchema,
 });
 

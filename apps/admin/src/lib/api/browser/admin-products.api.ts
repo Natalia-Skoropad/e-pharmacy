@@ -303,6 +303,7 @@ export async function updateAdminProduct(
     form: AdminProductDraftPayload;
     expectedRevision: AdminProductStatusPayload['expectedRevision'];
     removePhoto?: boolean;
+    discardPublicationField?: import('@e-pharmacy/types/products').ProductPublicationField;
   },
 
   options?: ReadOptions

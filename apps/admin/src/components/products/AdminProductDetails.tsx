@@ -117,6 +117,32 @@ function ProductDetailResource({
     return () => controller.abort();
   }, [productId, attempt]);
 
+  // Comments/activity have independent permissions and requests. Keep the same
+  // mounted resource panel while the product header hydrates.
+  if (tab === 'comments' || (tab === 'activity' && mayViewActivity)) {
+    const detail = resource?.detail;
+    const error = resource?.attempt === attempt ? resource.error : undefined;
+    const loading = resource?.attempt !== attempt;
+
+    return (
+      <AdminProductEditor
+        key={`${productId}:${attempt}:${tab}`}
+        detail={detail}
+        initialTab={tab}
+        resourceProductId={productId}
+        resourceCanManage={mayEdit}
+        resourceError={error}
+        canEdit={Boolean(mayEdit && detail?.canEdit && !loading && !error)}
+        canDelete={Boolean(
+          mayDelete && detail?.canDelete && !loading && !error
+        )}
+        mayViewActivity={mayViewActivity}
+        reloadState={loading ? 'loading' : error ? 'error' : undefined}
+        onReload={() => setAttempt((value) => value + 1)}
+      />
+    );
+  }
+
   if (!resource?.detail)
     return (
       <AdminProductDetailLoading

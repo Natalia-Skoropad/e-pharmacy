@@ -45,6 +45,7 @@ export function productActivationProblems(
     {
       hasProductImage: Boolean(detail.productImage),
       productImage: detail.productImage,
+      storedProductImage: true,
       additionalFiles: detail.additionalFiles,
     }
   );

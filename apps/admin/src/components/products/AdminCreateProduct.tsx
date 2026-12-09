@@ -24,7 +24,11 @@ import { useUnsavedEditorNavigation } from '@e-pharmacy/hooks/dom';
 import { isApiError } from '@e-pharmacy/api-client/transport';
 import { PRODUCT_REQUEST_ERROR_CODES } from '@e-pharmacy/config/product-requests';
 
-import type { AdminProductDetail } from '@e-pharmacy/types/products';
+import type {
+  AdminProductDetail,
+  ProductPublicationField,
+} from '@e-pharmacy/types/products';
+
 import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data';
 
 import { CategoryIcon, type BrowserUploadFile } from '@e-pharmacy/ui/forms';
@@ -96,6 +100,8 @@ import {
 
 import {
   productEditorValues,
+  publishedEditorValues,
+  mergeProductEditorChanges,
   productUpdateForm,
   validateProductEdit,
   productSourceValues,
@@ -108,7 +114,7 @@ import {
   type ProductStatusAction,
 } from '@/lib/products/admin-product-status';
 
-import { getAdminProductDetailImage } from '@/lib/products/admin-product-image';
+import { getAdminProductDisplayImage } from '@/lib/products/admin-product-image';
 
 import { adminApiRoutes } from '@/lib/api/routes/admin-api-routes';
 import { dispatchAdminBreadcrumbLabel } from '@/lib/layout/breadcrumb-label-event';
@@ -119,6 +125,7 @@ import { PharmacyCommentsTab } from '@/components/pharmacies/PharmacyDetailsPage
 
 import { AdminProductOverview } from './AdminProductOverview';
 import { AdminProductStatusActions } from './AdminProductStatusActions';
+import { AdminProductPublicationReview } from './AdminProductPublicationReview';
 
 import css from './AdminCreateProduct.module.css';
 
@@ -263,10 +270,6 @@ function ProductSectionState({
   error?: { title: string; description: string };
   onRetry?: () => void;
 }>) {
-  // Comments and activity have their own resource loading states. Do not
-  // display a second generic loader while the product header is hydrated.
-  if (!error && (tab === 'comments' || tab === 'activity')) return null;
-
   const section = productSections[tab];
   const Icon = section.icon;
 
@@ -297,6 +300,38 @@ function ProductSectionState({
 
 // The initial detail request must not hide the page header or its tabs.
 // The active tab follows the same canonical URL as the hydrated editor.
+function ProductActivityPanel({
+  productId,
+  pathname,
+}: Readonly<{ productId: string; pathname: string }>) {
+  return (
+    <TabPanel
+      idBase="admin-product-editor"
+      value="activity"
+      activeValue="activity"
+    >
+      <ProductEditorSection titleId="product-activity-title">
+        <ProfileSectionHeader
+          title="Activity history"
+          titleId="product-activity-title"
+          description="Review the recorded changes to this product."
+          icon={<History size={21} aria-hidden="true" />}
+        />
+
+        <ActivityHistory
+          scopeProductId={productId}
+          initialState={parseActivityUrl(pathname.split('/').slice(5), {
+            cabinet: 'Admin',
+            productScoped: true,
+          })}
+        />
+      </ProductEditorSection>
+    </TabPanel>
+  );
+}
+
+//===============================================================
+
 export function AdminProductDetailLoading({
   productId,
   initialTab,
@@ -428,6 +463,9 @@ function ProductSourceResource({ requestId }: Readonly<{ requestId: string }>) {
   const current = resource?.attempt === attempt ? resource : null;
   const source = current?.source;
 
+  if (!current)
+    return <AdminProductEditor key={`${requestId}:loading`} sourceLoading />;
+
   if (source && !source.existingProduct && !source.request.sourceDraftLocked)
     return (
       <AdminProductEditor
@@ -443,13 +481,7 @@ function ProductSourceResource({ requestId }: Readonly<{ requestId: string }>) {
           title="Create product from request"
           icon={<PackageSearch size={23} aria-hidden="true" />}
         />
-        {!current ? (
-          <ProfileResourceState
-            variant="loading"
-            title="Loading source request"
-            description="Preparing the saved product request…"
-          />
-        ) : source?.existingProduct ? (
+        {source?.existingProduct ? (
           <>
             <p>
               {source.existingProduct.linked
@@ -490,21 +522,29 @@ function ProductSourceResource({ requestId }: Readonly<{ requestId: string }>) {
 export function AdminProductEditor({
   detail,
   source,
+  sourceLoading = false,
   initialTab = 'product-data',
   canEdit = true,
   canDelete = false,
   mayViewActivity = false,
   onReload,
   reloadState,
+  resourceProductId,
+  resourceCanManage = false,
+  resourceError,
 }: Readonly<{
   detail?: AdminProductDetail;
   source?: Awaited<ReturnType<typeof getAdminProductSource>>['request'];
+  sourceLoading?: boolean;
   initialTab?: ProductDetailTab;
   canEdit?: boolean;
   canDelete?: boolean;
   mayViewActivity?: boolean;
   onReload?: () => void;
   reloadState?: 'loading' | 'error';
+  resourceProductId?: string;
+  resourceCanManage?: boolean;
+  resourceError?: string;
 }> = {}) {
   const router = useRouter();
   const pathname = usePathname();
@@ -513,28 +553,32 @@ export function AdminProductEditor({
   const [createTab, setCreateTab] =
     useState<Exclude<ProductEditorTab, 'note-for-admin'>>('product-data');
 
-  const productId = detail?.id;
+  const productId = detail?.id ?? resourceProductId;
 
-  const tab: ProductDetailTab = detail
+  const tab: ProductDetailTab = productId
     ? (resolveAdminProductDetailRoute(pathname.split('/').slice(3))?.tab ??
       initialTab)
     : createTab;
 
   const originalValues = detail
-    ? productEditorValues(detail)
+    ? publishedEditorValues(detail)
     : source
       ? productSourceValues(source.values)
       : ADMIN_PRODUCT_INITIAL_VALUES;
 
   const [values, setValues] = useState<AdminProductFormValues>(originalValues);
 
+  const editorPhoto = detail?.publishedValues
+    ? detail.publishedValues.productImage
+    : detail?.productImage;
+
   const [image, setImage] = useState<BrowserUploadFile[]>(() =>
-    detail?.productImage
+    editorPhoto
       ? [
           {
-            name: detail.productImage.name,
-            type: detail.productImage.type,
-            size: detail.productImage.size,
+            name: editorPhoto.name,
+            type: editorPhoto.type,
+            size: editorPhoto.size,
             id: 'saved-photo',
           },
         ]
@@ -570,7 +614,7 @@ export function AdminProductEditor({
   const published = Boolean(detail && detail.status !== 'new');
 
   const existingPhoto = detail
-    ? getAdminProductDetailImage(detail)
+    ? getAdminProductDisplayImage(detail)
     : (getProductRequestImageSrc(
         source?.image?.dataUrl ?? source?.productImageUrl
       ) ?? null);
@@ -580,8 +624,7 @@ export function AdminProductEditor({
   const getSourceIndex = (file: BrowserUploadFile) =>
     sourceDocumentIndex(file.id, sourceFileCount);
 
-  const allowPhotoRemoval =
-    !published || !(detail?.productImage || detail?.imageUrl);
+  const allowPhotoRemoval = true;
 
   const documentsChanged =
     JSON.stringify(documents.map((file) => file.id)) !==
@@ -594,15 +637,17 @@ export function AdminProductEditor({
   const photoChanged = Boolean(image[0]?.dataUrl) || photoRemoved;
 
   const changed =
-    JSON.stringify(values) !== JSON.stringify(originalValues) ||
-    photoChanged ||
-    documentsChanged;
+    !resourceProductId &&
+    (JSON.stringify(values) !== JSON.stringify(originalValues) ||
+      photoChanged ||
+      documentsChanged);
 
   const isInternalPath = (destination: string) =>
     isAdminProductSameTabPath(productId, tab, destination);
 
   useEffect(() => {
-    if (detail) dispatchAdminBreadcrumbLabel(detail.name);
+    if (detail)
+      dispatchAdminBreadcrumbLabel(detail.publishedValues?.name ?? detail.name);
   }, [detail, pathname]);
 
   const [imageError, setImageError] = useState('');
@@ -631,6 +676,8 @@ export function AdminProductEditor({
   const saveOperation = useRef<AbortController | null>(null);
 
   useEffect(() => {
+    if (resourceProductId || sourceLoading) return;
+
     const controller = new AbortController();
 
     void getAdminProductCategories({ signal: controller.signal })
@@ -644,7 +691,7 @@ export function AdminProductEditor({
       });
 
     return () => controller.abort();
-  }, [categoryAttempt]);
+  }, [categoryAttempt, resourceProductId, sourceLoading]);
 
   useEffect(
     () => () => {
@@ -666,10 +713,11 @@ export function AdminProductEditor({
     useUnsavedEditorNavigation(dirty, pathname, isInternalPath);
 
   const setTab = (value: ProductDetailTab) => {
-    if (value === tab) return;
+    if (value === tab || sourceLoading) return;
 
     if (productId) {
-      if (saving || statusBusy || saved || reloadState) return;
+      if (saving || statusBusy || saved || (reloadState && !resourceProductId))
+        return;
 
       const destination = buildAdminProductDetailPath(productId, value);
 
@@ -692,12 +740,26 @@ export function AdminProductEditor({
       image.length > 0 || Boolean(existingPhoto && !photoRemoved),
 
     productImage: image[0]?.dataUrl || !published ? (image[0] ?? null) : null,
+    storedProductImage: image[0]?.id === 'saved-photo',
     additionalFiles: source ? undefined : documents,
   };
 
+  const workingValues = detail
+    ? mergeProductEditorChanges(values, originalValues, detail)
+    : values;
+
   const errors = detail
-    ? validateProductEdit(values, detail, context)
+    ? validateProductEdit(workingValues, detail, context)
     : validateAdminProductForm(values, 'draft', context);
+
+  if (
+    published &&
+    photoRemoved &&
+    (detail?.productImage ||
+      detail?.imageUrl ||
+      detail?.publishedValues?.imageUrl)
+  )
+    errors.productImage = 'Choose a replacement photo before saving changes.';
 
   if (source) {
     const fileError = validateProductRequestAdditionalFiles(documents);
@@ -706,18 +768,19 @@ export function AdminProductEditor({
   }
 
   if (
-    values.categoryId &&
+    workingValues.categoryId &&
     categories &&
-    !categories.some((category) => category.id === values.categoryId) &&
-    (!published || values.categoryId !== detail?.categoryId)
+    !categories.some((category) => category.id === workingValues.categoryId) &&
+    (!published || workingValues.categoryId !== detail?.categoryId)
   )
     errors.categoryId = 'Choose an active catalog category.';
 
   const articleConflict = Boolean(
-    values.article && conflictingArticle === values.article
+    workingValues.article && conflictingArticle === workingValues.article
   );
 
   const canSave =
+    !sourceLoading &&
     canEdit &&
     (!detail || changed) &&
     !refreshRequired &&
@@ -736,7 +799,10 @@ export function AdminProductEditor({
     );
 
   const availableCategories = categories ?? [];
-  const savedCategory = detail?.category ?? source?.category;
+
+  const savedCategory = detail?.publishedValues
+    ? detail.publishedValues.category
+    : (detail?.category ?? source?.category);
 
   const displayCategories =
     savedCategory &&
@@ -759,12 +825,14 @@ export function AdminProductEditor({
       ),
     })),
 
-    ...(detail?.categoryId &&
-    !displayCategories.some((category) => category.id === detail.categoryId)
+    ...(originalValues.categoryId &&
+    !displayCategories.some(
+      (category) => category.id === originalValues.categoryId
+    )
       ? [
           {
-            value: detail.categoryId,
-            label: `Unavailable category (${detail.categoryId})`,
+            value: originalValues.categoryId,
+            label: `Unavailable category (${originalValues.categoryId})`,
           },
         ]
       : []),
@@ -864,10 +932,7 @@ export function AdminProductEditor({
     )
       return;
 
-    const error =
-      published && detail?.additionalFiles.length && !files.length
-        ? 'Keep at least one document.'
-        : validateProductRequestAdditionalFiles(files);
+    const error = validateProductRequestAdditionalFiles(files);
 
     if (error) {
       setDocumentError(error);
@@ -1035,6 +1100,65 @@ export function AdminProductEditor({
     }
   }
 
+  async function discardPublicationChange(field: ProductPublicationField) {
+    if (
+      !detail ||
+      !onReload ||
+      !canEdit ||
+      dirty ||
+      refreshRequired ||
+      unknownOutcome ||
+      saved ||
+      saveOperation.current ||
+      fileOperation.current
+    )
+      return;
+
+    const controller = new AbortController();
+
+    saveOperation.current = controller;
+    setStatusBusy(true);
+    setSaveError('');
+
+    try {
+      await updateAdminProduct(
+        detail.id,
+        {
+          form: productUpdateForm(productEditorValues(detail), detail, {}),
+          expectedRevision: detail.updatedAt,
+          discardPublicationField: field,
+        },
+        { signal: controller.signal }
+      );
+
+      if (controller.signal.aborted) return;
+
+      setSaved(true);
+      setPendingPath(null);
+      allowNavigationRef.current = true;
+      toast.success('Saved changes removed successfully.');
+      onReload();
+    } catch (error) {
+      if (controller.signal.aborted) return;
+
+      setRefreshRequired(true);
+
+      setSaveError(
+        isApiError(error)
+          ? error.message
+          : 'Could not confirm removal. Reload saved data before continuing.'
+      );
+
+      toast.error('Could not confirm removal of saved changes.');
+    } finally {
+      if (saveOperation.current === controller) {
+        saveOperation.current = null;
+
+        if (!controller.signal.aborted) setStatusBusy(false);
+      }
+    }
+  }
+
   async function saveDraft() {
     if (!canSave || saveOperation.current || fileOperation.current) return;
 
@@ -1059,7 +1183,7 @@ export function AdminProductEditor({
       };
 
       const form = detail
-        ? productUpdateForm(values, detail, files)
+        ? productUpdateForm(workingValues, detail, files)
         : normalizeAdminProductDraft(values, files);
 
       const result = detail
@@ -1105,7 +1229,7 @@ export function AdminProductEditor({
         isApiError(error) &&
         error.backendCode === PRODUCT_REQUEST_ERROR_CODES.ARTICLE_CONFLICT
       ) {
-        setConflictingArticle(values.article);
+        setConflictingArticle(workingValues.article);
 
         if (!detail) setCreateTab('product-data');
 
@@ -1175,7 +1299,7 @@ export function AdminProductEditor({
           titleId="create-product-title"
           icon={<PackageSearch size={23} aria-hidden="true" />}
           className={
-            detail
+            productId
               ? productEditorLayout.detailHeader
               : productEditorLayout.centeredHeader
           }
@@ -1188,13 +1312,22 @@ export function AdminProductEditor({
                 rating={detail.rating}
                 reviewsCount={detail.reviewsCount}
               />
+            ) : resourceProductId && !resourceError ? (
+              <RatingSummary
+                className={css.titleRating}
+                isLoading
+                rating={null}
+                reviewsCount={0}
+              />
             ) : undefined
           }
           title={
             detail ? (
               <span className={productEditorLayout.titleWithTooltip}>
-                {detail.name}
+                {detail.publishedValues?.name ?? detail.name}
               </span>
+            ) : resourceProductId ? (
+              'Product'
             ) : (
               <span className={productEditorLayout.titleWithTooltip}>
                 Create product{' '}
@@ -1226,7 +1359,7 @@ export function AdminProductEditor({
           actions={
             canEdit || (detail && canDelete) ? (
               <div className={productEditorLayout.headerActions}>
-                {canEdit && !detail ? (
+                {canEdit && !productId ? (
                   <Button
                     iconLeft={<Save size={17} aria-hidden="true" />}
                     isLoading={saving}
@@ -1252,39 +1385,6 @@ export function AdminProductEditor({
             ) : undefined
           }
         />
-
-        {detail?.hasUnpublishedChanges ? (
-          <p className={css.publicationNotice} role="status">
-            <Info size={17} aria-hidden="true" /> Saved changes have not been
-            published on the website.{' '}
-            {detail.status === 'active'
-              ? 'Use Publish changes on website in Manage product status.'
-              : 'Saved changes will be published on reactivation.'}
-          </p>
-        ) : null}
-
-        {source ? (
-          <div>
-            {source.values.customCategory ? (
-              <p>
-                Requested category: {source.values.customCategory}. Create it in
-                Product categories if needed, then select an existing category.
-              </p>
-            ) : null}
-            <p>
-              Based on product request {source.name}. Saving creates a New
-              product; the request stays On moderation until activation. Changes
-              to files do not modify the original request.
-            </p>
-
-            <LinkButton
-              variant="secondary"
-              href={requestTabPath(source.id, 'details')}
-            >
-              Open source request
-            </LinkButton>
-          </div>
-        ) : null}
 
         {saveError ? (
           <p role="alert" className={css.saveError}>
@@ -1339,7 +1439,7 @@ export function AdminProductEditor({
       >
         <Tabs<ProductDetailTab>
           idBase="admin-product-editor"
-          items={productEditorTabs(Boolean(detail), mayViewActivity)}
+          items={productEditorTabs(Boolean(productId), mayViewActivity)}
           activeValue={tab}
           ariaLabel="Product editor sections"
           mobileVisibleCount={1}
@@ -1347,13 +1447,27 @@ export function AdminProductEditor({
           onChange={setTab}
         />
 
-        {reloadState === 'loading' ? (
+        {productId && tab === 'comments' && reloadState !== 'error' ? (
+          <TabPanel idBase="admin-product-editor" value={tab} activeValue={tab}>
+            <PharmacyCommentsTab
+              pharmacyId={productId}
+              resource="product"
+              api={productCommentsApi}
+              canManage={detail ? canEdit : resourceCanManage}
+            />
+          </TabPanel>
+        ) : productId &&
+          tab === 'activity' &&
+          mayViewActivity &&
+          reloadState !== 'error' ? (
+          <ProductActivityPanel productId={productId} pathname={pathname} />
+        ) : sourceLoading || reloadState === 'loading' ? (
           <ProductSectionState tab={tab} />
         ) : reloadState === 'error' ? (
           <ProductSectionState
             tab={tab}
             error={{
-              title: 'Could not refresh product',
+              title: resourceError ?? 'Could not refresh product',
               description: 'Reload saved data before continuing.',
             }}
             onRetry={onReload}
@@ -1362,33 +1476,12 @@ export function AdminProductEditor({
           <TabPanel idBase="admin-product-editor" value={tab} activeValue={tab}>
             <AdminProductOverview detail={detail} />
           </TabPanel>
-        ) : detail && tab === 'comments' ? (
-          <TabPanel idBase="admin-product-editor" value={tab} activeValue={tab}>
-            <PharmacyCommentsTab
-              pharmacyId={detail.id}
-              resource="product"
-              api={productCommentsApi}
-              canManage={canEdit}
-            />
-          </TabPanel>
         ) : detail && tab === 'activity' ? (
-          <TabPanel idBase="admin-product-editor" value={tab} activeValue={tab}>
-            {mayViewActivity ? (
-              <ActivityHistory
-                scopeProductId={detail.id}
-                initialState={parseActivityUrl(pathname.split('/').slice(5), {
-                  cabinet: 'Admin',
-                  productScoped: true,
-                })}
-              />
-            ) : (
-              <ProfileResourceState
-                variant="error"
-                title="Permission required"
-                description="You do not have permission to view Activity history."
-              />
-            )}
-          </TabPanel>
+          <ProfileResourceState
+            variant="error"
+            title="Permission required"
+            description="You do not have permission to view Activity history."
+          />
         ) : canEdit && categoriesLoading ? (
           <ProductSectionState tab={tab} />
         ) : canEdit && !categories ? (
@@ -1407,8 +1500,29 @@ export function AdminProductEditor({
               noValidate
               onSubmit={(event) => event.preventDefault()}
             >
+              {source?.values.customCategory &&
+              tab === 'product-data' &&
+              !values.categoryId ? (
+                <p className={css.sourceCategoryHint}>
+                  Requested category: {source.values.customCategory}. Create it
+                  in Product categories if needed, then select an existing
+                  category.
+                </p>
+              ) : null}
+
               <ProductEditorPanels
                 variant="product"
+                publicationReview={
+                  detail?.publishedValues ? (
+                    <AdminProductPublicationReview
+                      detail={detail}
+                      tab={tab}
+                      canRemove={canEdit}
+                      busy={dirty || refreshRequired || unknownOutcome || saved}
+                      onRemove={discardPublicationChange}
+                    />
+                  ) : undefined
+                }
                 saveAction={
                   detail && canEdit ? (
                     <Button
@@ -1464,13 +1578,7 @@ export function AdminProductEditor({
                 categoryOptions={categoryOptions}
                 selectedCategoryValue={values.categoryId}
                 additionalFiles={documents}
-                allowDocumentRemoval={
-                  !(
-                    published &&
-                    detail?.additionalFiles.length &&
-                    documents.length <= 1
-                  )
-                }
+                allowDocumentRemoval
                 additionalFilesError={documentError}
                 onDownloadFile={
                   detail
@@ -1577,7 +1685,9 @@ export function AdminProductEditor({
           title="Remove photo?"
           text={
             detail
-              ? 'This photo will be removed after you save changes. Are you sure?'
+              ? published
+                ? 'Remove this photo from the editor? A replacement is required before saving a published product.'
+                : 'This photo will be removed after you save changes. Are you sure?'
               : 'This photo will be removed. Are you sure?'
           }
           destructive
@@ -1588,7 +1698,11 @@ export function AdminProductEditor({
           onCancel={() => setRemovePhoto(false)}
           onConfirm={() => {
             setImage([]);
-            setPhotoRemoved(Boolean(existingPhoto || source?.image));
+
+            setPhotoRemoved(
+              Boolean(existingPhoto || editorPhoto || source?.image)
+            );
+
             setImageError('');
             setRemovePhoto(false);
           }}

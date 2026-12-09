@@ -88,11 +88,35 @@ export const adminProductUpdateSchema = z
     form: updateForm,
     expectedRevision: sharedExpectedRevisionSchema,
     removePhoto: z.boolean().default(false),
+
+    discardPublicationField: z
+      .enum([
+        'name',
+        'article',
+        'categoryId',
+        'brand',
+        'series',
+        'manufacturer',
+        'releaseForm',
+        'activeIngredients',
+        'activeIngredientCount',
+        'description',
+        'productImage',
+      ])
+      .optional(),
   })
 
   .refine(
     (input) => !input.removePhoto || !input.form.productImage,
     'Choose either remove or replace photo.'
+  )
+  .refine(
+    (input) =>
+      !input.discardPublicationField ||
+      (!input.removePhoto &&
+        !input.form.productImage &&
+        input.form.additionalFiles === undefined),
+    'Discard a saved change separately from file mutations.'
   );
 
 //===============================================================

@@ -114,7 +114,7 @@ test('audit modal separates section and page and has accessible change values', 
 
   assert.match(value, /<AuditLongText key=\{value\} value=\{value\} \/>/);
   assert.match(modal, /<AuditLongText value=\{reason\} \/>/);
-  assert.match(longText, /<MarkdownContent value=\{value\} \/>/);
+  assert.match(longText, /<MarkdownContent value=\{content\} \/>/);
   assert.match(longText, /className=\{css\.auditExpandButton\}/);
   assert.match(longText, /iconLeft=\{\s*expanded \? <ChevronUp/);
   assert.match(longText, /fullWidth/);
@@ -281,7 +281,7 @@ test('product activity uses the section-first filter and protected product page 
   );
 
   assert.doesNotMatch(activity, /section:\s*'products' as const/);
-  assert.match(activity, /getAdminProductDetailImage\(product\)/);
+  assert.match(activity, /getAdminProductDisplayImage\(product\)/);
 
   assert.match(
     pageLink,

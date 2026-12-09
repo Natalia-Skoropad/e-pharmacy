@@ -305,6 +305,46 @@ export function parseAdminProductDetail(value: unknown): AdminProductDetail {
             })
           : invalid(),
 
+    publishedValues: nullable(row.publishedValues ?? null, (value) => {
+      const published = record(value);
+      const categoryId = id(published.categoryId);
+
+      const category = nullable(published.category, (raw) => {
+        const c = parseProductCategoryReference(raw);
+
+        return {
+          id: c.id,
+          name: c.name,
+          slug: c.slug,
+          color: c.color,
+          icon: c.icon,
+        };
+      });
+
+      if (category && category.id !== categoryId) return invalid();
+
+      return {
+        name: nonempty(published.name),
+        article: nonempty(published.article),
+        categoryId,
+        category,
+        brand: nullable(published.brand, text),
+        series: nullable(published.series, text),
+        manufacturer: nullable(published.manufacturer, text),
+        releaseForm: nullable(published.releaseForm, text),
+        activeIngredients: nullable(published.activeIngredients, text),
+        activeIngredientCount: nullable(published.activeIngredientCount, text),
+        description: nullable(published.description, text),
+
+        productImage: nullable(published.productImage, (v) => ({
+          ...file(v),
+          mediaId: id(record(v).mediaId),
+        })),
+
+        imageUrl: nullable(published.imageUrl, text),
+      };
+    }),
+
     canDelete: bool(row.canDelete),
     hasDeleteDependencies: bool(row.hasDeleteDependencies),
 

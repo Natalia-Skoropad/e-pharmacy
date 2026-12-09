@@ -3,6 +3,8 @@ import mongoose from 'mongoose';
 import sharp from 'sharp';
 
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
+import { MANAGED_PHOTO_MASTER_MAX_BYTES } from '../../constants/shared/validation';
+
 import { httpError } from '../../utils/http/httpError';
 
 import {
@@ -27,7 +29,7 @@ const DIMENSIONS: Readonly<Record<ManagedPhotoSize, number>> = {
 
 //===================================================================
 
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = MANAGED_PHOTO_MASTER_MAX_BYTES;
 const MEDIA_ID = /^[a-f0-9]{24}$/;
 
 //===================================================================
@@ -299,17 +301,18 @@ export async function copyPrivateProductPhoto(
   mimeType: string,
   expectedSize: number
 ): Promise<string> {
-  return copyProductPhotoMaster(id, mimeType, expectedSize, true);
+  return (await copyProductPhotoMaster(id, mimeType, expectedSize, true))
+    .mediaId;
 }
 
 //===================================================================
 
-/** A trusted saved request can reference a migrated public master. Copy it into a new private ID. */
+/** Copy a trusted public request photo into a new private ID, returning master metadata. */
 export async function copyPublicRequestPhoto(
   id: string,
   mimeType: string,
   expectedSize: number
-): Promise<string> {
+): Promise<{ mediaId: string; type: string; size: number }> {
   return copyProductPhotoMaster(id, mimeType, expectedSize, false);
 }
 
@@ -320,10 +323,13 @@ async function copyProductPhotoMaster(
   mimeType: string,
   expectedSize: number,
   privateSource: boolean
-): Promise<string> {
+): Promise<{ mediaId: string; type: string; size: number }> {
   if (
     !MEDIA_ID.test(id) ||
-    !['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)
+    !['image/jpeg', 'image/png', 'image/webp'].includes(mimeType) ||
+    !Number.isSafeInteger(expectedSize) ||
+    expectedSize < 1 ||
+    expectedSize > MAX_UPLOAD_BYTES
   )
     throw httpError(HTTP_STATUS.BAD_REQUEST, 'Invalid saved product photo.');
 
@@ -334,18 +340,50 @@ async function copyProductPhotoMaster(
       filename: mediaName(id, 'master'),
       'metadata.photoId': id,
       'metadata.privateProductPhoto': privateSource ? true : { $ne: true },
-      'metadata.contentType': mimeType,
+      ...(privateSource ? { 'metadata.contentType': mimeType } : {}),
     })
     .limit(1)
     .toArray();
+
+  const masterType: unknown = master?.metadata?.contentType;
 
   if (
     !master ||
     master.length < 1 ||
     master.length > MAX_UPLOAD_BYTES ||
-    master.length !== expectedSize
+    (masterType !== 'image/jpeg' &&
+      masterType !== 'image/png' &&
+      masterType !== 'image/webp')
   )
     throw httpError(HTTP_STATUS.BAD_REQUEST, 'Saved product photo is missing.');
+
+  // Legacy request records describe the original; managed uploads from the
+  // Pharmacy editor describe the large WebP derivative instead. Verify either
+  // representation against the same public photo ID, never an unrelated file.
+  const matchesMaster =
+    masterType === mimeType && master.length === expectedSize;
+
+  if (!matchesMaster) {
+    const [large] =
+      !privateSource && mimeType === 'image/webp'
+        ? await mediaBucket
+            .find({
+              filename: mediaName(id, 'large'),
+              'metadata.photoId': id,
+              'metadata.privateProductPhoto': { $ne: true },
+              'metadata.contentType': 'image/webp',
+              length: expectedSize,
+            })
+            .limit(1)
+            .toArray()
+        : [];
+
+    if (!large)
+      throw httpError(
+        HTTP_STATUS.BAD_REQUEST,
+        'Saved product photo is missing.'
+      );
+  }
 
   const pieces: Buffer[] = [];
 
@@ -361,9 +399,13 @@ async function copyProductPhotoMaster(
     );
 
   const copy = await storeManagedPhoto(
-    `data:${mimeType};base64,${bytes.toString('base64')}`,
+    `data:${masterType};base64,${bytes.toString('base64')}`,
     true
   );
 
-  return copy.url.split('/')[3];
+  return {
+    mediaId: copy.url.split('/')[3],
+    type: masterType,
+    size: bytes.length,
+  };
 }

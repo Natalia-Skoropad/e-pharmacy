@@ -10,6 +10,9 @@ import { parseAdminProductDetail } from '@e-pharmacy/api-client/response';
 
 import {
   productEditorValues,
+  publishedEditorValues,
+  mergeProductEditorChanges,
+  productPublicationChanges,
   productSourceValues,
   productSourceCreatePayload,
   sourceDocumentIndex,
@@ -23,7 +26,10 @@ import {
   productDeactivationProblems,
 } from './admin-product-status';
 
-import { getAdminProductThumbnail } from './admin-product-image';
+import {
+  getAdminProductThumbnail,
+  getAdminProductDisplayImage,
+} from './admin-product-image';
 
 import {
   adminProductQuery,
@@ -577,6 +583,30 @@ test('Create Product page uses the protected shared draft editor and a real post
   assert.match(editor, /<ProductEditorPanels\s+variant="product"/);
   assert.match(editor, /productEditorLayout\.editorCard/);
 
+  // Request loading uses the same full create editor shell, never an isolated
+  // heading or a temporary empty editor that can create an unrelated draft.
+  assert.match(
+    editor,
+    /if \(!current\)\s*return <AdminProductEditor[^>]*sourceLoading/
+  );
+
+  assert.match(editor, /const canSave =\s*!sourceLoading &&/);
+
+  assert.match(
+    editor,
+    /sourceLoading \|\| reloadState === 'loading'[\s\S]*?<ProductSectionState/
+  );
+
+  assert.doesNotMatch(
+    editor,
+    /Loading source request|Based on product request|Open source request/
+  );
+
+  assert.match(
+    editor,
+    /source\?\.values\.customCategory[\s\S]*?!values\.categoryId/
+  );
+
   for (const tab of [
     'product-data',
     'characteristics',
@@ -807,6 +837,63 @@ test('Saved product edits preserve untouched legacy strings and explicit file de
     missingActivationFields: [],
   });
 
+  const withPending = parseAdminProductDetail({
+    ...saved,
+    name: 'Working name',
+    brand: 'Working brand',
+    hasUnpublishedChanges: true,
+
+    publishedValues: {
+      name: saved.name,
+      article: saved.article,
+      categoryId,
+      category: null,
+      brand: saved.brand,
+      series: null,
+      manufacturer: null,
+      releaseForm: null,
+      activeIngredients: null,
+      activeIngredientCount: null,
+      description: saved.description,
+      productImage: null,
+      imageUrl: null,
+    },
+  });
+
+  assert.equal(
+    getAdminProductDisplayImage({
+      ...withPending,
+      imageUrl: null,
+
+      publishedValues: {
+        ...withPending.publishedValues!,
+        imageUrl: '/api/media/507f1f77bcf86cd799439014/large',
+      },
+    }),
+    '/api/media/507f1f77bcf86cd799439014/large'
+  );
+
+  const baseline = publishedEditorValues(withPending);
+
+  assert.equal(baseline.name, saved.name);
+
+  const merged = mergeProductEditorChanges(
+    { ...baseline, releaseForm: 'Tablets' },
+    baseline,
+    withPending
+  );
+
+  assert.equal(merged.name, 'Working name');
+  assert.equal(merged.brand, 'Working brand');
+  assert.equal(merged.releaseForm, 'Tablets');
+
+  assert.deepEqual(
+    productPublicationChanges(withPending).map((change) => change.field),
+    ['name', 'brand']
+  );
+
+  assert.deepEqual(productPublicationChanges(saved), []);
+
   const values = { ...productEditorValues(saved), releaseForm: 'Tablets' };
 
   const errors = validateProductEdit(values, saved, {
@@ -933,6 +1020,34 @@ test('Product status actions use persisted eligibility, independent delete right
   });
 
   assert.deepEqual(productActivationProblems(draft), []);
+
+  const largeMaster = { ...draft.productImage!, size: 3 * 1024 * 1024 };
+
+  assert.deepEqual(
+    productActivationProblems({ ...draft, productImage: largeMaster }),
+    []
+  );
+
+  assert.ok(
+    productActivationProblems({
+      ...draft,
+      productImage: { ...largeMaster, size: 10 * 1024 * 1024 + 1 },
+    }).includes('Product photo')
+  );
+
+  assert.equal(
+    validateProductEdit(productEditorValues(draft), draft, {
+      productImage: largeMaster,
+      storedProductImage: true,
+    }).productImage,
+    undefined
+  );
+
+  assert.ok(
+    validateProductEdit(productEditorValues(draft), draft, {
+      productImage: largeMaster,
+    }).productImage
+  );
 
   assert.deepEqual(
     getProductStatusActions(draft, true, true, '').map((v) => [
@@ -1293,11 +1408,19 @@ test('saved product loading keeps the canonical tabs and header visible and uses
   );
 
   assert.match(shell, /items=\{productEditorTabs\(true, mayViewActivity\)\}/);
+  assert.match(resource, /resourceProductId=\{productId\}/);
+  assert.match(resource, /key=\{`\$\{productId\}:\$\{attempt\}:\$\{tab\}`\}/);
+
+  assert.doesNotMatch(
+    editor,
+    /if \(!error && \(tab === 'comments' \|\| tab === 'activity'\)\) return null/
+  );
+
   assert.match(shell, /buildAdminProductDetailPath\(productId, value\)/);
 
   assert.match(
     editor,
-    /items=\{productEditorTabs\(Boolean\(detail\), mayViewActivity\)\}/
+    /items=\{productEditorTabs\(Boolean\(productId\), mayViewActivity\)\}/
   );
 
   for (const label of [
@@ -1316,7 +1439,7 @@ test('saved product loading keeps the canonical tabs and header visible and uses
 
   assert.match(
     editor,
-    /if \(!error && \(tab === 'comments' \|\| tab === 'activity'\)\) return null/
+    /<PharmacyCommentsTab pharmacyId=\{productId\}[\s\S]*?<ProductActivityPanel productId=\{productId\}/
   );
 
   assert.match(
@@ -1422,4 +1545,85 @@ test('saved product tab navigation guards changes across every tab, but not with
     ),
     false
   );
+});
+
+//===================================================================
+
+test('published product headers and review controls match their intended read models and pharmacy reference styles', async () => {
+  const [editor, overview, review, styles, reference] = await Promise.all([
+    readFile(
+      new URL(
+        '../../components/products/AdminCreateProduct.tsx',
+        import.meta.url
+      ),
+      'utf8'
+    ),
+
+    readFile(
+      new URL(
+        '../../components/products/AdminProductOverview.tsx',
+        import.meta.url
+      ),
+      'utf8'
+    ),
+
+    readFile(
+      new URL(
+        '../../components/products/AdminProductPublicationReview.tsx',
+        import.meta.url
+      ),
+      'utf8'
+    ),
+
+    readFile(
+      new URL(
+        '../../components/products/AdminCreateProduct.module.css',
+        import.meta.url
+      ),
+      'utf8'
+    ),
+
+    readFile(
+      new URL(
+        '../../../../pharmacy/src/components/pharmacies/OwnedPharmacyDetailPageContent/OwnedPharmacyDetailPageContent.module.css',
+        import.meta.url
+      ),
+      'utf8'
+    ),
+  ]);
+
+  assert.match(
+    editor,
+    /dispatchAdminBreadcrumbLabel\(detail\.publishedValues\?\.name \?\? detail\.name\)/
+  );
+
+  assert.match(overview, /const display = detail\.publishedValues \?\? detail/);
+  assert.match(overview, /getAdminProductDisplayImage\(detail\)/);
+
+  assert.match(
+    review,
+    /<ProductRequestCategoryLabel[\s\S]*?icon=\{version\.category\?\.icon\}/
+  );
+
+  for (const selector of [
+    '.reviewGrid',
+    '.reviewItem',
+    '.reviewValues',
+    '.reviewItemHeading',
+    '.reviewRemoveButton',
+    '.reviewItemHeading > button',
+  ]) {
+    const block = (css: string) =>
+      css.split(`${selector} {`)[1]?.split('}')[0]?.trim();
+
+    assert.ok(block(reference), selector);
+    assert.equal(block(styles), block(reference), selector);
+  }
+
+  assert.match(
+    styles,
+    /\.reviewItemHeading \.reviewRemoveButton:hover:not\(:disabled\)/
+  );
+
+  assert.doesNotMatch(styles, /\.reviewItem \+ \.reviewItem/);
 });

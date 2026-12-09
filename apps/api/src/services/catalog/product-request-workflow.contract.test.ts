@@ -520,6 +520,26 @@ test('standalone Product mutations preserve transactions, private media and arti
   assert.match(mutation, /lockProductSource[\s\S]*?await assertNoSourceDraft/);
   assert.match(mutation, /await copySourceDocuments/);
   assert.match(mutation, /copyPublicRequestPhoto/);
+
+  // The saved request can describe the large WebP derivative, not its original.
+  // A copied Product must retain actual master metadata for strict activation.
+  assert.match(
+    media,
+    /const matchesMaster =\s*masterType === mimeType && master\.length === expectedSize/
+  );
+
+  assert.match(
+    media,
+    /!privateSource && mimeType === 'image\/webp'[\s\S]*?filename: mediaName\(id, 'large'\)[\s\S]*?'metadata\.photoId': id[\s\S]*?'metadata\.privateProductPhoto': \{ \$ne: true \}[\s\S]*?length: expectedSize/
+  );
+
+  assert.match(media, /data:\$\{masterType\};base64/);
+  assert.match(media, /type: masterType,\s*size: bytes\.length/);
+
+  assert.match(
+    mutation,
+    /const copied = await copyPublicRequestPhoto[\s\S]*?photo = \{[\s\S]*?\.\.\.copied/
+  );
 });
 
 //===================================================================
@@ -655,4 +675,52 @@ test('working publication snapshots preserve public data and exclude private doc
       })
     )
   );
+});
+
+//===================================================================
+
+// The editor may overlay the working snapshot; the catalogs must not.
+test('ordinary Admin and Pharmacy catalog reads never overlay unpublished fields or serve pending photos', async () => {
+  const [adminRead, managementRead, catalogRead] = await Promise.all([
+    readFile(
+      resolve(
+        process.cwd(),
+        'src/services/admin/catalog/admin-product-read.service.ts'
+      ),
+      'utf8'
+    ),
+
+    readFile(
+      resolve(
+        process.cwd(),
+        'src/services/catalog/product-management.service.ts'
+      ),
+      'utf8'
+    ),
+
+    readFile(
+      resolve(process.cwd(), 'src/services/catalog/product-shared.ts'),
+      'utf8'
+    ),
+  ]);
+
+  assert.equal(adminRead.match(/\.\.\.workingProductStages\(\)/g)?.length, 1);
+
+  assert.match(
+    adminRead,
+    /export async function getAdminProductDetailService[\s\S]*?publishedValues:[\s\S]*?\.\.\.workingProductStages\(\)/
+  );
+
+  assert.doesNotMatch(
+    managementRead,
+    /workingProductStages|pendingPublication\.productImage/
+  );
+
+  assert.doesNotMatch(
+    catalogRead,
+    /workingProductStages|workingPhotoPrivate|\$pendingPublication\./
+  );
+
+  assert.match(managementRead, /'productImage\.mediaId': mediaId/);
+  assert.match(managementRead, /readManagedPhoto\(mediaId, size\)/);
 });

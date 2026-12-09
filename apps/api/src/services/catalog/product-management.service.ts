@@ -26,6 +26,7 @@ import type {
 } from '../../schemas/catalog/product.schema';
 
 import { httpError } from '../../utils/http/httpError';
+import { initialDemoOfferPrice } from '../../utils/catalog/demo-offer-price';
 import { isDuplicateProductOfferError } from '../../utils/database/mongoError';
 
 import { recordInitialStockArrival } from '../inventory/stock-movement-write.service';
@@ -44,7 +45,6 @@ import {
 
 import type { ProductManagementActor } from './product-management-access';
 import { serializeProductCategoryReference } from './product-category.service';
-import { workingProductStages } from './product-publication';
 import { getProductsByScope, getProductDetailsByScope } from './product-shared';
 
 import {
@@ -329,7 +329,6 @@ export async function getManagedProductFiltersService(
 
   const rows = await Product.aggregate<{ _id: Types.ObjectId }>([
     { $match: filter },
-    ...workingProductStages(),
     { $group: { _id: '$categoryId' } },
   ]);
 
@@ -393,15 +392,10 @@ export async function getManagedProductPhotoService(
     _id: productId,
     status: { $in: ['active', 'blocked'] },
 
-    $or: [
-      { 'pendingPublication.productImage.mediaId': mediaId },
-      { 'productImage.mediaId': mediaId },
-    ],
-  })
-    .select('+pendingPublication')
-    .lean<ProductEntity>();
+    'productImage.mediaId': mediaId,
+  }).lean<ProductEntity>();
 
-  const bytes = product ? await readManagedPhoto(mediaId, size, true) : null;
+  const bytes = product ? await readManagedPhoto(mediaId, size) : null;
 
   if (!bytes)
     throw httpError(HTTP_STATUS.NOT_FOUND, 'Product photo was not found.');
@@ -499,7 +493,13 @@ export async function addProductToMyPharmacyService(
           {
             productId: product._id,
             pharmacyId: pharmacy._id,
-            price: current.price ?? 0,
+
+            price: initialDemoOfferPrice(
+              String(product._id),
+              String(pharmacy._id),
+              current.price
+            ),
+
             totalQuantity: initialQuantity,
             availableQuantity: initialQuantity,
             reservedQuantity: 0,
@@ -552,6 +552,32 @@ export async function addProductToMyPharmacyService(
 
 //===============================================================
 
+function assertOffersHaveNoStock(
+  offers: readonly {
+    totalQuantity: number;
+    reservedQuantity: number;
+    availableQuantity: number;
+  }[]
+): void {
+  if (
+    offers.some(
+      (offer) =>
+        offer.totalQuantity !== 0 ||
+        offer.reservedQuantity !== 0 ||
+        offer.availableQuantity !== 0
+    )
+  ) {
+    throw httpError(
+      HTTP_STATUS.CONFLICT,
+      'Product cannot be removed while stock or reserved units remain.',
+      undefined,
+      PRODUCT_MANAGEMENT_ERROR_CODES.HAS_REMAINING_STOCK
+    );
+  }
+}
+
+//===============================================================
+
 /** Remove the product from the owner's catalog and every owned pharmacy.
  * Never remove a single pharmacy offer; keep historical orders and stock
  * movements intact by rejecting products that have operational history.
@@ -580,9 +606,18 @@ async function removeOwnerProductSelectionService(
         productId: product._id,
         pharmacyId: { $in: pharmacyIds },
       })
-        .select('_id')
+        .select('_id totalQuantity reservedQuantity availableQuantity')
         .session(session)
-        .lean<Array<{ _id: Types.ObjectId }>>();
+        .lean<
+          Array<{
+            _id: Types.ObjectId;
+            totalQuantity: number;
+            reservedQuantity: number;
+            availableQuantity: number;
+          }>
+        >();
+
+      assertOffersHaveNoStock(offers);
 
       const offerIds = offers.map(({ _id }) => _id);
 
@@ -714,6 +749,8 @@ export async function removeProductFromMyPharmacyService(
         );
       }
 
+      assertOffersHaveNoStock([offer]);
+
       const hasRelatedOrders = await Order.exists({
         pharmacyId: pharmacy._id,
         'items.productOfferId': offer._id,
@@ -725,6 +762,19 @@ export async function removeProductFromMyPharmacyService(
           'Product cannot be removed because it already has related orders.',
           undefined,
 
+          PRODUCT_MANAGEMENT_ERROR_CODES.HAS_RELATED_ORDERS
+        );
+      }
+
+      const activity = await StockMovement.exists({
+        productOfferId: offer._id,
+      }).session(session);
+
+      if (activity) {
+        throw httpError(
+          HTTP_STATUS.CONFLICT,
+          'Product cannot be removed because stock movement history exists.',
+          undefined,
           PRODUCT_MANAGEMENT_ERROR_CODES.HAS_RELATED_ORDERS
         );
       }

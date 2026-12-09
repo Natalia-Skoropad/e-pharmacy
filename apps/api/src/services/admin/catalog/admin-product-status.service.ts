@@ -10,9 +10,8 @@ import { ProductOffer } from '../../../models/inventory/productOffer.model';
 import { Order } from '../../../models/orders/order.model';
 import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
 
-import { HTTP_STATUS } from '../../../constants/http/httpStatus';
 import { httpError } from '../../../utils/http/httpError';
-import type { ProductEntity } from '../../../types/catalog/product';
+import { initialDemoOfferPrice } from '../../../utils/catalog/demo-offer-price';
 
 import { adminProductActivationSchema } from '../../../schemas/catalog/admin-product.schema';
 import type { AdminProductStatusInput } from '../../../schemas/catalog/admin-product-mutation.schema';
@@ -32,6 +31,9 @@ import {
 } from '../../media/managed-photo.service';
 
 import { publishProductPhoto } from '../../media/product-photo-lifecycle';
+
+import { HTTP_STATUS } from '../../../constants/http/httpStatus';
+import type { ProductEntity } from '../../../types/catalog/product';
 
 import {
   lockProductSource,
@@ -311,7 +313,7 @@ async function restoreMissingOffers(
       { productId: id, pharmacyId: pharmacy._id },
       {
         $setOnInsert: {
-          price,
+          price: initialDemoOfferPrice(id, String(pharmacy._id), price),
           totalQuantity: 0,
           availableQuantity: 0,
           reservedQuantity: 0,

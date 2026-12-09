@@ -135,7 +135,8 @@ function validateDataUrl(
 //===================================================================
 
 export function validateProductRequestImageFile(
-  file: ProductRequestFileLike
+  file: ProductRequestFileLike,
+  options: Readonly<{ storedProductMaster?: boolean }> = {}
 ): string {
   const metadataError = validateFileMetadata(file);
 
@@ -151,8 +152,18 @@ export function validateProductRequestImageFile(
     return PRODUCT_REQUEST_VALIDATION_MESSAGES.format.productImage;
   }
 
-  if (file.size > PRODUCT_REQUEST_IMAGE_RULES.maxSizeBytes) {
-    return PRODUCT_REQUEST_VALIDATION_MESSAGES.limits.productImageSize;
+  // Only an already saved Product master may exceed the form upload limit.
+  // New uploads and request WebP metadata keep the existing 2 MB limit.
+  const storedMaster = options.storedProductMaster && !file.dataUrl;
+
+  const maxSize = storedMaster
+    ? 10 * 1024 * 1024
+    : PRODUCT_REQUEST_IMAGE_RULES.maxSizeBytes;
+
+  if (file.size > maxSize) {
+    return storedMaster
+      ? 'The saved product photo must be no larger than 10 MB.'
+      : PRODUCT_REQUEST_VALIDATION_MESSAGES.limits.productImageSize;
   }
 
   if (file.dataUrl && /^\/api\/media\/[a-f0-9]{24}\/large$/.test(file.dataUrl))

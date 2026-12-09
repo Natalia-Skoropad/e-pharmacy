@@ -42,6 +42,19 @@ test('product offer add/remove mutations keep relation checks and writes in tran
 
   assert.match(removeSource, /mongoose\.startSession\(\)/);
   assert.match(removeSource, /session\.withTransaction/);
+  assert.match(removeSource, /assertOffersHaveNoStock\(\[offer\]\)/);
+  assert.match(addSource, /assertOffersHaveNoStock\(offers\)/);
+
+  assert.match(
+    addSource,
+    /offer\.totalQuantity !== 0[\s\S]*?offer\.reservedQuantity !== 0[\s\S]*?offer\.availableQuantity !== 0/
+  );
+
+  assert.match(
+    addSource,
+    /PRODUCT_MANAGEMENT_ERROR_CODES\.HAS_REMAINING_STOCK/
+  );
+
   assert.match(removeSource, /Order\.exists\([\s\S]*?\.session\(session\)/);
 
   assert.match(

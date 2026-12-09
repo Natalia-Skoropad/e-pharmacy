@@ -20,7 +20,7 @@ import type { AdminProductDetail } from '@e-pharmacy/types/products';
 import { formatShortDate } from '@e-pharmacy/utils/date';
 
 import { getAdminPublicProductUrl } from '@/lib/products/public-product-link';
-import { getAdminProductDetailImage } from '@/lib/products/admin-product-image';
+import { getAdminProductDisplayImage } from '@/lib/products/admin-product-image';
 import { ADMIN_ROUTES } from '@/lib/routes';
 
 import css from '../product-requests/AdminProductRequestOverview.module.css';
@@ -30,7 +30,8 @@ import css from '../product-requests/AdminProductRequestOverview.module.css';
 export function AdminProductOverview({
   detail,
 }: Readonly<{ detail: AdminProductDetail }>) {
-  const photo = getAdminProductDetailImage(detail);
+  const display = detail.publishedValues ?? detail;
+  const photo = getAdminProductDisplayImage(detail);
   const publicProductHref = getAdminPublicProductUrl(detail);
 
   return (
@@ -41,7 +42,7 @@ export function AdminProductOverview({
       <ProfileSectionHeader
         title="Product details"
         titleId="product-overview-title"
-        description="Review the saved product and its current status."
+        description="Review the product and its current status. Published data is shown for activated products."
         icon={<PackageSearch size={21} aria-hidden="true" />}
         action={
           publicProductHref ? (
@@ -56,7 +57,7 @@ export function AdminProductOverview({
             <div className={css.imageFrame}>
               <ResponsivePhoto
                 src={photo}
-                alt={detail.name}
+                alt={display.name}
                 preset="panel"
                 unoptimized
               />
@@ -94,17 +95,17 @@ export function AdminProductOverview({
               <dd>
                 <ProductRequestCategoryLabel
                   name={
-                    detail.category?.name ?? detail.customCategory ?? undefined
+                    display.category?.name ?? detail.customCategory ?? undefined
                   }
-                  custom={!detail.category && Boolean(detail.customCategory)}
-                  icon={detail.category?.icon}
+                  custom={!display.category && Boolean(detail.customCategory)}
+                  icon={display.category?.icon}
                 />
               </dd>
             </div>
 
             <div className={css.metadataItem}>
               <dt>Article</dt>
-              <dd>{detail.article || '—'}</dd>
+              <dd>{display.article || '—'}</dd>
             </div>
 
             <div className={css.metadataItem}>

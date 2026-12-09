@@ -11,12 +11,12 @@ import {
   normalizeAdminProductDraft,
 } from '@e-pharmacy/validation/products';
 
-import type {
-  ProductRequestFormValidationContext,
-  ProductRequestPayloadFiles,
-} from '@e-pharmacy/validation/product-requests';
+import type { ProductRequestPayloadFiles } from '@e-pharmacy/validation/product-requests';
 
-import type { AdminProductFormValues } from '@e-pharmacy/validation/products';
+import type {
+  AdminProductFormValues,
+  AdminProductFormValidationContext,
+} from '@e-pharmacy/validation/products';
 
 //===================================================================
 
@@ -43,6 +43,96 @@ export function productEditorValues(
 
 //===================================================================
 
+export function publishedEditorValues(
+  detail: AdminProductDetail
+): AdminProductFormValues {
+  return productEditorValues(
+    detail.publishedValues ? { ...detail, ...detail.publishedValues } : detail
+  );
+}
+
+//===================================================================
+
+export function mergeProductEditorChanges(
+  values: AdminProductFormValues,
+  baseline: AdminProductFormValues,
+  detail: AdminProductDetail
+): AdminProductFormValues {
+  const working = productEditorValues(detail);
+
+  for (const key of Object.keys(values) as (keyof AdminProductFormValues)[]) {
+    if (values[key] !== baseline[key])
+      Object.assign(working, { [key]: values[key] });
+  }
+
+  return working;
+}
+
+//===================================================================
+
+export const publicationFieldGroups = [
+  {
+    section: 'Product data',
+    tab: 'product-data',
+
+    fields: [
+      ['name', 'Product name'],
+      ['article', 'Product article'],
+      ['categoryId', 'Category'],
+      ['productImage', 'Product photo'],
+    ],
+  },
+  {
+    section: 'Characteristics',
+    tab: 'characteristics',
+
+    fields: [
+      ['brand', 'Brand'],
+      ['series', 'Series / Line'],
+      ['manufacturer', 'Manufacturer'],
+      ['releaseForm', 'Release form'],
+      ['activeIngredients', 'Active ingredients'],
+      ['activeIngredientCount', 'Active ingredient count'],
+    ],
+  },
+  {
+    section: 'About product',
+    tab: 'full-description',
+    fields: [['description', 'Description']],
+  },
+] as const;
+
+//===================================================================
+
+export function productPublicationChanges(detail: AdminProductDetail) {
+  const published = detail.publishedValues;
+
+  if (!published) return [];
+
+  return publicationFieldGroups.flatMap((group) => {
+    const fields: readonly (readonly [
+      import('@e-pharmacy/types/products').ProductPublicationField,
+      string,
+    ])[] = group.fields;
+
+    return fields
+      .filter(([field]) =>
+        field === 'productImage'
+          ? (published.productImage?.mediaId ?? null) !==
+            (detail.productImage?.mediaId ?? null)
+          : (published[field] ?? null) !== (detail[field] ?? null)
+      )
+      .map(([field, label]) => ({
+        field,
+        label,
+        tab: group.tab,
+        section: group.section,
+      }));
+  });
+}
+
+//===================================================================
+
 const legacyTextFields = [
   'name',
   'brand',
@@ -60,7 +150,7 @@ const legacyTextFields = [
 export function validateProductEdit(
   values: AdminProductFormValues,
   detail: AdminProductDetail,
-  context: ProductRequestFormValidationContext
+  context: AdminProductFormValidationContext
 ) {
   const errors = validateAdminProductForm(values, 'draft', context);
 

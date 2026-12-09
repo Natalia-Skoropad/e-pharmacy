@@ -13,6 +13,20 @@ import css from './ActivityHistory.module.css';
 // Shared by all audit comparison tables.
 export function AuditLongText({ value }: Readonly<{ value: string }>) {
   const [expanded, setExpanded] = useState(false);
+  const truncation = /… \[truncated; SHA-256 ([a-f0-9]{16})\]$/.exec(value);
+
+  const prefix = truncation ? value.slice(0, truncation.index) : value;
+
+  // The last partial Markdown row is not a complete table row. Keep it out
+  // of the rendered table and retain the truncation indicator separately.
+  const lastLineStart = prefix.lastIndexOf('\n') + 1;
+  const lastLine = prefix.slice(lastLineStart).trim();
+
+  const content =
+    truncation && lastLine.startsWith('|') && !lastLine.endsWith('|')
+      ? prefix.slice(0, lastLineStart).trimEnd()
+      : prefix;
+
   const canExpand = value.length > 180 || value.split('\n').length > 5;
 
   return (
@@ -25,8 +39,15 @@ export function AuditLongText({ value }: Readonly<{ value: string }>) {
           .filter(Boolean)
           .join(' ')}
       >
-        <MarkdownContent value={value} />
+        <MarkdownContent value={content} />
       </div>
+
+      {truncation ? (
+        <p className={css.auditTruncation} title={`SHA-256: ${truncation[1]}`}>
+          Preview truncated. The full historical value was not stored.
+        </p>
+      ) : null}
+
       {canExpand ? (
         <Button
           type="button"

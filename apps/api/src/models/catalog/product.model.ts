@@ -1,6 +1,9 @@
 import { Schema, model, models } from 'mongoose';
 
-import { MAX_REVIEW_RATING } from '../../constants/shared/validation';
+import {
+  MANAGED_PHOTO_MASTER_MAX_BYTES,
+  MAX_REVIEW_RATING,
+} from '../../constants/shared/validation';
 
 import {
   PRODUCT_REQUEST_ARTICLE_PATTERN,
@@ -51,7 +54,7 @@ const productImageSchema = new Schema<ProductStoredImage>(
       type: Number,
       required: true,
       min: 1,
-      max: PRODUCT_REQUEST_IMAGE_RULES.maxSizeBytes,
+      max: MANAGED_PHOTO_MASTER_MAX_BYTES,
       validate: Number.isInteger,
     },
 

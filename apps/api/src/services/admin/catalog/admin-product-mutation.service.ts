@@ -443,20 +443,35 @@ export async function createAdminProduct(
 
   const image = parsedSourceImage.data;
 
-  const photo =
-    image?.dataUrl && isManagedPhotoUrl(image.dataUrl)
-      ? {
-          name: image.name,
-          type: image.type,
-          size: image.size,
+  let photo: ProductStoredImage | undefined;
 
-          mediaId: await copyPublicRequestPhoto(
-            image.dataUrl.split('/')[3],
-            image.type,
-            image.size
-          ),
-        }
-      : await preparePhoto(form.productImage ?? image);
+  if (image?.dataUrl && isManagedPhotoUrl(image.dataUrl)) {
+    const copied = await copyPublicRequestPhoto(
+      image.dataUrl.split('/')[3],
+      image.type,
+      image.size
+    );
+
+    // The request can describe an optimized WebP, but Product must describe
+    // its own original master so subsequent activation validates correctly.
+    const extension =
+      copied.type === 'image/jpeg'
+        ? 'jpg'
+        : copied.type === 'image/png'
+          ? 'png'
+          : 'webp';
+
+    photo = {
+      name:
+        copied.type === image.type
+          ? image.name
+          : `${image.name.replace(/\.[^.]+$/, '')}.${extension}`,
+
+      ...copied,
+    };
+  } else {
+    photo = await preparePhoto(form.productImage ?? image);
+  }
 
   try {
     await transaction(async (session) => {
@@ -620,6 +635,66 @@ export async function updateAdminProduct(
       const published = product.status !== 'new';
       const persisted = product.toObject() as ProductEntity;
       const working = workingProduct(persisted);
+
+      if (input.discardPublicationField) {
+        if (!published || !persisted.pendingPublication)
+          conflict('There is no saved unpublished change to remove.');
+
+        const field = input.discardPublicationField;
+        const original = publicationDraft(persisted);
+        const draft = publicationDraft(working);
+        const restored = { ...draft, [field]: original[field] };
+
+        if (samePublication(draft, restored))
+          conflict('This saved change no longer exists.');
+
+        await lockProductArticles(session, [
+          persisted.article,
+          working.article,
+        ]);
+
+        const before = productAuditSnapshot(working);
+
+        oldMediaId =
+          field === 'productImage' ? working.productImage?.mediaId : undefined;
+
+        product.set({
+          pendingPublication: samePublication(restored, original)
+            ? undefined
+            : restored,
+
+          publicUpdatedAt: product.publicUpdatedAt ?? product.updatedAt,
+          updatedBy: new Types.ObjectId(actor),
+
+          updatedAt: new Date(
+            Math.max(Date.now(), product.updatedAt.getTime() + 1)
+          ),
+        });
+
+        await product.save({
+          session,
+          timestamps: false,
+          validateModifiedOnly: true,
+        });
+
+        await auditProductMutation({
+          actorUserId: actor,
+          entityId: id,
+          entityLabel: restored.name,
+          action: ADMIN_AUDIT_ACTIONS.PRODUCT_UPDATED,
+          before,
+
+          after: productAuditSnapshot(
+            workingProduct(product.toObject() as ProductEntity)
+          ),
+
+          session,
+          requestId,
+        });
+
+        return;
+      }
+
       const form = validatedUpdateForm(input.form, working);
       const before = productAuditSnapshot(working);
 

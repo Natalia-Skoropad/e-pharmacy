@@ -87,7 +87,7 @@ export const adminProductListProjection = {
 
   privatePhotoAvailable: {
     $and: [
-      { $or: [{ $eq: ['$status', 'new'] }, '$workingPhotoPrivate'] },
+      { $eq: ['$status', 'new'] },
       { $eq: [{ $type: '$productImage.mediaId' }, 'string'] },
     ],
   },

@@ -283,6 +283,9 @@ test('request characteristics editor matches the six-field shared catalog contra
     /<ProductCharacteristicsList product=\{product\}/
   );
 
+  assert.match(publicPanel, /<MarkdownContent/);
+  assert.match(pharmacyPanel, /<MarkdownContent/);
+  assert.doesNotMatch(pharmacyPanel, /<p>\{product\.description\}<\/p>/);
   assert.doesNotMatch(sharedRows, /label:\s*'Category'/);
 });
 

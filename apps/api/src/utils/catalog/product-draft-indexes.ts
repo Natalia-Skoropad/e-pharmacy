@@ -18,6 +18,8 @@ type ProductIndex = {
   partialFilterExpression?: unknown;
 };
 
+//===================================================================
+
 type IndexSpec = {
   name: string;
   key: Record<string, 1>;

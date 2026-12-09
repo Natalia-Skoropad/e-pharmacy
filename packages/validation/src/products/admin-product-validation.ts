@@ -6,6 +6,7 @@ import {
   PRODUCT_REQUEST_VALIDATION_MESSAGES,
   normalizeProductRequestForm,
   validateProductRequestForm,
+  validateProductRequestImageFile,
   type ProductRequestFormValues,
   type ProductRequestFormErrors,
   type ProductRequestFormValidationContext,
@@ -36,6 +37,12 @@ export type AdminProductValidationMode = 'draft' | 'activation';
 
 //===================================================================
 
+export type AdminProductFormValidationContext =
+  ProductRequestFormValidationContext &
+    Readonly<{ storedProductImage?: boolean }>;
+
+//===================================================================
+
 const { pharmacyComment: initialNote, ...initialValues } =
   PRODUCT_REQUEST_INITIAL_VALUES;
 
@@ -50,15 +57,32 @@ export const ADMIN_PRODUCT_INITIAL_VALUES: AdminProductFormValues = {
 export function validateAdminProductForm(
   values: AdminProductFormValues,
   mode: AdminProductValidationMode,
-  context: ProductRequestFormValidationContext = {}
+  context: AdminProductFormValidationContext = {}
 ): AdminProductFormErrors {
   const { noteForAdmin, ...fields } = values;
+
+  const storedImage = context.storedProductImage ? context.productImage : null;
 
   const { pharmacyComment, ...errors } = validateProductRequestForm(
     { ...fields, pharmacyComment: noteForAdmin },
     mode === 'activation' ? 'moderation' : 'draft',
-    context
+
+    storedImage
+      ? {
+          ...context,
+          productImage: null,
+          hasProductImage: context.hasProductImage ?? true,
+        }
+      : context
   );
+
+  if (storedImage) {
+    const imageError = validateProductRequestImageFile(storedImage, {
+      storedProductMaster: true,
+    });
+
+    if (imageError) errors.productImage = imageError;
+  }
 
   return {
     ...errors,
@@ -93,7 +117,7 @@ export function validateAdminProductForm(
 
 export function isAdminProductDraftValid(
   values: AdminProductFormValues,
-  context: ProductRequestFormValidationContext = {}
+  context: AdminProductFormValidationContext = {}
 ): boolean {
   return isValidationResultValid(
     validateAdminProductForm(values, 'draft', context)
@@ -104,7 +128,7 @@ export function isAdminProductDraftValid(
 
 export function isAdminProductActivationValid(
   values: AdminProductFormValues,
-  context: ProductRequestFormValidationContext = {}
+  context: AdminProductFormValidationContext = {}
 ): boolean {
   return isValidationResultValid(
     validateAdminProductForm(values, 'activation', context)

@@ -97,6 +97,39 @@ export type AdminProductStatistics = Readonly<{
 
 //===================================================================
 
+export type ProductPublicationField =
+  | 'name'
+  | 'article'
+  | 'categoryId'
+  | 'brand'
+  | 'series'
+  | 'manufacturer'
+  | 'releaseForm'
+  | 'activeIngredients'
+  | 'activeIngredientCount'
+  | 'description'
+  | 'productImage';
+
+//===================================================================
+
+export type AdminProductPublishedValues = Readonly<{
+  name: string;
+  article: string;
+  categoryId: EntityId;
+  category: ProductCategoryReference | null;
+  brand: string | null;
+  series: string | null;
+  manufacturer: string | null;
+  releaseForm: string | null;
+  activeIngredients: string | null;
+  activeIngredientCount: string | null;
+  description: string | null;
+  productImage: AdminProductImage | null;
+  imageUrl: string | null;
+}>;
+
+//===================================================================
+
 export type AdminProductDetail = Omit<AdminProductListItem, 'scopeInventory'> &
   Readonly<{
     categoryId: EntityId | null;
@@ -105,6 +138,7 @@ export type AdminProductDetail = Omit<AdminProductListItem, 'scopeInventory'> &
     hasUnpublishedChanges?: boolean;
     publishedName?: string;
     unpublishedSections?: readonly string[];
+    publishedValues?: AdminProductPublishedValues | null;
     canDelete: boolean;
     hasDeleteDependencies: boolean;
 

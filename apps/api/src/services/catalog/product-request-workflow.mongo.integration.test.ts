@@ -1,7 +1,7 @@
 import sharp from 'sharp';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import mongoose, { Types } from 'mongoose';
 
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
@@ -87,6 +87,7 @@ import {
 import {
   readManagedPhoto,
   storeManagedPhoto,
+  copyPublicRequestPhoto,
   removePrivateProductPhoto,
 } from '../media/managed-photo.service';
 
@@ -133,6 +134,8 @@ import {
 
 import {
   getManagedProductDetailsService,
+  getManagedProductsService,
+  getManagedProductFiltersService,
   getManagedProductPhotoService,
 } from './product-management.service';
 
@@ -1554,11 +1557,21 @@ test(
 
         requestIds.push(requestId);
 
-        const png = await sharp({
-          create: { width: 4, height: 4, channels: 3, background: 'white' },
-        })
-          .png()
-          .toBuffer();
+        // A valid managed upload may have a >2 MB original even though its
+        // optimized request metadata satisfies the existing 2 MB form limit.
+        const png = custom
+          ? await sharp(randomBytes(1024 * 1024 * 3), {
+              raw: { width: 1024, height: 1024, channels: 3 },
+            })
+              .png()
+              .toBuffer()
+          : await sharp({
+              create: { width: 4, height: 4, channels: 3, background: 'white' },
+            })
+              .png()
+              .toBuffer();
+
+        if (custom) assert.ok(png.length > 2 * 1024 * 1024);
 
         const dataUrl = `data:image/png;base64,${png.toString('base64')}`;
         const pdf = Buffer.from('%PDF-1.4\nSource document\n%%EOF');
@@ -1590,12 +1603,41 @@ test(
         let originalPublicMediaId: string | undefined;
 
         try {
-          // Exercise both inline and migrated public GridFS request images.
-          const originalImageUrl = custom
-            ? (await storeManagedPhoto(dataUrl)).url
-            : dataUrl;
+          // Exercise inline images and the actual Pharmacy editor contract:
+          // the uploaded original is PNG, but the saved request describes WebP.
+          const managed = custom ? await storeManagedPhoto(dataUrl) : undefined;
+          const originalImageUrl = managed?.url ?? dataUrl;
 
-          if (custom) originalPublicMediaId = originalImageUrl.split('/')[3];
+          if (managed) {
+            assert.ok(managed.size <= 2 * 1024 * 1024);
+            originalPublicMediaId = managed.url.split('/')[3];
+
+            // Preserve support for migrated requests describing the master.
+            const legacy = await copyPublicRequestPhoto(
+              originalPublicMediaId,
+              'image/png',
+              png.length
+            );
+
+            mediaIds.add(legacy.mediaId);
+            assert.equal(legacy.type, 'image/png');
+            assert.equal(legacy.size, png.length);
+
+            await assert.rejects(
+              copyPublicRequestPhoto(
+                originalPublicMediaId,
+                'image/webp',
+                managed.size + 1
+              ),
+
+              (error: unknown) => (error as HttpError).status === 400
+            );
+
+            await assert.rejects(
+              copyPublicRequestPhoto(legacy.mediaId, 'image/png', png.length),
+              (error: unknown) => (error as HttpError).status === 400
+            );
+          }
 
           const description = [
             'Complete source product description for the new catalog activation workflow.',
@@ -1627,9 +1669,9 @@ test(
             activeIngredientCount: 'Ingredient A: 10 mg',
 
             productImage: {
-              name: 'Source.png',
-              type: 'image/png',
-              size: png.length,
+              name: managed ? 'Source.webp' : 'Source.png',
+              type: managed ? 'image/webp' : 'image/png',
+              size: managed?.size ?? png.length,
               dataUrl: originalImageUrl,
             },
 
@@ -1727,6 +1769,9 @@ test(
 
           assert.ok(firstDraft?.productImage?.mediaId);
           mediaIds.add(firstDraft.productImage.mediaId);
+          assert.equal(firstDraft.productImage.name, 'Source.png');
+          assert.equal(firstDraft.productImage.type, 'image/png');
+          assert.equal(firstDraft.productImage.size, png.length);
           assert.equal(firstDraft.status, 'new');
           assert.equal(firstDraft.description, description);
           assert.equal(String(firstDraft.sourceRequestId), sourceId);
@@ -1991,6 +2036,22 @@ test(
           assert.equal(result.request.category?.id, String(medicineCategoryId));
           assert.equal(result.request.productImage?.dataUrl, originalImageUrl);
 
+          assert.equal(
+            result.request.productImage?.type,
+            managed ? 'image/webp' : 'image/png'
+          );
+
+          assert.equal(
+            result.request.productImage?.size,
+            managed?.size ?? png.length
+          );
+
+          assert.equal(product.productImage.type, 'image/png');
+          assert.equal(product.productImage.size, png.length);
+
+          if (originalPublicMediaId)
+            assert.ok(await readManagedPhoto(originalPublicMediaId, 'large'));
+
           assert.ok(
             await ProductRequestDocumentFile.exists({
               _id: originalDocumentId,
@@ -2068,8 +2129,9 @@ test(
         'source draft remains private until atomic approval; delete releases the source',
         () => verifySourceWorkflow(false)
       );
+
       await context.test(
-        'custom category metadata survives activation and migrated photo is copied independently',
+        'custom category metadata survives activation and managed WebP request metadata copies the original independently',
         () => verifySourceWorkflow(true)
       );
 
@@ -2561,13 +2623,40 @@ test(
               assert.equal(await readManagedPhoto(firstId, 'thumb'), null);
               assert.ok(await downloadAdminProductPhoto(id, 'large'));
 
-              assert.ok(
-                await getManagedProductPhotoService(
+              await assert.rejects(
+                getManagedProductPhotoService(
                   id,
                   firstId,
                   'large',
                   String(ownerA)
-                )
+                ),
+
+                (error: unknown) => (error as HttpError).status === 404
+              );
+
+              const catalogBefore = await listAdminProductsService(
+                adminProductListQuerySchema.parse({ productId: id })
+              );
+
+              assert.equal(
+                catalogBefore.items[0]?.imageUrl,
+                '/images/legacy.webp'
+              );
+
+              assert.equal(
+                catalogBefore.items[0]?.privatePhotoAvailable,
+                false
+              );
+
+              assert.equal(
+                (
+                  await getManagedProductDetailsService(
+                    id,
+                    { userId: String(ownerA), role: 'pharmacy' },
+                    true
+                  )
+                ).product.imageUrl,
+                '/images/legacy.webp'
               );
 
               assert.equal(
@@ -2581,9 +2670,19 @@ test(
               );
 
               assert.equal(workingDetail.hasUnpublishedChanges, true);
+
               assert.deepEqual(workingDetail.unpublishedSections, [
                 'Product data',
               ]);
+
+              assert.equal(workingDetail.publishedValues?.name, product.name);
+
+              assert.equal(
+                workingDetail.publishedValues?.imageUrl,
+                '/images/legacy.webp'
+              );
+
+              assert.equal(workingDetail.publishedValues?.productImage, null);
 
               await assert.rejects(
                 updateAdminProduct(
@@ -2612,6 +2711,15 @@ test(
                 publishedIds.push(firstId);
                 nextRevision = publication.updatedAt;
                 assert.ok(await readManagedPhoto(firstId, 'large'));
+
+                assert.ok(
+                  await getManagedProductPhotoService(
+                    id,
+                    firstId,
+                    'large',
+                    String(ownerA)
+                  )
+                );
 
                 assert.equal(
                   (await Product.findById(id))?.imageUrl,
@@ -2642,6 +2750,17 @@ test(
               ids.push(secondId);
               assert.notEqual(firstId, secondId);
               assert.equal(await readManagedPhoto(secondId, 'large'), null);
+
+              await assert.rejects(
+                getManagedProductPhotoService(
+                  id,
+                  secondId,
+                  'large',
+                  String(ownerA)
+                ),
+
+                (error: unknown) => (error as HttpError).status === 404
+              );
 
               assert.equal(
                 await removeUnreferencedProductPhoto(secondId),
@@ -2818,14 +2937,16 @@ test(
               (error: unknown) => (error as HttpError).status === 409
             );
 
+            const changedCategoryId = await getTestProductCategoryId('beauty');
+
             const workingForm = {
               name: 'Updated lifecycle product',
               article: `LIFECYCLE-WORK-${suffix.slice(-8)}`,
-              categoryId: String(medicineCategoryId),
-              brand: 'Test Brand',
+              categoryId: String(changedCategoryId),
+              brand: 'Updated Brand',
               series: 'Test Series',
               manufacturer: 'Test Manufacturer',
-              description: published.description,
+              description: `${published.description}\n\n## Updated description\n\n| Field | Value |\n| --- | --- |\n| Brand | Updated Brand |`,
             };
 
             await updateAdminProduct(
@@ -2868,8 +2989,114 @@ test(
 
             assert.equal(publicDetails.product.name, published.name);
             assert.equal(publicDetails.product.article, published.article);
-            assert.equal(pharmacyDetails.product.name, workingForm.name);
-            assert.equal(pharmacyDetails.product.article, workingForm.article);
+            assert.equal(pharmacyDetails.product.name, published.name);
+            assert.equal(pharmacyDetails.product.article, published.article);
+            assert.equal(pharmacyDetails.product.brand, published.brand);
+
+            assert.equal(
+              pharmacyDetails.product.description,
+              published.description
+            );
+
+            assert.equal(
+              pharmacyDetails.product.category.id,
+              String(medicineCategoryId)
+            );
+
+            assert.equal(
+              pharmacyDetails.product.updatedAt,
+              publicDetails.product.updatedAt
+            );
+
+            const catalogActor = {
+              userId: String(ownerA),
+              role: 'pharmacy' as const,
+            };
+
+            const adminQuery = adminProductListQuerySchema.parse({
+              productId: id,
+            });
+
+            const ownerQuery = {
+              page: 1,
+              perPage: 20,
+              productId: id,
+              ownerCatalog: true,
+            };
+
+            for (const optionsOnly of [false, true]) {
+              const before = await listAdminProductsService(
+                adminQuery,
+                optionsOnly
+              );
+
+              assert.equal(before.items[0]?.name, published.name);
+              assert.equal(before.items[0]?.article, published.article);
+
+              assert.equal(
+                before.items[0]?.category?.id,
+                String(medicineCategoryId)
+              );
+
+              assert.equal(
+                (
+                  await listAdminProductsService(
+                    { ...adminQuery, search: workingForm.article },
+                    optionsOnly
+                  )
+                ).total,
+                0
+              );
+            }
+
+            const pharmacyCatalogBefore = await getManagedProductsService(
+              ownerQuery,
+              catalogActor
+            );
+
+            assert.equal(pharmacyCatalogBefore.items[0]?.name, published.name);
+
+            assert.equal(
+              pharmacyCatalogBefore.items[0]?.category.id,
+              String(medicineCategoryId)
+            );
+
+            assert.equal(
+              (
+                await getManagedProductsService(
+                  { ...ownerQuery, articleKeyword: workingForm.article },
+                  catalogActor
+                )
+              ).total,
+              0
+            );
+
+            assert.equal(
+              (
+                await getManagedProductsService(
+                  { ...ownerQuery, category: 'beauty' },
+                  catalogActor
+                )
+              ).total,
+              0
+            );
+
+            assert.deepEqual(
+              (await listAdminProductCategoryOptions(adminQuery)).map(
+                (category) => category.id
+              ),
+              [String(medicineCategoryId)]
+            );
+
+            assert.deepEqual(
+              (
+                await getManagedProductFiltersService(
+                  { productId: id },
+                  String(ownerA)
+                )
+              ).categories.map((category) => category.value),
+              ['all', 'medicine']
+            );
 
             assert.equal(
               pharmacyDetails.product.publicSlugId,
@@ -2893,12 +3120,45 @@ test(
               (error: unknown) => (error as HttpError).status === 409
             );
 
+            const discard = adminProductUpdateSchema.parse({
+              form: workingForm,
+              expectedRevision: staged.updatedAt.toISOString(),
+              discardPublicationField: 'name',
+            });
+
+            await updateAdminProduct(id, discard, actor);
+
+            const reverted = await getAdminProductDetailService(id, true);
+
+            assert.equal(reverted.name, published.name);
+            assert.equal(reverted.article, workingForm.article);
+            assert.equal(reverted.hasUnpublishedChanges, true);
+
+            assert.equal(reverted.publishedValues?.article, published.article);
+            await assert.rejects(
+              updateAdminProduct(id, discard, actor),
+              (error: unknown) => (error as HttpError).status === 409
+            );
+
+            await updateAdminProduct(
+              id,
+
+              adminProductUpdateSchema.parse({
+                form: workingForm,
+                expectedRevision: reverted.updatedAt,
+              }),
+
+              actor
+            );
+
+            const restaged = await getAdminProductDetailService(id, true);
+
             const promoted = await changeAdminProductStatus(
               id,
 
               adminProductStatusSchema.parse({
                 action: 'publish',
-                expectedRevision: staged.updatedAt.toISOString(),
+                expectedRevision: restaged.updatedAt,
               }),
 
               actor
@@ -2916,6 +3176,66 @@ test(
               (await getAdminProductDetailService(id, true))
                 .hasUnpublishedChanges,
               false
+            );
+
+            const pharmacyCatalogAfter = await getManagedProductsService(
+              ownerQuery,
+              catalogActor
+            );
+
+            assert.equal(pharmacyCatalogAfter.items[0]?.name, workingForm.name);
+
+            assert.equal(
+              pharmacyCatalogAfter.items[0]?.article,
+              workingForm.article
+            );
+
+            assert.equal(
+              pharmacyCatalogAfter.items[0]?.category.id,
+              String(changedCategoryId)
+            );
+
+            const adminCatalogAfter = await listAdminProductsService({
+              ...adminQuery,
+              search: workingForm.article,
+            });
+
+            assert.equal(adminCatalogAfter.items[0]?.name, workingForm.name);
+
+            assert.equal(
+              adminCatalogAfter.items[0]?.category?.id,
+              String(changedCategoryId)
+            );
+
+            const pharmacyAfter = await getManagedProductDetailsService(
+              id,
+              catalogActor,
+              true
+            );
+
+            assert.equal(
+              pharmacyAfter.product.description,
+              workingForm.description
+            );
+
+            assert.equal(pharmacyAfter.product.brand, workingForm.brand);
+
+            assert.deepEqual(
+              (await listAdminProductCategoryOptions(adminQuery)).map(
+                (category) => category.id
+              ),
+
+              [String(changedCategoryId)]
+            );
+
+            assert.deepEqual(
+              (
+                await getManagedProductFiltersService(
+                  { productId: id },
+                  String(ownerA)
+                )
+              ).categories.map((category) => category.value),
+              ['all', 'beauty']
             );
 
             assert.equal(

@@ -9,14 +9,17 @@ import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 import { Order } from '../../models/orders/order.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { Product } from '../../models/catalog/product.model';
-import { ProductOffer } from '../../models/inventory/productOffer.model';
-import { StockMovement } from '../../models/inventory/stockMovement.model';
 import { User } from '../../models/accounts/user.model';
 
+import { ProductOffer } from '../../models/inventory/productOffer.model';
+import { StockMovement } from '../../models/inventory/stockMovement.model';
+
 import type { HttpError } from '../../types/http/errors';
+import { initialDemoOfferPrice } from '../../utils/catalog/demo-offer-price';
+
+import { createManagerOrderService } from '../orders/order-manager-orders.service';
 
 import { getTestProductCategoryId } from './__tests__/product-category-test.helper';
-import { createManagerOrderService } from '../orders/order-manager-orders.service';
 
 import {
   addProductToMyPharmacyService,
@@ -85,7 +88,6 @@ test(
         article: `AT-${suffix.slice(-12)}`,
         categoryId: medicineCategoryId,
         status: 'active',
-        price: 100,
         inStock: true,
       }),
 
@@ -133,15 +135,53 @@ test(
 
       const offer = await ProductOffer.findOne({ productId, pharmacyId }).lean<{
         _id: Types.ObjectId;
+        price: number;
       } | null>();
 
       assert.ok(offer);
+
+      assert.equal(
+        offer.price,
+        initialDemoOfferPrice(String(productId), String(pharmacyId))
+      );
+
+      assert.equal(
+        await StockMovement.countDocuments({
+          productOfferId: offer._id,
+          unitPrice: offer.price,
+        }),
+        1
+      );
 
       assert.equal(
         await StockMovement.countDocuments({
           productOfferId: offer._id,
           eventType: 'arrival',
         }),
+        1
+      );
+
+      // Both removal scopes must reject an offer with initial stock even
+      // before the first customer order or subsequent stock movement.
+      for (const ownerCatalog of [false, true]) {
+        await assert.rejects(
+          () =>
+            removeProductFromMyPharmacyService(
+              productId.toString(),
+              ownerId.toString(),
+              ownerCatalog
+            ),
+
+          (error: HttpError) =>
+            error.status === 409 &&
+            error.code === 'PRODUCT_MANAGEMENT_HAS_REMAINING_STOCK'
+        );
+      }
+
+      assert.ok(await ProductOffer.exists({ _id: offer._id }));
+
+      assert.equal(
+        await StockMovement.countDocuments({ productOfferId: offer._id }),
         1
       );
 

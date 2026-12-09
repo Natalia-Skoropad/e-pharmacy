@@ -24,6 +24,7 @@ import {
   RatingSummary,
   ReviewsList,
   ProductCharacteristicsList,
+  MarkdownContent,
 } from '@e-pharmacy/ui/data-display';
 
 import { Button } from '@e-pharmacy/ui/primitives';
@@ -162,7 +163,9 @@ function CatalogCharacteristics({ product }: { product: ProductDetails }) {
       <ProductCharacteristicsList product={product} />
       {product.description ? (
         <div className={css.characteristicsDescription}>
-          <p>{product.description}</p>
+          <MarkdownContent
+            value={product.description.replace(/^#(?=\s+\S)/gm, '##')}
+          />
         </div>
       ) : null}
     </div>

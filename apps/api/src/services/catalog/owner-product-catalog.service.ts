@@ -5,11 +5,13 @@ import { HTTP_STATUS } from '../../constants/http/httpStatus';
 
 import { User } from '../../models/accounts/user.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
-import { Product } from '../../models/catalog/product.model';
 import { ProductOffer } from '../../models/inventory/productOffer.model';
+
 import { OwnerProductSelection } from '../../models/catalog/ownerProductSelection.model';
+import { Product } from '../../models/catalog/product.model';
 
 import { httpError } from '../../utils/http/httpError';
+import { initialDemoOfferPrice } from '../../utils/catalog/demo-offer-price';
 
 import { recordInitialStockArrival } from '../inventory/stock-movement-write.service';
 
@@ -135,14 +137,18 @@ export async function ensureOwnerProductOffers(
     if (product.status !== 'active') continue;
 
     const quantity = product.reactivatedAt ? 0 : initialQuantity(product._id);
-
     const now = new Date();
 
     const result = await ProductOffer.updateOne(
       { productId: product._id, pharmacyId },
       {
         $setOnInsert: {
-          price: product.price ?? 0,
+          price: initialDemoOfferPrice(
+            String(product._id),
+            String(pharmacyId),
+            product.price
+          ),
+
           totalQuantity: quantity,
           availableQuantity: quantity,
           reservedQuantity: 0,
@@ -152,6 +158,7 @@ export async function ensureOwnerProductOffers(
       },
       { upsert: true, session, timestamps: false }
     );
+
     const insertedOfferId = result.upsertedId ?? undefined;
 
     if (!insertedOfferId) continue;

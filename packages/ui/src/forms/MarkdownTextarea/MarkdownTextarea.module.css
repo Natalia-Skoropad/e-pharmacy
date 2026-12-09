@@ -387,7 +387,7 @@
 
 .tablePicker {
   display: grid;
-  width: max-content;
+  width: 100%;
   max-width: 100%;
   gap: 4px;
 }
@@ -398,8 +398,9 @@
 }
 
 .tablePickerCell {
-  width: clamp(20px, 7vw, 28px);
-  height: clamp(20px, 7vw, 28px);
+  flex: 1 1 0;
+  min-width: 0;
+  aspect-ratio: 1;
   padding: 0;
   cursor: pointer;
   background-color: var(--color-surface);

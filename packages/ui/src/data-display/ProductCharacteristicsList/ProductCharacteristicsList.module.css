@@ -35,7 +35,7 @@
   min-width: 0;
   max-width: 100%;
   padding-left: 25px;
-  color: var(--color-text-primary);
+  color: var(--color-text-secondary);
   text-align: left;
   overflow-wrap: anywhere;
 }

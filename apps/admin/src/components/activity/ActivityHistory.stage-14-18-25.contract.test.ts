@@ -54,7 +54,13 @@ test('audit details render rich text, working hours and comment text', () => {
 
   assert.match(sharedValue, /<AuditLongText key=\{value\} value=\{value\}/);
   assert.match(details, /<RenderAuditValue/);
-  assert.match(longText, /<MarkdownContent value=\{value\}/);
+  assert.match(longText, /<MarkdownContent value=\{content\}/);
+
+  assert.match(
+    longText,
+    /Preview truncated\. The full historical value was not stored\./
+  );
+
   assert.match(longText, /Show more/);
   assert.match(longText, /Show less/);
 

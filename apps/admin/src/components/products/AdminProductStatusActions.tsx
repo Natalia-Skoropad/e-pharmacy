@@ -7,6 +7,9 @@ import {
   CheckCircle2,
   ChevronDown,
   ClipboardCheck,
+  ClipboardList,
+  FileText,
+  Package,
   Info,
   Globe,
   RefreshCw,
@@ -31,6 +34,8 @@ import {
   getProductStatusActions,
   type ProductStatusAction,
 } from '@/lib/products/admin-product-status';
+
+import { productPublicationChanges } from '@/lib/products/admin-product-editor';
 
 import menuCss from '../pharmacies/PharmacyDetailsPageContent/PharmacyModerationActions.module.css';
 import css from './AdminCreateProduct.module.css';
@@ -82,7 +87,6 @@ export function AdminProductStatusActions({
   const [open, setOpen] = useState(false);
   const [action, setAction] = useState<ProductStatusAction | null>(null);
   const [reason, setReason] = useState('');
-  const [publicationConfirmed, setPublicationConfirmed] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -118,6 +122,7 @@ export function AdminProductStatusActions({
   );
 
   const selected = choices.find((choice) => choice.action === action);
+  const changes = productPublicationChanges(detail);
 
   if (!choices.length) return null;
 
@@ -125,7 +130,6 @@ export function AdminProductStatusActions({
     if (!busy) {
       setAction(null);
       setReason('');
-      setPublicationConfirmed(false);
     }
   };
 
@@ -135,7 +139,6 @@ export function AdminProductStatusActions({
       !selected ||
       selected.problems.length ||
       busy ||
-      (action === 'publish' && !publicationConfirmed) ||
       (action === 'deactivate' &&
         (!reason.trim() || reason.trim().length > 1000))
     )
@@ -145,7 +148,6 @@ export function AdminProductStatusActions({
 
     setAction(null);
     setReason('');
-    setPublicationConfirmed(false);
   };
 
   const header =
@@ -181,11 +183,7 @@ export function AdminProductStatusActions({
 
           headerDetails: header,
           isLoading: busy,
-
-          confirmDisabled:
-            Boolean(selected.problems.length) ||
-            (action === 'publish' && !publicationConfirmed),
-
+          confirmDisabled: Boolean(selected.problems.length),
           onCancel: closeModal,
           onConfirm: () => void submit(),
         }
@@ -225,7 +223,6 @@ export function AdminProductStatusActions({
                   onClick={() => {
                     setOpen(false);
                     setReason('');
-                    setPublicationConfirmed(false);
                     setAction(choice.action);
                   }}
                 >
@@ -300,22 +297,40 @@ export function AdminProductStatusActions({
               <strong>Sections with unpublished changes</strong>
 
               <ul>
-                {(detail.unpublishedSections ?? []).map((section) => (
-                  <li key={section}>{section}</li>
-                ))}
-              </ul>
+                {(detail.unpublishedSections ?? []).map((section) => {
+                  const Icon =
+                    section === 'Product data'
+                      ? Package
+                      : section === 'Characteristics'
+                        ? ClipboardList
+                        : FileText;
 
-              <label className={css.publicationConfirm}>
-                <input
-                  type="checkbox"
-                  checked={publicationConfirmed}
-                  disabled={busy}
-                  onChange={(event) =>
-                    setPublicationConfirmed(event.target.checked)
-                  }
-                />
-                Confirm publication of all saved changes
-              </label>
+                  const fields = changes.filter(
+                    (change) => change.section === section
+                  );
+
+                  return (
+                    <li key={section}>
+                      <span
+                        className={css.publicationTabIcon}
+                        aria-hidden="true"
+                      >
+                        <Icon size={18} />
+                      </span>
+
+                      <div>
+                        <strong>{section}</strong>
+                        {fields.length ? (
+                          <span>
+                            {' '}
+                            ({fields.map((change) => change.label).join(', ')})
+                          </span>
+                        ) : null}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
           }
         />
