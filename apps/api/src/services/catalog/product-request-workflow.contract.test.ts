@@ -6,6 +6,11 @@ import test from 'node:test';
 import type { ProductEntity } from '../../types/catalog/product';
 
 import {
+  inspectProductDraftIndexes,
+  productDraftIndexSpecs,
+} from '../../utils/catalog/product-draft-indexes';
+
+import {
   publicationDraft,
   samePublication,
   workingProduct,
@@ -271,6 +276,9 @@ test('Product draft index migration verifies replacements before dropping the le
   );
 
   assert.match(repair, /E_PHARMACY_TEST_MONGODB_URI/);
+  assert.match(repair, /inspectProductDraftIndexes\(indexes\)/);
+  assert.match(repair, /inspectProductDraftIndexes\(built\)/);
+  assert.match(repair, /inspectProductDraftIndexes\(finalIndexes\)/);
   assert.match(repair, /--maintenance-approved/);
   assert.match(repair, /--production-approved/);
   assert.match(repair, /if \(!apply \|\| ready\) return;/);
@@ -283,6 +291,111 @@ test('Product draft index migration verifies replacements before dropping the le
   assert.doesNotMatch(
     repair,
     /\.(?:updateOne|updateMany|deleteOne|deleteMany|syncIndexes|dropIndexes)\(/
+  );
+});
+
+//===================================================================
+
+test('draft index readiness detects a recreated legacy index and never accepts an unexpected full unique article index', async () => {
+  const replacements = productDraftIndexSpecs.map((spec) => ({
+    name: spec.name,
+    key: spec.key,
+    unique: true,
+    partialFilterExpression: spec.filter,
+  }));
+
+  const legacy = { name: 'article_1', key: { article: 1 }, unique: true };
+  const ready = inspectProductDraftIndexes(replacements);
+
+  assert.equal(ready.ready, true);
+  assert.equal(ready.legacyArticleIndexPresent, false);
+  assert.equal(ready.expectedLegacy, true);
+  assert.deepEqual(ready.missingIndexes, []);
+  assert.deepEqual(ready.mismatchedIndexes, []);
+
+  // Model startup in another deployment can reintroduce this index even
+  // after a successful maintenance migration. Recheck live metadata.
+  const recreated = inspectProductDraftIndexes([...replacements, legacy]);
+
+  assert.equal(recreated.ready, false);
+  assert.equal(recreated.legacyArticleIndexPresent, true);
+  assert.equal(recreated.expectedLegacy, true);
+  assert.equal(inspectProductDraftIndexes(replacements).ready, true);
+  assert.equal(inspectProductDraftIndexes([]).ready, false);
+
+  assert.deepEqual(
+    inspectProductDraftIndexes(replacements.slice(0, 1)).missingIndexes,
+    ['product_source_request_unique']
+  );
+
+  const mismatched = inspectProductDraftIndexes([
+    { ...replacements[0], partialFilterExpression: undefined },
+    replacements[1],
+  ]);
+
+  assert.equal(mismatched.ready, false);
+  assert.deepEqual(mismatched.mismatchedIndexes, [replacements[0].name]);
+
+  for (const direction of [1, -1]) {
+    const unexpected = inspectProductDraftIndexes([
+      ...replacements,
+      {
+        name: 'old_article_unique',
+        key: { article: direction },
+        unique: true,
+      },
+    ]);
+
+    assert.equal(unexpected.ready, false);
+    assert.deepEqual(unexpected.unexpectedArticleIndexes, [
+      'old_article_unique',
+    ]);
+  }
+
+  assert.equal(
+    inspectProductDraftIndexes([...replacements, { ...legacy, sparse: true }])
+      .expectedLegacy,
+    false
+  );
+
+  const [server, diagnostics, mutation] = await Promise.all([
+    readFile(resolve(process.cwd(), 'src/server.ts'), 'utf8'),
+
+    readFile(
+      resolve(
+        process.cwd(),
+        'src/services/catalog/product-draft-index-diagnostics.ts'
+      ),
+      'utf8'
+    ),
+
+    readFile(
+      resolve(
+        process.cwd(),
+        'src/services/admin/catalog/admin-product-mutation.service.ts'
+      ),
+      'utf8'
+    ),
+  ]);
+
+  assert.match(
+    server,
+    /await Product\.init\(\)[\s\S]*?reportProductDraftIndexState\(\s*'startup'\s*\)/
+  );
+
+  assert.match(
+    diagnostics,
+    /inspectProductDraftIndexes\(\s*await Product\.collection\.indexes\(\)\s*\)/
+  );
+
+  assert.doesNotMatch(
+    diagnostics,
+    /\.(?:dropIndex|dropIndexes|syncIndexes|createIndex|createIndexes|updateMany|deleteMany)\(/
+  );
+
+  assert.match(
+    mutation,
+    /await reportProductDraftIndexState\(\s*'draft-conflict',\s*requestId\s*\)/
   );
 });
 

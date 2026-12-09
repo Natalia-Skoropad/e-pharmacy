@@ -2,10 +2,8 @@ import 'dotenv/config';
 import mongoose from 'mongoose';
 
 import {
-  PRODUCT_ARTICLE_INDEX_NAME,
   PRODUCT_ARTICLE_PARTIAL_FILTER,
   PRODUCT_LEGACY_ARTICLE_INDEX_NAME,
-  PRODUCT_SOURCE_REQUEST_INDEX_NAME,
   PRODUCT_SOURCE_REQUEST_PARTIAL_FILTER,
 } from '../../../constants/catalog/product-indexes';
 
@@ -13,6 +11,12 @@ import {
   PRODUCT_REQUEST_ARTICLE_PATTERN,
   PRODUCT_REQUEST_LIMITS,
 } from '../../../constants/catalog/product-request-validation';
+
+import {
+  inspectProductDraftIndexes,
+  matchesProductDraftIndex,
+  productDraftIndexSpecs,
+} from '../../../utils/catalog/product-draft-indexes';
 
 //===================================================================
 
@@ -68,66 +72,16 @@ async function main(): Promise<void> {
 
     const indexes = exists ? await products.indexes() : [];
 
-    const articleIndexes = indexes.filter(
-      (index) => index.key.article === 1 && Object.keys(index.key).length === 1
-    );
-
     const legacy = indexes.find(
       (index) => index.name === PRODUCT_LEGACY_ARTICLE_INDEX_NAME
     );
 
-    const expectedLegacy =
-      !legacy ||
-      (legacy.key.article === 1 &&
-        Object.keys(legacy.key).length === 1 &&
-        legacy.unique === true &&
-        !legacy.partialFilterExpression &&
-        !legacy.sparse &&
-        !legacy.collation);
+    const indexState = inspectProductDraftIndexes(indexes);
 
-    const unexpectedArticleIndexes = articleIndexes.filter(
-      (index) =>
-        index.name !== PRODUCT_ARTICLE_INDEX_NAME &&
-        index.name !== PRODUCT_LEGACY_ARTICLE_INDEX_NAME &&
-        index.unique
-    );
+    const { expectedLegacy, unexpectedArticleIndexes, mismatchedIndexes } =
+      indexState;
 
-    const expected: Array<{
-      name: string;
-      key: Record<string, 1>;
-      filter: Record<string, unknown>;
-    }> = [
-      {
-        name: PRODUCT_ARTICLE_INDEX_NAME,
-        key: { article: 1 as const },
-        filter: PRODUCT_ARTICLE_PARTIAL_FILTER,
-      },
-      {
-        name: PRODUCT_SOURCE_REQUEST_INDEX_NAME,
-        key: { sourceRequestId: 1 as const },
-        filter: PRODUCT_SOURCE_REQUEST_PARTIAL_FILTER,
-      },
-    ];
-
-    function isReady(
-      index: (typeof indexes)[number] | undefined,
-      spec: (typeof expected)[number]
-    ): boolean {
-      return Boolean(
-        index?.unique === true &&
-        !index.sparse &&
-        !index.collation &&
-        JSON.stringify(index.key) === JSON.stringify(spec.key) &&
-        JSON.stringify(index.partialFilterExpression) ===
-          JSON.stringify(spec.filter)
-      );
-    }
-
-    const mismatchedIndexes = expected.filter((spec) => {
-      const existing = indexes.find((index) => index.name === spec.name);
-
-      return existing && !isReady(existing, spec);
-    });
+    const expected = productDraftIndexSpecs;
 
     // Preview is deliberately read-only. No normalization/backfill: collisions
     // and malformed legacy records must be resolved with a separate decision.
@@ -292,21 +246,14 @@ async function main(): Promise<void> {
       ])
       .next();
 
-    const ready =
-      !legacy &&
-      expected.every((spec) =>
-        isReady(
-          indexes.find((index) => index.name === spec.name),
-          spec
-        )
-      );
+    const ready = indexState.ready;
 
     console.log(
       JSON.stringify({
         database: db.databaseName,
         target: testDatabase ? 'test' : 'application',
         mode: apply ? 'apply' : 'preview',
-        ready,
+        ...indexState,
 
         indexes: indexes.map(
           ({ name, key, unique, partialFilterExpression }) => ({
@@ -322,13 +269,6 @@ async function main(): Promise<void> {
         duplicateSources,
         inconsistentSources,
         crossCollectionConflicts: crossCollectionConflicts?.count ?? 0,
-
-        unexpectedArticleIndexes: unexpectedArticleIndexes.map(
-          (index) => index.name
-        ),
-
-        mismatchedIndexes: mismatchedIndexes.map((spec) => spec.name),
-        expectedLegacy,
       })
     );
 
@@ -358,7 +298,7 @@ async function main(): Promise<void> {
     // versions or build failure the original index remains in place.
     for (const spec of expected) {
       if (
-        !isReady(
+        !matchesProductDraftIndex(
           indexes.find((index) => index.name === spec.name),
           spec
         )
@@ -372,14 +312,13 @@ async function main(): Promise<void> {
     }
 
     const built = await products.indexes();
+    const builtState = inspectProductDraftIndexes(built);
 
     if (
-      !expected.every((spec) =>
-        isReady(
-          built.find((index) => index.name === spec.name),
-          spec
-        )
-      )
+      !builtState.expectedLegacy ||
+      builtState.missingIndexes.length ||
+      builtState.mismatchedIndexes.length ||
+      builtState.unexpectedArticleIndexes.length
     )
       throw new Error(
         'Replacement indexes not verified; legacy index retained.'
@@ -388,21 +327,17 @@ async function main(): Promise<void> {
     if (legacy) await products.dropIndex(PRODUCT_LEGACY_ARTICLE_INDEX_NAME);
 
     const finalIndexes = await products.indexes();
+    const finalState = inspectProductDraftIndexes(finalIndexes);
 
-    if (
-      finalIndexes.some(
-        (index) => index.name === PRODUCT_LEGACY_ARTICLE_INDEX_NAME
-      ) ||
-      !expected.every((spec) =>
-        isReady(
-          finalIndexes.find((index) => index.name === spec.name),
-          spec
-        )
-      )
-    )
-      throw new Error('Index verification failed.');
+    if (!finalState.ready) throw new Error('Index verification failed.');
+
     console.log(
-      JSON.stringify({ migration: 'product-draft-index', status: 'ready' })
+      JSON.stringify({
+        migration: 'product-draft-index',
+        status: 'ready',
+        database: db.databaseName,
+        ...finalState,
+      })
     );
   } finally {
     await mongoose.disconnect();

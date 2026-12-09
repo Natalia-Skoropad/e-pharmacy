@@ -8,8 +8,6 @@ import { ProductAdminComment } from '../../../models/admin/comments/productAdmin
 import { HTTP_STATUS } from '../../../constants/http/httpStatus';
 import { PRODUCT_REQUEST_IMAGE_RULES } from '../../../constants/catalog/product-request-validation';
 
-import { httpError } from '../../../utils/http/httpError';
-
 import {
   hasMongoDuplicateKeyCode,
   isMongoDuplicateKeyError,
@@ -18,6 +16,7 @@ import {
 
 import { logger } from '../../../utils/logging/logger';
 import { decodeAndVerifyDocumentUpload } from '../../../utils/documents/documentUpload';
+import { httpError } from '../../../utils/http/httpError';
 
 import {
   adminProductDraftSchema,
@@ -40,6 +39,7 @@ import {
 } from '../../catalog/product-request-articles';
 
 import { lockProductArticles } from '../../catalog/product-article-lock';
+import { reportProductDraftIndexState } from '../../catalog/product-draft-index-diagnostics';
 
 import {
   publicationDraft,
@@ -573,6 +573,15 @@ export async function createAdminProduct(
     return { id: String(id) };
   } catch (error) {
     if (!unknownCommit(error)) await cleanupPhoto(photo?.mediaId);
+
+    // The failed transaction has already been aborted. Inspect the live
+    // collection outside it, since a different deployment may recreate an index.
+    if (
+      error instanceof Error &&
+      'code' in error &&
+      error.code === 'PRODUCT_DRAFT_INDEX_MIGRATION_REQUIRED'
+    )
+      await reportProductDraftIndexState('draft-conflict', requestId);
 
     throw error;
   }

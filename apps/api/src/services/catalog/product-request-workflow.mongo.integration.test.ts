@@ -18,7 +18,6 @@ import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 import { Order } from '../../models/orders/order.model';
 import { ProductOffer } from '../../models/inventory/productOffer.model';
 import { User } from '../../models/accounts/user.model';
-import { resolveProductCategoryIcon } from '../../constants/catalog/product-category';
 
 import { ProductAdminComment } from '../../models/admin/comments/productAdminComment.model';
 import { ProductRequestAdminComment } from '../../models/admin/comments/productRequestAdminComment.model';
@@ -35,6 +34,8 @@ import {
 } from '../../schemas/catalog/admin-product-mutation.schema';
 
 import type { HttpError } from '../../types/http/errors';
+import { resolveProductCategoryIcon } from '../../constants/catalog/product-category';
+import { inspectProductDraftIndexes } from '../../utils/catalog/product-draft-indexes';
 
 import {
   createProductRequestAdminCommentService,
@@ -3224,8 +3225,9 @@ test(
 
     const indexes = await Product.collection.indexes();
 
-    assert.ok(
-      !indexes.some((index: { name?: string }) => index.name === 'article_1'),
+    assert.equal(
+      inspectProductDraftIndexes(indexes).ready,
+      true,
       'Apply the reviewed Product draft index migration on the test database first.'
     );
 
