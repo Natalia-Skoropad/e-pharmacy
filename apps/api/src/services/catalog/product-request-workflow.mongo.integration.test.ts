@@ -1280,7 +1280,10 @@ test(
 
           const first = await createAdminProduct(
             adminProductCreateSchema.parse({
-              form: { name: 'Comment audit draft' },
+              form: {
+                name: 'Comment audit draft',
+                article: `COMMENT-A-${suffix.slice(-10)}`,
+              },
             }).form,
             actor
           );
@@ -1289,7 +1292,10 @@ test(
 
           const second = await createAdminProduct(
             adminProductCreateSchema.parse({
-              form: { name: 'Independent draft' },
+              form: {
+                name: 'Independent draft',
+                article: `COMMENT-B-${suffix.slice(-10)}`,
+              },
             }).form,
             actor
           );
@@ -2176,6 +2182,7 @@ test(
             const form = adminProductCreateSchema.parse({
               form: {
                 name: 'Draft with private files',
+                article: `PRIVATE-${suffix.slice(-10)}`,
                 categoryId: String(medicineCategoryId),
 
                 productImage: {
@@ -2200,7 +2207,7 @@ test(
 
             assert.ok(product);
             assert.equal(product.status, 'new');
-            assert.equal(product.article, undefined);
+            assert.equal(product.article, `PRIVATE-${suffix.slice(-10)}`);
             assert.equal(product.imageUrl, undefined);
 
             const creation = await AdminAuditLog.findOne({
@@ -2291,7 +2298,10 @@ test(
               productId,
 
               adminProductUpdateSchema.parse({
-                form: { name: 'Renamed draft' },
+                form: {
+                  name: 'Renamed draft',
+                  article: `PRIVATE-${suffix.slice(-10)}`,
+                },
                 expectedRevision: revision,
               }),
 
@@ -2303,7 +2313,10 @@ test(
                 productId,
 
                 adminProductUpdateSchema.parse({
-                  form: { name: 'Stale edit' },
+                  form: {
+                    name: 'Stale edit',
+                    article: `PRIVATE-${suffix.slice(-10)}`,
+                  },
                   expectedRevision: revision,
                 }),
 
@@ -3215,7 +3228,7 @@ test(
 // Stage 15.2 tests storage invariants only. The real Admin create/approval
 // workflow is covered when those routes and services are wired in 15.5/15.7.
 test(
-  'Product partial unique indexes allow multiple name-only drafts but reject duplicate article/source',
+  'Product requires an article for new drafts; unique indexes protect articles and sources',
   { skip: shouldSkip },
   async (context) => {
     context.after(() => mongoose.disconnect());
@@ -3236,13 +3249,31 @@ test(
     const article = `DRAFT-${ids[0].toHexString().toUpperCase()}`;
 
     try {
-      await Product.create({ _id: ids[0], name: 'Draft one', status: 'new' });
-      await Product.create({ _id: ids[1], name: 'Draft two', status: 'new' });
+      await assert.rejects(
+        Product.create({ _id: ids[0], name: 'Missing article', status: 'new' }),
+        (error: unknown) =>
+          error instanceof mongoose.Error.ValidationError &&
+          Boolean(error.errors.article)
+      );
+
+      await Product.create({
+        _id: ids[0],
+        name: 'Draft one',
+        status: 'new',
+        article: `DRAFT-A-${ids[0].toHexString()}`,
+      });
+
+      await Product.create({
+        _id: ids[1],
+        name: 'Draft two',
+        status: 'new',
+        article: `DRAFT-B-${ids[1].toHexString()}`,
+      });
 
       assert.equal(
         await Product.countDocuments({
           _id: { $in: ids.slice(0, 2) },
-          article: { $exists: false },
+          article: { $exists: true },
           categoryId: { $exists: false },
         }),
         2
@@ -3272,6 +3303,7 @@ test(
           _id: ids[3],
           name: 'Duplicate source',
           status: 'new',
+          article: `DRAFT-C-${ids[3].toHexString()}`,
           sourceRequestId,
         }),
 
@@ -3325,13 +3357,20 @@ test(
     );
 
     try {
+      // A pre-existing legacy draft without an article must remain readable.
       await Product.create({
         _id: draftId,
         name: `${search} Draft`,
         status: 'new',
+        article: `READ-DRAFT-${draftId.toHexString()}`,
         sourceRequestId: sourceId,
         noteForAdmin: 'Internal only',
       });
+
+      await Product.collection.updateOne(
+        { _id: draftId },
+        { $unset: { article: '' } }
+      );
 
       await Product.create({
         _id: activeId,

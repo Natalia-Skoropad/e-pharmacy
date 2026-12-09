@@ -758,10 +758,16 @@ test('persisted product request attachment references need no inline Base64', ()
 
 // Stage 15.2 uses the same editor validation instead of maintaining a second field list.
 
-test('Admin product drafts require only a valid name and omit empty catalog fields', () => {
-  const draft = { ...ADMIN_PRODUCT_INITIAL_VALUES, name: 'New product' };
+test('Admin product drafts require a valid name and article and omit other empty catalog fields', () => {
+  const draft = {
+    ...ADMIN_PRODUCT_INITIAL_VALUES,
+    name: 'New product',
+    article: 'abc-1',
+  };
 
   assert.equal(isAdminProductDraftValid(draft), true);
+  assert.equal(isAdminProductDraftValid({ ...draft, article: '' }), false);
+  assert.equal(isAdminProductDraftValid({ ...draft, article: ' ' }), false);
   assert.equal(isAdminProductDraftValid({ ...draft, name: '' }), false);
   assert.equal(isAdminProductDraftValid({ ...draft, name: 'Товар' }), false);
   assert.equal(isAdminProductDraftValid({ ...draft, article: 'ABC 1' }), false);
@@ -789,7 +795,7 @@ test('Admin product drafts require only a valid name and omit empty catalog fiel
   const payload = normalizeAdminProductDraft(draft);
 
   assert.equal(payload.name, 'New product');
-  assert.equal(payload.article, undefined);
+  assert.equal(payload.article, 'ABC-1');
   assert.equal(payload.categoryId, undefined);
   assert.equal('status' in payload, false);
 });

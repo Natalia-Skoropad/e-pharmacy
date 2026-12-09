@@ -129,6 +129,20 @@ test('table tools reuse the saved Markdown contract and respect disabled/length 
     'utf8'
   );
 
+  const editorCss = readFileSync(
+    new URL('./MarkdownTextarea.module.css', import.meta.url),
+    'utf8'
+  );
+
+  assert.match(editor, /tablePanel === 'insert' && css.tableInsertModal/);
+  assert.match(editor, /iconLeft=\{<Icon size=\{17\}/);
+
+  assert.match(
+    editorCss,
+    /\.tableActionGroup \+ \.tableActionGroup\s*\{[^}]*border-top:/
+  );
+
+  assert.match(editorCss, /\.tableInsertModal\s*\{[^}]*width: min\(300px/);
   assert.match(sharedCss, /overflow-x: auto/);
   assert.match(converter, /scope="col"/);
 });

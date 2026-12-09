@@ -367,8 +367,22 @@
 }
 
 .tableModal {
+  width: min(360px, calc(100vw - 40px));
+  --modal-dialog-padding: 18px;
   --modal-max-height: calc(100dvh - 40px);
   --modal-overflow: auto;
+}
+
+.tableInsertModal {
+  width: min(300px, calc(100vw - 40px));
+}
+
+.tableModalContent {
+  gap: 12px;
+}
+
+.tableInsertModal .linkModalActions > button {
+  width: 100%;
 }
 
 .tablePicker {
@@ -384,8 +398,8 @@
 }
 
 .tablePickerCell {
-  width: 28px;
-  height: 28px;
+  width: clamp(20px, 7vw, 28px);
+  height: clamp(20px, 7vw, 28px);
   padding: 0;
   cursor: pointer;
   background-color: var(--color-surface);
@@ -403,10 +417,31 @@
   outline-offset: 2px;
 }
 
-.tableActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+.tableActions,
+.tableActionGroup {
+  display: grid;
+  gap: 4px;
+}
+
+.tableActionGroup + .tableActionGroup {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+}
+
+.tableActions .tableAction {
+  width: 100%;
+  justify-content: flex-start;
+  border-color: transparent;
+  border-radius: var(--radius-md);
+  padding-inline: 10px;
+}
+
+.tableActions .tableDeleteAction:hover:not(:disabled),
+.tableActions .tableDeleteAction:focus-visible:not(:disabled) {
+  color: var(--color-error);
+  background-color: var(--color-error-soft);
+  border-color: var(--color-error-border);
 }
 
 .tableDeleteAction {

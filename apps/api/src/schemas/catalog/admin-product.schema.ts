@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { PRODUCT_REQUEST_VALIDATION_MESSAGES } from '../../constants/catalog/product-request-validation';
+
 import { getMissingProductActivationFields } from '../../utils/catalog/product-required-fields';
 
 import { mongoIdSchema } from '../shared/index';
@@ -17,9 +19,10 @@ export const adminProductDraftSchema = z
   .strictObject({
     name: requestFields.name,
 
-    article: requestFields.article
-      .optional()
-      .transform((value) => value || undefined),
+    article: requestFields.article.refine(
+      (value) => value.length > 0,
+      PRODUCT_REQUEST_VALIDATION_MESSAGES.required.article
+    ),
 
     categoryId: requestFields.categoryId,
     customCategory: requestFields.customCategory,

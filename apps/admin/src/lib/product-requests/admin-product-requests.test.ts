@@ -418,6 +418,9 @@ test('request detail tabs have stable canonical URLs and separate saved values',
 
   assert.equal(isRequestTab('status-new'), false);
 
+  const fullDescription =
+    '| Ingredient | Amount |\n| --- | --- |\n| A \\| B | 5 mg |';
+
   const result = parseAdminRequestDetail({
     owner: { id: OWNER, name: 'Owner', status: 'active' },
 
@@ -434,6 +437,7 @@ test('request detail tabs have stable canonical URLs and separate saved values',
       createdAt: '2026-11-24T12:00:00.000Z',
       updatedAt: '2026-11-25T12:00:00.000Z',
       pharmacyComment: 'Note for Admin',
+      fullDescription,
 
       additionalFiles: [
         {
@@ -461,6 +465,7 @@ test('request detail tabs have stable canonical URLs and separate saved values',
   assert.equal(result.name, 'Saved name');
   assert.equal(result.values.article, 'REQ-001');
   assert.equal(result.values.pharmacyComment, 'Note for Admin');
+  assert.equal(result.values.fullDescription, fullDescription);
   assert.equal(result.ownerDetail?.id, OWNER);
   assert.equal(result.files[0]?.documentId, OWNER);
   assert.equal(result.history[0]?.isInferred, false);

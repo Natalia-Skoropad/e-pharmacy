@@ -46,7 +46,7 @@ export const ADMIN_PRODUCT_INITIAL_VALUES: AdminProductFormValues = {
 
 //===================================================================
 
-/** Reuse the request editor rules; activation additionally requires a catalog category. */
+/** Product drafts require both name and article; activation requires the remaining catalog fields. */
 export function validateAdminProductForm(
   values: AdminProductFormValues,
   mode: AdminProductValidationMode,
@@ -62,6 +62,10 @@ export function validateAdminProductForm(
 
   return {
     ...errors,
+
+    ...(!values.article.trim()
+      ? { article: PRODUCT_REQUEST_VALIDATION_MESSAGES.required.article }
+      : {}),
 
     ...(pharmacyComment || noteForAdmin.trim()
       ? { noteForAdmin: 'Notes belong to product requests, not products.' }
@@ -125,7 +129,7 @@ export function normalizeAdminProductDraft(
 
   return {
     name: request.name,
-    article: request.article || undefined,
+    article: request.article,
     categoryId: request.categoryId,
     customCategory: undefined,
     brand: request.brand,

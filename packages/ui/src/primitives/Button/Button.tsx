@@ -6,7 +6,7 @@ import css from './Button.module.css';
 
 //===================================================================
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost';
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'info';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 //===================================================================

@@ -525,7 +525,7 @@ export function PharmacyDetailsPageContent({
                       href={publicPharmacyHref}
                       target="_blank"
                       rel="noopener noreferrer"
-                      variant="primary"
+                      variant="info"
                       size="sm"
                       iconLeft={<ExternalLink size={17} aria-hidden="true" />}
                       className={css.publicPharmacyLink}

@@ -3,6 +3,10 @@
 import clsx from 'clsx';
 
 import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   Bold,
   Italic,
   Link2,
@@ -11,6 +15,7 @@ import {
   Pilcrow,
   Table2,
   Plus,
+  Trash2,
   X,
 } from 'lucide-react';
 
@@ -879,11 +884,15 @@ function MarkdownTextarea({
           <ModalBase
             isOpen
             labelledBy={`${id}-table-title`}
-            dialogClassName={clsx(css.linkModal, css.tableModal)}
+            dialogClassName={clsx(
+              css.linkModal,
+              css.tableModal,
+              tablePanel === 'insert' && css.tableInsertModal
+            )}
             restoreFocus={false}
             onClose={closeTableModal}
           >
-            <div className={css.linkModalContent}>
+            <div className={clsx(css.linkModalContent, css.tableModalContent)}>
               <div className={css.linkModalHeader}>
                 <div className={css.linkModalHeaderCopy}>
                   <p className={css.linkModalKicker}>TEXT FORMATTING</p>
@@ -962,49 +971,77 @@ function MarkdownTextarea({
                     {(
                       [
                         [
-                          'row-above',
-                          'Add row above',
-                          tableSize.rows >= TABLE_MAX_ROWS,
+                          [
+                            'row-above',
+                            'Add row above',
+                            tableSize.rows >= TABLE_MAX_ROWS,
+                            ArrowUp,
+                          ],
+                          [
+                            'row-below',
+                            'Add row below',
+                            tableSize.rows >= TABLE_MAX_ROWS,
+                            ArrowDown,
+                          ],
+                          [
+                            'column-left',
+                            'Add column left',
+                            tableSize.columns >= TABLE_MAX_COLUMNS,
+                            ArrowLeft,
+                          ],
+                          [
+                            'column-right',
+                            'Add column right',
+                            tableSize.columns >= TABLE_MAX_COLUMNS,
+                            ArrowRight,
+                          ],
                         ],
                         [
-                          'row-below',
-                          'Add row below',
-                          tableSize.rows >= TABLE_MAX_ROWS,
+                          [
+                            'delete-row',
+                            'Delete row',
+                            tableSize.rows <= 1,
+                            Trash2,
+                          ],
+                          [
+                            'delete-column',
+                            'Delete column',
+                            tableSize.columns <= 1,
+                            Trash2,
+                          ],
+                          ['delete-table', 'Delete table', false, Trash2],
                         ],
-                        [
-                          'column-left',
-                          'Add column left',
-                          tableSize.columns >= TABLE_MAX_COLUMNS,
-                        ],
-                        [
-                          'column-right',
-                          'Add column right',
-                          tableSize.columns >= TABLE_MAX_COLUMNS,
-                        ],
-                        ['delete-row', 'Delete row', tableSize.rows <= 1],
-                        [
-                          'delete-column',
-                          'Delete column',
-                          tableSize.columns <= 1,
-                        ],
-                        ['delete-table', 'Delete table', false],
                       ] as const
-                    ).map(([action, text, unavailable]) => (
-                      <Button
-                        key={action}
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={unavailable}
-                        className={
-                          action.startsWith('delete')
-                            ? css.tableDeleteAction
-                            : undefined
+                    ).map((group, index) => (
+                      <div
+                        key={index === 0 ? 'add' : 'delete'}
+                        className={css.tableActionGroup}
+                        role="group"
+                        aria-label={
+                          index === 0
+                            ? 'Add rows and columns'
+                            : 'Delete rows, columns or table'
                         }
-                        onClick={() => changeTable(action)}
                       >
-                        {text}
-                      </Button>
+                        {group.map(([action, text, unavailable, Icon]) => (
+                          <Button
+                            key={action}
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={unavailable}
+                            iconLeft={<Icon size={17} aria-hidden="true" />}
+                            className={clsx(
+                              css.tableAction,
+                              action.startsWith('delete') &&
+                                css.tableDeleteAction
+                            )}
+                            onClick={() => changeTable(action)}
+                          >
+                            {text}
+                          </Button>
+                        ))}
+                      </div>
                     ))}
                   </div>
                 </>

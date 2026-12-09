@@ -281,16 +281,27 @@ test('Review models enforce one pending or approved review per user and entity',
 
 //===============================================================
 
-test('Product persistence permits name-only New without weakening legacy published requirements', () => {
+test('Product persistence requires a name and article for New without weakening legacy published requirements', () => {
   const draft = new Product({
     name: 'Draft product',
     status: 'new',
-    article: '',
+    article: 'med-01',
     categoryId: null,
   });
 
   assert.equal(draft.validateSync(), undefined);
-  assert.equal(draft.article, undefined);
+  assert.equal(draft.article, 'MED-01');
+
+  for (const article of [undefined, '', null, ' ']) {
+    assert.ok(
+      new Product({
+        name: 'Draft product',
+        status: 'new',
+        article,
+      }).validateSync()?.errors.article
+    );
+  }
+
   assert.equal(draft.categoryId, undefined);
   assert.equal(draft.inStock, false);
 

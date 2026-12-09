@@ -635,20 +635,25 @@ test('admin request statistics accepts only an optional valid owner scope', () =
 //===============================================================
 
 test('Admin Product draft reuses request field rules without accepting server-owned values', () => {
-  const draft = adminProductDraftSchema.parse({ name: 'Name only product' });
+  const draft = adminProductDraftSchema.parse({
+    name: 'Valid product',
+    article: 'med-01',
+  });
 
-  assert.equal(draft.article, undefined);
+  assert.equal(draft.article, 'MED-01');
   assert.equal(draft.categoryId, undefined);
 
-  assert.equal(
-    adminProductDraftSchema.parse({ name: 'Name only product', article: '' })
-      .article,
-    undefined
-  );
+  for (const article of [undefined, '', ' ', null]) {
+    assert.equal(
+      adminProductDraftSchema.safeParse({ name: 'Valid product', article })
+        .success,
+      false
+    );
+  }
 
   assert.equal(
     adminProductDraftSchema.parse({
-      name: 'Name only product',
+      name: 'Valid product',
       article: 'med-01',
     }).article,
     'MED-01'
@@ -674,8 +679,11 @@ test('Admin Product draft reuses request field rules without accepting server-ow
     },
   ]) {
     assert.equal(
-      adminProductDraftSchema.safeParse({ name: 'Valid product', ...extra })
-        .success,
+      adminProductDraftSchema.safeParse({
+        name: 'Valid product',
+        article: 'MED-01',
+        ...extra,
+      }).success,
       false,
       JSON.stringify(extra).slice(0, 120)
     );
@@ -684,6 +692,7 @@ test('Admin Product draft reuses request field rules without accepting server-ow
   assert.equal(
     adminProductDraftSchema.safeParse({
       name: 'Valid product',
+      article: 'MED-01',
       description: 'A'.repeat(5000),
     }).success,
     true
@@ -829,10 +838,27 @@ test('Admin Product read queries have bounded pagination, real dates and strict 
 //===============================================================
 
 test('standalone Product writes validate revision and reject client-owned status and request provenance', () => {
-  const form = { name: 'Valid product' };
+  const form = { name: 'Valid product', article: 'MED-01' };
   const revision = '2026-12-03T00:00:00.000Z';
 
   assert.equal(adminProductCreateSchema.safeParse({ form }).success, true);
+
+  for (const article of [undefined, '', ' ', 'MED 01']) {
+    const invalidForm = { ...form, article };
+
+    assert.equal(
+      adminProductCreateSchema.safeParse({ form: invalidForm }).success,
+      false
+    );
+
+    assert.equal(
+      adminProductUpdateSchema.safeParse({
+        form: invalidForm,
+        expectedRevision: revision,
+      }).success,
+      false
+    );
+  }
 
   for (const requestOnlyFields of [
     { customCategory: 'Proposed category' },
@@ -914,7 +940,11 @@ test('standalone Product writes validate revision and reject client-owned status
 test('Product update admits unchanged legacy text for service validation only', () => {
   const expectedRevision = '2026-12-03T00:00:00.000Z';
 
-  const form = { name: 'Старий товар', description: 'Короткий опис' };
+  const form = {
+    name: 'Старий товар',
+    article: 'MED-01',
+    description: 'Короткий опис',
+  };
 
   assert.equal(
     adminProductUpdateSchema.safeParse({ form, expectedRevision }).success,
@@ -991,6 +1021,7 @@ test('API accepts Markdown tables in product and request descriptions without al
 
   const product = adminProductDraftSchema.parse({
     name: 'Test product',
+    article: 'MED-01',
     description: fullDescription,
   });
 
@@ -1013,6 +1044,7 @@ test('API accepts Markdown tables in product and request descriptions without al
   assert.equal(
     adminProductDraftSchema.safeParse({
       name: 'Test product',
+      article: 'MED-01',
       description: fullDescription + ' Київ',
     }).success,
     false

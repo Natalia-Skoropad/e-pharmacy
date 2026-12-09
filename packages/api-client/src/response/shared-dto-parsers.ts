@@ -68,6 +68,7 @@ import type {
 } from '@e-pharmacy/types/reviews';
 
 import { ApiError } from '../transport/api-error';
+
 import type { ApiResponseContext } from './api-envelope';
 
 import {
@@ -332,9 +333,9 @@ const PROFILE_ADDRESS_PATTERN = /^[A-Za-z0-9 .,'’/#&()\-]+$/;
 const PROFILE_SEARCH_TEXT_PATTERN = /^[\p{L}\p{N} .,'’/#&()\-]*$/u;
 
 // Must mirror packages/validation/src/shared/patterns.ts TEXT_EDITOR_PATTERN.
-// Markdown links, emphasis and URL characters are valid persisted content.
+// Markdown links, emphasis, URL characters and escaped table separators are valid persisted content.
 const PROFILE_TEXT_EDITOR_PATTERN =
-  /^[A-Za-z0-9\s.,!?;:'"“”()\-–—/#%+*\[\]_:?&=@~\n\r]+$/;
+  /^[A-Za-z0-9\s.,!?;:'"“”()\-–—/#%+*\[\]_:?&=@~|\\\n\r]+$/;
 
 const PROFILE_BANK_TEXT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 '’&().,/\-]*$/;
 const PROFILE_PAYMENT_PURPOSE_PATTERN = /^[A-Za-z0-9\s.,!?;:'"“”()\-–—/#%+*]+$/;

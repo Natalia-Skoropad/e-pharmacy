@@ -72,8 +72,15 @@ test('product request parser preserves the canonical application projection', ()
   assert.equal(row?.productId, PRODUCT_ID);
   assert.equal(row?.status, 'on_moderation');
 
-  const details = normalizeProductRequestDetails(validRequest());
+  const fullDescription =
+    '| Ingredient | Amount |\n| --- | --- |\n| A \\| B | 5 mg |';
 
+  const details = normalizeProductRequestDetails({
+    ...validRequest(),
+    fullDescription,
+  });
+
+  assert.equal(details?.fullDescription, fullDescription);
   assert.equal(details?.updatedAt, '2026-08-13T10:00:00.000Z');
   assert.equal(details?.history.length, 1);
   assert.equal(details?.history[0]?.isInferred, false);

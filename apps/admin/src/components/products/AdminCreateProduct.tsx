@@ -263,6 +263,10 @@ function ProductSectionState({
   error?: { title: string; description: string };
   onRetry?: () => void;
 }>) {
+  // Comments and activity have their own resource loading states. Do not
+  // display a second generic loader while the product header is hydrated.
+  if (!error && (tab === 'comments' || tab === 'activity')) return null;
+
   const section = productSections[tab];
   const Icon = section.icon;
 
@@ -1143,7 +1147,7 @@ export function AdminProductEditor({
           `${error.message.trim() || fallback}${error.requestId ? ` (Request ID: ${error.requestId})` : ''}`
         );
       } else {
-        // A lost POST response does not prove that a name-only draft was not created.
+        // A lost POST response does not prove that the draft was not created.
         setUnknownOutcome(true);
 
         setSaveError(
@@ -1205,13 +1209,13 @@ export function AdminProductEditor({
                     {
                       title: 'Save draft',
                       description:
-                        'Enter a valid product name. Other fields are optional, but all entered data must be valid.',
+                        'Enter a valid product name and unique article. Other fields are optional, but all entered data must be valid.',
                       icon: <Save size={17} aria-hidden="true" />,
                     },
                     {
                       title: 'Complete product details',
                       description:
-                        'Before activation, add a photo, unique article, active catalog category, brand, series, manufacturer, description and at least one supporting document.',
+                        'Before activation, add a photo, active catalog category, brand, series, manufacturer, description and at least one supporting document.',
                       icon: <CheckCircle2 size={17} aria-hidden="true" />,
                     },
                   ]}

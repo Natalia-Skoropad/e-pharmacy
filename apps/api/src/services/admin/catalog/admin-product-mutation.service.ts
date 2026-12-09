@@ -387,6 +387,13 @@ export async function createAdminProduct(
 
   canCreateFromRequest = false
 ) {
+  const validated = adminProductDraftSchema.safeParse(form);
+
+  if (!validated.success)
+    throw httpError(HTTP_STATUS.BAD_REQUEST, 'Invalid product draft fields.');
+
+  form = validated.data;
+
   if (form.customCategory || form.noteForAdmin)
     throw httpError(
       HTTP_STATUS.BAD_REQUEST,

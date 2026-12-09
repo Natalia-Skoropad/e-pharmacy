@@ -851,6 +851,17 @@ test('Saved product edits preserve untouched legacy strings and explicit file de
     }).additionalFiles,
     []
   );
+
+  const legacyDraft = { ...draft, article: null };
+  const legacyValues = productEditorValues(legacyDraft);
+
+  assert.ok(validateProductEdit(legacyValues, legacyDraft, {}).article);
+
+  assert.equal(
+    validateProductEdit({ ...legacyValues, article: 'NEW-1' }, legacyDraft, {})
+      .article,
+    undefined
+  );
 });
 
 //===============================================================
@@ -1301,6 +1312,11 @@ test('saved product loading keeps the canonical tabs and header visible and uses
   assert.match(
     editor,
     /<ProductEditorSection[\s\S]*?<ProfileSectionHeader[\s\S]*?<ProfileResourceState/
+  );
+
+  assert.match(
+    editor,
+    /if \(!error && \(tab === 'comments' \|\| tab === 'activity'\)\) return null/
   );
 
   assert.match(

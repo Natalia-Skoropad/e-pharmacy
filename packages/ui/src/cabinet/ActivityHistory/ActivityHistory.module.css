@@ -647,6 +647,17 @@
   padding-inline-start: 18px;
 }
 
+/* Nested Markdown tables use the same type scale as the audit body. */
+.auditLongText .auditTextContent [data-markdown-table] :is(table, th, td) {
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+}
+
+.auditLongText .auditTextContent [data-markdown-table] :is(th, td) {
+  padding: 6px 8px;
+}
+
 .auditLongText .auditTextContent :is(em, i, strong, b) {
   color: inherit;
 }

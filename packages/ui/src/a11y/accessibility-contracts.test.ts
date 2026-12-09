@@ -210,6 +210,16 @@ test('icon controls share one accessible IconButton primitive', async () => {
   assert.match(iconButton, /aria-label=\{label\}/);
   assert.match(closeButton, /<IconButton/);
   assert.match(burgerButton, /<IconButton/);
+
+  const copyButton = await readSource(
+    '../primitives/CopyButton/CopyButton.tsx'
+  );
+
+  const copyEntry = await readSource('../primitives/CopyButton/index.ts');
+
+  assert.match(copyButton, /<IconButton/);
+  assert.match(copyButton, /label=\{label\}/);
+  assert.match(copyEntry, /from '\.\/CopyButton'/);
 });
 
 //===================================================================
@@ -289,4 +299,19 @@ test('shared dictionary distinguishes failed searches from empty results and loa
   );
 
   assert.match(source, /controller\.abort\(\)/);
+});
+
+//===================================================================
+
+test('public website link shares the supported info button variant and styles', async () => {
+  const button = await readSource('../primitives/Button/Button.tsx');
+  const styles = await readSource('../primitives/Button/Button.module.css');
+  const link = await readSource('../navigation/LinkButton/LinkButton.tsx');
+  const websiteLink = await readSource('../profile/ProductWebsiteLink.tsx');
+
+  assert.match(button, /export type ButtonVariant =[^;]*'info'/);
+  assert.match(styles, /\.info\s*\{/);
+  assert.match(link, /variant\?: ButtonVariant/);
+  assert.match(link, /css\[variant\]/);
+  assert.match(websiteLink, /variant="info"/);
 });

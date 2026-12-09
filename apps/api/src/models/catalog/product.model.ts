@@ -133,16 +133,10 @@ const productSchema = new Schema<ProductEntity>(
 
     article: {
       type: String,
+      required: [true, 'Product article is required'],
 
-      required: [
-        function (this: ProductEntity) {
-          return this.status !== 'new';
-        },
-        'Product article is required',
-      ],
-
-      // Blank drafts must be absent from the partial index. Nonempty spaces
-      // are rejected by the match rule rather than silently normalized.
+      // Keep the partial index compatible with existing legacy drafts. New
+      // writes require an article; spaces are rejected, not normalized.
       set: (value: string | null | undefined) =>
         value === '' || value === null ? undefined : value?.toUpperCase(),
 

@@ -210,8 +210,8 @@ export function ProductEditorPanels({
                 : productMode === 'edit-published'
                   ? 'Review or update the saved product details. Replace the existing photo instead of removing it.'
                   : productMode === 'edit-draft'
-                    ? 'Review or update the saved product draft.'
-                    : 'Add the global product name and details. Only a valid name is required for saving a new draft.'
+                    ? 'Review or update the saved product draft. A valid name and unique article are required to save.'
+                    : 'Add the global product name and details. A valid name and unique article are required to save a draft.'
             }
             icon={<Package size={21} aria-hidden="true" />}
           />

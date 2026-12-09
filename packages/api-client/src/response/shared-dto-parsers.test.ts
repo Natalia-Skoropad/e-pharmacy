@@ -1019,6 +1019,25 @@ test('strictly validates pharmacy profile documents, status, dates and nested da
   assert.equal(ownerProfile.pendingModeration?.description, null);
   assert.equal(ownerProfile.pendingModeration?.bankDetails?.receiptEmail, null);
 
+  const tableDescription = [
+    'Pharmacy services',
+    '',
+    '| Service | Details |',
+    '| --- | --- |',
+    '| Pickup | Online \\| in person |',
+  ].join('\n');
+
+  const tableProfile = parsePharmacyProfileResponse({
+    pharmacy: {
+      ...profile,
+      description: tableDescription,
+      pendingModeration: { description: tableDescription },
+    },
+  }).pharmacy;
+
+  assert.equal(tableProfile.description, tableDescription);
+  assert.equal(tableProfile.pendingModeration?.description, tableDescription);
+
   const managerProfile = parsePharmacyProfileResponse({
     pharmacy: {
       ...profile,
@@ -1059,6 +1078,8 @@ test('strictly validates pharmacy profile documents, status, dates and nested da
     { ...profile, pendingModeration: { location: { countryCode: 'U' } } },
     { ...profile, pendingModeration: { documents: [null] } },
     { ...profile, pendingModeration: { phone: '0501234567' } },
+    { ...profile, description: '<script>' },
+    { ...profile, pendingModeration: { description: '<script>' } },
   ]) {
     assert.throws(
       () => parsePharmacyProfileResponse({ pharmacy: invalidProfile }),

@@ -17,7 +17,7 @@ export type AdminProductDraftPayload = Readonly<
     | 'fullDescription'
     | 'pharmacyComment'
   > & {
-    article?: string;
+    article: string;
     description?: string;
     noteForAdmin?: string;
     sourceRequestId?: EntityId;
