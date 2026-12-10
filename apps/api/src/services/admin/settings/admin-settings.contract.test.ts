@@ -43,16 +43,6 @@ test('Settings mutations keep domain changes and audit writes in transactions', 
 
 //===============================================================
 
-test('Category usage and mutation locks cover products and product requests', () => {
-  assert.match(source, /Product\.countDocuments\(\{ categoryId \}\)/);
-  assert.match(source, /ProductRequest\.countDocuments\(\{ categoryId \}\)/);
-  assert.match(source, /cannot be edited/);
-  assert.match(source, /cannot be deleted/);
-  assert.match(source, /HTTP_STATUS\.CONFLICT/);
-});
-
-//===============================================================
-
 test('Settings duplicate failures are translated from Mongo unique indexes', () => {
   assert.match(source, /isMongoDuplicateKeyError/);
   assert.match(source, /A category with this name already exists/);

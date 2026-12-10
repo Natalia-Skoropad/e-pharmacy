@@ -155,3 +155,18 @@ test('image loading and derivative fallback state are isolated by resolved photo
   assert.match(source, /setFailedSeedUrl\(seedSource\)/);
   assert.match(styles, /\.skeletonOff::after\s*\{[^}]*animation:\s*none/);
 });
+
+//===================================================================
+
+test('shared table image preview has a fixed flex basis and cannot shrink in narrow comment rows', () => {
+  const styles = readFileSync(
+    new URL(
+      './TableImagePreview/TableImagePreview.module.css',
+      import.meta.url
+    ),
+    'utf8'
+  );
+
+  assert.match(styles, /flex:\s*0\s+0\s+var\(--table-image-preview-size\)/);
+  assert.match(styles, /min-width:\s*var\(--table-image-preview-size\)/);
+});

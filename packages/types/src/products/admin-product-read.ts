@@ -116,7 +116,7 @@ export type ProductPublicationField =
 
 //===================================================================
 
-export type AdminProductPublishedValues = Readonly<{
+type AdminProductPublishedValues = Readonly<{
   name: string;
   article: string;
   categoryId: EntityId;

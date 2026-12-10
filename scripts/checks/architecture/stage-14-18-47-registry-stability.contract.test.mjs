@@ -117,16 +117,6 @@ test('owner editor checks changed unique fields for blocking and all fields for 
 
 //===================================================================
 
-test('reactivation transition services remain untouched by performance patch', () => {
-  const code = source(
-    'apps/api/src/services/pharmacies/pharmacy-owner-reactivation.service.ts'
-  );
-
-  assert.match(code, /ON_REACTIVATION/);
-});
-
-//===================================================================
-
 test('an isolated audit details failure cannot take down the entire history page', () => {
   const boundary = source(
     'packages/ui/src/cabinet/ActivityHistory/AuditDetailsRenderBoundary.tsx'

@@ -163,7 +163,12 @@ test('existing demo price repair is opt-in, product-scoped and excludes used off
   assert.match(migration, /args\.includes\('--apply'\)/);
   assert.match(migration, /--maintenance-approved/);
   assert.match(migration, /--production-approved/);
-  assert.match(migration, /offers\.find\(\{ productId \}/);
+
+  assert.match(
+    migration,
+    /offers\s*\.find\(\s*\{\s*productId\s*\}\s*,\s*\{\s*session\s*\}\s*\)/
+  );
+
   assert.match(migration, /offer\.price !== 0/);
   assert.match(migration, /orders\.findOne/);
   assert.match(migration, /carts\.findOne/);

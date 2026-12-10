@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 
 import {
   LEGACY_PUBLIC_ROUTE_POLICY,
@@ -67,4 +68,23 @@ test('emits structured telemetry for legacy traffic without logging the slug', (
   assert.equal(payload.precedence, 'product-first');
   assert.equal(payload.reviewDate, '2026-11-30');
   assert.equal(entries[0]?.includes(LEGACY_SLUG), false);
+});
+
+//===================================================================
+
+test('legacy public entity URLs permanently redirect to typed canonical URLs', async () => {
+  const [pageSource, resolverSource] = await Promise.all([
+    readFile(
+      new URL('../../app/(public)/[slugId]/page.tsx', import.meta.url),
+      'utf8'
+    ),
+
+    readFile(new URL('./legacy-public-route.ts', import.meta.url), 'utf8'),
+  ]);
+
+  assert.match(pageSource, /resolveLegacyPublicEntity/);
+  assert.match(resolverSource, /getIdFromSlugId/);
+  assert.match(pageSource, /permanentRedirect\(/);
+  assert.match(pageSource, /buildProductPath\(/);
+  assert.match(pageSource, /buildPharmacyPath\(/);
 });

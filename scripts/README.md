@@ -13,6 +13,16 @@ The scripts are grouped by responsibility:
 
 Repository-level checks are invoked from the root package scripts. Shared test runners operate from the package that calls them and support production-style extensionless relative TypeScript imports.
 
+## Mongo integration runner
+
+MongoDB integration files execute serially. The default file timeout remains
+180 seconds. The existing `product-request-workflow.mongo.integration.test.ts`
+uses a bounded 600-second file timeout because it covers the full request,
+product, media, publication and inventory lifecycle. The runner executes
+contiguous batches in sorted order, preserving failures in the final exit code.
+The longer timeout is not applied to unit tests or other integration files.
+A timeout remains a failure; no test scenarios are skipped.
+
 ## Hooks checks
 
 ```bash

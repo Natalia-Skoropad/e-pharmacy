@@ -8,6 +8,8 @@ import test from 'node:test';
 const SRC = resolve(process.cwd(), 'src');
 const DIR = resolve(SRC, 'services/admin/settings');
 
+//===============================================================
+
 const MODULES = [
   'admin-settings-date-filters.ts',
   'admin-settings-category-usage.ts',
@@ -18,6 +20,8 @@ const MODULES = [
   'admin-settings-category-mutation.service.ts',
   'admin-settings-position-mutation.service.ts',
 ] as const;
+
+//===============================================================
 
 const read = (name: string): string => readFileSync(resolve(DIR, name), 'utf8');
 
@@ -30,7 +34,6 @@ test('S10.10 removes the Admin Settings monolith and uses direct canonical impor
     const source = read(name);
 
     assert.ok(source.length > 150, `${name} must own real code`);
-
     assert.doesNotMatch(source, /^export\s+\*\s+from\s+/m);
     assert.doesNotMatch(source, /^export\s+\{[^}]+\}\s+from\s+/m);
   }
@@ -100,7 +103,6 @@ test('S10.10 category mutations keep all three audited Mongo transactions', () =
 
   assert.equal((source.match(/session\.withTransaction/g) ?? []).length, 3);
   assert.equal((source.match(/appendAdminAuditLog\(/g) ?? []).length, 3);
-
   assert.match(source, /session: ClientSession/);
 
   for (const action of [
@@ -130,15 +132,24 @@ test('S10.10 in-use category protection covers products and requests', () => {
 
   assert.match(usage, /Product\.aggregate/);
   assert.match(usage, /ProductRequest\.aggregate/);
+  assert.match(usage, /\$setUnion/);
+  assert.match(usage, /\['\$categoryId'\]/);
 
   assert.match(
     usage,
-    /Product\.countDocuments\(\{ categoryId \}\)\.session\(session\)/
+    /\$ifNull:\s*\['\$pendingPublication\.categoryId', null\]/
+  );
+
+  assert.match(mutations, /HTTP_STATUS\.CONFLICT/);
+
+  assert.match(
+    usage,
+    /Product\.countDocuments\(\{\s*\$or:\s*\[\{ categoryId \},\s*\{ 'pendingPublication\.categoryId': categoryId \}\],?\s*\}\)\.session\(session\)/
   );
 
   assert.match(
     usage,
-    /ProductRequest\.countDocuments\(\{ categoryId \}\)\.session\(session\)/
+    /ProductRequest\.countDocuments\(\{\s*categoryId,?\s*\}\)\.session\(session\)/
   );
 
   assert.equal(
@@ -169,7 +180,6 @@ test('S10.10 position mutations keep all three audited Mongo transactions and co
 
   assert.equal((source.match(/session\.withTransaction/g) ?? []).length, 3);
   assert.equal((source.match(/appendAdminAuditLog\(/g) ?? []).length, 3);
-
   assert.match(source, /isMongoDuplicateKeyError/);
   assert.match(source, /zeroPositionUsage/);
   assert.match(source, /position\.save\(\{ session \}\)/);

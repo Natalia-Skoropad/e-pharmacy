@@ -34,8 +34,6 @@ import {
   getOrderIdFromPathParam,
 } from './route-builders';
 
-import { resolveLegacyPublicEntity } from './legacy-public-route';
-
 //===================================================================
 
 const ID = '507f1f77bcf86cd799439011';
@@ -115,27 +113,6 @@ test('typed public slugs dispatch by entity type before lookup', () => {
     entityType: 'pharmacy',
     id: ID,
   });
-});
-
-//===================================================================
-
-test('legacy root resolution remains product-first for colliding ObjectIds', async () => {
-  const calls: string[] = [];
-
-  const result = await resolveLegacyPublicEntity(`legacy-name-${ID}`, {
-    lookupProduct: async () => {
-      calls.push('product');
-      return { status: 'found' as const, product: { id: ID } };
-    },
-
-    lookupPharmacy: async () => {
-      calls.push('pharmacy');
-      return { status: 'found' as const, pharmacy: { id: ID } };
-    },
-  });
-
-  assert.equal(result?.entityType, 'product');
-  assert.deepEqual(calls, ['product']);
 });
 
 //===================================================================

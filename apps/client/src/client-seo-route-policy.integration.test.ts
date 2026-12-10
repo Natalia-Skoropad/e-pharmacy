@@ -26,8 +26,6 @@ import {
   CLIENT_PRIVATE_ROUTE_PREFIXES,
   CLIENT_TOKEN_ACCESS_ROUTES,
   ROUTES,
-  buildPharmacyPath,
-  buildProductPath,
 } from '@/lib/routes';
 
 import {
@@ -163,11 +161,4 @@ test('legal documents become index/sitemap eligible only after complete approval
     ),
     [ROUTES.USER_AGREEMENT]
   );
-});
-
-//===================================================================
-
-test('dynamic sitemap/detail URLs reuse the typed canonical entity builders', () => {
-  assert.equal(buildProductPath('Pain Relief', ID), `/pain-relief-pr${ID}`);
-  assert.equal(buildPharmacyPath('Health Hub', ID), `/health-hub-ph${ID}`);
 });

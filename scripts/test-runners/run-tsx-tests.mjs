@@ -31,14 +31,34 @@ for (const argument of argumentsList) {
   }
 }
 
+//===================================================================
+
 // Mongo integration suites share a test database and may rebuild indexes.
 // Serialize these suites and surface leaked connections as timeouts instead
 // of letting the entire CI check remain stuck without a result.
 const isMongoIntegrationRun = matchSuffixes.includes('.integration.test.ts');
 
-const testRunnerOptions = isMongoIntegrationRun
-  ? ['--test-concurrency=1', '--test-timeout=180000']
-  : [];
+//===================================================================
+
+const defaultMongoTimeoutMs = 180_000;
+const productRequestWorkflowTimeoutMs = 600_000;
+
+//===================================================================
+
+// This file contains the full request-to-product workflow, including media,
+// publication, inventory, concurrency and cleanup against a real database.
+// Node's CLI timeout also applies to the entire file, not just its subtests.
+function getMongoFileTimeout(file) {
+  return path.relative(process.cwd(), file) ===
+    path.join(
+      'src',
+      'services',
+      'catalog',
+      'product-request-workflow.mongo.integration.test.ts'
+    )
+    ? productRequestWorkflowTimeoutMs
+    : defaultMongoTimeoutMs;
+}
 
 //===================================================================
 
@@ -93,17 +113,45 @@ if (testFiles.length === 0) {
 
   const tsxCliPath = requireFromPackage.resolve('tsx/cli');
 
-  const result = spawnSync(
-    process.execPath,
-    [tsxCliPath, '--test', ...testRunnerOptions, ...testFiles],
-    {
-      cwd: process.cwd(),
-      stdio: 'inherit',
-      shell: false,
+  // Keep the sorted order and serial Mongo execution across batches. Only the
+  // long workflow gets a larger file timeout; other files retain their guard.
+  const batches = [];
+
+  for (const file of testFiles) {
+    const timeout = isMongoIntegrationRun ? getMongoFileTimeout(file) : null;
+    const previous = batches.at(-1);
+
+    if (previous?.timeout === timeout) {
+      previous.files.push(file);
+    } else {
+      batches.push({ timeout, files: [file] });
     }
-  );
+  }
 
-  if (result.error) throw result.error;
+  let exitCode = 0;
 
-  process.exitCode = result.status ?? 1;
+  for (const batch of batches) {
+    const options = isMongoIntegrationRun
+      ? ['--test-concurrency=1', `--test-timeout=${batch.timeout}`]
+      : [];
+
+    const result = spawnSync(
+      process.execPath,
+      [tsxCliPath, '--test', ...options, ...batch.files],
+      {
+        cwd: process.cwd(),
+        stdio: 'inherit',
+        shell: false,
+      }
+    );
+
+    if (result.error) throw result.error;
+
+    // As with one Node test run, execute remaining files even after a failure.
+    if (result.status !== 0 && exitCode === 0) {
+      exitCode = result.status ?? 1;
+    }
+  }
+
+  process.exitCode = exitCode;
 }

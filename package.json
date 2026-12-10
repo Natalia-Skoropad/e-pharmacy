@@ -138,7 +138,7 @@
     "check:source:admin": "pnpm check:admin-app-shell && pnpm check:admin-providers && pnpm check:admin-status-pages && pnpm check:admin-auth-foundation && pnpm check:admin-protected-route && pnpm check:admin-shell && pnpm check:admin-permissions && pnpm check:admin-auth-ui && pnpm check:admin-profile && pnpm --filter @e-pharmacy/admin lint && pnpm --filter @e-pharmacy/admin type-check && pnpm --filter @e-pharmacy/admin test",
     "check:lint:serial": "pnpm exec turbo lint --concurrency=1",
     "check:type-check:serial": "pnpm exec turbo type-check --concurrency=1",
-    "check:test:serial": "pnpm exec turbo test --concurrency=1",
+    "check:test:serial": "pnpm exec turbo test --concurrency=1 && node --test \"scripts/architecture/*.test.mjs\" \"scripts/checks/architecture/*.test.mjs\"",
     "check:react:serial": "pnpm test:react",
     "check:integration:serial": "pnpm test:integration",
     "check:build:serial": "pnpm exec turbo build --concurrency=1",

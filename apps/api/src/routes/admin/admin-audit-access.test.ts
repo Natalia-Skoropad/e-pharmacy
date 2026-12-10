@@ -151,7 +151,7 @@ test('Admin Products detail and filters keep protected relation identities and g
 
   assert.match(
     pipeline,
-    /\$in: query\.ownerId \|\| query\.pharmacyId\s*\? \['active', 'blocked'\]\s*: \['new', 'active', 'blocked'\]/
+    /\$in:\s*query\.ownerId \|\| query\.pharmacyId\s*\? \['active', 'blocked'\]\s*: \['new', 'active', 'blocked'\]/
   );
 
   assert.match(pipeline, /if \(scope\.ownerId && !scope\.pharmacyId\)/);

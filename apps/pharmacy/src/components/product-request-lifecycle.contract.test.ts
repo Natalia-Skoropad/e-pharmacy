@@ -234,7 +234,7 @@ test('request category icons follow chosen category mode and new request has no 
 
   assert.match(
     category,
-    /const isCustomCategory = request\.categoryMode === 'custom' && !request\.category/
+    /const isCustomCategory\s*=\s*request\.categoryMode\s*===\s*'custom'\s*&&\s*!request\.category\s*;/
   );
 
   assert.match(category, /isCustomCategory[\s\S]*?<Settings/);
