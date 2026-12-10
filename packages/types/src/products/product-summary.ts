@@ -15,6 +15,9 @@ export type ProductSummary = Readonly<{
   article: string;
   category: ProductCategoryReference;
   status: ProductStatus;
+
+  /** Present only in authenticated management catalog responses. */
+  hasUnpublishedChanges?: boolean;
   price: number;
   imageUrl?: string;
   manufacturer?: string;

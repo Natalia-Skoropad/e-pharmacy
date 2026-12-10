@@ -84,6 +84,16 @@ export function samePublication(
 
 //===============================================================
 
+/** A read-only cabinet signal; never project the private draft itself. */
+export const activeProductHasUnpublishedChanges = {
+  $and: [
+    { $eq: ['$status', 'active'] },
+    { $eq: [{ $type: '$pendingPublication' }, 'object'] },
+  ],
+};
+
+//===============================================================
+
 export function workingProductStages(): PipelineStage.AddFields[] {
   const pending = { $eq: [{ $type: '$pendingPublication' }, 'object'] };
 

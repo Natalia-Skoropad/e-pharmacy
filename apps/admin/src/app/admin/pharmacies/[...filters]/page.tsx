@@ -1,5 +1,10 @@
 import { notFound, redirect } from 'next/navigation';
 
+import {
+  buildAdminScopedProductsPath,
+  parseAdminScopedProductsPath,
+} from '@/lib/products/admin-products-paths';
+
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
 
 import {
@@ -25,14 +30,16 @@ import { PharmacyDetailsPageContent } from '@/components/pharmacies/PharmacyDeta
 
 type FilteredPharmaciesPageProps = Readonly<{
   params: Promise<{ filters: string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }>;
 
 //===================================================================
 
 export default async function FilteredPharmaciesPage({
   params,
+  searchParams,
 }: FilteredPharmaciesPageProps) {
-  const { filters } = await params;
+  const [{ filters }, query] = await Promise.all([params, searchParams]);
   const route = resolveAdminPharmaciesRoute(filters);
 
   if (route.kind === 'invalid') return notFound();
@@ -48,21 +55,33 @@ export default async function FilteredPharmaciesPage({
 
     const detailUrl = buildAdminPharmacyDetailUrl(route.pharmacyId, route.tab);
 
-    const canonicalUrl = route.salesPeriod
-      ? buildSalesChartPath(detailUrl, route.salesPeriod)
-      : detailUrl +
-        (route.tab === 'activity'
-          ? buildAdminActivityUrl(
-              initialActivityState,
-              true,
-              false,
-              true
-            ).slice(ADMIN_ROUTES.SETTINGS_ACTIVITY.length)
-          : '');
+    const scoped =
+      route.tab === 'products'
+        ? parseAdminScopedProductsPath(route.productSegments ?? [], query)
+        : null;
+
+    const canonicalUrl = scoped
+      ? buildAdminScopedProductsPath(
+          { pharmacyId: route.pharmacyId },
+          scoped.filters,
+          scoped.pagination
+        )
+      : route.salesPeriod
+        ? buildSalesChartPath(detailUrl, route.salesPeriod)
+        : detailUrl +
+          (route.tab === 'activity'
+            ? buildAdminActivityUrl(
+                initialActivityState,
+                true,
+                false,
+                true
+              ).slice(ADMIN_ROUTES.SETTINGS_ACTIVITY.length)
+            : '');
 
     const requestedPath = `/admin/pharmacies/${filters.join('/')}`;
 
-    if (canonicalUrl !== requestedPath) redirect(canonicalUrl);
+    if (canonicalUrl !== requestedPath || (scoped && Object.keys(query).length))
+      redirect(canonicalUrl);
 
     return (
       <AdminPermissionGate permission={ADMIN_PERMISSIONS.pharmacies.view}>

@@ -1,6 +1,12 @@
 import { notFound, redirect } from 'next/navigation';
 
 import {
+  buildAdminScopedProductsPath,
+  isAdminProductsFilterRoute,
+  parseAdminScopedProductsPath,
+} from '@/lib/products/admin-products-paths';
+
+import {
   buildAdminActivityUrl,
   parseAdminActivityUrl,
 } from '@/lib/audit/admin-activity-url';
@@ -52,13 +58,45 @@ export default async function AdminPharmacyOwnersFilteredPage({
     searchParams,
   ]);
 
+  if (/^[a-f0-9]{24}$/i.test(ownerId) && filters[0] === 'products') {
+    const segments = filters.slice(1);
+
+    if (!isAdminProductsFilterRoute(segments)) notFound();
+
+    const parsed = parseAdminScopedProductsPath(segments, query);
+
+    const canonical = buildAdminScopedProductsPath(
+      { ownerId: ownerId.toLowerCase() },
+      parsed.filters,
+      parsed.pagination
+    );
+
+    if (
+      canonical !== `/admin/pharmacy-owners/${ownerId}/${filters.join('/')}` ||
+      Object.keys(query).length
+    )
+      redirect(canonical);
+
+    return (
+      <AdminPermissionGate permission={ADMIN_PERMISSIONS.pharmacyOwners.view}>
+        <PharmacyOwnerDetailsPageContent
+          ownerId={ownerId}
+          initialState={{ tab: 'products' }}
+          initialPharmaciesState={parseAdminPharmacyOwnerPharmaciesSearchParams(
+            {}
+          )}
+        />
+      </AdminPermissionGate>
+    );
+  }
+
   if (/^[a-f0-9]{24}$/i.test(ownerId) && filters[0] === 'product-requests') {
     const segments = filters.slice(1);
 
     if (!isProductRequestsFilterRoute(segments)) notFound();
 
     const canonical = buildProductRequestsPath(
-      parseProductRequestsSegments({ filters: segments }),
+      parseProductRequestsSegments({ filters: segments }, ownerId),
       parseProductRequestsPaginationSegments({ filters: segments }),
       ownerId
     );

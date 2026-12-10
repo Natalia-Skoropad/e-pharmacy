@@ -38,7 +38,7 @@ test('14.16: Activity is mounted only on the pharmacy tab with exact pharmacy-sc
 
   assert.match(
     activity,
-    /scopePharmacyId\s*\|\|\s*scopeRequestId\s*\|\|\s*!page/
+    /scopePharmacyId\s*\|\|\s*scopeRequestId\s*\|\|\s*scopeProductId\s*\|\|\s*!page/
   );
 
   assert.match(
@@ -102,18 +102,25 @@ test('14.16: pharmacy deep-links reuse the canonical activity filters without ex
 
 //===================================================================
 
-test('14.16: four deferred sections are informational and do not issue resource requests', async () => {
+test('remaining deferred sections are informational; Products reuses the scoped catalog', async () => {
   const [shell, url, bffPaths] = await Promise.all([
     read('./PharmacyDetailsPageContent/PharmacyDetailsPageContent.tsx'),
     read('../../lib/pharmacies/admin-pharmacy-url.ts'),
     read('../../lib/api/routes/admin-api-routes.ts'),
   ]);
 
-  for (const tab of ['reviews', 'orders', 'clients', 'products']) {
+  for (const tab of ['reviews', 'orders', 'clients']) {
     assert.match(shell, new RegExp(`\\b['"]?${tab}['"]?: \\{`));
     assert.match(url, new RegExp(`'${tab}'`));
   }
 
+  assert.match(
+    shell,
+    /activeTab === 'products'\s*\? \(\s*<AdminScopedProductsTable\s+key=\{pharmacyId\}\s+pharmacyId=\{pharmacyId\}/
+  );
+
+  assert.match(shell, /value: 'products',[\s\S]*?icon: <Boxes/);
+  assert.doesNotMatch(shell, /Pharmacy products are not connected yet/);
   assert.doesNotMatch(shell, /value: 'product-requests'/);
   assert.doesNotMatch(url, /'product-requests'/);
   assert.match(shell, /const deferredTab = DEFERRED_TABS\[activeTab\]/);

@@ -98,6 +98,7 @@ function base(row: Row, categories: CategoryMap) {
       : null,
 
     status: row.status,
+    hasUnpublishedChanges: Boolean(row.hasUnpublishedChanges),
 
     // New photos have no public URL; the Admin client may use the private Product-ID photo route.
     imageUrl:
@@ -284,6 +285,7 @@ export async function getAdminProductDetailService(
     {
       $project: {
         ...adminProductListProjection,
+        hasUnpublishedChanges: 1,
 
         // Only the editor may request a private replacement photo.
         privatePhotoAvailable: {

@@ -305,6 +305,22 @@ test('requires backend-provided typed public slug IDs', () => {
 
   assert.equal(parseProductDetails(product).publicSlugId, product.publicSlugId);
 
+  assert.equal(
+    parseProductDetails({ ...product, hasUnpublishedChanges: true })
+      .hasUnpublishedChanges,
+    true
+  );
+
+  assert.equal(
+    parseProductDetails({ ...product, hasUnpublishedChanges: false })
+      .hasUnpublishedChanges,
+    false
+  );
+
+  assert.throws(() =>
+    parseProductDetails({ ...product, hasUnpublishedChanges: 'true' })
+  );
+
   // Demo characteristics were backfilled as descriptive text in Stage 14.18.240.
   // Both detail and owner/management listing parsers must accept this DTO.
   const productWithCharacteristics = {
@@ -1393,6 +1409,23 @@ test('Admin Product reads reject inconsistent lifecycle metrics and strip raw do
   assert.deepEqual(
     parseAdminProductListResponse({ ...page, items: [item] }).items,
     [item]
+  );
+
+  for (const flag of [true, false]) {
+    assert.equal(
+      parseAdminProductListResponse({
+        ...page,
+        items: [{ ...item, hasUnpublishedChanges: flag }],
+      }).items[0]?.hasUnpublishedChanges,
+      flag
+    );
+  }
+
+  assert.throws(() =>
+    parseAdminProductListResponse({
+      ...page,
+      items: [{ ...item, hasUnpublishedChanges: 'true' }],
+    })
   );
 
   for (const override of [

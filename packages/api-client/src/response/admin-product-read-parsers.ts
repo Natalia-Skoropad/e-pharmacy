@@ -132,6 +132,11 @@ function base(value: unknown): AdminProductOption {
     article: nullable(row.article, nonempty),
     category,
     status,
+
+    ...(row.hasUnpublishedChanges === undefined
+      ? {}
+      : { hasUnpublishedChanges: bool(row.hasUnpublishedChanges) }),
+
     imageUrl,
 
     ...(privatePhotoAvailable === undefined ? {} : { privatePhotoAvailable }),

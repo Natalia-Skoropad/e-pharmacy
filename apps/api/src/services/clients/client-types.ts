@@ -55,6 +55,7 @@ export type ClientAggregationResult = Readonly<{
       earliestOrderAt: Date | null;
     }
   >;
+
   clientAddedDates?: Array<{ days: string[] }>;
 }>;
 
@@ -73,6 +74,7 @@ export type ClientPurchasedProductRow = Readonly<{
   ordersCount: number;
   currentProductExists: boolean;
   currentStatus: ProductStatus | null;
+  hasUnpublishedChanges?: boolean;
 }>;
 
 //===================================================================

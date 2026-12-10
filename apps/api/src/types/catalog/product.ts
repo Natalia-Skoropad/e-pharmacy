@@ -137,6 +137,7 @@ export type ProductCardSummaryResponseDto = {
   article: string;
   category: ProductCategoryReferenceDto;
   status: ProductStatus;
+  hasUnpublishedChanges?: boolean;
   price: number;
   minPrice: number | null;
   maxPrice: number | null;
@@ -166,6 +167,7 @@ export type ProductResponseDto = {
   description?: string;
   category: ProductCategoryReferenceDto;
   status: ProductStatus;
+  hasUnpublishedChanges?: boolean;
   price: number;
   imageUrl?: string;
   manufacturer?: string;

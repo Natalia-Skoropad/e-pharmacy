@@ -5,7 +5,6 @@ import { usePathname } from 'next/navigation';
 
 import {
   PackageSearch,
-  Star,
   Plus,
   FilePlus2,
   CheckCircle2,
@@ -16,25 +15,15 @@ import { Button, FiltersButton } from '@e-pharmacy/ui/primitives';
 import { LinkButton, PaginationView } from '@e-pharmacy/ui/navigation';
 import { CountLabel } from '@e-pharmacy/ui/data-display';
 import { ProfileResourceState } from '@e-pharmacy/ui/profile';
+import { RowsPerPageSelect } from '@e-pharmacy/ui/forms';
+import { PageHeader } from '@e-pharmacy/ui/layout';
 
 import {
   StatsLoadingSkeleton,
   StatsCard,
   StatsGrid,
-  StatusBadge,
 } from '@e-pharmacy/ui/statistics';
 
-import {
-  DateFilter,
-  RowsPerPageSelect,
-  SelectField,
-} from '@e-pharmacy/ui/forms';
-
-import { FilterDrawer } from '@e-pharmacy/ui/overlays';
-import { ProductRequestCategoryLabel } from '@e-pharmacy/ui/cabinet';
-import { PageHeader } from '@e-pharmacy/ui/layout';
-
-import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
 import type { AdminProductListResponse } from '@e-pharmacy/types/products';
 import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data';
 
@@ -53,7 +42,6 @@ import {
   adminProductQuery,
   buildAdminProductsPath,
   countProductFilters,
-  DEFAULT_PRODUCT_FILTERS,
   DEFAULT_PRODUCT_PAGINATION,
   parseAdminProductsPath,
   type ProductFilters,
@@ -62,17 +50,16 @@ import {
 
 import { ADMIN_ROUTES } from '@/lib/routes';
 import { getAdminPharmacyRegistryOwnerOptions } from '@/lib/api/browser/admin-pharmacy-registry.api';
-import { ADMIN_PHARMACY_RATINGS } from '@/lib/pharmacies/admin-pharmacy';
 
 import { PharmacyOwnerSearch } from '@/components/pharmacy-owners/PharmacyOwnerSearch/PharmacyOwnerSearch';
 import { PharmacySearch } from '@/components/pharmacies/PharmacySearch/PharmacySearch';
 
 import { AdminProductSearch } from './AdminProductSearch';
 import { AdminProductsTable } from './AdminProductsTable';
+import { AdminProductsFiltersDrawer } from './AdminProductsFiltersDrawer';
 
 import registry from '../product-requests/AdminProductRequestsList.module.css';
 import css from './AdminProductsList.module.css';
-import ratingStyles from '../pharmacies/PharmaciesFiltersDrawer/PharmaciesFiltersDrawer.module.css';
 
 //===============================================================
 
@@ -271,29 +258,6 @@ export function AdminProductsList() {
     !forbiddenScope && categories?.key === categoryKey
       ? categories.value
       : null;
-
-  const categoryOptions = [
-    { value: '', label: 'All categories' },
-
-    ...(directory ?? []).map((item) => ({
-      value: item.slug,
-      label: item.name,
-
-      content: (
-        <ProductRequestCategoryLabel name={item.name} icon={item.icon} />
-      ),
-    })),
-
-    ...(filters.category &&
-    !directory?.some((item) => item.slug === filters.category)
-      ? [
-          {
-            value: filters.category,
-            label: `Selected category (${filters.category})`,
-          },
-        ]
-      : []),
-  ];
 
   return (
     <main className={registry.page} aria-labelledby="admin-products-title">
@@ -500,96 +464,16 @@ export function AdminProductsList() {
       </section>
 
       {drawerOpen && (
-        <FilterDrawer
-          id="admin-products-filters"
-          eyebrow="Products"
-          hasActiveFilters={activeCount > 0}
+        <AdminProductsFiltersDrawer
+          filters={filters}
+          directory={directory}
+          categoryError={
+            !forbiddenScope && categories?.key === categoryKey && !directory
+          }
+          onCategoryRetry={() => setCategoryRetry((v) => v + 1)}
+          changeFilters={changeFilters}
           onClose={() => setDrawerOpen(false)}
-          onReset={() => {
-            changeFilters(DEFAULT_PRODUCT_FILTERS);
-            setDrawerOpen(false);
-          }}
-        >
-          <DateFilter
-            id="products-created-date"
-            label="Created date"
-            value={filters.created}
-            isActive={Boolean(filters.created.from || filters.created.to)}
-            applyOnSubmit
-            applyLabel="Apply"
-            onChange={(created) => changeFilters({ ...filters, created })}
-          />
-
-          <SelectField
-            id="products-category"
-            label="Product category"
-            value={filters.category}
-            options={categoryOptions}
-            disabled={!directory}
-            isActive={Boolean(filters.category)}
-            onChange={(category) => changeFilters({ ...filters, category })}
-          />
-
-          {!forbiddenScope && categories?.key === categoryKey && !directory ? (
-            <div role="alert">
-              <p>Product categories could not be loaded.</p>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setCategoryRetry((v) => v + 1)}
-              >
-                Try again
-              </Button>
-            </div>
-          ) : null}
-
-          <SelectField<ProductFilters['status']>
-            id="products-status"
-            label="Product status"
-            value={filters.status}
-            options={[
-              { value: 'all', label: 'All statuses' },
-
-              ...(['new', 'active', 'blocked'] as const).map((status) => ({
-                value: status,
-                label: PRODUCT_STATUS_PRESENTATION[status].label,
-
-                content: (
-                  <StatusBadge {...PRODUCT_STATUS_PRESENTATION[status]} />
-                ),
-              })),
-            ]}
-            isActive={filters.status !== 'all'}
-            onChange={(status) => changeFilters({ ...filters, status })}
-          />
-
-          <SelectField<ProductFilters['rating']>
-            id="products-rating"
-            label="Rating"
-            value={filters.rating}
-            options={[
-              { value: 'all', label: 'All ratings' },
-              ...ADMIN_PHARMACY_RATINGS.map((rating) => ({
-                value: rating,
-                label: rating,
-
-                content: (
-                  <span className={ratingStyles.ratingOption}>
-                    <span
-                      className={ratingStyles.ratingIcon}
-                      aria-hidden="true"
-                    >
-                      <Star size={15} fill="currentColor" />
-                    </span>
-                    <span>{rating}</span>
-                  </span>
-                ),
-              })),
-            ]}
-            isActive={filters.rating !== 'all'}
-            onChange={(rating) => changeFilters({ ...filters, rating })}
-          />
-        </FilterDrawer>
+        />
       )}
     </main>
   );

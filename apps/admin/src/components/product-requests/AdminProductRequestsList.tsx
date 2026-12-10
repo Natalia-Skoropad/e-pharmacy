@@ -7,15 +7,14 @@ import { FilePlus2 } from 'lucide-react';
 import { FiltersButton } from '@e-pharmacy/ui/primitives';
 import { PaginationView } from '@e-pharmacy/ui/navigation';
 import { CountLabel } from '@e-pharmacy/ui/data-display';
+import { StatsLoadingSkeleton } from '@e-pharmacy/ui/statistics';
+import { RowsPerPageSelect } from '@e-pharmacy/ui/forms';
+import { PageHeader } from '@e-pharmacy/ui/layout';
 
 import {
   ProfileResourceState,
   ProfileSectionHeader,
 } from '@e-pharmacy/ui/profile';
-
-import { StatsLoadingSkeleton } from '@e-pharmacy/ui/statistics';
-import { RowsPerPageSelect } from '@e-pharmacy/ui/forms';
-import { PageHeader } from '@e-pharmacy/ui/layout';
 
 import { isCalendarDateString } from '@e-pharmacy/validation/dates';
 import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data';
@@ -128,9 +127,10 @@ export function AdminProductRequestsList({
 
     return {
       filters: {
-        ...parseProductRequestsSegments({ filters: segments }),
+        ...parseProductRequestsSegments({ filters: segments }, scopeOwnerId),
         ...(scopeOwnerId ? { ownerId: scopeOwnerId } : {}),
       },
+
       pagination: parseProductRequestsPaginationSegments({ filters: segments }),
     };
   }, [pathname, basePath, scopeOwnerId]);
@@ -386,16 +386,23 @@ export function AdminProductRequestsList({
             <PharmacyOwnerSearch
               key={`owner-search:${JSON.stringify(ownerScope)}`}
               value={ownerId}
+              requireOwnerForProductRequest
               loadOptions={loadScopedOwnerOptions}
-              onChange={(next) => changeFilters({ ...filters, ownerId: next })}
+              onChange={(next) => {
+                if (next === ownerId) return;
+                changeFilters({ ...filters, ownerId: next, requestId: '' });
+              }}
             />
           ) : null}
 
           <ProductRequestSearch
             key={`request-search:${JSON.stringify(requestScope)}`}
             value={requestId}
+            disabled={!ownerId}
             relatedFilters={requestScope}
-            onChange={(next) => changeFilters({ ...filters, requestId: next })}
+            onChange={(next) => {
+              if (ownerId) changeFilters({ ...filters, requestId: next });
+            }}
           />
 
           <div className={css.searchAction}>

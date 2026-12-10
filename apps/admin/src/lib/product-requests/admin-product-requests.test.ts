@@ -38,7 +38,11 @@ for (const [suffix, filters, pagination] of [
   ['status-new', { status: 'new' }, {}],
   ['status-on-moderation', { status: 'on_moderation' }, {}],
   [`owner-id-${OWNER}`, { ownerId: OWNER }, {}],
-  [`request-id-${REQUEST}`, { requestId: REQUEST }, {}],
+  [
+    `request-id-${REQUEST}/owner-id-${OWNER}`,
+    { requestId: REQUEST, ownerId: OWNER },
+    {},
+  ],
 
   [
     'date-from-2026-11-01/date-to-2026-11-25',
@@ -71,6 +75,26 @@ for (const [suffix, filters, pagination] of [
     assert.equal(buildProductRequestsPath(parsed, pages), path);
   });
 }
+
+//===============================================================
+
+test('dependent request filters require an owner, including nested owner routes', () => {
+  const input = { filters: [`request-id-${REQUEST}`] };
+  const unscoped = parseProductRequestsSegments(input);
+
+  assert.equal(unscoped.requestId, '');
+  assert.equal(buildProductRequestsPath(unscoped), ROOT);
+
+  const scoped = parseProductRequestsSegments(input, OWNER);
+
+  assert.equal(scoped.requestId, REQUEST);
+  assert.equal(scoped.ownerId, OWNER);
+
+  assert.equal(
+    buildProductRequestsPath(scoped, undefined, OWNER),
+    `/admin/pharmacy-owners/${OWNER}/product-requests/request-id-${REQUEST}`
+  );
+});
 
 //===============================================================
 
@@ -262,6 +286,10 @@ test('registry renders owner search only when unscoped and keeps distinct search
   assert.equal([...grid.matchAll(/<PharmacyOwnerSearch\b/g)].length, 1);
   assert.equal([...grid.matchAll(/<ProductRequestSearch\b/g)].length, 1);
   assert.equal([...grid.matchAll(/<FiltersButton\b/g)].length, 1);
+  assert.match(grid, /requireOwnerForProductRequest/);
+  assert.match(grid, /disabled=\{!ownerId\}/);
+  assert.match(grid, /ownerId: next, requestId: ''/);
+  assert.match(grid, /if \(ownerId\) changeFilters/);
 
   // With both IDs empty, ownerScope and requestScope serialize identically.
   // A distinct namespace per sibling is required even when status/date/category change.
@@ -1065,4 +1093,48 @@ test('source response and moderation access distinguish a linked draft from an u
       REQUEST
     )
   );
+});
+
+//===============================================================
+
+test('approved product requests link article and name only to the valid accessible catalog product', async () => {
+  const table = await readFile(
+    new URL(
+      '../../components/product-requests/ProductRequestsTable.tsx',
+      import.meta.url
+    ),
+    'utf8'
+  );
+
+  assert.match(table, /canAdmin\(access, ADMIN_PERMISSIONS\.products\.view\)/);
+
+  assert.equal(
+    (
+      table.match(
+        /mayViewProduct &&\s*request\.status === 'approved' &&\s*isValidObjectId\(request\.productId\)/g
+      ) ?? []
+    ).length,
+    2
+  );
+
+  assert.equal(
+    (
+      table.match(
+        /href=\{buildAdminProductDetailPath\(request\.productId\)\}/g
+      ) ?? []
+    ).length,
+    2
+  );
+
+  const search = await readFile(
+    new URL(
+      '../../components/product-requests/ProductRequestSearch.tsx',
+      import.meta.url
+    ),
+    'utf8'
+  );
+
+  assert.match(search, /if \(disabled\) return;/);
+  assert.match(search, /if \(disabled \|\| !value/);
+  assert.match(search, /disabled=\{disabled\}/);
 });

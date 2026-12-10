@@ -65,10 +65,12 @@ type Result = Readonly<{
 export function AdminProductSearch({
   value,
   relatedFilters,
+  fixedScope,
   onChange,
 }: Readonly<{
   value: string;
   relatedFilters: AdminProductQuery;
+  fixedScope?: Pick<AdminProductQuery, 'ownerId' | 'pharmacyId'>;
   onChange: (id: string) => void;
 }>) {
   const [query, setQuery] = useState('');
@@ -145,6 +147,7 @@ export function AdminProductSearch({
 
     void getAdminProductOptions(
       {
+        ...fixedScope,
         productId: value,
         page: 1,
         perPage: 1,
@@ -160,7 +163,7 @@ export function AdminProductSearch({
       });
 
     return () => controller.abort();
-  }, [value, selected?.id]);
+  }, [value, selected?.id, fixedScope]);
 
   const current =
     result?.query === debouncedQuery && debouncedQuery === query.trim();

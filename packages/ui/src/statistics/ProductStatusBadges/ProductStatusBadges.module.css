@@ -1,0 +1,22 @@
+.statusCell {
+  display: inline-flex;
+  gap: 5px;
+  max-width: 100%;
+}
+
+.stacked {
+  align-items: flex-start;
+  flex-direction: column;
+}
+
+.inline {
+  align-items: center;
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.statusCell > * {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

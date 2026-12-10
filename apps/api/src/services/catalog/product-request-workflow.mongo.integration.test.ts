@@ -2988,6 +2988,13 @@ test(
             );
 
             assert.equal(publicDetails.product.name, published.name);
+
+            assert.equal(
+              Object.hasOwn(publicDetails.product, 'hasUnpublishedChanges'),
+              false
+            );
+
+            assert.equal(pharmacyDetails.product.hasUnpublishedChanges, true);
             assert.equal(publicDetails.product.article, published.article);
             assert.equal(pharmacyDetails.product.name, published.name);
             assert.equal(pharmacyDetails.product.article, published.article);
@@ -3031,6 +3038,7 @@ test(
               );
 
               assert.equal(before.items[0]?.name, published.name);
+              assert.equal(before.items[0]?.hasUnpublishedChanges, true);
               assert.equal(before.items[0]?.article, published.article);
 
               assert.equal(
@@ -3055,6 +3063,11 @@ test(
             );
 
             assert.equal(pharmacyCatalogBefore.items[0]?.name, published.name);
+
+            assert.equal(
+              pharmacyCatalogBefore.items[0]?.hasUnpublishedChanges,
+              true
+            );
 
             assert.equal(
               pharmacyCatalogBefore.items[0]?.category.id,
@@ -3133,8 +3146,8 @@ test(
             assert.equal(reverted.name, published.name);
             assert.equal(reverted.article, workingForm.article);
             assert.equal(reverted.hasUnpublishedChanges, true);
-
             assert.equal(reverted.publishedValues?.article, published.article);
+
             await assert.rejects(
               updateAdminProduct(id, discard, actor),
               (error: unknown) => (error as HttpError).status === 409
@@ -3186,6 +3199,11 @@ test(
             assert.equal(pharmacyCatalogAfter.items[0]?.name, workingForm.name);
 
             assert.equal(
+              pharmacyCatalogAfter.items[0]?.hasUnpublishedChanges,
+              false
+            );
+
+            assert.equal(
               pharmacyCatalogAfter.items[0]?.article,
               workingForm.article
             );
@@ -3201,6 +3219,11 @@ test(
             });
 
             assert.equal(adminCatalogAfter.items[0]?.name, workingForm.name);
+
+            assert.equal(
+              adminCatalogAfter.items[0]?.hasUnpublishedChanges,
+              false
+            );
 
             assert.equal(
               adminCatalogAfter.items[0]?.category?.id,
@@ -3219,6 +3242,7 @@ test(
             );
 
             assert.equal(pharmacyAfter.product.brand, workingForm.brand);
+            assert.equal(pharmacyAfter.product.hasUnpublishedChanges, false);
 
             assert.deepEqual(
               (await listAdminProductCategoryOptions(adminQuery)).map(
@@ -3868,6 +3892,42 @@ test(
         []
       );
 
+      // Explicit owner selections remain visible even when no offer currently
+      // belongs to that owner. Inventory still counts only actual scoped offers.
+      const ownerSelectionOnly = await listAdminProductsService(
+        adminProductListQuerySchema.parse({
+          productId: String(activeId),
+          ownerId: String(ownerId),
+        })
+      );
+
+      assert.equal(ownerSelectionOnly.total, 1);
+
+      const selectedRow = ownerSelectionOnly.items[0];
+
+      assert.ok('scopeInventory' in selectedRow);
+
+      assert.deepEqual(selectedRow.scopeInventory, {
+        pharmaciesCount: 0,
+        stockQuantity: 0,
+        reservedQuantity: 0,
+        availableQuantity: 0,
+        price: null,
+      });
+
+      assert.equal(
+        (
+          await listAdminProductsService(
+            adminProductListQuerySchema.parse({
+              productId: String(activeId),
+              ownerId: String(ownerId),
+              pharmacyId: String(pharmacyId),
+            })
+          )
+        ).total,
+        0
+      );
+
       // This isolated fixture intentionally begins as an orphan offer. It must
       // contribute to inventory metrics but not invent a selectable pharmacy.
       const pharmacyScope = adminProductOptionsQuerySchema.parse({
@@ -4031,6 +4091,13 @@ test(
           availableQuantity: 3,
           price: 200,
         });
+
+        const pharmacyOnly = (
+          await read({ pharmacyId: String(secondPharmacy) })
+        ).items[0];
+
+        assert.ok('scopeInventory' in pharmacyOnly);
+        assert.deepEqual(pharmacyOnly.scopeInventory, single.scopeInventory);
 
         assert.equal(
           (

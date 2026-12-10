@@ -18,7 +18,7 @@ import {
 
 import { TableImagePreview } from '@e-pharmacy/ui/media';
 import { Button, TextActionButton } from '@e-pharmacy/ui/primitives';
-import { StatusBadge } from '@e-pharmacy/ui/statistics';
+import { ProductStatusBadges } from '@e-pharmacy/ui/statistics';
 
 import { getProductImageSrc } from '@/lib/products/product-images';
 import { resolveOwnerCatalogCategory } from '@/lib/products/owner-catalog-category';
@@ -61,7 +61,7 @@ function getActionLabel(
   product: ProductDetails,
   isAddedToCurrentPharmacy: boolean
 ) {
-  if (isAddedToCurrentPharmacy) return 'Added to your pharmacies';
+  if (isAddedToCurrentPharmacy) return 'Already added';
   if (product.status === 'blocked') return 'Unavailable';
 
   return 'Add to pharmacy';
@@ -168,8 +168,13 @@ function AllProductsTable({
       {
         key: 'status',
         title: <TableHeaderTitle parts={['Product', 'status']} />,
+
         render: (product) => (
-          <StatusBadge {...PRODUCT_STATUS_PRESENTATION[product.status]} />
+          <ProductStatusBadges
+            status={product.status}
+            presentation={PRODUCT_STATUS_PRESENTATION[product.status]}
+            hasUnpublishedChanges={product.hasUnpublishedChanges}
+          />
         ),
       },
       {

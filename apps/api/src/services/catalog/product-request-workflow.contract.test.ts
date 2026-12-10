@@ -11,6 +11,7 @@ import {
 } from '../../utils/catalog/product-draft-indexes';
 
 import {
+  activeProductHasUnpublishedChanges,
   publicationDraft,
   samePublication,
   workingProduct,
@@ -723,4 +724,51 @@ test('ordinary Admin and Pharmacy catalog reads never overlay unpublished fields
 
   assert.match(managementRead, /'productImage\.mediaId': mediaId/);
   assert.match(managementRead, /readManagedPhoto\(mediaId, size\)/);
+});
+
+//===================================================================
+
+test('catalog publication state is projected as a cabinet-only boolean without draft data', async () => {
+  assert.deepEqual(activeProductHasUnpublishedChanges, {
+    $and: [
+      { $eq: ['$status', 'active'] },
+      { $eq: [{ $type: '$pendingPublication' }, 'object'] },
+    ],
+  });
+
+  const [admin, catalog, serializers, purchases] = await Promise.all(
+    [
+      'src/services/admin/catalog/admin-product-read-pipeline.ts',
+      'src/services/catalog/product-shared.ts',
+      'src/services/catalog/product-projections.ts',
+      'src/services/clients/client-purchases-aggregation.ts',
+    ].map((path) => readFile(resolve(process.cwd(), path), 'utf8'))
+  );
+
+  assert.match(
+    admin,
+    /hasUnpublishedChanges: activeProductHasUnpublishedChanges/
+  );
+
+  assert.match(
+    catalog,
+    /hasUnpublishedChanges: activeProductHasUnpublishedChanges[\s\S]*?pendingPublication: 0/
+  );
+
+  assert.equal(
+    (serializers.match(/includePublicationState = false/g) ?? []).length,
+    2
+  );
+
+  assert.equal(
+    (serializers.match(/\.\.\.\(includePublicationState/g) ?? []).length,
+    2
+  );
+
+  assert.match(
+    purchases,
+    /hasUnpublishedChanges: activeProductHasUnpublishedChanges/
+  );
+
+  assert.doesNotMatch(serializers, /pendingPublication/);
 });

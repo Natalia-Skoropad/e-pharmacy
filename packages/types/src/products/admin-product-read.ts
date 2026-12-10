@@ -42,7 +42,11 @@ export type AdminProductOption = Readonly<{
   article: string | null;
   category: ProductCategoryReference | null;
   status: ProductStatus;
+
+  /** Administrative information only; not a separate lifecycle status. */
+  hasUnpublishedChanges?: boolean;
   imageUrl: string | null;
+
   /** Admin-only flag; use the protected Product-ID photo route, never a raw media ID. */
   privatePhotoAvailable?: boolean;
   createdAt: ISODateTimeString;
@@ -135,7 +139,6 @@ export type AdminProductDetail = Omit<AdminProductListItem, 'scopeInventory'> &
     categoryId: EntityId | null;
     sourceRequestId: EntityId | null;
     canEdit: boolean;
-    hasUnpublishedChanges?: boolean;
     publishedName?: string;
     unpublishedSections?: readonly string[];
     publishedValues?: AdminProductPublishedValues | null;

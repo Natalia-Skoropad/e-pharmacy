@@ -621,18 +621,26 @@ export function PharmaciesPageContent({
           Pharmacies search and filters
         </h2>
         <div className={css.searchGrid}>
-          <PharmacySearch
-            ownerId={state.ownerId}
-            value={state.pharmacyId}
-            onChange={(pharmacyId) =>
-              navigate({ ...state, pharmacyId, page: 1 })
-            }
-          />
           <PharmacyOwnerSearch
+            key={`owner-search:${state.pharmacyId}`}
+            requireOwnerForPharmacy
             loadOptions={loadScopedOwnerOptions}
             value={state.ownerId}
-            onChange={(ownerId) => navigate({ ...state, ownerId, page: 1 })}
+            onChange={(ownerId) => {
+              if (ownerId === state.ownerId) return;
+              navigate({ ...state, ownerId, pharmacyId: '', page: 1 });
+            }}
           />
+          <PharmacySearch
+            key={`pharmacy-search:${state.ownerId}`}
+            disabled={!state.ownerId}
+            ownerId={state.ownerId}
+            value={state.pharmacyId}
+            onChange={(pharmacyId) => {
+              if (state.ownerId) navigate({ ...state, pharmacyId, page: 1 });
+            }}
+          />
+
           <div className={shellCss.searchAction}>
             <FiltersButton
               activeCount={activeFiltersCount}

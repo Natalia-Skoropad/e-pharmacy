@@ -8,6 +8,8 @@ import {
   type SalesChartRouteState,
 } from '../pharmacy-owners/owner-sales-chart-paths';
 
+import { isAdminProductsFilterRoute } from '../products/admin-products-paths';
+
 import {
   ADMIN_PHARMACY_RATINGS,
   ADMIN_PHARMACY_STATUSES,
@@ -71,6 +73,7 @@ export type AdminPharmacyRouteResolution =
       pharmacyId: string;
       tab: AdminPharmacyDetailTab;
       activitySegments?: readonly string[];
+      productSegments?: readonly string[];
       salesPeriod?: SalesChartRouteState;
     }>
   | Readonly<{ kind: 'invalid' }>;
@@ -192,12 +195,16 @@ function normalize(
     createdTo = '';
   }
 
-  return {
-    pharmacyId: id(
-      typeof state.pharmacyId === 'string' ? state.pharmacyId : undefined
-    ),
+  const ownerId = id(
+    typeof state.ownerId === 'string' ? state.ownerId : undefined
+  );
 
-    ownerId: id(typeof state.ownerId === 'string' ? state.ownerId : undefined),
+  return {
+    pharmacyId: ownerId
+      ? id(typeof state.pharmacyId === 'string' ? state.pharmacyId : undefined)
+      : '',
+
+    ownerId,
     settlement: locationText(state.settlement),
     region: locationText(state.region),
     status: status(typeof state.status === 'string' ? state.status : undefined),
@@ -315,6 +322,20 @@ export function resolveAdminPharmaciesRoute(
 
     if (!ADMIN_PHARMACY_DETAIL_TABS.includes(tab as AdminPharmacyDetailTab)) {
       return { kind: 'invalid' };
+    }
+
+    if (tab === 'products' && segments.length > 2) {
+      const productSegments = segments.slice(2);
+
+      if (!isAdminProductsFilterRoute(productSegments))
+        return { kind: 'invalid' };
+
+      return {
+        kind: 'detail',
+        pharmacyId: segments[0].toLowerCase(),
+        tab: 'products',
+        productSegments,
+      };
     }
 
     // Activity has nested URL-backed filters; sales periods are handled above.

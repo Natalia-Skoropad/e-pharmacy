@@ -1,6 +1,11 @@
 import { ApiError } from '@e-pharmacy/api-client/transport';
 
 import {
+  normalizePaginatedResponse,
+  requirePaginatedResponse,
+} from '@e-pharmacy/api-client/response';
+
+import {
   isISODateTimeString,
   isCalendarDateString,
 } from '@e-pharmacy/validation/dates';
@@ -8,25 +13,21 @@ import {
 import { isProductCategorySnapshot } from '@e-pharmacy/validation/products';
 import { isValidObjectId } from '@e-pharmacy/validation/url';
 
-import {
-  normalizePaginatedResponse,
-  requirePaginatedResponse,
-} from '@e-pharmacy/api-client/response';
-
 import { isRecord } from '@e-pharmacy/utils/guards';
 import { getFiniteNumber } from '@e-pharmacy/utils/numbers';
 import { getTrimmedString } from '@e-pharmacy/utils/strings';
+
 import type { ApiPaginationResponse } from '@e-pharmacy/types/api';
-import { CLIENT_ACCOUNT_STATUSES } from '@e-pharmacy/config/users';
 import type { ClientAccountStatus } from '@e-pharmacy/types/auth';
 import type { EntityId } from '@e-pharmacy/types/primitives';
-
 import type { ProductStatus } from '@e-pharmacy/types/products';
 
 import type {
   ProductCategorySlug,
   ProductCategorySnapshot,
 } from '@e-pharmacy/types/reference-data';
+
+import { CLIENT_ACCOUNT_STATUSES } from '@e-pharmacy/config/users';
 
 import type { ClientStatisticsCounts } from '@/lib/statistics/config';
 
@@ -100,6 +101,7 @@ export type PharmacyClientPurchasedProduct = Readonly<{
   ordersCount: number;
   currentProductExists: boolean;
   currentStatus: ProductStatus | null;
+  hasUnpublishedChanges?: boolean;
 }>;
 
 //===================================================================
@@ -532,6 +534,16 @@ function normalizePharmacyClientPurchasedProduct(
     );
   }
 
+  if (
+    payload.hasUnpublishedChanges !== undefined &&
+    typeof payload.hasUnpublishedChanges !== 'boolean'
+  ) {
+    invalidClientContract(
+      'pharmacy client purchased product.hasUnpublishedChanges must be boolean.',
+      payload
+    );
+  }
+
   if (typeof payload.currentProductExists !== 'boolean') {
     invalidClientContract(
       'pharmacy client purchased product.currentProductExists must be boolean.',
@@ -601,6 +613,10 @@ function normalizePharmacyClientPurchasedProduct(
 
     currentProductExists: payload.currentProductExists,
     currentStatus,
+
+    ...(payload.hasUnpublishedChanges === undefined
+      ? {}
+      : { hasUnpublishedChanges: payload.hasUnpublishedChanges === true }),
   };
 }
 

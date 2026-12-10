@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { FilePlus2, Search } from 'lucide-react';
+import { FilePlus2, Search, UserCog } from 'lucide-react';
 
 import { useDebouncedValue } from '@e-pharmacy/hooks/timing';
 
@@ -66,10 +66,12 @@ type Result = Readonly<{
 export function ProductRequestSearch({
   value,
   relatedFilters,
+  disabled = false,
   onChange,
 }: Readonly<{
   value: string;
   relatedFilters: ProductRequestsQueryParams;
+  disabled?: boolean;
   onChange: (id: string) => void;
 }>) {
   const [query, setQuery] = useState('');
@@ -89,6 +91,8 @@ export function ProductRequestSearch({
   } | null>(null);
 
   useEffect(() => {
+    if (disabled) return;
+
     const controller = new AbortController();
 
     void getAdminProductRequests(
@@ -135,10 +139,10 @@ export function ProductRequestSearch({
       });
 
     return () => controller.abort();
-  }, [debouncedQuery, page, relatedFilters, retry]);
+  }, [debouncedQuery, disabled, page, relatedFilters, retry]);
 
   useEffect(() => {
-    if (!value || selected?.id === value) return;
+    if (disabled || !value || selected?.id === value) return;
 
     const controller = new AbortController();
 
@@ -160,7 +164,7 @@ export function ProductRequestSearch({
       });
 
     return () => controller.abort();
-  }, [value, selected?.id, relatedFilters.ownerId]);
+  }, [disabled, value, selected?.id, relatedFilters.ownerId]);
 
   const current =
     result?.query === debouncedQuery && debouncedQuery === query.trim();
@@ -220,10 +224,17 @@ export function ProductRequestSearch({
                 'Find a product request by request number, product article or product name.',
               icon: <Search size={17} aria-hidden="true" />,
             },
+            {
+              title: 'Select an owner first',
+              description:
+                'Only requests belonging to the selected pharmacy owner can be searched. Changing or clearing the owner resets the request filter.',
+              icon: <UserCog size={17} aria-hidden="true" />,
+            },
           ]}
         />
       }
       value={value}
+      disabled={disabled}
       options={options}
       placeholder="Request number, article, or name"
       selectedFallbackLabel={selectedRow?.productName ?? 'Selected request'}
@@ -234,7 +245,9 @@ export function ProductRequestSearch({
       }
       loadingMessage="Loading requests..."
       isActive={Boolean(value)}
-      isOptionsLoading={!current || Boolean(value && selected?.id !== value)}
+      isOptionsLoading={
+        !disabled && (!current || Boolean(value && selected?.id !== value))
+      }
       filterOptions={false}
       maxLength={120}
       sanitizeQuery={sanitizeQuery}
@@ -268,6 +281,8 @@ export function ProductRequestSearch({
         setPageError(null);
       }}
       onChange={(id) => {
+        if (disabled) return;
+
         const found = items.find((item) => item.id === id);
 
         setSelected(found ? { id, row: found } : null);

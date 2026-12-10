@@ -26,6 +26,8 @@ import {
 } from 'lucide-react';
 
 import { isApiError } from '@e-pharmacy/api-client/transport';
+import { formatDateTime } from '@e-pharmacy/utils/date';
+
 import { ADMIN_OWNER_BLOCK_REASONS } from '@e-pharmacy/config/reasons';
 
 import {
@@ -34,19 +36,21 @@ import {
 } from '@e-pharmacy/config/presentation';
 
 import type { AdminPharmacyOwnerDetail } from '@e-pharmacy/types/admin';
-import { ShimmerImage } from '@e-pharmacy/ui/media';
 import type { ActiveSession } from '@e-pharmacy/types/auth';
+
+import { ShimmerImage } from '@e-pharmacy/ui/media';
 import { ActiveSessionsPanel } from '@e-pharmacy/ui/profile';
 import { PageHeader } from '@e-pharmacy/ui/layout';
 import { LinkButton, Tabs, type TabItem } from '@e-pharmacy/ui/navigation';
 import { InfoTooltip, ReasonModal } from '@e-pharmacy/ui/overlays';
+import { CopyButton } from '@e-pharmacy/ui/primitives';
+import { NotFoundPage, StatusPageLayout } from '@e-pharmacy/ui/status-pages';
+import { useToast } from '@e-pharmacy/ui/feedback';
 
 import {
   ProfileResourceState,
   ProfileSectionHeader,
 } from '@e-pharmacy/ui/profile';
-
-import { CopyButton } from '@e-pharmacy/ui/primitives';
 
 import {
   StatsCard,
@@ -54,10 +58,6 @@ import {
   StatsLoadingSkeleton,
   StatusBadge,
 } from '@e-pharmacy/ui/statistics';
-
-import { NotFoundPage, StatusPageLayout } from '@e-pharmacy/ui/status-pages';
-import { useToast } from '@e-pharmacy/ui/feedback';
-import { formatDateTime } from '@e-pharmacy/utils/date';
 
 import {
   getAdminPharmacyOwnerDetail,
@@ -72,17 +72,21 @@ import {
   type AdminPharmacyOwnerPharmaciesUrlState,
 } from '@/lib/pharmacy-owners/admin-pharmacy-owner-url';
 
-import { dispatchAdminBreadcrumbLabel } from '@/lib/layout/breadcrumb-label-event';
+import { requestPharmacyOwnerNavigationBadgeRefresh } from '@/lib/pharmacy-owners/pharmacy-owner-navigation-badge-refresh';
+
 import { canAdmin } from '@/lib/permissions/can-admin';
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
+
+import { dispatchAdminBreadcrumbLabel } from '@/lib/layout/breadcrumb-label-event';
 import { ADMIN_ROUTES } from '@/lib/routes';
 import { subscribeToPharmacyModerationRefresh } from '@/lib/pharmacies/pharmacy-moderation-refresh';
-import { requestPharmacyOwnerNavigationBadgeRefresh } from '@/lib/pharmacy-owners/pharmacy-owner-navigation-badge-refresh';
 import { STATUS_PAGE_IMAGE } from '@/lib/status-pages/status-page-image';
 import type { ActivityUrlState } from '@/lib/audit/admin-activity-url';
+
 import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
 
 import { PharmacySalesChart } from '@/components/pharmacies/PharmacyDetailsPageContent/PharmacySalesChart';
+import { AdminScopedProductsTable } from '@/components/products/AdminScopedProductsTable';
 import { AdminProductRequestsList } from '@/components/product-requests/AdminProductRequestsList';
 import { AdminPermissionGate } from '@/components/auth/AdminPermissionGate';
 
@@ -811,12 +815,13 @@ function PharmacyOwnerDetailsPageContent({
               initialState={initialPharmaciesState}
             />
           ) : activeTab === 'products' ? (
-            <section>
+            <section className={css.personalTabStack}>
               <ProfileSectionHeader
                 title="Products"
                 icon={<Boxes size={22} />}
                 description="Products linked to this pharmacy owner."
               />
+              <AdminScopedProductsTable key={ownerId} ownerId={ownerId} />
             </section>
           ) : activeTab === 'product-requests' ? (
             <AdminPermissionGate

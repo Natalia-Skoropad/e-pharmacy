@@ -22,6 +22,7 @@ import {
   createSafeRegExp,
 } from '../../utils/validation/regexp';
 
+import { activeProductHasUnpublishedChanges } from './product-publication';
 import type { ProductOfferVisibility } from './product-projections';
 
 import {
@@ -44,7 +45,10 @@ type ProductsQuery = ManagedProductsQuery;
 
 //===============================================================
 
-type ManagedProductRow = PublishedProductEntity & { _id: Types.ObjectId };
+type ManagedProductRow = PublishedProductEntity & {
+  _id: Types.ObjectId;
+  hasUnpublishedChanges?: boolean;
+};
 
 //===============================================================
 
@@ -61,6 +65,8 @@ function managedProductPipeline(
     { $match: { status: { $in: ['active', 'blocked'] } } },
 
     managedMatch(filter),
+
+    { $set: { hasUnpublishedChanges: activeProductHasUnpublishedChanges } },
     {
       $project: {
         pendingPublication: 0,
@@ -642,7 +648,8 @@ export async function getProductsByScope(
             product,
             getProductCategoryReferenceOrThrow(categoryMap, product.categoryId),
             offerMap.get(String(product._id)) ?? [],
-            favorites.products
+            favorites.products,
+            scope === 'management'
           )
         );
       })()
@@ -658,7 +665,8 @@ export async function getProductsByScope(
             getProductCategoryReferenceOrThrow(categoryMap, product.categoryId),
             summaryMap.get(String(product._id)),
             favorites.products,
-            Boolean(query.pharmacyId)
+            Boolean(query.pharmacyId),
+            scope === 'management'
           )
         );
       })();
@@ -731,7 +739,8 @@ export async function getProductDetailsByScope(
       product,
       getProductCategoryReferenceOrThrow(categoryMap, product.categoryId),
       offerMap.get(String(product._id)) ?? [],
-      favorites.products
+      favorites.products,
+      scope === 'management'
     ),
   };
 }

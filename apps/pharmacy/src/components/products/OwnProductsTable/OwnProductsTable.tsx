@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
 import { Trash2 } from 'lucide-react';
 
-import { Button, TextActionButton } from '@e-pharmacy/ui/primitives';
 import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
+import { formatAmount } from '@e-pharmacy/utils/money';
 
 import {
   DataTable,
@@ -12,12 +12,12 @@ import {
 } from '@e-pharmacy/ui/data-display';
 
 import { TableImagePreview } from '@e-pharmacy/ui/media';
-import type { EntityId } from '@e-pharmacy/types/primitives';
-import { formatAmount } from '@e-pharmacy/utils/money';
-import { StatusBadge } from '@e-pharmacy/ui/statistics';
+import { Button, TextActionButton } from '@e-pharmacy/ui/primitives';
+import { ProductStatusBadges } from '@e-pharmacy/ui/statistics';
 import { CategoryIcon } from '@e-pharmacy/ui/forms';
 
 import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data';
+import type { EntityId } from '@e-pharmacy/types/primitives';
 
 import { type PharmacyProductRow } from '@/lib/products/products';
 import { getProductImageSrc } from '@/lib/products/product-images';
@@ -48,7 +48,7 @@ function OwnProductsTable({
   removingProductId = null,
   onRemoveProduct,
   isAllPharmacies = false,
-  minWidth = 960,
+  minWidth = 1100,
   categoryReference,
 }: OwnProductsTableProps) {
   const columns = useMemo<Array<DataTableColumn<PharmacyProductRow>>>(
@@ -170,9 +170,14 @@ function OwnProductsTable({
         title: <TableHeaderTitle parts={['Product', 'status']} />,
 
         render: (product) => (
-          <StatusBadge {...PRODUCT_STATUS_PRESENTATION[product.status]} />
+          <ProductStatusBadges
+            status={product.status}
+            presentation={PRODUCT_STATUS_PRESENTATION[product.status]}
+            hasUnpublishedChanges={product.hasUnpublishedChanges}
+          />
         ),
       },
+
       ...(onRemoveProduct
         ? [
             {

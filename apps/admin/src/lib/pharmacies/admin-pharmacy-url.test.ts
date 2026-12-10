@@ -270,3 +270,58 @@ test('pharmacy sales chart deep links round trip and removed request tab is inva
     });
   }
 });
+
+//===================================================================
+
+test('pharmacy registry dependent filter cannot survive without an owner', () => {
+  assert.equal(
+    parseAdminPharmaciesListSegments([`pharmacy-id-${PHARMACY_ID}`]).pharmacyId,
+    ''
+  );
+
+  assert.equal(
+    buildAdminPharmaciesListUrl({
+      ...ADMIN_PHARMACIES_LIST_URL_DEFAULTS,
+      pharmacyId: PHARMACY_ID,
+    }),
+    ROOT
+  );
+
+  assert.equal(
+    parseAdminPharmaciesListSearchParams({ pharmacyId: PHARMACY_ID })
+      .pharmacyId,
+    ''
+  );
+
+  assert.equal(
+    parseAdminPharmaciesListSearchParams({
+      ownerId: OWNER_ID,
+      pharmacyId: PHARMACY_ID,
+    }).pharmacyId,
+    PHARMACY_ID
+  );
+});
+
+//===================================================================
+
+test('pharmacy Products nested paths preserve the detail tab and reject unknown segments', () => {
+  assert.deepEqual(
+    resolveAdminPharmaciesRoute([
+      PHARMACY_ID,
+      'products',
+      'status-active',
+      'page-2',
+    ]),
+    {
+      kind: 'detail',
+      pharmacyId: PHARMACY_ID,
+      tab: 'products',
+      productSegments: ['status-active', 'page-2'],
+    }
+  );
+
+  assert.deepEqual(
+    resolveAdminPharmaciesRoute([PHARMACY_ID, 'products', 'unknown']),
+    { kind: 'invalid' }
+  );
+});

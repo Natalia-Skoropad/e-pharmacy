@@ -52,7 +52,7 @@ test('Pharmacy registry table has the current operational columns in the request
 
 //===================================================================
 
-test('both independent ID selectors search server options, debounce and restore selected ID', async () => {
+test('owner-first ID selectors search server options, debounce and restore selected ID', async () => {
   const content = await read(
     './PharmaciesPageContent/PharmaciesPageContent.tsx'
   );
@@ -63,6 +63,10 @@ test('both independent ID selectors search server options, debounce and restore 
     '../pharmacy-owners/PharmacyOwnerSearch/PharmacyOwnerSearch.tsx'
   );
 
+  assert.match(content, /<PharmacyOwnerSearch[\s\S]*?<PharmacySearch/);
+  assert.match(content, /requireOwnerForPharmacy/);
+  assert.match(content, /disabled=\{!state\.ownerId\}/);
+  assert.match(content, /ownerId, pharmacyId: '', page: 1/);
   assert.match(content, /<PharmacySearch/);
   assert.match(content, /value=\{state\.pharmacyId\}/);
   assert.match(content, /<PharmacyOwnerSearch/);

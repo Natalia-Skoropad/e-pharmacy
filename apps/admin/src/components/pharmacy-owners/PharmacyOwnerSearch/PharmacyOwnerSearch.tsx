@@ -5,7 +5,6 @@ import { Search, UserCog } from 'lucide-react';
 
 import { useDebouncedValue } from '@e-pharmacy/hooks/timing';
 import type { AdminPharmacyOwnerOption } from '@e-pharmacy/types/admin';
-import { formatInitials } from '@e-pharmacy/ui/data-display';
 
 import {
   SearchableSelect,
@@ -14,6 +13,7 @@ import {
 
 import { TableImagePreview } from '@e-pharmacy/ui/media';
 import { InfoTooltip } from '@e-pharmacy/ui/overlays';
+import { formatInitials } from '@e-pharmacy/ui/data-display';
 
 import { getAdminPharmacyOwnerOptions } from '@/lib/api/browser/admin-pharmacy-owners.api';
 
@@ -38,6 +38,7 @@ type PharmacyOwnerSearchProps = Readonly<{
   value: string;
   disabled?: boolean;
   requireOwnerForPharmacy?: boolean;
+  requireOwnerForProductRequest?: boolean;
   onChange: (ownerId: string) => void;
   loadOptions?: OwnerOptionsLoader;
 }>;
@@ -76,6 +77,7 @@ export function PharmacyOwnerSearch({
   value,
   disabled = false,
   requireOwnerForPharmacy = false,
+  requireOwnerForProductRequest = false,
   onChange,
   loadOptions = getAdminPharmacyOwnerOptions,
 }: PharmacyOwnerSearchProps) {
@@ -267,6 +269,17 @@ export function PharmacyOwnerSearch({
                     title: 'Select an owner first',
                     description:
                       'Pharmacy search is disabled until you select a pharmacy owner. Only pharmacies belonging to that owner can be selected. Clearing or changing the owner resets the pharmacy filter.',
+                    icon: <UserCog size={17} aria-hidden="true" />,
+                  },
+                ]
+              : []),
+
+            ...(requireOwnerForProductRequest
+              ? [
+                  {
+                    title: 'Select an owner first',
+                    description:
+                      'Product request search is disabled until you select a pharmacy owner. Only requests belonging to that owner can be selected. Clearing or changing the owner resets the request filter.',
                     icon: <UserCog size={17} aria-hidden="true" />,
                   },
                 ]

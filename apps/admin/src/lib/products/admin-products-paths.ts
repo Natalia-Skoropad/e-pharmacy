@@ -235,6 +235,87 @@ export function adminProductQuery(
 
 //===============================================================
 
+export type AdminProductScope = Readonly<
+  | { ownerId: string; pharmacyId?: never }
+  | { pharmacyId: string; ownerId?: never }
+>;
+
+//===============================================================
+
+export function adminScopedProductsBase(scope: AdminProductScope) {
+  return scope.ownerId
+    ? `${ADMIN_ROUTES.PHARMACY_OWNERS}/${scope.ownerId}/products`
+    : `${ADMIN_ROUTES.PHARMACIES}/${scope.pharmacyId}/products`;
+}
+
+//===============================================================
+
+// Scope belongs to the parent route, not to mutable filter segments.
+function scopedProductFilters(filters: ProductFilters): ProductFilters {
+  return {
+    ...filters,
+    ownerId: '',
+    pharmacyId: '',
+    status: filters.status === 'new' ? 'all' : filters.status,
+  };
+}
+
+//===============================================================
+
+export function parseAdminScopedProductsPath(
+  segments: readonly string[],
+  legacyQuery: Readonly<Record<string, string | string[] | undefined>> = {}
+) {
+  const legacySegments = [
+    typeof legacyQuery.page === 'string' ? `page-${legacyQuery.page}` : '',
+    typeof legacyQuery.perPage === 'string'
+      ? `per-page-${legacyQuery.perPage}`
+      : '',
+  ].filter(Boolean);
+
+  const { filters, pagination } = parseAdminProductsPath([
+    ...(segments.length ? [] : legacySegments),
+
+    ...segments.filter(
+      (segment) =>
+        !segment.startsWith('owner-id-') && !segment.startsWith('pharmacy-id-')
+    ),
+  ]);
+
+  return { filters: scopedProductFilters(filters), pagination };
+}
+
+//===============================================================
+
+export function buildAdminScopedProductsPath(
+  scope: AdminProductScope,
+  filters: ProductFilters,
+  pagination = DEFAULT_PRODUCT_PAGINATION
+) {
+  return (
+    adminScopedProductsBase(scope) +
+    buildAdminProductsPath(scopedProductFilters(filters), pagination).slice(
+      ADMIN_ROUTES.PRODUCTS.length
+    )
+  );
+}
+
+//===============================================================
+
+export function adminScopedProductQuery(
+  scope: AdminProductScope,
+  filters: ProductFilters,
+  pagination: ProductPagination
+): AdminProductQuery {
+  return {
+    ...adminProductQuery(scopedProductFilters(filters), pagination),
+    ownerId: scope.ownerId,
+    pharmacyId: scope.pharmacyId,
+  };
+}
+
+//===============================================================
+
 // Reset filters includes the owner and pharmacy scope.
 export function countProductFilters(filters: ProductFilters) {
   return [

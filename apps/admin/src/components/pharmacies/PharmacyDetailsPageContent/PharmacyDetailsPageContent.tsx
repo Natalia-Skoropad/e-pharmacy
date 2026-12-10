@@ -15,19 +15,22 @@ import {
   MessageSquareText,
   History,
   Package,
+  Boxes,
   ShoppingBag,
   Star,
   UsersRound,
   ClipboardList,
 } from 'lucide-react';
 
-import { isApiError } from '@e-pharmacy/api-client/transport';
 import type { AdminPharmacyDetail } from '@e-pharmacy/types/admin';
 import { formatMoney } from '@e-pharmacy/utils';
+import { isApiError } from '@e-pharmacy/api-client/transport';
+
 import { PageHeader } from '@e-pharmacy/ui/layout';
 import { RatingSummary } from '@e-pharmacy/ui/data-display';
 import { LinkButton, Tabs, type TabItem } from '@e-pharmacy/ui/navigation';
 import { InfoTooltip } from '@e-pharmacy/ui/overlays';
+import { StatusPageLayout } from '@e-pharmacy/ui/status-pages';
 
 import {
   ProfileResourceState,
@@ -39,8 +42,6 @@ import {
   StatsGrid,
   StatsLoadingSkeleton,
 } from '@e-pharmacy/ui/statistics';
-
-import { StatusPageLayout } from '@e-pharmacy/ui/status-pages';
 
 import { getAdminPharmacyDetail } from '@/lib/api/browser/admin-pharmacy-detail.api';
 import { dispatchAdminBreadcrumbLabel } from '@/lib/layout/breadcrumb-label-event';
@@ -60,6 +61,8 @@ import { canAdmin } from '@/lib/permissions/can-admin';
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
 
 import { ADMIN_ROUTES } from '@/lib/routes';
+
+import { AdminScopedProductsTable } from '@/components/products/AdminScopedProductsTable';
 
 import { PharmacyInformationTab } from './PharmacyInformationTab';
 import { PharmacyDataTab } from './PharmacyDataTab';
@@ -134,7 +137,11 @@ const TAB_ITEMS: TabItem<AdminPharmacyDetailTab>[] = [
   },
   { value: 'orders', label: 'Orders', icon: <ShoppingBag size={17} /> },
   { value: 'clients', label: 'Clients', icon: <UsersRound size={17} /> },
-  { value: 'products', label: 'Products', icon: <Package size={17} /> },
+  {
+    value: 'products',
+    label: 'Products',
+    icon: <Boxes size={17} aria-hidden="true" />,
+  },
   { value: 'activity', label: 'Activity history', icon: <History size={17} /> },
 ];
 
@@ -165,8 +172,7 @@ const TAB_DESCRIPTIONS: Record<AdminPharmacyDetailTab, string> = {
   clients:
     'Pharmacy clients will be available when the clients module is ready.',
 
-  products:
-    'Pharmacy products will be available when the products module is ready.',
+  products: 'Products linked to this pharmacy.',
 
   activity:
     'Review the exact audit trail of this pharmacy, including moderation and internal Admin comment events.',
@@ -200,13 +206,6 @@ const DEFERRED_TABS: Partial<
     description:
       'The Clients module will provide the customer list and related pharmacy activity. The active-client summary above is available without requesting personal customer records.',
     icon: <UsersRound size={30} aria-hidden="true" />,
-  },
-
-  products: {
-    title: 'Pharmacy products are not connected yet',
-    description:
-      'The Products module will show this pharmacy’s assortment and its listings when integrated. Product records are not loaded on this page yet.',
-    icon: <Package size={30} aria-hidden="true" />,
   },
 };
 
@@ -518,7 +517,13 @@ export function PharmacyDetailsPageContent({
                   selectedTab.label
                 }
                 description={TAB_DESCRIPTIONS[activeTab]}
-                icon={selectedTab.icon ?? <Building2 size={22} />}
+                icon={
+                  activeTab === 'products' ? (
+                    <Boxes size={22} aria-hidden="true" />
+                  ) : (
+                    (selectedTab.icon ?? <Building2 size={22} />)
+                  )
+                }
                 action={
                   activeTab === 'information' && publicPharmacyHref ? (
                     <LinkButton
@@ -557,6 +562,11 @@ export function PharmacyDetailsPageContent({
               />
             ) : activeTab === 'statistics' ? (
               <PharmacySalesChart key={pharmacyId} pharmacyId={pharmacyId} />
+            ) : activeTab === 'products' ? (
+              <AdminScopedProductsTable
+                key={pharmacyId}
+                pharmacyId={pharmacyId}
+              />
             ) : isLoading ? (
               <ProfileResourceState
                 variant="loading"

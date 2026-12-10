@@ -12,10 +12,13 @@ import { TextActionButton } from '@e-pharmacy/ui/primitives';
 import { StatusBadge } from '@e-pharmacy/ui/statistics';
 
 import { PRODUCT_REQUEST_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
+import { isValidObjectId } from '@e-pharmacy/validation/url';
+
+import { buildAdminProductDetailPath } from '@/lib/products/admin-products-paths';
+import { buildAdminPharmacyOwnerDetailUrl } from '@/lib/pharmacy-owners/admin-pharmacy-owner-url';
 
 import type { ProductRequestRowViewModel } from '@/lib/product-requests/admin-product-requests';
 import { getProductRequestImageSrc } from '@/lib/product-requests/product-request-images';
-import { buildAdminPharmacyOwnerDetailUrl } from '@/lib/pharmacy-owners/admin-pharmacy-owner-url';
 
 import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
 import { ADMIN_ROUTES } from '@/lib/routes';
@@ -46,6 +49,7 @@ function ProductRequestsTable({
 }: ProductRequestsTableProps) {
   const { access } = useAdminAuthorization();
   const mayViewOwner = canAdmin(access, ADMIN_PERMISSIONS.pharmacyOwners.view);
+  const mayViewProduct = canAdmin(access, ADMIN_PERMISSIONS.products.view);
 
   const columns = useMemo<Array<DataTableColumn<ProductRequestRowViewModel>>>(
     () => [
@@ -106,20 +110,41 @@ function ProductRequestsTable({
         key: 'productArticle',
         title: <TableHeaderTitle parts={['Product', 'article']} />,
 
-        render: (request) => (
-          <span className={css.breakableLink}>
-            {request.productArticle || '—'}
-          </span>
-        ),
+        render: (request) =>
+          mayViewProduct &&
+          request.status === 'approved' &&
+          isValidObjectId(request.productId) &&
+          request.productArticle ? (
+            <TextActionButton
+              className={css.breakableLink}
+              href={buildAdminProductDetailPath(request.productId)}
+            >
+              {request.productArticle}
+            </TextActionButton>
+          ) : (
+            <span className={css.breakableLink}>
+              {request.productArticle || '—'}
+            </span>
+          ),
       },
       {
         key: 'productName',
         width: '15%',
         title: <TableHeaderTitle parts={['Product', 'name']} />,
 
-        render: (request) => (
-          <span className={css.breakableLink}>{request.productName}</span>
-        ),
+        render: (request) =>
+          mayViewProduct &&
+          request.status === 'approved' &&
+          isValidObjectId(request.productId) ? (
+            <TextActionButton
+              className={css.breakableLink}
+              href={buildAdminProductDetailPath(request.productId)}
+            >
+              {request.productName}
+            </TextActionButton>
+          ) : (
+            <span className={css.breakableLink}>{request.productName}</span>
+          ),
       },
       {
         key: 'category',
@@ -154,7 +179,7 @@ function ProductRequestsTable({
         ),
       },
     ],
-    [mayViewOwner]
+    [mayViewOwner, mayViewProduct]
   );
 
   return (

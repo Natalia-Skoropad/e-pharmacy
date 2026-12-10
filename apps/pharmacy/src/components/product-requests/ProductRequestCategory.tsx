@@ -25,7 +25,10 @@ export function ProductRequestCategory({
   request,
   categoryDirectory,
 }: ProductRequestCategoryProps) {
-  const isCustomCategory = request.categoryMode === 'custom';
+  // A custom request retains its original mode after approval, but now has
+  // the actual catalog category assigned by Admin. Use that reference first.
+  const isCustomCategory =
+    request.categoryMode === 'custom' && !request.category;
 
   const resolved = request.category
     ? resolveOwnerCatalogCategory(request.category, categoryDirectory)

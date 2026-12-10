@@ -11,7 +11,7 @@ import {
 } from '@e-pharmacy/ui/data-display';
 
 import { TableImagePreview } from '@e-pharmacy/ui/media';
-import { StatusBadge } from '@e-pharmacy/ui/statistics';
+import { ProductStatusBadges } from '@e-pharmacy/ui/statistics';
 import { ProductRequestCategoryLabel } from '@e-pharmacy/ui/cabinet';
 
 import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
@@ -169,10 +169,14 @@ export function AdminProductsTable({
       {
         key: 'status',
         title: <TableHeaderTitle parts={['Product', 'status']} />,
-        width: '60px',
+        width: '140px',
 
         render: (row) => (
-          <StatusBadge {...PRODUCT_STATUS_PRESENTATION[row.status]} />
+          <ProductStatusBadges
+            status={row.status}
+            presentation={PRODUCT_STATUS_PRESENTATION[row.status]}
+            hasUnpublishedChanges={row.hasUnpublishedChanges}
+          />
         ),
       },
     ],

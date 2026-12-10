@@ -1,4 +1,5 @@
 import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
+import { formatAmount } from '@e-pharmacy/utils/money';
 
 import { TextActionButton } from '@e-pharmacy/ui/primitives';
 import { CategoryIcon } from '@e-pharmacy/ui/forms';
@@ -11,8 +12,7 @@ import {
 } from '@e-pharmacy/ui/data-display';
 
 import { TableImagePreview } from '@e-pharmacy/ui/media';
-import { StatusBadge } from '@e-pharmacy/ui/statistics';
-import { formatAmount } from '@e-pharmacy/utils/money';
+import { ProductStatusBadges } from '@e-pharmacy/ui/statistics';
 
 import { getPharmacyProductPath } from '@/lib/routes';
 import { getProductImageSrc } from '@/lib/products/product-images';
@@ -118,7 +118,11 @@ export const PRODUCT_COLUMNS: Array<
 
     render: (item) =>
       item.currentStatus && item.currentStatus !== 'new' ? (
-        <StatusBadge {...PRODUCT_STATUS_PRESENTATION[item.currentStatus]} />
+        <ProductStatusBadges
+          status={item.currentStatus}
+          presentation={PRODUCT_STATUS_PRESENTATION[item.currentStatus]}
+          hasUnpublishedChanges={item.hasUnpublishedChanges}
+        />
       ) : (
         'Unavailable'
       ),

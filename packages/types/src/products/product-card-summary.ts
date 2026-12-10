@@ -1,5 +1,6 @@
 import type { EntityId, ISODateTimeString } from '../primitives';
 import type { ProductCategoryReference } from '../reference-data';
+
 import type { ProductStatus } from './product-summary';
 
 //===================================================================
@@ -11,6 +12,9 @@ export type ProductCardSummary = Readonly<{
   article: string;
   category: ProductCategoryReference;
   status: ProductStatus;
+
+  /** Present only in authenticated management catalog responses. */
+  hasUnpublishedChanges?: boolean;
   price: number;
   minPrice: number | null;
   maxPrice: number | null;

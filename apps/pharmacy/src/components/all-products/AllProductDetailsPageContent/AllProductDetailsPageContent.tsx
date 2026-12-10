@@ -18,16 +18,12 @@ import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data'
 import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
 import { PRODUCT_MANAGEMENT_ERROR_CODES } from '@e-pharmacy/config/products';
 
-import { LinkButton, Tabs, type TabItem } from '@e-pharmacy/ui/navigation';
-
 import {
   RatingSummary,
   ReviewsList,
   ProductCharacteristicsList,
   MarkdownContent,
 } from '@e-pharmacy/ui/data-display';
-
-import { Button } from '@e-pharmacy/ui/primitives';
 
 import {
   ProfileResourceState,
@@ -36,10 +32,12 @@ import {
 } from '@e-pharmacy/ui/profile';
 
 import { CategoryIcon } from '@e-pharmacy/ui/forms';
-import { StatusBadge } from '@e-pharmacy/ui/statistics';
+import { ProductStatusBadges } from '@e-pharmacy/ui/statistics';
 import { ShimmerImage } from '@e-pharmacy/ui/media';
 import { PageHeader } from '@e-pharmacy/ui/layout';
 import { useToast } from '@e-pharmacy/ui/feedback';
+import { LinkButton, Tabs, type TabItem } from '@e-pharmacy/ui/navigation';
+import { Button } from '@e-pharmacy/ui/primitives';
 
 import { isApiError } from '@e-pharmacy/api-client/transport';
 import { formatShortDate } from '@e-pharmacy/utils/date';
@@ -479,8 +477,13 @@ function AllProductDetailsPageContent({
                     <div className={css.adminMetadataItem}>
                       <dt>Status</dt>
                       <dd>
-                        <StatusBadge
-                          {...PRODUCT_STATUS_PRESENTATION[product.status]}
+                        <ProductStatusBadges
+                          status={product.status}
+                          presentation={
+                            PRODUCT_STATUS_PRESENTATION[product.status]
+                          }
+                          hasUnpublishedChanges={product.hasUnpublishedChanges}
+                          layout="inline"
                         />
                       </dd>
                     </div>

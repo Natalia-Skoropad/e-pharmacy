@@ -5,8 +5,6 @@ import {
   PharmacyPhotoPlaceholder,
 } from '@e-pharmacy/ui/media';
 
-import { StatusBadge } from '@e-pharmacy/ui/statistics';
-
 import {
   ProfileSectionHeader,
   ProductWebsiteLink,
@@ -14,6 +12,7 @@ import {
 
 import { TextActionButton } from '@e-pharmacy/ui/primitives';
 import { ProductRequestCategoryLabel } from '@e-pharmacy/ui/cabinet';
+import { StatusBadge, ProductStatusBadges } from '@e-pharmacy/ui/statistics';
 
 import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
 import type { AdminProductDetail } from '@e-pharmacy/types/products';
@@ -86,7 +85,12 @@ export function AdminProductOverview({
             <div className={css.metadataItem}>
               <dt>Status</dt>
               <dd>
-                <StatusBadge {...PRODUCT_STATUS_PRESENTATION[detail.status]} />
+                <ProductStatusBadges
+                  status={detail.status}
+                  presentation={PRODUCT_STATUS_PRESENTATION[detail.status]}
+                  hasUnpublishedChanges={detail.hasUnpublishedChanges}
+                  layout="inline"
+                />
               </dd>
             </div>
 

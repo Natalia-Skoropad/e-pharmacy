@@ -70,3 +70,24 @@ test('keeps pharmacy app-level status pages visually aligned with client status 
   assert.match(notFoundPage, /PHARMACY_ROUTES\.PRODUCTS/);
   assert.doesNotMatch([errorPage, notFoundPage].join('\n'), /\.module\.css/);
 });
+
+//===================================================================
+
+test('pharmacy product tables and detail cards share the unpublished changes badge', async () => {
+  const sources = await Promise.all(
+    [
+      './products/OwnProductsTable/OwnProductsTable.tsx',
+      './products/OwnProductDetailsPageContent/OwnProductDetailsTab.tsx',
+      './all-products/AllProductsTable/AllProductsTable.tsx',
+      './all-products/AllProductDetailsPageContent/AllProductDetailsPageContent.tsx',
+      './clients/ClientDetailsPageContent/ClientDetailTableColumns.tsx',
+    ].map(readComponent)
+  );
+
+  for (const source of sources) {
+    assert.match(
+      source,
+      /<ProductStatusBadges[\s\S]*?hasUnpublishedChanges=\{/
+    );
+  }
+});

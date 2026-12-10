@@ -34,6 +34,10 @@ import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data'
 import { CategoryIcon, type BrowserUploadFile } from '@e-pharmacy/ui/forms';
 import { PageHeader } from '@e-pharmacy/ui/layout';
 import { RatingSummary } from '@e-pharmacy/ui/data-display';
+import { Button } from '@e-pharmacy/ui/primitives';
+import { ConfirmationModal, InfoTooltip } from '@e-pharmacy/ui/overlays';
+import { useToast } from '@e-pharmacy/ui/feedback';
+import { readFileAsDataUrl } from '@e-pharmacy/ui/media';
 
 import {
   LinkButton,
@@ -42,16 +46,10 @@ import {
   type TabItem,
 } from '@e-pharmacy/ui/navigation';
 
-import { Button } from '@e-pharmacy/ui/primitives';
-import { ConfirmationModal, InfoTooltip } from '@e-pharmacy/ui/overlays';
-
 import {
   ProfileResourceState,
   ProfileSectionHeader,
 } from '@e-pharmacy/ui/profile';
-
-import { useToast } from '@e-pharmacy/ui/feedback';
-import { readFileAsDataUrl } from '@e-pharmacy/ui/media';
 
 import {
   ProductEditorPanels,
@@ -493,6 +491,13 @@ function ProductSourceResource({ requestId }: Readonly<{ requestId: string }>) {
             >
               Open product
             </LinkButton>
+
+            <LinkButton
+              href={requestTabPath(requestId, 'details')}
+              variant="secondary"
+            >
+              Back to product request
+            </LinkButton>
           </>
         ) : (
           <ProfileResourceState
@@ -506,12 +511,6 @@ function ProductSourceResource({ requestId }: Readonly<{ requestId: string }>) {
             onRetry={() => setAttempt((value) => value + 1)}
           />
         )}
-        <LinkButton
-          href={requestTabPath(requestId, 'details')}
-          variant="secondary"
-        >
-          Back to product request
-        </LinkButton>
       </section>
     </main>
   );

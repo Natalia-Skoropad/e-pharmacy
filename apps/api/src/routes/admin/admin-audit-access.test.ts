@@ -148,6 +148,21 @@ test('Admin Products detail and filters keep protected relation identities and g
   );
 
   assert.match(pipeline, /adminProductOfferScope\(scope\)/);
+
+  assert.match(
+    pipeline,
+    /\$in: query\.ownerId \|\| query\.pharmacyId\s*\? \['active', 'blocked'\]\s*: \['new', 'active', 'blocked'\]/
+  );
+
+  assert.match(pipeline, /if \(scope\.ownerId && !scope\.pharmacyId\)/);
+  assert.match(pipeline, /as: 'selectedOwnerProduct'/);
+  assert.match(pipeline, /'selectedOwnerProduct\.0': \{ \$exists: true \}/);
+
+  assert.match(
+    pipeline,
+    /else \{\s*stages\.push\(\s*\{ \$match: \{ 'selectedOffer\.0'/
+  );
+
   assert.match(pipeline, /\$avg:/);
   assert.match(service, /adminProductScopeInventoryStages\(query\)/);
 

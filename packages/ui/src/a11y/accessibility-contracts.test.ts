@@ -315,3 +315,31 @@ test('public website link shares the supported info button variant and styles', 
   assert.match(link, /css\[variant\]/);
   assert.match(websiteLink, /variant="info"/);
 });
+
+//===================================================================
+
+test('product publication badge is neutral, active-only and supports stacked and inline layouts', async () => {
+  const [component, styles] = await Promise.all([
+    readSource('../statistics/ProductStatusBadges/ProductStatusBadges.tsx'),
+
+    readSource(
+      '../statistics/ProductStatusBadges/ProductStatusBadges.module.css'
+    ),
+  ]);
+
+  assert.match(
+    component,
+    /status === 'active' && hasUnpublishedChanges === true/
+  );
+
+  assert.match(
+    component,
+    /<StatusBadge label="Unpublished changes" tone="neutral"/
+  );
+
+  assert.match(component, /layout\?: 'stacked' \| 'inline'/);
+  assert.match(component, /layout === 'inline' \? css\.inline : css\.stacked/);
+  assert.match(styles, /\.stacked\s*\{[\s\S]*flex-direction: column/);
+  assert.match(styles, /\.inline\s*\{[\s\S]*flex-wrap: wrap/);
+  assert.match(styles, /white-space: normal/);
+});

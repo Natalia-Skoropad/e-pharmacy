@@ -384,3 +384,41 @@ test('fresh registry responses remove the corrections marker after resubmission'
   assert.equal(normalize()?.status, 'on_moderation');
   assert.equal(normalize()?.reviewState, undefined);
 });
+
+//===================================================================
+
+test('approved custom request keeps its assigned catalog category and original suggestion', () => {
+  const category = {
+    id: '507f1f77bcf86cd799439099',
+    name: 'Aromatherapy',
+    slug: 'aromatherapy',
+    icon: 'flower-2',
+  };
+
+  const raw = {
+    ...validRequest(),
+    categoryMode: 'custom',
+    customCategory: 'Aromatic oils',
+    category,
+    status: 'approved',
+  };
+
+  const row = normalizeProductRequest(raw);
+  const detail = normalizeProductRequestDetails(raw);
+
+  for (const result of [row, detail]) {
+    assert.equal(result?.status, 'approved');
+    assert.equal(result?.categoryMode, 'custom');
+    assert.deepEqual(result?.category, category);
+    assert.equal(result?.customCategory, 'Aromatic oils');
+  }
+
+  const pending = normalizeProductRequest({
+    ...raw,
+    status: 'on_moderation',
+    category: undefined,
+  });
+
+  assert.equal(pending?.category, undefined);
+  assert.equal(pending?.customCategory, 'Aromatic oils');
+});

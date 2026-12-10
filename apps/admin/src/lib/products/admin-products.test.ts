@@ -33,6 +33,9 @@ import {
 
 import {
   adminProductQuery,
+  adminScopedProductQuery,
+  buildAdminScopedProductsPath,
+  parseAdminScopedProductsPath,
   buildAdminProductsPath,
   countProductFilters,
   DEFAULT_PRODUCT_FILTERS,
@@ -157,20 +160,29 @@ test('Admin Products registry protects the routes and pharmacy scope, separates 
   const read = (path: string) =>
     readFile(new URL(path, import.meta.url), 'utf8');
 
-  const [page, filteredPage, list, search, table, ownerSearch, pharmacySearch] =
-    await Promise.all([
-      read('../../app/admin/products/page.tsx'),
-      read('../../app/admin/products/[...filters]/page.tsx'),
-      read('../../components/products/AdminProductsList.tsx'),
-      read('../../components/products/AdminProductSearch.tsx'),
-      read('../../components/products/AdminProductsTable.tsx'),
+  const [
+    page,
+    filteredPage,
+    list,
+    search,
+    table,
+    ownerSearch,
+    pharmacySearch,
+    drawer,
+  ] = await Promise.all([
+    read('../../app/admin/products/page.tsx'),
+    read('../../app/admin/products/[...filters]/page.tsx'),
+    read('../../components/products/AdminProductsList.tsx'),
+    read('../../components/products/AdminProductSearch.tsx'),
+    read('../../components/products/AdminProductsTable.tsx'),
 
-      read(
-        '../../components/pharmacy-owners/PharmacyOwnerSearch/PharmacyOwnerSearch.tsx'
-      ),
+    read(
+      '../../components/pharmacy-owners/PharmacyOwnerSearch/PharmacyOwnerSearch.tsx'
+    ),
 
-      read('../../components/pharmacies/PharmacySearch/PharmacySearch.tsx'),
-    ]);
+    read('../../components/pharmacies/PharmacySearch/PharmacySearch.tsx'),
+    read('../../components/products/AdminProductsFiltersDrawer.tsx'),
+  ]);
 
   for (const route of [page, filteredPage])
     assert.match(route, /permission=\{ADMIN_PERMISSIONS\.products\.view\}/);
@@ -227,7 +239,7 @@ test('Admin Products registry protects the routes and pharmacy scope, separates 
   );
 
   assert.match(
-    list,
+    drawer,
     /onReset=\{\(\)\s*=>\s*\{\s*changeFilters\(DEFAULT_PRODUCT_FILTERS\)/
   );
 
@@ -259,7 +271,7 @@ test('Admin Products registry protects the routes and pharmacy scope, separates 
 
   assert.match(
     search,
-    /getAdminProductOptions\(\s*\{\s*productId:\s*value,\s*page:\s*1,\s*perPage:\s*1,?\s*\}/
+    /getAdminProductOptions\(\s*\{\s*\.\.\.fixedScope,\s*productId:\s*value,\s*page:\s*1,\s*perPage:\s*1,?\s*\}/
   );
 
   assert.doesNotMatch(list, /Loading product categories/);
@@ -286,11 +298,12 @@ test('Admin Products registry protects the routes and pharmacy scope, separates 
   assert.match(table, /singlePharmacy\s*\?\s*'Current'\s*:\s*'Average'/);
 
   assert.match(
-    list,
+    drawer,
     /<DateFilter[\s\S]*?id="products-created-date"[\s\S]*?id="products-category"[\s\S]*?id="products-rating"/
   );
 
-  assert.doesNotMatch(list, /id="products-(updated-date|added)"/);
+  assert.doesNotMatch(drawer, /id="products-(updated-date|added)"/);
+  assert.match(list, /<AdminProductsFiltersDrawer/);
   assert.match(list, /className=\{css.createButton\}/);
 
   assert.equal(
@@ -591,6 +604,13 @@ test('Create Product page uses the protected shared draft editor and a real post
   );
 
   assert.match(editor, /const canSave =\s*!sourceLoading &&/);
+
+  const errorBranch = editor
+    .split('title="Source request unavailable"')[1]
+    ?.split('</section>')[0];
+
+  assert.ok(errorBranch);
+  assert.doesNotMatch(errorBranch, /Back to product request/);
 
   assert.match(
     editor,
@@ -1439,7 +1459,7 @@ test('saved product loading keeps the canonical tabs and header visible and uses
 
   assert.match(
     editor,
-    /<PharmacyCommentsTab pharmacyId=\{productId\}[\s\S]*?<ProductActivityPanel productId=\{productId\}/
+    /<PharmacyCommentsTab\s+pharmacyId=\{productId\}[\s\S]*?<ProductActivityPanel productId=\{productId\}/
   );
 
   assert.match(
@@ -1626,4 +1646,175 @@ test('published product headers and review controls match their intended read mo
   );
 
   assert.doesNotMatch(styles, /\.reviewItem \+ \.reviewItem/);
+});
+
+//===================================================================
+
+test('owner and pharmacy Products tabs share permission-gated published scoped inventory', async () => {
+  const read = (path: string) =>
+    readFile(new URL(path, import.meta.url), 'utf8');
+
+  const [owner, pharmacy, scoped, table] = await Promise.all([
+    read(
+      '../../components/pharmacy-owners/PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.tsx'
+    ),
+
+    read(
+      '../../components/pharmacies/PharmacyDetailsPageContent/PharmacyDetailsPageContent.tsx'
+    ),
+
+    read('../../components/products/AdminScopedProductsTable.tsx'),
+    read('../../components/products/AdminProductsTable.tsx'),
+  ]);
+
+  assert.match(
+    owner,
+    /<AdminScopedProductsTable key=\{ownerId\} ownerId=\{ownerId\}/
+  );
+
+  assert.match(
+    pharmacy,
+    /<AdminScopedProductsTable\s+key=\{pharmacyId\}\s+pharmacyId=\{pharmacyId\}/
+  );
+
+  assert.match(scoped, /permission=\{ADMIN_PERMISSIONS\.products\.view\}/);
+  assert.match(scoped, /getAdminProducts\(params,/);
+
+  assert.match(
+    scoped,
+    /if \(!isValidObjectId\(scope\.ownerId \?\? scope\.pharmacyId\)\) return null/
+  );
+
+  assert.match(scoped, /singlePharmacy=\{Boolean\(pharmacyId\)\}/);
+  assert.match(scoped, /controller\.abort\(\)/);
+  assert.match(scoped, /parseAdminScopedProductsPath\(/);
+  assert.match(scoped, /<RowsPerPageSelect/);
+  assert.match(scoped, /<PaginationView/);
+  assert.match(table, /row\.scopeInventory\.stockQuantity/);
+  assert.match(table, /row\.scopeInventory\.price/);
+  assert.match(table, /singlePharmacy \? 'Current' : 'Average'/);
+});
+
+//===================================================================
+
+test('scoped Products URLs round-trip filters, preserve parent scope and normalize New and legacy pagination', () => {
+  for (const scope of [{ ownerId: categoryId }, { pharmacyId }] as const) {
+    const base = scope.ownerId
+      ? `/admin/pharmacy-owners/${scope.ownerId}/products`
+      : `/admin/pharmacies/${scope.pharmacyId}/products`;
+
+    const suffix = `product-id-${productId}/category-aromatherapy/status-active/rating-0-0.9/created-from-2026-12-01/created-to-2026-12-10/page-2/per-page-50`;
+    const parsed = parseAdminScopedProductsPath(suffix.split('/'));
+
+    assert.equal(
+      buildAdminScopedProductsPath(scope, parsed.filters, parsed.pagination),
+      `${base}/${suffix}`
+    );
+
+    assert.deepEqual(
+      adminScopedProductQuery(scope, parsed.filters, parsed.pagination),
+      {
+        productId,
+        categorySlug: 'aromatherapy',
+        status: 'active',
+        rating: '0-0.9',
+        createdFrom: '2026-12-01',
+        createdTo: '2026-12-10',
+        page: 2,
+        perPage: 50,
+        ownerId: scope.ownerId,
+        pharmacyId: scope.pharmacyId,
+      }
+    );
+
+    const bad = parseAdminScopedProductsPath([
+      'status-new',
+      `owner-id-${productId}`,
+      `pharmacy-id-${productId}`,
+    ]);
+
+    assert.equal(
+      buildAdminScopedProductsPath(scope, bad.filters, bad.pagination),
+      base
+    );
+
+    const legacy = parseAdminScopedProductsPath([], {
+      page: '2',
+      perPage: '50',
+    });
+
+    assert.equal(
+      buildAdminScopedProductsPath(scope, legacy.filters, legacy.pagination),
+      `${base}/page-2/per-page-50`
+    );
+
+    assert.equal(
+      buildAdminScopedProductsPath(scope, DEFAULT_PRODUCT_FILTERS),
+      base
+    );
+  }
+});
+
+//===================================================================
+
+test('scoped Products reuses catalog filter drawer and keeps all reads scoped', async () => {
+  const read = (path: string) =>
+    readFile(new URL(path, import.meta.url), 'utf8');
+
+  const [scoped, drawer, ownerRoute, pharmacyRoute] = await Promise.all([
+    read('../../components/products/AdminScopedProductsTable.tsx'),
+    read('../../components/products/AdminProductsFiltersDrawer.tsx'),
+    read('../../app/admin/pharmacy-owners/[ownerId]/[...filters]/page.tsx'),
+    read('../../app/admin/pharmacies/[...filters]/page.tsx'),
+  ]);
+
+  assert.match(scoped, /<AdminProductSearch[\s\S]*fixedScope=\{scope\}/);
+  assert.match(scoped, /getAdminProductCategoryOptions\(categoryScope,/);
+  assert.match(scoped, /<AdminProductsFiltersDrawer\s+scoped/);
+  assert.match(drawer, /scoped\s*\? \(\['active', 'blocked'\]/);
+  assert.match(scoped, /navigate\(next, \{ page: 1, perPage \}\)/);
+
+  for (const route of [ownerRoute, pharmacyRoute])
+    assert.match(route, /buildAdminScopedProductsPath\(/);
+});
+
+//===================================================================
+
+test('scoped product filters and table use the same separate card styles as linked pharmacies', async () => {
+  const read = (path: string) =>
+    readFile(new URL(path, import.meta.url), 'utf8');
+
+  const [scoped, styles, linkedStyles, table, overview] = await Promise.all([
+    read('../../components/products/AdminScopedProductsTable.tsx'),
+    read('../../components/products/AdminProductsList.module.css'),
+
+    read(
+      '../../components/pharmacy-owners/PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.module.css'
+    ),
+
+    read('../../components/products/AdminProductsTable.tsx'),
+    read('../../components/products/AdminProductOverview.tsx'),
+  ]);
+
+  assert.match(
+    scoped,
+    /<section className=\{css\.scopedSectionCard\} aria-label="Product filters">[\s\S]*?<AdminProductSearch[\s\S]*?<FiltersButton[\s\S]*?<\/section>/
+  );
+
+  assert.match(
+    scoped,
+    /<section className=\{css\.scopedSectionCard\} aria-label="Products table">[\s\S]*?<RowsPerPageSelect[\s\S]*?<AdminProductsTable[\s\S]*?<PaginationView[\s\S]*?<\/section>/
+  );
+
+  assert.equal(
+    styles.match(/\.scopedSectionCard\s*\{([^}]+)\}/)?.[1],
+    linkedStyles.match(/\.tabSectionCard\s*\{([^}]+)\}/)?.[1]
+  );
+
+  for (const source of [table, overview]) {
+    assert.match(
+      source,
+      /<ProductStatusBadges[\s\S]*?hasUnpublishedChanges=\{/
+    );
+  }
 });

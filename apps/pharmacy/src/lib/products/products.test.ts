@@ -99,6 +99,25 @@ test('own product response preserves canonical stock and price values', () => {
   assert.equal(response.items[0]?.reservedQuantity, 2);
   assert.equal(response.items[0]?.availableQuantity, 8);
   assert.equal(response.items[0]?.currentPrice, 100);
+
+  for (const flag of [true, false]) {
+    const input = {
+      ...validResponse(),
+      items: [{ ...validProduct(), hasUnpublishedChanges: flag }],
+    };
+
+    assert.equal(
+      normalizePharmacyProductsResponse(input, PHARMACY_ID).items[0]
+        ?.hasUnpublishedChanges,
+      flag
+    );
+
+    assert.equal(
+      normalizePharmacyProductsResponse(input, undefined, true).items[0]
+        ?.hasUnpublishedChanges,
+      flag
+    );
+  }
 });
 
 //===================================================================

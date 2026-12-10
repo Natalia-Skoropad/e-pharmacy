@@ -701,6 +701,7 @@ export function parseProductCardSummary(
       imageUrl: 'string',
       manufacturer: 'string',
       availableQuantity: 'number',
+      hasUnpublishedChanges: 'boolean',
     },
     context
   );
@@ -843,6 +844,7 @@ export function parseProductDetails(
       pharmacyId: 'string',
       pharmacyName: 'string',
       isAddedToOwner: 'boolean',
+      hasUnpublishedChanges: 'boolean',
     },
     context
   );

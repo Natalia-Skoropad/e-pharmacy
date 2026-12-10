@@ -67,9 +67,12 @@ export type PharmacyProductRow = Readonly<{
   currentPrice: number;
   imageUrl?: string;
   status: OwnProductStatus;
+  hasUnpublishedChanges?: boolean;
   hasRelatedOrders: boolean;
   hasOperationalHistory: boolean;
 }>;
+
+//===================================================================
 
 export type PharmacyProductsQueryParams = Readonly<{
   page?: number;
@@ -85,6 +88,8 @@ export type PharmacyProductsQueryParams = Readonly<{
   status?: OwnProductStatus;
   stock?: StockAvailabilityFilter;
 }>;
+
+//===================================================================
 
 export type PharmacyProductsResponse = Readonly<
   ApiPaginationResponse<PharmacyProductRow> & {
@@ -270,6 +275,11 @@ function projectPharmacyProduct(
       : {}),
 
     status: product.status,
+
+    ...(product.hasUnpublishedChanges === undefined
+      ? {}
+      : { hasUnpublishedChanges: product.hasUnpublishedChanges }),
+
     hasRelatedOrders: offer.hasRelatedOrders === true,
     hasOperationalHistory: offer.hasOperationalHistory === true,
   };

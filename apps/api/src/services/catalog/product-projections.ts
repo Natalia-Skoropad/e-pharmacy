@@ -23,7 +23,10 @@ import { buildPublicEntitySlugId } from '../../utils/catalog/public-slug-id';
 
 //===============================================================
 
-type ProductDocument = PublishedProductEntity & { _id: Types.ObjectId };
+type ProductDocument = PublishedProductEntity & {
+  _id: Types.ObjectId;
+  hasUnpublishedChanges?: boolean;
+};
 
 //===============================================================
 
@@ -295,7 +298,8 @@ export function serializeProductCardSummary(
   category: ProductCategoryReferenceDto,
   offerSummary: ProductOfferSummary | undefined,
   favoriteIds: Set<string>,
-  pharmacyScoped = false
+  pharmacyScoped = false,
+  includePublicationState = false
 ): ProductCardSummaryResponseDto {
   const productId = String(product._id);
   const minPrice = offerSummary?.minPrice ?? null;
@@ -315,6 +319,15 @@ export function serializeProductCardSummary(
     article: product.article ?? '',
     category,
     status: product.status,
+
+    ...(includePublicationState
+      ? {
+          hasUnpublishedChanges:
+            product.status === 'active' &&
+            product.hasUnpublishedChanges === true,
+        }
+      : {}),
+
     price: minPrice ?? product.price ?? 0,
     minPrice,
     maxPrice,
@@ -348,7 +361,8 @@ export function serializeProductDetails(
   product: ProductDocument,
   category: ProductCategoryReferenceDto,
   offers: ProductOfferResponseDto[],
-  favoriteIds: Set<string>
+  favoriteIds: Set<string>,
+  includePublicationState = false
 ): ProductResponseDto {
   const availableOffers = offers.filter((offer) => offer.inStock);
   const first = availableOffers[0] ?? offers[0];
@@ -377,6 +391,15 @@ export function serializeProductDetails(
 
     category,
     status: product.status,
+
+    ...(includePublicationState
+      ? {
+          hasUnpublishedChanges:
+            product.status === 'active' &&
+            product.hasUnpublishedChanges === true,
+        }
+      : {}),
+
     price: minPrice,
 
     ...(product.imageUrl ? { imageUrl: product.imageUrl } : {}),

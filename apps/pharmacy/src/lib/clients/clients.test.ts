@@ -134,6 +134,23 @@ test('purchased product response rejects invalid quantities and dates', () => {
 
   assert.equal(normalizePharmacyClientProductsResponse(response).total, 1);
 
+  assert.equal(
+    normalizePharmacyClientProductsResponse({
+      ...response,
+      items: [{ ...item, hasUnpublishedChanges: true }],
+    }).items[0]?.hasUnpublishedChanges,
+    true
+  );
+
+  assert.throws(
+    () =>
+      normalizePharmacyClientProductsResponse({
+        ...response,
+        items: [{ ...item, hasUnpublishedChanges: 'true' }],
+      }),
+    isInvalidResponse
+  );
+
   assert.deepEqual(
     normalizePharmacyClientProductsResponse({
       ...response,

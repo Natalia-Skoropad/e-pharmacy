@@ -85,7 +85,8 @@ export function parseProductRequestsPaginationSegments(
 //===================================================================
 
 export function parseProductRequestsSegments(
-  params: ProductRequestsRouteParams = {}
+  params: ProductRequestsRouteParams = {},
+  scopeOwnerId?: string
 ): ProductRequestsFilterState {
   const filters: {
     date: { from: string; to: string };
@@ -153,6 +154,9 @@ export function parseProductRequestsSegments(
     filters.date = { ...DEFAULT_PRODUCT_REQUESTS_FILTERS.date };
   }
 
+  if (scopeOwnerId) filters.ownerId = scopeOwnerId;
+  if (!filters.ownerId) filters.requestId = '';
+
   return filters;
 }
 
@@ -165,7 +169,8 @@ export function buildProductRequestsPath(
 ): string {
   const segments: string[] = [];
 
-  if (filters.requestId) segments.push(`request-id-${filters.requestId}`);
+  if ((scopeOwnerId || filters.ownerId) && filters.requestId)
+    segments.push(`request-id-${filters.requestId}`);
 
   if (!scopeOwnerId && filters.ownerId)
     segments.push(`owner-id-${filters.ownerId}`);

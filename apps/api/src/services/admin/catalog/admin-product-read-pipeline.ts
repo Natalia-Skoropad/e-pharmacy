@@ -17,6 +17,7 @@ import {
 
 import { createSafeRegExp } from '../../../utils/validation/regexp';
 
+import { activeProductHasUnpublishedChanges } from '../../catalog/product-publication';
 import { RATING_BOUNDS } from '../../pharmacies/registry/pharmacy-registry.constants';
 
 //===================================================================
@@ -34,7 +35,12 @@ export function adminProductMatch(
   query: AdminProductReadQuery
 ): PipelineStage.Match {
   const match: PipelineStage.Match['$match'] = {
-    status: query.status ?? { $in: ['new', 'active', 'blocked'] },
+    status: query.status ?? {
+      $in:
+        query.ownerId || query.pharmacyId
+          ? ['active', 'blocked']
+          : ['new', 'active', 'blocked'],
+    },
   };
 
   if (query.productId) match._id = new Types.ObjectId(query.productId);
@@ -97,7 +103,7 @@ export const adminProductListProjection = {
   createdAt: 1,
   updatedAt: 1,
   sourceRequestId: 1,
-  hasUnpublishedChanges: 1,
+  hasUnpublishedChanges: activeProductHasUnpublishedChanges,
   unpublishedSections: 1,
   publishedName: 1,
 } as const;
@@ -363,7 +369,7 @@ export function adminProductScopeStages(
 ): PipelineStage.FacetPipelineStage[] {
   if (!scope.ownerId && !scope.pharmacyId) return [];
 
-  return [
+  const stages: PipelineStage.FacetPipelineStage[] = [
     {
       $lookup: {
         from: ProductOffer.collection.name,
@@ -378,9 +384,44 @@ export function adminProductScopeStages(
         ],
       },
     },
-    { $match: { 'selectedOffer.0': { $exists: true } } },
-    { $unset: 'selectedOffer' },
   ];
+
+  // Match the owner cabinet's catalog: an explicit owner selection survives
+  // even if it currently has no pharmacy offer. A pharmacy filter always
+  // requires an actual offer; when both IDs are present they must intersect.
+  if (scope.ownerId && !scope.pharmacyId) {
+    stages.push(
+      {
+        $lookup: {
+          from: OwnerProductSelection.collection.name,
+          localField: '_id',
+          foreignField: 'productId',
+          as: 'selectedOwnerProduct',
+          pipeline: [
+            { $match: { ownerId: new Types.ObjectId(scope.ownerId) } },
+            { $limit: 1 },
+            { $project: { _id: 1 } },
+          ],
+        },
+      },
+      {
+        $match: {
+          $or: [
+            { 'selectedOffer.0': { $exists: true } },
+            { 'selectedOwnerProduct.0': { $exists: true } },
+          ],
+        },
+      },
+      { $unset: ['selectedOffer', 'selectedOwnerProduct'] }
+    );
+  } else {
+    stages.push(
+      { $match: { 'selectedOffer.0': { $exists: true } } },
+      { $unset: 'selectedOffer' }
+    );
+  }
+
+  return stages;
 }
 
 //===================================================================

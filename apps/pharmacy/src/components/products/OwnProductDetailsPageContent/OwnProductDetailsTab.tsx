@@ -12,14 +12,15 @@ import {
 import { formatShortDate } from '@e-pharmacy/utils/date';
 import { LinkButton } from '@e-pharmacy/ui/navigation';
 import { Button } from '@e-pharmacy/ui/primitives';
-import { StatusBadge, StatusBanner } from '@e-pharmacy/ui/statistics';
+import { ProductStatusBadges, StatusBanner } from '@e-pharmacy/ui/statistics';
 import { CategoryIcon } from '@e-pharmacy/ui/forms';
 import { ShimmerImage } from '@e-pharmacy/ui/media';
 
 import { getPharmacyAllProductPath } from '@/lib/routes';
+import { getLockedFeatureBannerStatus } from '@/lib/pharmacies/current-pharmacy-status';
+
 import { getProductImageSrc } from '@/lib/products/product-images';
 import { resolveOwnerCatalogCategory } from '@/lib/products/owner-catalog-category';
-import { getLockedFeatureBannerStatus } from '@/lib/pharmacies/current-pharmacy-status';
 
 import css from './OwnProductDetailsPageContent.module.css';
 
@@ -101,7 +102,12 @@ export function OwnProductDetailsTab({
             <div className={css.adminMetadataItem}>
               <dt>Status</dt>
               <dd>
-                <StatusBadge {...PRODUCT_STATUS_PRESENTATION[product.status]} />
+                <ProductStatusBadges
+                  status={product.status}
+                  presentation={PRODUCT_STATUS_PRESENTATION[product.status]}
+                  hasUnpublishedChanges={product.hasUnpublishedChanges}
+                  layout="inline"
+                />
               </dd>
             </div>
 

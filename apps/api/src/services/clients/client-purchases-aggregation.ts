@@ -1,7 +1,7 @@
 import { type PipelineStage, type Types } from 'mongoose';
 
+import { activeProductHasUnpublishedChanges } from '../catalog/product-publication';
 import { Product } from '../../models/catalog/product.model';
-
 import type { ClientProductsQuery } from '../../schemas/clients/client.schema';
 import { createSafeRegExp } from '../../utils/validation/regexp';
 
@@ -154,7 +154,16 @@ export function buildClientProductsAggregationPipeline(
         localField: '_id',
         foreignField: '_id',
         as: 'currentProducts',
-        pipeline: [{ $project: { _id: 1, status: 1 } }],
+
+        pipeline: [
+          {
+            $project: {
+              _id: 1,
+              status: 1,
+              hasUnpublishedChanges: activeProductHasUnpublishedChanges,
+            },
+          },
+        ],
       },
     },
     {
@@ -183,6 +192,10 @@ export function buildClientProductsAggregationPipeline(
         },
 
         currentStatus: { $ifNull: ['$currentProduct.status', null] },
+
+        hasUnpublishedChanges: {
+          $ifNull: ['$currentProduct.hasUnpublishedChanges', false],
+        },
 
         firstOrderCalendarDate: {
           $dateToString: {
