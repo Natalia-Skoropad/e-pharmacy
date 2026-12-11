@@ -88,6 +88,23 @@ test('Admin Products read endpoints are permissioned and validate inputs before 
     assert.ok(definition.includes(schema));
   }
 
+  const salesIndex = source.indexOf("'/products/:productId/sales-statistics'");
+
+  assert.ok(salesIndex > source.indexOf('adminRoutes.use('));
+
+  const sales = source.slice(salesIndex, source.indexOf(');', salesIndex));
+
+  for (const operation of [
+    'canViewOrders',
+    'canViewClients',
+    'canViewOwners',
+    'canViewPharmacies',
+  ])
+    assert.ok(sales.includes(`requireAdminProductOperation('${operation}')`));
+
+  assert.match(sales, /params:\s*adminProductParamsSchema/);
+  assert.match(sales, /query:\s*adminProductSalesQuerySchema/);
+
   const pharmacyFacet = source.indexOf("'/products/pharmacy-options'");
 
   assert.ok(pharmacyFacet > source.indexOf('adminRoutes.use('));

@@ -18,6 +18,12 @@ import {
 
 import { ADMIN_ROUTES } from '@/lib/routes';
 
+import {
+  buildSalesChartPath,
+  parseSalesChartSegments,
+  type SalesChartRouteState,
+} from '../pharmacy-owners/owner-sales-chart-paths';
+
 //===============================================================
 
 export const PRODUCT_PAGE_SIZES = [20, 50, 100] as const;
@@ -338,6 +344,7 @@ export const PRODUCT_DETAIL_TAB_LABELS = {
   characteristics: 'Characteristics',
   'full-description': 'About product',
   documents: 'Documents',
+  statistics: 'Statistics',
   comments: 'Comments',
   activity: 'Activity history',
 } as const;
@@ -354,10 +361,18 @@ export function resolveAdminProductDetailRoute(segments: readonly string[]) {
   if (
     !id ||
     !isValidObjectId(id) ||
-    (rawTab !== 'activity' && segments.length > 2) ||
+    (rawTab !== 'activity' && rawTab !== 'statistics' && segments.length > 2) ||
     !Object.prototype.hasOwnProperty.call(PRODUCT_DETAIL_TAB_LABELS, rawTab)
   )
     return null;
+
+  if (rawTab === 'statistics') {
+    try {
+      parseAdminProductSalesPath(segments.slice(2));
+    } catch {
+      return null;
+    }
+  }
 
   return { id: id.toLowerCase(), tab: rawTab as ProductDetailTab };
 }
@@ -409,5 +424,41 @@ export function isAdminProductSameTabPath(
     resolveAdminProductDetailRoute(
       path.slice(ADMIN_ROUTES.PRODUCTS.length + 1).split('/')
     )?.tab === tab
+  );
+}
+
+//===============================================================
+
+// Statistics uses the established year/month routes, with an owner-first scope.
+export function parseAdminProductSalesPath(segments: readonly string[]) {
+  const owners = segments.filter((segment) => segment.startsWith('owner-id-'));
+  const ownerId = owners[0]?.slice('owner-id-'.length) ?? '';
+
+  if (owners.length > 1 || (owners.length && !isValidObjectId(ownerId)))
+    throw new TypeError('Invalid owner filter');
+
+  const period = parseSalesChartSegments(
+    segments.filter((segment) => !segment.startsWith('owner-id-')),
+    { allowPharmacy: Boolean(ownerId) }
+  );
+
+  return { ...period, ownerId: ownerId.toLowerCase() };
+}
+
+//===============================================================
+
+export function buildAdminProductSalesPath(
+  productId: string,
+  state: SalesChartRouteState & { ownerId: string }
+) {
+  const base = buildAdminProductDetailPath(productId, 'statistics');
+
+  if (state.ownerId && !isValidObjectId(state.ownerId))
+    throw new TypeError('Invalid owner filter');
+
+  return buildSalesChartPath(
+    state.ownerId ? `${base}/owner-id-${state.ownerId.toLowerCase()}` : base,
+    state,
+    { allowPharmacy: Boolean(state.ownerId) }
   );
 }

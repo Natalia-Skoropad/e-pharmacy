@@ -119,7 +119,11 @@ function ProductDetailResource({
 
   // Comments/activity have independent permissions and requests. Keep the same
   // mounted resource panel while the product header hydrates.
-  if (tab === 'comments' || (tab === 'activity' && mayViewActivity)) {
+  if (
+    tab === 'comments' ||
+    tab === 'statistics' ||
+    (tab === 'activity' && mayViewActivity)
+  ) {
     const detail = resource?.detail;
     const error = resource?.attempt === attempt ? resource.error : undefined;
     const loading = resource?.attempt !== attempt;

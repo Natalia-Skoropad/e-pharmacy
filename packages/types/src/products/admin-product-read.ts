@@ -170,3 +170,18 @@ export type AdminProductDetail = Omit<AdminProductListItem, 'scopeInventory'> &
     lastStockMovementAt: ISODateTimeString | null;
     missingActivationFields: readonly string[];
   }>;
+
+//===================================================================
+
+/** Successful product sales for the product sales chart in a single calendar period. */
+export type AdminProductSales = Readonly<{
+  currency: '₴';
+  groupBy: 'day' | 'month';
+
+  points: readonly Readonly<{
+    key: string;
+    label: string;
+    quantity: number;
+    amount: number;
+  }>[];
+}>;

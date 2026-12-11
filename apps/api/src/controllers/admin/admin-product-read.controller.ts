@@ -5,6 +5,7 @@ import type { ValidatedResponse } from '../../types/http/validated-request';
 
 import type {
   AdminProductReadQuery,
+  AdminProductSalesQuery,
   AdminProductStatisticsQuery,
 } from '../../schemas/catalog/admin-product-read.schema';
 
@@ -22,6 +23,8 @@ import {
   listAdminProductCategoryOptions,
   listAdminProductPharmacyOptions,
 } from '../../services/admin/catalog/admin-product-read.service';
+
+import { getAdminProductSalesService } from '../../services/admin/catalog/admin-product-sales.service';
 
 //=================================================================================
 
@@ -127,6 +130,22 @@ export async function getAdminProductPharmacyOptions(
   const data = await listAdminProductPharmacyOptions(
     res.locals.validated.query
   );
+
+  res.setHeader('Cache-Control', 'no-store');
+  sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
+}
+
+//=================================================================================
+
+export async function getAdminProductSales(
+  req: Request,
+  res: ValidatedResponse<unknown, { productId: string }, AdminProductSalesQuery>
+) {
+  const { params, query } = res.locals.validated;
+
+  assertScopeAccess(req, query);
+
+  const data = await getAdminProductSalesService(params.productId, query);
 
   res.setHeader('Cache-Control', 'no-store');
   sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });

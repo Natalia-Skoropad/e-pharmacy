@@ -12,6 +12,7 @@ import {
   parseAdminProductListResponse,
   parseAdminProductOptionsResponse,
   parseAdminProductStatistics,
+  parseAdminProductSales,
   parseAdminProductDetail,
   parseAdminProductStatusResponse,
   parseApiResponseData,
@@ -330,4 +331,29 @@ export async function updateAdminProduct(
   requestProductNavigationRefresh();
 
   return result;
+}
+
+//===================================================================
+
+export async function getAdminProductSales(
+  id: string,
+  params: Readonly<{
+    dateFrom: string;
+    dateTo: string;
+    groupBy: 'day' | 'month';
+    ownerId?: string;
+    pharmacyId?: string;
+  }>,
+  options?: ReadOptions
+) {
+  if (!isValidObjectId(id)) throw new TypeError('Invalid product ID.');
+
+  return parseApiResponseData(
+    await localApiRequest(
+      appendQueryParams(adminApiRoutes.products.salesStatistics(id), params),
+      { signal: options?.signal }
+    ),
+
+    parseAdminProductSales
+  );
 }

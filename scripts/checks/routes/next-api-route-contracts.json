@@ -1622,6 +1622,14 @@
   },
   {
     "app": "admin",
+    "route": "/admin/products/[productId]/sales-statistics",
+    "backend": "/admin/products/:productId/sales-statistics",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
     "route": "/admin/products/[productId]",
     "backend": "/admin/products/:productId",
     "methods": {

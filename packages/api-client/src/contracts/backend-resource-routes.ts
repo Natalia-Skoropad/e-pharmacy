@@ -29,6 +29,10 @@ export const backendRoutes = {
       pharmacyOptions: '/admin/products/pharmacy-options',
       statistics: '/admin/products/statistics',
       details: (id: EntityId) => `/admin/products/${segment(id)}`,
+
+      salesStatistics: (id: EntityId) =>
+        `/admin/products/${segment(id)}/sales-statistics`,
+
       status: (id: EntityId) => `/admin/products/${segment(id)}/status`,
       source: (id: EntityId) => `/admin/products/source/${segment(id)}`,
       uploadDocument: '/admin/products/documents',

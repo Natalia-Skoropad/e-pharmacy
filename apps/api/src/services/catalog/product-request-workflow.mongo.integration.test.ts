@@ -24,6 +24,7 @@ import { ProductRequestAdminComment } from '../../models/admin/comments/productR
 
 import {
   adminProductListQuerySchema,
+  adminProductSalesQuerySchema,
   adminProductOptionsQuerySchema,
 } from '../../schemas/catalog/admin-product-read.schema';
 
@@ -60,6 +61,7 @@ import {
 
 import { getAdminProductSource } from '../admin/catalog/admin-product-source.service';
 import { changeAdminProductStatus } from '../admin/catalog/admin-product-status.service';
+import { getAdminProductSalesService } from '../admin/catalog/admin-product-sales.service';
 
 import {
   uploadAdminProductDocument,
@@ -4035,6 +4037,194 @@ test(
             availableQuantity: 6,
           },
         ]);
+
+        // Product sales sum matching historical lines only, across all
+        // pharmacies or the selected owner/pharmacy. Include legacy status history and Kyiv midnight.
+        const salesOrderIds = Array.from(
+          { length: 5 },
+          () => new Types.ObjectId()
+        );
+
+        const buyer = new Types.ObjectId();
+        const otherBuyer = new Types.ObjectId();
+        const item = { productId: activeId, quantity: 2, totalPrice: 80 };
+        const date = new Date('2025-12-31T22:30:00.000Z'); // Jan 1 in Kyiv
+
+        try {
+          await orders.updateOne(
+            { _id: orderIds[2] },
+            { $set: { pharmacyId, userId: buyer, items: [item] } }
+          );
+
+          await orders.insertMany([
+            {
+              _id: salesOrderIds[0],
+              orderNumber: `SALES-${salesOrderIds[0]}`,
+              status: 'successful',
+              pharmacyId: secondPharmacy,
+              userId: buyer,
+              successfulAt: date,
+
+              items: [
+                item,
+                { productId: activeId, quantity: 1, totalPrice: 50 },
+                { productId: draftId, quantity: 10, totalPrice: 999 },
+              ],
+            },
+            {
+              _id: salesOrderIds[1],
+              orderNumber: `SALES-${salesOrderIds[1]}`,
+              status: 'successful',
+              pharmacyId: thirdPharmacy,
+              userId: otherBuyer,
+              statusHistory: [{ status: 'successful', changedAt: date }],
+              items: [item],
+            },
+            {
+              _id: salesOrderIds[2],
+              orderNumber: `SALES-${salesOrderIds[2]}`,
+              status: 'rejected',
+              pharmacyId: thirdPharmacy,
+              userId: otherBuyer,
+              successfulAt: date,
+              items: [item],
+            },
+            {
+              _id: salesOrderIds[3],
+              orderNumber: `SALES-${salesOrderIds[3]}`,
+              status: 'successful',
+              pharmacyId: thirdPharmacy,
+              userId: otherBuyer,
+              successfulAt: new Date('2025-12-31T21:30:00.000Z'),
+              items: [item],
+            },
+            {
+              _id: salesOrderIds[4],
+              orderNumber: `SALES-${salesOrderIds[4]}`,
+              status: 'successful',
+              pharmacyId: new Types.ObjectId(),
+              userId: buyer,
+              successfulAt: date,
+              items: [{ productId: activeId, quantity: 1, totalPrice: 10 }],
+            },
+          ]);
+
+          const sales = (
+            groupBy: 'day' | 'month' = 'day',
+            scope: Record<string, string> = {}
+          ) =>
+            getAdminProductSalesService(
+              String(activeId),
+              adminProductSalesQuerySchema.parse({
+                dateFrom: '2026-01-01',
+                dateTo: '2026-01-31',
+                groupBy,
+                ...scope,
+              })
+            );
+
+          const global = await sales();
+
+          assert.deepEqual(Object.keys(global).sort(), [
+            'currency',
+            'groupBy',
+            'points',
+          ]);
+
+          assert.equal(global.points.length, 31);
+
+          assert.deepEqual(global.points[0], {
+            key: '2026-01-01',
+            label: global.points[0].label,
+            quantity: 8,
+            amount: 300,
+          });
+
+          assert.ok(
+            global.points
+              .slice(1)
+              .every((point) => point.amount === 0 && point.quantity === 0)
+          );
+
+          const monthly = await sales('month');
+
+          assert.equal(monthly.points.length, 1);
+
+          assert.deepEqual(monthly.points[0], {
+            key: '2026-01',
+            label: monthly.points[0].label,
+            quantity: 8,
+            amount: 300,
+          });
+
+          const ownerSales = await sales('day', { ownerId: String(ownerId) });
+
+          assert.deepEqual(ownerSales.points[0], {
+            key: '2026-01-01',
+            label: ownerSales.points[0].label,
+            quantity: 5,
+            amount: 210,
+          });
+
+          const pharmacySales = await sales('day', {
+            ownerId: String(ownerId),
+            pharmacyId: String(secondPharmacy),
+          });
+
+          assert.deepEqual(pharmacySales.points[0], {
+            key: '2026-01-01',
+            label: pharmacySales.points[0].label,
+            quantity: 3,
+            amount: 130,
+          });
+
+          const foreignPharmacySales = await sales('day', {
+            ownerId: String(ownerId),
+            pharmacyId: String(thirdPharmacy),
+          });
+
+          assert.ok(
+            foreignPharmacySales.points.every(
+              (point) => point.amount === 0 && point.quantity === 0
+            )
+          );
+
+          const draftSales = await getAdminProductSalesService(
+            String(draftId),
+            adminProductSalesQuerySchema.parse({
+              dateFrom: '2026-01-01',
+              dateTo: '2026-01-31',
+            })
+          );
+
+          assert.ok(
+            draftSales.points.every(
+              (point) => point.amount === 0 && point.quantity === 0
+            )
+          );
+
+          await Product.collection.updateOne(
+            { _id: activeId },
+            { $set: { status: 'blocked' } }
+          );
+
+          assert.equal((await sales()).points[0].amount, 300);
+        } finally {
+          await Product.collection.updateOne(
+            { _id: activeId },
+            { $set: { status: 'active' } }
+          );
+
+          await orders.deleteMany({ _id: { $in: salesOrderIds } });
+
+          await orders.updateOne(
+            { _id: orderIds[2] },
+            {
+              $unset: { pharmacyId: '', userId: '' },
+              $set: { items: [{ productId: activeId }] },
+            }
+          );
+        }
 
         const read = (scope: Record<string, string>) =>
           listAdminProductsService(

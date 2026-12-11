@@ -5,6 +5,7 @@ import {
   createPerPageSchema,
   normalizePaginationQuery,
   dateQuerySchema,
+  calendarDateSchema,
   isDateRangeOrdered,
 } from '../shared/index';
 
@@ -84,3 +85,35 @@ export const adminProductParamsSchema = z.strictObject({
 //===============================================================
 
 export type AdminProductReadQuery = z.infer<typeof adminProductListQuerySchema>;
+
+//===============================================================
+
+// Required bounded period; the product identity is fixed by the route.
+export const adminProductSalesQuerySchema = z
+  .strictObject({
+    dateFrom: calendarDateSchema,
+    dateTo: calendarDateSchema,
+    groupBy: z.enum(['day', 'month']).default('month'),
+    ownerId: mongoIdSchema.optional(),
+    pharmacyId: mongoIdSchema.optional(),
+  })
+  .refine(({ dateFrom, dateTo }) => {
+    const days = (Date.parse(dateTo) - Date.parse(dateFrom)) / 86400000;
+
+    return (
+      dateFrom >= '2000-01-01' &&
+      dateTo <= '2100-12-31' &&
+      days >= 0 &&
+      days <= 365
+    );
+  }, 'Sales period must contain at most 366 calendar days.')
+  .refine(
+    ({ ownerId, pharmacyId }) => !pharmacyId || Boolean(ownerId),
+    'Select an owner before filtering by pharmacy.'
+  );
+
+//===============================================================
+
+export type AdminProductSalesQuery = z.infer<
+  typeof adminProductSalesQuerySchema
+>;

@@ -27,6 +27,7 @@ import {
 
 import {
   adminProductListQuerySchema,
+  adminProductSalesQuerySchema,
   adminProductOptionsQuerySchema,
   adminProductParamsSchema,
 } from './admin-product-read.schema';
@@ -1112,5 +1113,37 @@ test('API accepts Markdown tables in product and request descriptions without al
       description: fullDescription + ' Київ',
     }).success,
     false
+  );
+});
+
+//===============================================================
+
+test('Admin product sales requires a bounded real date range and an owner for pharmacy scope', () => {
+  const valid = {
+    dateFrom: '2024-01-01',
+    dateTo: '2024-12-31',
+    groupBy: 'month',
+  };
+
+  assert.equal(adminProductSalesQuerySchema.safeParse(valid).success, true);
+
+  for (const query of [
+    {},
+    { ...valid, dateTo: '2025-01-01' },
+    { ...valid, dateFrom: '2024-02-30' },
+    { ...valid, dateTo: '2023-12-31' },
+    { ...valid, productId: validDraft.categoryId },
+    { ...valid, pharmacyId: validDraft.categoryId },
+    { ...valid, scope: 'owner' },
+  ])
+    assert.equal(adminProductSalesQuerySchema.safeParse(query).success, false);
+
+  assert.equal(
+    adminProductSalesQuerySchema.safeParse({
+      ...valid,
+      ownerId: validDraft.categoryId,
+      pharmacyId: validDraft.categoryId,
+    }).success,
+    true
   );
 });

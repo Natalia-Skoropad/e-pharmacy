@@ -18,6 +18,7 @@ import {
   getAdminProductPharmacyOptions,
   getAdminProductStatistics,
   getAdminProductDetail,
+  getAdminProductSales,
 } from '../../controllers/admin/admin-product-read.controller';
 
 import {
@@ -241,6 +242,7 @@ import { productRequestDocumentUploadSchema } from '../../schemas/catalog/produc
 import {
   adminProductListQuerySchema,
   adminProductStatisticsQuerySchema,
+  adminProductSalesQuerySchema,
   adminProductOptionsQuerySchema,
   adminProductParamsSchema,
 } from '../../schemas/catalog/admin-product-read.schema';
@@ -337,6 +339,23 @@ adminRoutes.get(
   requireAdminProductOperation('canCreateFromRequest'),
   validate({ params: productRequestParamsSchema, query: emptyQuerySchema }),
   ctrlWrapper(getProductSource)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/products/:productId/sales-statistics',
+  requireAdminProductOperation('canViewOrders'),
+  requireAdminProductOperation('canViewClients'),
+  requireAdminProductOperation('canViewOwners'),
+  requireAdminProductOperation('canViewPharmacies'),
+
+  validate({
+    params: adminProductParamsSchema,
+    query: adminProductSalesQuerySchema,
+  }),
+
+  ctrlWrapper(getAdminProductSales)
 );
 
 //=================================================================================

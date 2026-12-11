@@ -4,6 +4,7 @@ import type {
   AdminProductListResponse,
   AdminProductOptionsResponse,
   AdminProductStatistics,
+  AdminProductSales,
   AdminProductDetail,
   AdminProductStatusResponse,
   ProductStatus,
@@ -411,4 +412,52 @@ export function parseAdminProductStatusResponse(
   if (row.status !== 'active' && row.status !== 'blocked') return invalid();
 
   return { id: id(row.id), status: row.status, updatedAt: date(row.updatedAt) };
+}
+
+//===================================================================
+
+export function parseAdminProductSales(value: unknown): AdminProductSales {
+  const raw = record(value);
+  const groupBy = raw.groupBy;
+
+  if (
+    raw.currency !== '₴' ||
+    (groupBy !== 'day' && groupBy !== 'month') ||
+    !Array.isArray(raw.points) ||
+    raw.points.length > 366
+  )
+    return invalid();
+
+  const points = raw.points.map((value) => {
+    const point = record(value);
+    const key = text(point.key);
+    const pattern = groupBy === 'day' ? /^\d{4}-\d{2}-\d{2}$/ : /^\d{4}-\d{2}$/;
+
+    if (!pattern.test(key)) return invalid();
+
+    const day = groupBy === 'day' ? key : `${key}-01`;
+    const parsed = new Date(`${day}T00:00:00.000Z`);
+
+    if (
+      !Number.isFinite(parsed.getTime()) ||
+      parsed.toISOString().slice(0, 10) !== day
+    )
+      return invalid();
+
+    return {
+      key,
+      label: nonempty(point.label),
+      quantity: count(point.quantity),
+      amount: amount(point.amount),
+    };
+  });
+
+  if (
+    points.some(
+      (point, index) => index > 0 && point.key <= points[index - 1].key
+    )
+  )
+    return invalid();
+
+  return { currency: '₴', groupBy, points };
 }

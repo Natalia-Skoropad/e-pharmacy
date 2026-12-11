@@ -11,6 +11,7 @@ import {
   parseAdminProductListResponse,
   parseAdminProductDetail,
   parseAdminProductStatistics,
+  parseAdminProductSales,
   parseAdminProductStatusResponse,
 } from './admin-product-read-parsers';
 
@@ -1573,4 +1574,37 @@ test('Product status mutation response rejects unknown status and malformed revi
   assert.throws(() =>
     parseAdminProductStatusResponse({ ...data, id: 'invalid' })
   );
+});
+
+//===================================================================
+
+test('Admin product sales parser validates ordered period points and excludes removed summary metrics', () => {
+  const valid = {
+    currency: '₴',
+    groupBy: 'month',
+    points: [{ key: '2026-01', label: 'Jan 2026', quantity: 3, amount: 580 }],
+  };
+
+  assert.deepEqual(parseAdminProductSales(valid), valid);
+
+  assert.deepEqual(
+    parseAdminProductSales({
+      ...valid,
+      owners: 1,
+      pharmacies: 2,
+      clients: 1,
+      orders: 2,
+      quantity: 3,
+      amount: 580,
+    }),
+    valid
+  );
+
+  for (const invalid of [
+    { ...valid, points: [{ ...valid.points[0], quantity: -1 }] },
+    { ...valid, points: [{ ...valid.points[0], amount: -1 }] },
+    { ...valid, points: [{ ...valid.points[0], key: '2026-13' }] },
+    { ...valid, points: [valid.points[0], valid.points[0]] },
+  ])
+    assert.throws(() => parseAdminProductSales(invalid));
 });

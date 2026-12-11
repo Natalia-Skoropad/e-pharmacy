@@ -591,6 +591,12 @@
     }
   },
   {
+    "backend": "/admin/products/:productId/sales-statistics",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
     "backend": "/admin/products/:productId",
     "methods": {
       "GET": "private",

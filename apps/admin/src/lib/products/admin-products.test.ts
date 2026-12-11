@@ -44,6 +44,8 @@ import {
   parseAdminProductsPath,
   resolveAdminProductDetailRoute,
   buildAdminProductDetailPath,
+  buildAdminProductSalesPath,
+  parseAdminProductSalesPath,
   isAdminProductInternalPath,
   isAdminProductSameTabPath,
 } from './admin-products-paths';
@@ -686,13 +688,14 @@ test('Create Product page uses the protected shared draft editor and a real post
 
 //===============================================================
 
-test('Product detail URLs distinguish all seven tabs from filters and creation', () => {
+test('Product detail URLs distinguish all eight tabs from filters and creation', () => {
   for (const tab of [
     'details',
     'product-data',
     'characteristics',
     'full-description',
     'documents',
+    'statistics',
     'comments',
     'activity',
   ] as const) {
@@ -1427,7 +1430,11 @@ test('saved product loading keeps the canonical tabs and header visible and uses
     /<PageHeader[\s\S]*?<Tabs<ProductDetailTab>[\s\S]*?<ProductSectionState/
   );
 
-  assert.match(shell, /items=\{productEditorTabs\(true, mayViewActivity\)\}/);
+  assert.match(
+    shell,
+    /items=\{productEditorTabs\(true,\s*mayViewActivity,\s*mayViewStatistics\s*\)\}/
+  );
+
   assert.match(resource, /resourceProductId=\{productId\}/);
   assert.match(resource, /key=\{`\$\{productId\}:\$\{attempt\}:\$\{tab\}`\}/);
 
@@ -1440,7 +1447,7 @@ test('saved product loading keeps the canonical tabs and header visible and uses
 
   assert.match(
     editor,
-    /items=\{productEditorTabs\(Boolean\(productId\), mayViewActivity\)\}/
+    /items=\{productEditorTabs\(\s*Boolean\(productId\),\s*mayViewActivity,\s*mayViewStatistics\s*\)\}/
   );
 
   for (const label of [
@@ -1817,4 +1824,118 @@ test('scoped product filters and table use the same separate card styles as link
       /<ProductStatusBadges[\s\S]*?hasUnpublishedChanges=\{/
     );
   }
+});
+
+//=================================================================================
+
+test('Product sales URLs preserve owner-first scope and canonical period', () => {
+  const base = `${root}/${productId}/statistics`;
+
+  const state = parseAdminProductSalesPath([
+    `owner-id-${categoryId}`,
+    `pharmacy-id-${pharmacyId}`,
+    'year-2026',
+    'month-2',
+  ]);
+
+  const path = `${base}/owner-id-${categoryId}/pharmacy-id-${pharmacyId}/year-2026/month-02`;
+
+  assert.equal(buildAdminProductSalesPath(productId, state), path);
+
+  assert.equal(
+    buildAdminProductSalesPath(productId, parseAdminProductSalesPath([])),
+    base
+  );
+
+  assert.deepEqual(resolveAdminProductDetailRoute(segments(path)), {
+    id: productId,
+    tab: 'statistics',
+  });
+
+  assert.equal(
+    resolveAdminProductDetailRoute(
+      segments(`${base}/pharmacy-id-${pharmacyId}`)
+    ),
+    null
+  );
+
+  assert.equal(
+    resolveAdminProductDetailRoute(segments(`${base}/year-2026/month-13`)),
+    null
+  );
+
+  assert.equal(
+    resolveAdminProductDetailRoute(segments(`${base}/year-2026/year-2025`)),
+    null
+  );
+
+  assert.equal(
+    resolveAdminProductDetailRoute(
+      segments(`${base}/owner-id-${categoryId}/owner-id-${pharmacyId}`)
+    ),
+    null
+  );
+
+  assert.equal(isAdminProductSameTabPath(productId, 'statistics', path), true);
+
+  assert.equal(
+    isAdminProductSameTabPath(productId, 'product-data', path),
+    false
+  );
+});
+
+//=================================================================================
+
+test('Product statistics retains owner and pharmacy chart filters without summary cards and uses the owner statistics icon', async () => {
+  const read = (path: string) =>
+    readFile(new URL(path, import.meta.url), 'utf8');
+
+  const [tab, editor, owner] = await Promise.all([
+    read('../../components/products/AdminProductStatisticsTab.tsx'),
+    read('../../components/products/AdminCreateProduct.tsx'),
+
+    read(
+      '../../components/pharmacy-owners/PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.tsx'
+    ),
+  ]);
+
+  assert.match(tab, /<SalesValueChart[\s\S]*?headerContent=\{filters\}/);
+  assert.match(tab, /<SalesPeriodFilters/);
+  assert.match(tab, /signal: controller\.signal/);
+  assert.match(tab, /controller\.abort\(\)/);
+  assert.doesNotMatch(tab, /StatsCard|StatsGrid|StatsLoadingSkeleton/);
+
+  assert.match(
+    tab,
+    /<PharmacyOwnerSearch[\s\S]*?requireOwnerForPharmacy[\s\S]*?update\(\{ ownerId: value, pharmacyId: undefined \}\)/
+  );
+
+  assert.match(
+    tab,
+    /<PharmacySearch[\s\S]*?disabled=\{!ownerId\}[\s\S]*?ownerId=\{ownerId \|\| undefined\}/
+  );
+
+  assert.match(
+    tab,
+    /getAdminProductSales\([\s\S]*?ownerId: ownerId \|\| undefined,[\s\S]*?pharmacyId: pharmacyId \|\| undefined/
+  );
+
+  assert.match(
+    tab,
+    /const key = `\$\{productId\}:\$\{ownerId\}:\$\{pharmacyId/
+  );
+
+  assert.match(tab, /icon=\{<ChartNoAxesCombined size=\{23\}/);
+
+  assert.match(
+    editor,
+    /label: 'Statistics',[\s\S]*?icon: <ChartNoAxesCombined size=\{17\}/
+  );
+
+  assert.match(
+    owner,
+    /label: 'Statistics',[\s\S]*?icon: <ChartNoAxesCombined size=\{17\}/
+  );
+
+  assert.match(owner, /icon=\{<ChartNoAxesCombined size=\{23\}/);
 });

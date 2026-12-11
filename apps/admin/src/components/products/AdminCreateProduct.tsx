@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 
 import {
   CheckCircle2,
+  ChartNoAxesCombined,
   ClipboardList,
   FileText,
   Files,
@@ -118,12 +119,19 @@ import { adminApiRoutes } from '@/lib/api/routes/admin-api-routes';
 import { dispatchAdminBreadcrumbLabel } from '@/lib/layout/breadcrumb-label-event';
 import { ADMIN_ROUTES } from '@/lib/routes';
 
+import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
+
 import { ActivityHistory } from '@/components/activity/ActivityHistory';
 import { PharmacyCommentsTab } from '@/components/pharmacies/PharmacyDetailsPageContent/PharmacyCommentsTab';
 
 import { AdminProductOverview } from './AdminProductOverview';
 import { AdminProductStatusActions } from './AdminProductStatusActions';
 import { AdminProductPublicationReview } from './AdminProductPublicationReview';
+
+import {
+  AdminProductStatisticsTab,
+  canViewAdminProductStatistics,
+} from './AdminProductStatisticsTab';
 
 import css from './AdminCreateProduct.module.css';
 
@@ -156,7 +164,8 @@ const tabs: TabItem<Exclude<ProductEditorTab, 'note-for-admin'>>[] = [
 
 function productEditorTabs(
   isDetail: boolean,
-  mayViewActivity: boolean
+  mayViewActivity: boolean,
+  mayViewStatistics: boolean
 ): TabItem<ProductDetailTab>[] {
   if (!isDetail) return tabs;
 
@@ -168,6 +177,16 @@ function productEditorTabs(
     },
 
     ...tabs,
+
+    ...(mayViewStatistics
+      ? [
+          {
+            value: 'statistics' as const,
+            label: 'Statistics',
+            icon: <ChartNoAxesCombined size={17} aria-hidden="true" />,
+          },
+        ]
+      : []),
 
     {
       value: 'comments',
@@ -231,6 +250,14 @@ const productSections = {
     loadingDescription: 'The supporting documents are being loaded.',
   },
 
+  statistics: {
+    title: 'Product statistics',
+    description: 'Review successful sales across the system.',
+    icon: ChartNoAxesCombined,
+    loadingTitle: 'Loading product sales',
+    loadingDescription: 'The product sales statistics are being loaded.',
+  },
+
   comments: {
     title: 'Comments',
     description: 'Private working notes visible to authorized Admin employees.',
@@ -278,7 +305,9 @@ function ProductSectionState({
           title={section.title}
           titleId="product-resource-title"
           description={section.description}
-          icon={<Icon size={21} aria-hidden="true" />}
+          icon={
+            <Icon size={tab === 'statistics' ? 23 : 21} aria-hidden="true" />
+          }
         />
 
         <ProfileResourceState
@@ -344,6 +373,8 @@ export function AdminProductDetailLoading({
   onRetry?: () => void;
 }>) {
   const pathname = usePathname();
+  const { access } = useAdminAuthorization();
+  const mayViewStatistics = canViewAdminProductStatistics(access);
 
   const tab =
     resolveAdminProductDetailRoute(pathname.split('/').slice(3))?.tab ??
@@ -380,7 +411,7 @@ export function AdminProductDetailLoading({
       >
         <Tabs<ProductDetailTab>
           idBase="admin-product-editor"
-          items={productEditorTabs(true, mayViewActivity)}
+          items={productEditorTabs(true, mayViewActivity, mayViewStatistics)}
           activeValue={tab}
           ariaLabel="Product editor sections"
           mobileVisibleCount={1}
@@ -548,6 +579,8 @@ export function AdminProductEditor({
   const router = useRouter();
   const pathname = usePathname();
   const toast = useToast();
+  const { access } = useAdminAuthorization();
+  const mayViewStatistics = canViewAdminProductStatistics(access);
 
   const [createTab, setCreateTab] =
     useState<Exclude<ProductEditorTab, 'note-for-admin'>>('product-data');
@@ -1438,7 +1471,11 @@ export function AdminProductEditor({
       >
         <Tabs<ProductDetailTab>
           idBase="admin-product-editor"
-          items={productEditorTabs(Boolean(productId), mayViewActivity)}
+          items={productEditorTabs(
+            Boolean(productId),
+            mayViewActivity,
+            mayViewStatistics
+          )}
           activeValue={tab}
           ariaLabel="Product editor sections"
           mobileVisibleCount={1}
@@ -1460,6 +1497,10 @@ export function AdminProductEditor({
           mayViewActivity &&
           reloadState !== 'error' ? (
           <ProductActivityPanel productId={productId} pathname={pathname} />
+        ) : productId && tab === 'statistics' && reloadState !== 'error' ? (
+          <TabPanel idBase="admin-product-editor" value={tab} activeValue={tab}>
+            <AdminProductStatisticsTab productId={productId} />
+          </TabPanel>
         ) : sourceLoading || reloadState === 'loading' ? (
           <ProductSectionState tab={tab} />
         ) : reloadState === 'error' ? (
@@ -1544,7 +1585,10 @@ export function AdminProductEditor({
                 }
                 key={uploadFeedbackVersion}
                 activeEditorTab={
-                  tab === 'details' || tab === 'activity' || tab === 'comments'
+                  tab === 'details' ||
+                  tab === 'activity' ||
+                  tab === 'comments' ||
+                  tab === 'statistics'
                     ? 'product-data'
                     : tab
                 }
