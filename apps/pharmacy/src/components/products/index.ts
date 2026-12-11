@@ -1,4 +1,4 @@
 export { OwnProductDetailsPageContent } from './OwnProductDetailsPageContent';
 export { OwnProductsFiltersDrawer } from './OwnProductsFiltersDrawer';
-export { OwnProductsPageContent } from './OwnProductsPageContent';
+export { OwnerOwnProductsPageContent } from './OwnProductsPageContent';
 export { OwnProductsTable } from './OwnProductsTable';

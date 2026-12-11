@@ -316,11 +316,14 @@ function AllProductDetailsPageContent({
   const isAdded = Boolean(product?.isAddedToOwner);
 
   const canAdd = Boolean(
-    product && product.status === 'active' && !isAdded && canManageCatalog
+    product &&
+    product.status === 'active' &&
+    product.isAddedToOwner === false &&
+    canManageCatalog
   );
 
   async function confirmAdd() {
-    if (!product || !canAdd) return;
+    if (!product || !canAdd || isAddingProduct) return;
 
     setIsAddingProduct(true);
 
@@ -346,10 +349,10 @@ function AllProductDetailsPageContent({
               'Only an Active pharmacy owner can add products.',
 
             [PRODUCT_MANAGEMENT_ERROR_CODES.PRODUCT_BLOCKED]:
-              'Blocked products cannot be added to your pharmacy.',
+              'Blocked products cannot be added to your catalog.',
 
             [PRODUCT_MANAGEMENT_ERROR_CODES.ALREADY_ADDED]:
-              'This product is already added to your pharmacy.',
+              'This product is already in your catalog.',
           },
         }
       );
@@ -441,7 +444,7 @@ function AllProductDetailsPageContent({
                   {isAdded ? (
                     <div className={css.addedProductNotice}>
                       <p className={css.addedProductText}>
-                        This product has already been added to your pharmacies.
+                        This product is already in your Own products catalog.
                       </p>
                       <LinkButton
                         href={getPharmacyProductPath(product.id)}
@@ -454,9 +457,10 @@ function AllProductDetailsPageContent({
                     </div>
                   ) : (
                     <p className={css.productNotice}>
-                      This product has not been selected for your pharmacies yet
+                      This product is not in your Own products catalog yet.
                     </p>
                   )}
+
                   <dl className={css.adminMetadata}>
                     <div className={css.adminMetadataItem}>
                       <dt>Status</dt>
@@ -529,9 +533,10 @@ function AllProductDetailsPageContent({
                         }
                         onClick={() => setIsAddModalOpen(true)}
                       >
-                        {product.status === 'blocked'
+                        {product.status !== 'active' ||
+                        product.isAddedToOwner !== false
                           ? 'Unavailable'
-                          : 'Add to pharmacies'}
+                          : 'Add to own products'}
                       </Button>
                     </div>
                   ) : null}

@@ -10,9 +10,9 @@ import type { AdminAuditLogEntity } from '../../../types/admin/audit/admin-audit
 
 import { Product } from '../../../models/catalog/product.model';
 import { ProductCategory } from '../../../models/catalog/productCategory.model';
+import { OwnerProductSelection } from '../../../models/catalog/ownerProductSelection.model';
 
 import { StockMovement } from '../../../models/inventory/stockMovement.model';
-import { ProductOffer } from '../../../models/inventory/productOffer.model';
 
 import { AdminAuditLog } from '../../../models/audit/adminAuditLog.model';
 import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
@@ -40,7 +40,6 @@ import {
   requiresMetricsFilter,
   adminProductScopeStages,
   adminProductScopeInventoryStages,
-  adminProductOfferScope,
 } from './admin-product-read-pipeline';
 
 import { hasAdminProductDeleteDependencies } from './admin-product-delete-eligibility';
@@ -551,31 +550,34 @@ export async function listAdminProductPharmacyOptions(
     location: Record<string, unknown> | null;
   }>([
     adminProductMatch(scope),
+    { $match: { status: { $in: ['active', 'blocked'] } } },
     { $project: adminProductListProjection },
     ...adminProductFilterStages(scope),
 
     {
       $lookup: {
-        from: ProductOffer.collection.name,
+        from: OwnerProductSelection.collection.name,
         localField: '_id',
         foreignField: 'productId',
-        as: 'offers',
+        as: 'selections',
 
         pipeline: [
-          ...adminProductOfferScope(scope),
-          { $project: { pharmacyId: 1, _id: 0 } },
+          ...(scope.ownerId
+            ? [{ $match: { ownerId: new Types.ObjectId(scope.ownerId) } }]
+            : []),
+          { $project: { ownerId: 1, _id: 0 } },
         ],
       },
     },
+    { $unwind: '$selections' },
 
-    { $unwind: '$offers' },
-    { $group: { _id: '$offers.pharmacyId' } },
-
+    // Deduplicate owners before joining pharmacies; no offer-based fallback.
+    { $group: { _id: '$selections.ownerId' } },
     {
       $lookup: {
         from: Pharmacy.collection.name,
         localField: '_id',
-        foreignField: '_id',
+        foreignField: 'ownerId',
         as: 'pharmacy',
       },
     },

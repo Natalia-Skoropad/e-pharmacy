@@ -122,6 +122,7 @@ export function OwnProductStatisticsTab({
         <OwnedPharmacySearch
           id="own-product-statistics-pharmacy-search"
           label="Select pharmacy"
+          ownerOnly
           value={pharmacyId}
           onChange={(value) => updateFilters({ pharmacyId: value })}
           explainStatistics

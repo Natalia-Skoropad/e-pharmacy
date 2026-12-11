@@ -18,7 +18,7 @@ test('product list landmarks use human-readable labels and valid page title refe
     ),
 
     read(
-      'src/components/products/OwnProductsPageContent/OwnProductsPageContent.tsx'
+      'src/components/products/OwnProductsPageContent/OwnerOwnProductsPageContent.tsx'
     ),
 
     read(

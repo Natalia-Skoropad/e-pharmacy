@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { History } from 'lucide-react';
 
 import { ORDER_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
+import { countTrueConditions } from '@e-pharmacy/utils/collections';
 
 import type {
   ProductStockMovement,
@@ -39,7 +40,6 @@ import {
 
 import { FilterDrawer } from '@e-pharmacy/ui/overlays';
 import { PaginationView } from '@e-pharmacy/ui/navigation';
-import { countTrueConditions } from '@e-pharmacy/utils/collections';
 
 import {
   buildStockMovementPath,
@@ -367,6 +367,7 @@ export function OwnProductStockMovementTab({
         <OwnedPharmacySearch
           id="own-product-stock-movement-pharmacy-search"
           label="Select pharmacy"
+          ownerOnly
           value={pharmacyId}
           onChange={(value) =>
             router.push(

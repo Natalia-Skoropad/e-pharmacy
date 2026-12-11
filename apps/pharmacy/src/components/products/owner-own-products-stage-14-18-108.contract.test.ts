@@ -42,6 +42,8 @@ test('all pharmacies and individual pharmacy share one searchable registry', asy
   assert.match(page, /label="Select pharmacy"/);
   assert.match(page, /value=\{filters\.pharmacyId\}/);
   assert.match(page, /explainStatistics/);
+  assert.match(page, /ownerOnly/);
+  assert.match(pharmacySearch, /ownerOnly \|\|/);
   assert.match(page, /changeFilters\(\{ \.\.\.filters, pharmacyId \}\)/);
   assert.match(pharmacySearch, /statisticsContext = 'products'/);
   assert.match(pharmacySearch, /value:\s*'',\s*label:\s*'All pharmacies'/);
@@ -130,13 +132,9 @@ test('filters, statistics, and pagination use the existing UI patterns', async (
 
 //===================================================================
 
-test('pharmacy detail keeps its embedded own products component alongside the owner-wide registry', async () => {
-  const [barrel, embedded, pharmacyDetail, ownerRegistry] = await Promise.all([
+test('pharmacy detail shares the canonical owner registry in read-only embedded mode', async () => {
+  const [barrel, pharmacyDetail, ownerRegistry, adapter] = await Promise.all([
     read('src/components/products/OwnProductsPageContent/index.ts'),
-
-    read(
-      'src/components/products/OwnProductsPageContent/OwnProductsPageContent.tsx'
-    ),
 
     read(
       'src/components/pharmacies/OwnedPharmacyDetailPageContent/OwnedPharmacyDetailPageContent.tsx'
@@ -145,13 +143,12 @@ test('pharmacy detail keeps its embedded own products component alongside the ow
     read(
       'src/components/products/OwnProductsPageContent/OwnerOwnProductsPageContent.tsx'
     ),
+
+    read('src/lib/api/browser/products.api.ts'),
   ]);
 
-  assert.match(barrel, /from '\.\/OwnProductsPageContent'/);
-  assert.match(embedded, /export \{ OwnProductsPageContent \}/);
-  assert.match(embedded, /embedded\s*\|\|\s*debouncedFilters\s*!==\s*filters/);
-  assert.match(embedded, /productId:\s*filters\.productId/);
-  assert.match(embedded, /pharmacyId:\s*filters\.pharmacyId/);
+  assert.match(barrel, /from '\.\/OwnerOwnProductsPageContent'/);
+  assert.doesNotMatch(barrel, /from '\.\/OwnProductsPageContent'/);
 
   assert.match(
     pharmacyDetail,
@@ -160,10 +157,16 @@ test('pharmacy detail keeps its embedded own products component alongside the ow
 
   assert.match(pharmacyDetail, /minWidth=\{960\}/);
   assert.match(ownerRegistry, /export \{ OwnerOwnProductsPageContent \}/);
-
-  // Both registries use the same default minimum width.
   assert.match(ownerRegistry, /minWidth\?: number/);
   assert.match(ownerRegistry, /minWidth=\{minWidth \?\? 960\}/);
+  assert.match(ownerRegistry, /pharmacyId: filters\.pharmacyId/);
+  assert.match(ownerRegistry, /productId: filters\.productId/);
+  assert.match(ownerRegistry, /buildEmbeddedOwnProductsPath/);
+
+  assert.match(
+    ownerRegistry,
+    /canManageCatalog && !filters\.pharmacyId && !embeddedPharmacyId/
+  );
 
   assert.match(
     ownerRegistry,
@@ -171,4 +174,9 @@ test('pharmacy detail keeps its embedded own products component alongside the ow
   );
 
   assert.match(ownerRegistry, /availableDates=\{availableAddedDates\}/);
+
+  assert.doesNotMatch(
+    adapter,
+    /addProductToMyPharmacy|removeProductFromMyPharmacy/
+  );
 });

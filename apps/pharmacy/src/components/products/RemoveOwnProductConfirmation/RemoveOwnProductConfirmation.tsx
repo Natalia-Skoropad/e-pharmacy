@@ -22,10 +22,10 @@ export function RemoveOwnProductConfirmation({
     <ConfirmationModal
       isOpen={Boolean(productName)}
       eyebrow="Own products"
-      title="Remove product from my pharmacies?"
+      title="Remove product from my catalog?"
       description={
         productName
-          ? `Remove ${productName} from your own product catalog and all your pharmacies? This is allowed only when no stock, reservations, orders or stock movement history exist.`
+          ? `Remove ${productName} from your own product catalog and all your pharmacies? This is allowed only when no stock, reservations, order history, stock movement history or product comments exist.`
           : undefined
       }
       destructive

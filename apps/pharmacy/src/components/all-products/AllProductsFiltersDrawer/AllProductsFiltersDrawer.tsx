@@ -68,19 +68,19 @@ const ADDED_TO_MY_PHARMACY_OPTIONS: Array<
   { value: 'all', label: 'All products' },
   {
     value: 'yes',
-    label: 'Added to my pharmacies',
+    label: 'Added to own products',
 
     content: renderIconOption(
-      'Added to my pharmacies',
+      'Added to own products',
       <Boxes size={16} aria-hidden="true" />
     ),
   },
   {
     value: 'no',
-    label: 'Not added to my pharmacies',
+    label: 'Not added to own products',
 
     content: renderIconOption(
-      'Not added to my pharmacies',
+      'Not added to own products',
       <PackageX size={16} aria-hidden="true" />
     ),
   },
@@ -150,7 +150,7 @@ function AllProductsFiltersDrawer({
 
       <SelectField
         id="all-products-added-to-my-pharmacy"
-        label="Added to my pharmacies"
+        label="Added to own products"
         value={filters.addedToMyPharmacy}
         options={ADDED_TO_MY_PHARMACY_OPTIONS}
         isActive={filters.addedToMyPharmacy !== 'all'}

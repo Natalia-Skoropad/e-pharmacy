@@ -364,6 +364,7 @@ function OwnerOwnProductsPageContent({
     if (
       !canManageCatalog ||
       !productToRemove ||
+      removingProductId ||
       filters.pharmacyId ||
       embeddedPharmacyId
     )
@@ -420,7 +421,7 @@ function OwnerOwnProductsPageContent({
                       icon: <Archive size={17} aria-hidden="true" />,
 
                       description:
-                        'Units that can be sold now: stock minus reservations.',
+                        'Unreserved stock (stock minus reservations). Actual sale availability also depends on the product, pharmacy and owner status.',
                     },
                   ]}
                 />
@@ -436,6 +437,7 @@ function OwnerOwnProductsPageContent({
             <OwnedPharmacySearch
               id="own-products-pharmacy-search"
               label="Select pharmacy"
+              ownerOnly
               value={filters.pharmacyId}
               explainStatistics
               onChange={(pharmacyId) =>
@@ -493,7 +495,7 @@ function OwnerOwnProductsPageContent({
             value={filters.productId}
             pharmacyId={filters.pharmacyId}
             loadProducts={getOwnerOwnProductSuggestions}
-            description="Find a product already added to your pharmacies by article, name or product ID. Suggestions are loaded progressively."
+            description="Find a product in your own catalog by article, name or product ID. Suggestions are loaded progressively."
             tooltipTitle="Product search"
             tooltipIcon={<Boxes size={20} aria-hidden="true" />}
             onChange={(productId) =>
@@ -557,7 +559,9 @@ function OwnerOwnProductsPageContent({
               ? 'Products are temporarily unavailable.'
               : hasActiveFilters
                 ? 'No products match the selected filters.'
-                : 'No products have been added to your pharmacies yet.'
+                : embeddedPharmacyId || filters.pharmacyId
+                  ? 'No inherited products in this pharmacy yet.'
+                  : 'Your Own products catalog is empty.'
           }
           isAllPharmacies={!filters.pharmacyId}
           categoryReference={categoryMap}

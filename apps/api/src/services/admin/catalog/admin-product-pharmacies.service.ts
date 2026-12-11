@@ -1,17 +1,20 @@
 import { Types, type PipelineStage } from 'mongoose';
 
 import { Product } from '../../../models/catalog/product.model';
+import { OwnerProductSelection } from '../../../models/catalog/ownerProductSelection.model';
 import { ProductOffer } from '../../../models/inventory/productOffer.model';
 import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
 import { User } from '../../../models/accounts/user.model';
 import { Order } from '../../../models/orders/order.model';
 
+import { USER_ROLES, USER_STATUSES } from '../../../constants/auth/auth';
 import { PHARMACY_OPERATIONAL_STATUSES } from '../../../constants/pharmacies/pharmacy-status';
 import { HTTP_STATUS } from '../../../constants/http/httpStatus';
 
 import { httpError } from '../../../utils/http/httpError';
-
 import type { AdminProductPharmaciesQuery } from '../../../schemas/catalog/admin-product-read.schema';
+
+import { validBalance as adminProductValidBalance } from './admin-product-read-pipeline';
 
 //===================================================================
 
@@ -30,19 +33,23 @@ export async function getAdminProductPharmaciesService(
       $match: {
         productId: id,
 
-        ...(query.pharmacyId
-          ? { pharmacyId: new Types.ObjectId(query.pharmacyId) }
+        ...(query.ownerId
+          ? { ownerId: new Types.ObjectId(query.ownerId) }
           : {}),
       },
     },
     {
       $lookup: {
         from: Pharmacy.collection.name,
-        localField: 'pharmacyId',
-        foreignField: '_id',
+        localField: 'ownerId',
+        foreignField: 'ownerId',
         as: 'pharmacy',
 
         pipeline: [
+          ...(query.pharmacyId
+            ? [{ $match: { _id: new Types.ObjectId(query.pharmacyId) } }]
+            : []),
+
           {
             $project: {
               name: 1,
@@ -60,9 +67,47 @@ export async function getAdminProductPharmaciesService(
 
     { $unwind: '$pharmacy' },
 
-    ...(query.ownerId
-      ? [{ $match: { 'pharmacy.ownerId': new Types.ObjectId(query.ownerId) } }]
-      : []),
+    // The canonical relation includes every pharmacy of a selected owner.
+    // A missing offer is an integrity error, not an empty inventory balance.
+    {
+      $lookup: {
+        from: ProductOffer.collection.name,
+        localField: 'pharmacy._id',
+        foreignField: 'pharmacyId',
+        as: 'offers',
+
+        pipeline: [
+          { $match: { productId: id } },
+          { $limit: 2 },
+          {
+            $project: {
+              createdAt: 1,
+              price: 1,
+              totalQuantity: 1,
+              reservedQuantity: 1,
+              availableQuantity: 1,
+            },
+          },
+        ],
+      },
+    },
+    {
+      $set: {
+        offerCount: { $size: '$offers' },
+        offer: { $first: '$offers' },
+        pharmacyId: '$pharmacy._id',
+      },
+    },
+    {
+      $set: {
+        createdAt: '$offer.createdAt',
+        price: '$offer.price',
+        totalQuantity: '$offer.totalQuantity',
+        reservedQuantity: '$offer.reservedQuantity',
+        availableQuantity: '$offer.availableQuantity',
+      },
+    },
+    { $unset: ['offers', 'offer'] },
   ];
 
   const orderMetrics: PipelineStage.FacetPipelineStage[] = [
@@ -128,7 +173,7 @@ export async function getAdminProductPharmaciesService(
         localField: 'pharmacy.ownerId',
         foreignField: '_id',
         as: 'owner',
-        pipeline: [{ $project: { name: 1 } }],
+        pipeline: [{ $project: { name: 1, role: 1, status: 1 } }],
       },
     },
     { $set: { sales: { $first: '$sales' }, owner: { $first: '$owner' } } },
@@ -174,9 +219,16 @@ export async function getAdminProductPharmaciesService(
         sellable: {
           $and: [
             { $literal: product.status === 'active' },
+            { $eq: ['$owner.role', USER_ROLES.PHARMACY] },
+            { $eq: ['$owner.status', USER_STATUSES.ACTIVE] },
+
+            adminProductValidBalance,
+
+            { $isNumber: '$price' },
             { $in: ['$pharmacy.status', PHARMACY_OPERATIONAL_STATUSES] },
             { $gt: ['$availableQuantity', 0] },
             { $gt: ['$price', 0] },
+            { $lte: ['$price', Number.MAX_VALUE] },
           ],
         },
 
@@ -236,19 +288,26 @@ export async function getAdminProductPharmaciesService(
   };
 
   const readPage = async (page: number) => {
-    const [result] = await ProductOffer.aggregate<{
+    const [result] = await OwnerProductSelection.aggregate<{
       items: Row[];
       statistics: Summary[];
+      integrity: { count: number }[];
     }>([
       ...scope,
 
       {
         $facet: {
           items: [
-            { $sort: { createdAt: -1, _id: -1 } },
+            { $match: { offerCount: 1 } },
+            { $sort: { createdAt: -1, pharmacyId: -1 } },
             { $skip: (page - 1) * query.perPage },
             { $limit: query.perPage },
             ...orderMetrics,
+          ],
+
+          integrity: [
+            { $match: { offerCount: { $ne: 1 } } },
+            { $count: 'count' },
           ],
 
           statistics: [
@@ -271,6 +330,12 @@ export async function getAdminProductPharmaciesService(
         },
       },
     ]).allowDiskUse(true);
+
+    if (result?.integrity[0]?.count)
+      throw httpError(
+        HTTP_STATUS.CONFLICT,
+        'Product pharmacy offers are inconsistent with the owner catalog.'
+      );
 
     return {
       items: result?.items ?? [],

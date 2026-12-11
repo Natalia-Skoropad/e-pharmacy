@@ -111,7 +111,7 @@ test('article checking separates conflict from transport failure without renderi
 test('scoped product and request actions never surface raw Error.message', async () => {
   const paths = [
     'src/components/all-products/AllProductsPageContent/AllProductsPageContent.tsx',
-    'src/components/products/OwnProductsPageContent/OwnProductsPageContent.tsx',
+    'src/components/products/OwnProductsPageContent/OwnerOwnProductsPageContent.tsx',
     'src/components/all-products/AllProductDetailsPageContent/AllProductDetailsPageContent.tsx',
     REQUEST_PATH,
   ];

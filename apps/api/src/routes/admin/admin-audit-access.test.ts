@@ -164,22 +164,40 @@ test('Admin Products detail and filters keep protected relation identities and g
     /if\s*\(\s*query\.ownerId\s*\)\s*assertAdminProductOperation\(\s*req\.adminAuthorization\s*,\s*'canViewOwners'\s*,?\s*\)/
   );
 
-  assert.match(pipeline, /adminProductOfferScope\(scope\)/);
+  assert.match(pipeline, /adminProductOfferScope\(scope\)/); // inventory only
 
   assert.match(
     pipeline,
     /\$in:\s*query\.ownerId \|\| query\.pharmacyId\s*\? \['active', 'blocked'\]\s*: \['new', 'active', 'blocked'\]/
   );
 
-  assert.match(pipeline, /if \(scope\.ownerId\)/);
-  assert.match(pipeline, /as: 'selectedOwnerProduct'/);
-  assert.match(pipeline, /'selectedOwnerProduct\.0': \{ \$exists: true \}/);
-
-  assert.match(
-    pipeline,
-    /if \(scope\.pharmacyId\) \{\s*stages\.push\([\s\S]*?\{ \$match: \{ 'selectedOffer\.0'/
+  const membership = pipeline.slice(
+    pipeline.indexOf('export function adminProductScopeStages'),
+    pipeline.indexOf('export function adminProductScopeInventoryStages')
   );
 
+  assert.match(membership, /from: OwnerProductSelection.collection.name/);
+  assert.match(membership, /as: 'selectedOwnerProduct'/);
+  assert.match(membership, /'selectedOwnerProduct\.0': \{ \$exists: true \}/);
+  assert.match(membership, /status: \{ \$in: \['active', 'blocked'\] \}/);
+
+  assert.match(
+    membership,
+    /if \(scope\.pharmacyId\)[\s\S]*?from: Pharmacy.collection.name[\s\S]*?localField: 'ownerId'[\s\S]*?foreignField: 'ownerId'[\s\S]*?'selectedPharmacy\.0'/
+  );
+
+  assert.doesNotMatch(membership, /ProductOffer|adminProductOfferScope/);
+
+  const options = service.slice(
+    service.indexOf('export async function listAdminProductPharmacyOptions')
+  );
+
+  assert.match(
+    options,
+    /from: OwnerProductSelection.collection.name[\s\S]*?foreignField: 'ownerId'/
+  );
+
+  assert.doesNotMatch(options, /ProductOffer.collection.name/);
   assert.match(pipeline, /\$avg:/);
   assert.match(service, /adminProductScopeInventoryStages\(query\)/);
 
@@ -317,6 +335,14 @@ test('Product Pharmacies uses the exact related-resource permissions and read-on
   );
 
   assert.match(service, /\$facet:/);
+  assert.match(service, /OwnerProductSelection\.aggregate/);
+  assert.match(service, /localField: 'ownerId',\s*foreignField: 'ownerId'/);
+  assert.match(service, /integrity: \[[\s\S]*?offerCount: \{ \$ne: 1 \}/);
+  assert.match(service, /HTTP_STATUS.CONFLICT/);
+  assert.match(service, /\$eq: \['\$owner.status', USER_STATUSES.ACTIVE\]/);
+  assert.match(service, /\$eq: \['\$owner.role', USER_ROLES.PHARMACY\]/);
+  assert.match(service, /adminProductValidBalance/);
+  assert.match(service, /\$isNumber: '\$price'/);
   assert.match(service, /statistics:\s*\[\s*\{\s*\$group:/);
   assert.match(service, /'pharmacy.ownerId'/);
   assert.match(service, /status:\s*'successful',\s*'items\.productId':\s*id/);

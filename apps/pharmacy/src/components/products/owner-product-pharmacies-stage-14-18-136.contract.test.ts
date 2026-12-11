@@ -29,7 +29,15 @@ import test from 'node:test';
     assert.match(tab, /<OwnProductPharmaciesFiltersDrawer/);
     assert.match(tab, /<RowsPerPageSelect/);
     assert.match(tab, /<PaginationView/);
-    assert.match(tab, /<OwnerAddProductConfirmation/);
+
+    assert.doesNotMatch(
+      tab,
+      /OwnerAddProductConfirmation|addOwnerCatalogProduct|eligibleMissing/
+    );
+
+    assert.match(tab, /hasMissingOwnerProductOffers/);
+    assert.match(tab, /title="No pharmacies yet"/);
+    assert.match(tab, /user\?\.status === 'active'/);
     assert.match(table, /'inStock'/);
     assert.match(table, /'reserved'/);
     assert.match(table, /'available'/);

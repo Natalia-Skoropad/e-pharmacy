@@ -375,7 +375,7 @@ export function AdminProductPharmaciesTab({
       <ProfileSectionHeader
         title="Product pharmacies"
         titleId="product-pharmacies-title"
-        description="Review inventory, current prices and successful sales of this product in pharmacies. Sales use historical order prices."
+        description="Review inherited inventory in all pharmacies of the owners who selected this product, regardless of pharmacy status. Sales use historical order prices."
         icon={<Building2 size={23} aria-hidden="true" />}
       />
 
@@ -462,7 +462,7 @@ export function AdminProductPharmaciesTab({
               <ProfileResourceState
                 variant="error"
                 title="Product pharmacies could not be loaded"
-                description="Please try again."
+                description="Please try again. If the issue persists, verify the owner catalog and pharmacy offer links."
                 retryLabel="Try again"
                 sideActionOnDesktop
                 onRetry={() => setRetry((value) => value + 1)}
@@ -481,7 +481,7 @@ export function AdminProductPharmaciesTab({
 
                   empty: ownerId
                     ? 'No pharmacies match the selected filters.'
-                    : 'This product has not been added to any pharmacies yet.',
+                    : 'No pharmacies have inherited this product yet.',
                 }}
               />
             )}

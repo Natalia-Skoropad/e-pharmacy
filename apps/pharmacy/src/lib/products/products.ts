@@ -302,10 +302,7 @@ export function normalizePharmacyProduct(
 export function projectOwnerProduct(
   product: ProductDetails
 ): PharmacyProductRow {
-  if (
-    product.ownerAddedAt !== undefined &&
-    !isISODateTimeString(product.ownerAddedAt)
-  )
+  if (!product.ownerAddedAt || !isISODateTimeString(product.ownerAddedAt))
     invalidProductContract('Owner product selection date is invalid.', product);
 
   if (!product.offers.length) {
@@ -349,14 +346,7 @@ export function projectOwnerProduct(
 
   return {
     ...rows[0]!,
-
-    addedAt:
-      product.ownerAddedAt ??
-      rows.reduce(
-        (earliest, row) => (row.addedAt < earliest ? row.addedAt : earliest),
-        rows[0]!.addedAt
-      ),
-
+    addedAt: product.ownerAddedAt,
     stockQuantity: rows.reduce((total, row) => total + row.stockQuantity, 0),
 
     reservedQuantity: rows.reduce(

@@ -3843,6 +3843,25 @@ test(
       try {
         assert.equal(
           (
+            await listAdminProductsService(
+              adminProductListQuerySchema.parse({
+                ownerId: String(ownerId),
+                productId: String(draftId),
+                status: 'new',
+              })
+            )
+          ).total,
+          0
+        );
+
+        assert.equal(
+          (await getAdminProductStatisticsService({ ownerId: String(ownerId) }))
+            .new,
+          0
+        );
+
+        assert.equal(
+          (
             await getAdminProductDetailService(
               String(draftId),
               true,
@@ -3903,7 +3922,7 @@ test(
 
       assert.deepEqual(
         categoryOptions.map((category) => category.id),
-        [String(categoryId)]
+        [] // An orphan offer does not define a pharmacy's catalog.
       );
 
       assert.deepEqual(
@@ -3969,6 +3988,7 @@ test(
         _id: pharmacyId,
         name: `${search} Pharmacy`,
         ownerId,
+        status: 'new',
       });
 
       try {
@@ -4022,6 +4042,79 @@ test(
             .items,
           []
         );
+
+        assert.deepEqual(
+          (
+            await listAdminProductCategoryOptions(
+              adminProductOptionsQuerySchema.parse({
+                pharmacyId: String(pharmacyId),
+                productId: String(activeId),
+              })
+            )
+          ).map((category) => category.id),
+          [String(categoryId)]
+        );
+
+        // Even before its physical offer exists, a New pharmacy inherits
+        // membership; the inventory tab must fail closed instead of inventing stock.
+        const missingPharmacy = new Types.ObjectId();
+
+        await pharmacyCollection.insertOne({
+          _id: missingPharmacy,
+          name: `${search} Missing`,
+          ownerId,
+          status: 'new',
+        });
+
+        try {
+          const inherited = await listAdminProductsService(
+            adminProductListQuerySchema.parse({
+              pharmacyId: String(missingPharmacy),
+              productId: String(activeId),
+            })
+          );
+
+          assert.equal(inherited.total, 1);
+
+          const row = inherited.items[0];
+
+          assert.ok('scopeInventory' in row);
+
+          assert.deepEqual(row.scopeInventory, {
+            pharmaciesCount: 0,
+            stockQuantity: 0,
+            reservedQuantity: 0,
+            availableQuantity: 0,
+            price: null,
+          });
+
+          assert.deepEqual(
+            await getAdminProductStatisticsService({
+              pharmacyId: String(missingPharmacy),
+            }),
+
+            { total: 1, new: 0, active: 1, blocked: 0 }
+          );
+
+          assert.ok(
+            (await listAdminProductPharmacyOptions(pharmacyScope)).items.some(
+              (item) => item.id === String(missingPharmacy)
+            )
+          );
+
+          await assert.rejects(
+            getAdminProductPharmaciesService(String(activeId), {
+              ownerId: String(ownerId),
+              pharmacyId: String(missingPharmacy),
+              page: 1,
+              perPage: 20,
+            }),
+
+            (error: unknown) => (error as HttpError).status === 409
+          );
+        } finally {
+          await pharmacyCollection.deleteOne({ _id: missingPharmacy });
+        }
       } finally {
         await pharmacyCollection.deleteOne({ _id: pharmacyId });
       }
@@ -4030,6 +4123,10 @@ test(
       const secondPharmacy = new Types.ObjectId();
       const thirdPharmacy = new Types.ObjectId();
       const anotherOwner = new Types.ObjectId();
+
+      const userCollection = mongoose.connection.collection(
+        User.collection.name
+      );
 
       await pharmacyCollection.insertMany([
         {
@@ -4053,6 +4150,22 @@ test(
       ]);
 
       try {
+        await selections.insertOne({
+          productId: activeId,
+          ownerId: anotherOwner,
+        });
+
+        await userCollection.insertMany(
+          [ownerId, anotherOwner].map((_id) => ({
+            _id,
+            name: 'Read Test Owner',
+            role: 'pharmacy',
+            status: 'active',
+            email: `${_id}@example.com`,
+            phone: `test-${_id}`,
+          }))
+        );
+
         await offers.insertMany([
           {
             productId: activeId,
@@ -4276,6 +4389,140 @@ test(
           assert.equal(pharmacyInventory.items[0].salesAmount, 130);
           assert.equal(pharmacyInventory.items[0].sellable, true);
 
+          // Owner status alone must make a pharmacy's stock unsellable,
+          // without changing membership, inventory, or historical sales.
+          await userCollection.updateOne(
+            { _id: ownerId },
+            { $set: { status: 'blocked' } }
+          );
+
+          try {
+            const blockedOwnerInventory = await inventory({
+              ownerId: String(ownerId),
+            });
+
+            assert.deepEqual(
+              blockedOwnerInventory.statistics,
+              ownerInventory.statistics
+            );
+
+            assert.ok(
+              blockedOwnerInventory.items.every((row) => !row.sellable)
+            );
+
+            assert.deepEqual(
+              (await sales('day', { ownerId: String(ownerId) })).points,
+              ownerSales.points
+            );
+          } finally {
+            await userCollection.updateOne(
+              { _id: ownerId },
+              { $set: { status: 'active' } }
+            );
+          }
+
+          // Status changes must never create or remove a catalog membership.
+          for (const status of [
+            'new',
+            'on_verification',
+            'on_reactivation',
+            'blocked',
+            'on_moderation',
+          ]) {
+            await pharmacyCollection.updateOne(
+              { _id: secondPharmacy },
+              { $set: { status } }
+            );
+
+            const scoped = await inventory({
+              ownerId: String(ownerId),
+              pharmacyId: String(secondPharmacy),
+            });
+
+            assert.equal(scoped.total, 1);
+            assert.equal(scoped.items[0].sellable, status === 'on_moderation');
+            assert.deepEqual(scoped.statistics, pharmacyInventory.statistics);
+          }
+
+          await pharmacyCollection.updateOne(
+            { _id: secondPharmacy },
+            { $set: { status: 'active' } }
+          );
+
+          const secondOffer = {
+            productId: activeId,
+            pharmacyId: secondPharmacy,
+          };
+
+          await offers.updateOne(secondOffer, { $set: { price: 0 } });
+
+          assert.equal(
+            (
+              await inventory({
+                ownerId: String(ownerId),
+                pharmacyId: String(secondPharmacy),
+              })
+            ).items[0].sellable,
+            false
+          );
+
+          await offers.updateOne(secondOffer, {
+            $set: { price: 200, availableQuantity: 0, reservedQuantity: 4 },
+          });
+
+          assert.equal(
+            (
+              await inventory({
+                ownerId: String(ownerId),
+                pharmacyId: String(secondPharmacy),
+              })
+            ).items[0].sellable,
+            false
+          );
+
+          await offers.updateOne(secondOffer, {
+            $set: { availableQuantity: 3, reservedQuantity: 1 },
+          });
+
+          // An unrelated legacy offer must not grant membership or appear in
+          // the canonical pharmacy facet, but global stock guards retain it.
+          await selections.deleteOne({
+            productId: activeId,
+            ownerId: anotherOwner,
+          });
+
+          try {
+            assert.equal(
+              (await inventory({ ownerId: String(anotherOwner) })).total,
+              0
+            );
+
+            assert.equal((await inventory()).total, 2);
+
+            assert.equal(
+              (
+                await listAdminProductsService(
+                  adminProductListQuerySchema.parse({
+                    pharmacyId: String(thirdPharmacy),
+                    productId: String(activeId),
+                  })
+                )
+              ).total,
+              0
+            );
+
+            assert.equal(
+              (await getAdminProductDetailService(String(activeId), true))
+                .stockQuantity,
+              15
+            );
+          } finally {
+            await selections.insertOne({
+              productId: activeId,
+              ownerId: anotherOwner,
+            });
+          }
+
           assert.equal(
             (
               await inventory({
@@ -4318,6 +4565,23 @@ test(
           );
 
           assert.equal((await sales()).points[0].amount, 300);
+
+          const blockedInventory = await inventory();
+
+          assert.equal(blockedInventory.total, 3);
+          assert.ok(blockedInventory.items.every((row) => !row.sellable));
+
+          assert.deepEqual(
+            blockedInventory.statistics,
+            allInventory.statistics
+          );
+
+          assert.deepEqual(
+            await getAdminProductStatisticsService({
+              ownerId: String(ownerId),
+            }),
+            { total: 1, new: 0, active: 0, blocked: 1 }
+          );
         } finally {
           await Product.collection.updateOne(
             { _id: activeId },
@@ -4431,6 +4695,15 @@ test(
           0
         );
       } finally {
+        await selections.deleteOne({
+          productId: activeId,
+          ownerId: anotherOwner,
+        });
+
+        await userCollection.deleteMany({
+          _id: { $in: [ownerId, anotherOwner] },
+        });
+
         await offers.deleteMany({
           productId: activeId,
           pharmacyId: { $in: [secondPharmacy, thirdPharmacy] },

@@ -27,9 +27,15 @@ export type ProductPharmacyStatistics = Readonly<{
 /** The owner registry is authoritative for both membership and pharmacy status. */
 export function getProductPharmacyRows(
   product: ProductDetails,
-  pharmacies: readonly OwnedPharmacyListItem[]
+  pharmacies: readonly OwnedPharmacyListItem[],
+  ownerActive: boolean
 ): ProductPharmacyRow[] {
-  const owned = new Map(pharmacies.map((pharmacy) => [pharmacy.id, pharmacy]));
+  const owned = new Map(
+    pharmacies
+      .filter((pharmacy) => pharmacy.membershipRole === 'owner')
+      .map((pharmacy) => [pharmacy.id, pharmacy])
+  );
+
   const unique = new Map<string, ProductOffer>();
 
   for (const offer of product.offers) {
@@ -49,7 +55,10 @@ export function getProductPharmacyRows(
       if (!pharmacy) return [];
 
       const maySell =
+        ownerActive &&
         product.status === 'active' &&
+        Number.isFinite(offer.price) &&
+        offer.price > 0 &&
         (pharmacy.status === 'active' || pharmacy.status === 'on_moderation');
 
       let availability: ProductPharmacyRow['availability'];
@@ -64,6 +73,21 @@ export function getProductPharmacyRows(
     })
 
     .sort((a, b) => b.offer.createdAt.localeCompare(a.offer.createdAt));
+}
+
+//===================================================================
+
+/** Missing offers are not fabricated from registry rows or silently ignored. */
+export function hasMissingOwnerProductOffers(
+  product: ProductDetails,
+  pharmacies: readonly OwnedPharmacyListItem[]
+): boolean {
+  const offered = new Set(product.offers.map((offer) => offer.pharmacyId));
+
+  return pharmacies.some(
+    (pharmacy) =>
+      pharmacy.membershipRole === 'owner' && !offered.has(pharmacy.id)
+  );
 }
 
 //===================================================================

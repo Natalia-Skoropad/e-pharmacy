@@ -179,6 +179,7 @@ export function OwnProductClientsTab({
         <OwnedPharmacySearch
           id="own-product-clients-pharmacy-search"
           label="Select pharmacy"
+          ownerOnly
           value={route.pharmacyId}
           onChange={(pharmacyId) =>
             router.push(

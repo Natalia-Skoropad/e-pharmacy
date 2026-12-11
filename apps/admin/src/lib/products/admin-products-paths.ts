@@ -174,6 +174,11 @@ export function parseAdminProductsPath(segments: readonly string[]) {
     pagination = { ...pagination, page: 1 };
   }
 
+  if (filters.ownerId && filters.status === 'new') {
+    filters = { ...filters, status: 'all' };
+    pagination = { ...pagination, page: 1 };
+  }
+
   if (!isDateRangeValid(filters.created))
     filters = { ...filters, created: DEFAULT_PRODUCT_FILTERS.created };
 
@@ -195,7 +200,13 @@ export function buildAdminProductsPath(
 
   if (filters.productId) segments.push(`product-id-${filters.productId}`);
   if (filters.category) segments.push(`category-${filters.category}`);
-  if (filters.status !== 'all') segments.push(`status-${filters.status}`);
+
+  if (
+    filters.status !== 'all' &&
+    !(filters.ownerId && filters.status === 'new')
+  )
+    segments.push(`status-${filters.status}`);
+
   if (filters.rating !== 'all') segments.push(`rating-${filters.rating}`);
 
   if (isDateRangeValid(filters.created)) {
@@ -232,7 +243,12 @@ export function adminProductQuery(
     categorySlug: filters.category || undefined,
     ownerId: filters.ownerId || undefined,
     pharmacyId: (filters.ownerId && filters.pharmacyId) || undefined,
-    status: filters.status === 'all' ? undefined : filters.status,
+
+    status:
+      filters.status === 'all' || (filters.ownerId && filters.status === 'new')
+        ? undefined
+        : filters.status,
+
     rating: filters.rating === 'all' ? undefined : filters.rating,
     createdFrom: filters.created.from || undefined,
     createdTo: filters.created.to || undefined,

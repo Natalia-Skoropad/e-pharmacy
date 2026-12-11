@@ -124,19 +124,31 @@ export function AdminProductsTable({
         key: 'stockQuantity',
         width: '40px',
         title: <TableHeaderTitle parts={['Stock', 'quantity']} />,
-        render: (row) => row.scopeInventory.stockQuantity,
+
+        render: (row) =>
+          singlePharmacy && !row.scopeInventory.pharmaciesCount
+            ? '—'
+            : row.scopeInventory.stockQuantity,
       },
       {
         key: 'reservedQuantity',
         width: '50px',
         title: <TableHeaderTitle parts={['Reserved', 'quantity']} />,
-        render: (row) => row.scopeInventory.reservedQuantity,
+
+        render: (row) =>
+          singlePharmacy && !row.scopeInventory.pharmaciesCount
+            ? '—'
+            : row.scopeInventory.reservedQuantity,
       },
       {
         key: 'availableQuantity',
         width: '50px',
         title: <TableHeaderTitle parts={['Available', 'quantity']} />,
-        render: (row) => row.scopeInventory.availableQuantity,
+
+        render: (row) =>
+          singlePharmacy && !row.scopeInventory.pharmaciesCount
+            ? '—'
+            : row.scopeInventory.availableQuantity,
       },
       {
         key: 'price',

@@ -200,7 +200,7 @@ function OwnProductDetailsPageContent({
         if (!response.product.isAddedToOwner) {
           setError({
             title: 'Product not found in own products',
-            message: 'This product has not been added to your pharmacies.',
+            message: 'This product is not in your Own products catalog.',
           });
         } else setProduct(response.product);
       })
@@ -219,7 +219,7 @@ function OwnProductDetailsPageContent({
   }, [product?.name, pathname]);
 
   async function confirmRemove() {
-    if (!product || !canRemove) return;
+    if (!product || !canRemove || isRemovingProduct) return;
 
     setIsRemovingProduct(true);
 
@@ -229,7 +229,8 @@ function OwnProductDetailsPageContent({
       setIsRemoveModalOpen(false);
 
       toast.success(
-        response.message || 'Product was removed from your pharmacies.'
+        response.message ||
+          'Product was removed from your catalog and all your pharmacies.'
       );
 
       router.push('/pharmacy/products');
@@ -238,10 +239,10 @@ function OwnProductDetailsPageContent({
         try {
           const latest = await getOwnerCatalogProductDetails(product.id);
 
-          if (!latest.product.isAddedToOwner) {
+          if (latest.product.isAddedToOwner === false) {
             setProduct(latest.product);
             setIsRemoveModalOpen(false);
-            toast.success('Product is already removed from your pharmacies.');
+            toast.success('Product is already removed from your catalog.');
             router.push('/pharmacy/products');
 
             return;
@@ -260,7 +261,7 @@ function OwnProductDetailsPageContent({
               'Pharmacy profile is unavailable for this account.',
 
             [PRODUCT_MANAGEMENT_ERROR_CODES.PHARMACY_LOCKED]:
-              'Product management is unavailable until Admin verifies the pharmacy.',
+              'Only an Active pharmacy owner can remove products from the catalog.',
 
             [PRODUCT_MANAGEMENT_ERROR_CODES.NOT_ADDED]:
               'This product is no longer in your catalog.',

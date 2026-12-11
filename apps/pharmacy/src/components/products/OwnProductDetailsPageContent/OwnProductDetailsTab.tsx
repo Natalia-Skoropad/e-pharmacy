@@ -1,10 +1,10 @@
 import { ArrowRight, Trash2 } from 'lucide-react';
 
-import type { ProductDetails } from '@e-pharmacy/types/products';
-import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data';
-
 import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
 import { formatShortDate } from '@e-pharmacy/utils/date';
+
+import type { ProductDetails } from '@e-pharmacy/types/products';
+import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data';
 
 import { LinkButton } from '@e-pharmacy/ui/navigation';
 import { Button } from '@e-pharmacy/ui/primitives';
@@ -38,16 +38,7 @@ export function OwnProductDetailsTab({
   removing,
   onRemove,
 }: OwnProductDetailsTabProps) {
-  const dateAdded =
-    product.ownerAddedAt ??
-    product.offers.reduce<string | null>(
-      (earliest, offer) =>
-        offer.createdAt && (!earliest || offer.createdAt < earliest)
-          ? offer.createdAt
-          : earliest,
-      null
-    );
-
+  const dateAdded = product.ownerAddedAt;
   const imageSrc = getProductImageSrc(product.imageUrl);
 
   return (

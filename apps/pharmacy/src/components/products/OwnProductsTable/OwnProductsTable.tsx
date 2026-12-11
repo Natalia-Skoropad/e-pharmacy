@@ -162,7 +162,10 @@ function OwnProductsTable({
           <TableHeaderTitle parts={['Current', 'price, ₴']} />
         ),
 
-        render: (product) => formatAmount(product.currentPrice) ?? '—',
+        render: (product) =>
+          product.currentPrice > 0
+            ? (formatAmount(product.currentPrice) ?? '—')
+            : '—',
       },
       {
         key: 'status',

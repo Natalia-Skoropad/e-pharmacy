@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { Building2, PackagePlus } from 'lucide-react';
+import { Building2 } from 'lucide-react';
 
 import type {
   OwnedPharmacyListItem,
@@ -11,17 +11,16 @@ import type {
 
 import type { ProductDetails } from '@e-pharmacy/types/products';
 
-import { Button, FiltersButton } from '@e-pharmacy/ui/primitives';
+import { FiltersButton } from '@e-pharmacy/ui/primitives';
 import { RowsPerPageSelect } from '@e-pharmacy/ui/forms';
 import { CountLabel } from '@e-pharmacy/ui/data-display';
 import { ProfileResourceState } from '@e-pharmacy/ui/profile';
 import { PaginationView } from '@e-pharmacy/ui/navigation';
-import { useToast } from '@e-pharmacy/ui/feedback';
 
-import { addOwnerCatalogProduct } from '@/lib/api/browser/owner-all-products.api';
-import { getOwnedPharmacies } from '@/lib/api/browser/owned-pharmacy-registry.api';
-import { getSafeApiErrorMessage } from '@/lib/errors/get-safe-api-error-message';
+import { useAuth } from '@e-pharmacy/auth/react';
 import { formatPharmacyLocation } from '@e-pharmacy/utils';
+
+import { getOwnedPharmacies } from '@/lib/api/browser/owned-pharmacy-registry.api';
 import { getOwnedPharmacyLocationFilterOptions } from '@/lib/pharmacies/owned-pharmacy-location-options';
 
 import {
@@ -34,12 +33,12 @@ import {
 
 import {
   getProductPharmacyRows,
+  hasMissingOwnerProductOffers,
   filterProductPharmacyRows,
   productPharmacyAddedDates,
 } from '@/lib/products/own-product-pharmacies-data';
 
 import { OwnedPharmacySearch } from '@/components/pharmacies/OwnedPharmacySearch/OwnedPharmacySearch';
-import { OwnerAddProductConfirmation } from '@/components/all-products/OwnerAddProductConfirmation/OwnerAddProductConfirmation';
 
 import { OwnProductPharmaciesFiltersDrawer } from './OwnProductPharmaciesFiltersDrawer';
 import { OwnProductPharmaciesTable } from './OwnProductPharmaciesTable';
@@ -88,7 +87,7 @@ export function OwnProductPharmaciesTab({
 }>) {
   const pathname = usePathname();
   const router = useRouter();
-  const toast = useToast();
+  const { user } = useAuth();
   const base = `/pharmacy/products/${productId}/pharmacies`;
 
   const route = useMemo(() => {
@@ -107,9 +106,6 @@ export function OwnProductPharmaciesTab({
 
   const [retryRegistry, setRetryRegistry] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [isAddOpen, setIsAddOpen] = useState(false);
-  const [isAdding, setIsAdding] = useState(false);
-
   const registryKey = `${productId}:${retryRegistry}`;
 
   useEffect(() => {
@@ -140,9 +136,21 @@ export function OwnProductPharmaciesTab({
   const rows = useMemo(
     () =>
       product && registryReady
-        ? getProductPharmacyRows(product, registry?.items ?? [])
+        ? getProductPharmacyRows(
+            product,
+            registry?.items ?? [],
+            user?.status === 'active'
+          )
         : [],
-    [product, registry, registryReady]
+    [product, registry, registryReady, user?.status]
+  );
+
+  // A missing inherited offer is a data inconsistency, not an add action.
+  const missingOffers = Boolean(
+    product &&
+    !productLoading &&
+    registryReady &&
+    hasMissingOwnerProductOffers(product, registry?.items ?? [])
   );
 
   const pharmacyOptions = useMemo<OwnedPharmacyOption[]>(
@@ -205,7 +213,12 @@ export function OwnProductPharmaciesTab({
   // Location facets are built from the complete owner registry, not the
   // product-specific offers or the current table pagination.
   const locationOptions = useMemo(() => {
-    const registries = registryReady ? (registry?.items ?? []) : [];
+    const registries = registryReady
+      ? (registry?.items ?? []).filter(
+          (pharmacy) => pharmacy.membershipRole === 'owner'
+        )
+      : [];
+
     const all = getOwnedPharmacyLocationFilterOptions(registries, '', '');
 
     const chosenRegion =
@@ -224,13 +237,28 @@ export function OwnProductPharmaciesTab({
   );
 
   useEffect(() => {
-    if (registryReady && !productLoading && route.page > pages) {
+    if (
+      registryReady &&
+      !productLoading &&
+      !missingOffers &&
+      !productError &&
+      route.page > pages
+    ) {
       router.replace(
         buildOwnProductPharmaciesPath(productId, { ...route, page: pages }),
         { scroll: false }
       );
     }
-  }, [registryReady, productLoading, route, pages, productId, router]);
+  }, [
+    registryReady,
+    productLoading,
+    missingOffers,
+    productError,
+    route,
+    pages,
+    productId,
+    router,
+  ]);
 
   // All product-specific offers define the calendar; filters must not shrink
   // its bounds or hide dates that exist elsewhere in this product's history.
@@ -243,45 +271,6 @@ export function OwnProductPharmaciesTab({
     Number(Boolean(route.region)) +
     Number(Boolean(route.settlement)) +
     Number(Boolean(route.date.from || route.date.to));
-
-  const existing = new Set(rows.map(({ pharmacy }) => pharmacy.id));
-
-  const eligibleMissing =
-    registryReady &&
-    product?.status === 'active' &&
-    (registry?.items ?? []).some(
-      (pharmacy) =>
-        pharmacy.membershipRole === 'owner' &&
-        (pharmacy.status === 'active' || pharmacy.status === 'on_moderation') &&
-        !existing.has(pharmacy.id)
-    );
-
-  const confirmAdd = async () => {
-    if (!product || !eligibleMissing || isAdding) return;
-
-    setIsAdding(true);
-
-    try {
-      await addOwnerCatalogProduct(productId);
-
-      toast.success(
-        'The product has been synchronized with eligible pharmacies.'
-      );
-
-      setIsAddOpen(false);
-      onRetryProduct();
-      setRetryRegistry((value) => value + 1);
-    } catch (error) {
-      const message = getSafeApiErrorMessage(
-        error,
-        'Could not add the product to eligible pharmacies. Please try again.'
-      );
-
-      if (message) toast.error(message);
-    } finally {
-      setIsAdding(false);
-    }
-  };
 
   return (
     <div className={css.stack}>
@@ -296,7 +285,7 @@ export function OwnProductPharmaciesTab({
             value={route.pharmacyId}
             loadOptions={loadSearchOptions}
             isOptionsLoading={Boolean(loading)}
-            disabled={Boolean(productError || registryError)}
+            disabled={Boolean(productError || registryError || missingOffers)}
             onChange={(pharmacyId) => navigate({ pharmacyId })}
           />
 
@@ -317,19 +306,6 @@ export function OwnProductPharmaciesTab({
         aria-label="Pharmacies carrying this product"
       >
         <div className={css.tableStack}>
-          {eligibleMissing ? (
-            <div>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                onClick={() => setIsAddOpen(true)}
-              >
-                <PackagePlus size={17} aria-hidden="true" /> Add to eligible
-                pharmacies
-              </Button>
-            </div>
-          ) : null}
           <div className={css.tableToolbar}>
             <div className={css.rowsControl}>
               <RowsPerPageSelect
@@ -338,7 +314,8 @@ export function OwnProductPharmaciesTab({
                 onChange={(perPage) => navigate({ perPage })}
               />
             </div>
-            {!registryError && !productError ? (
+
+            {!registryError && !productError && !missingOffers ? (
               <CountLabel
                 className={css.countLabel}
                 fullWidthOnMobile
@@ -353,11 +330,15 @@ export function OwnProductPharmaciesTab({
             ) : null}
           </div>
 
-          {registryError || productError ? (
+          {registryError || productError || missingOffers ? (
             <ProfileResourceState
               variant="error"
               title="Product pharmacies could not be loaded"
-              description="Please try loading the pharmacies again."
+              description={
+                missingOffers
+                  ? 'Some inherited pharmacy offers are missing. Reload the product and pharmacies; if the problem persists, contact support.'
+                  : 'Please try loading the pharmacies again.'
+              }
               sideActionOnDesktop
               retryLabel="Try again"
               onRetry={() => {
@@ -365,12 +346,12 @@ export function OwnProductPharmaciesTab({
                 setRetryRegistry((value) => value + 1);
               }}
             />
-          ) : registryReady && rows.length === 0 ? (
+          ) : registryReady && !loading && product && rows.length === 0 ? (
             <ProfileResourceState
               variant="empty"
               icon={<Building2 size={28} aria-hidden="true" />}
-              title="Product not added to your pharmacies yet"
-              description="When this product is added to an eligible pharmacy, its price and inventory will appear here."
+              title="No pharmacies yet"
+              description="This product is in your catalog. New pharmacies you create will automatically inherit it."
             />
           ) : (
             <OwnProductPharmaciesTable
@@ -379,7 +360,10 @@ export function OwnProductPharmaciesTab({
               hasFilters={activeFilters > 0}
             />
           )}
-          {registryReady && !productLoading ? (
+          {registryReady &&
+          !productLoading &&
+          !productError &&
+          !missingOffers ? (
             <PaginationView
               currentPage={route.page}
               totalPages={pages}
@@ -408,15 +392,6 @@ export function OwnProductPharmaciesTab({
           onClose={() => setFiltersOpen(false)}
         />
       ) : null}
-      <OwnerAddProductConfirmation
-        isOpen={isAddOpen}
-        productName={product?.name}
-        isLoading={isAdding}
-        onConfirm={() => void confirmAdd()}
-        onCancel={() => {
-          if (!isAdding) setIsAddOpen(false);
-        }}
-      />
     </div>
   );
 }

@@ -6,7 +6,6 @@ import { appendQueryParams } from '@e-pharmacy/api-client/transport';
 
 import {
   parseApiResponseData,
-  parsePharmacyProductMutationResponse,
   parseProductDetailsResponse,
   parseProductFilterOptionsResponse,
   parseProductsWithOffersResponse,
@@ -17,7 +16,6 @@ import {
 import type { ReviewsResponse } from '@e-pharmacy/types/reviews';
 
 import type {
-  PharmacyProductMutationResponse,
   ProductDetails,
   ProductDetailsResponse,
   ProductFilterOptionsResponse,
@@ -180,38 +178,6 @@ export async function getOrderProductDetails(
     parseProductDetailsResponse,
 
     { url: path, method: 'GET' }
-  );
-}
-
-//===================================================================
-
-export async function addProductToMyPharmacy(
-  productId: ProductDetails['id']
-): Promise<PharmacyProductMutationResponse> {
-  const path = PHARMACY_API_ROUTES.products.myPharmacy(productId);
-
-  return parseApiResponseData(
-    await localApiRequest(path, { method: 'POST' }),
-
-    parsePharmacyProductMutationResponse,
-
-    { url: path, method: 'POST' }
-  );
-}
-
-//===================================================================
-
-export async function removeProductFromMyPharmacy(
-  productId: ProductDetails['id']
-): Promise<PharmacyProductMutationResponse> {
-  const path = PHARMACY_API_ROUTES.products.myPharmacy(productId);
-
-  return parseApiResponseData(
-    await localApiRequest(path, { method: 'DELETE' }),
-
-    parsePharmacyProductMutationResponse,
-
-    { url: path, method: 'DELETE' }
   );
 }
 

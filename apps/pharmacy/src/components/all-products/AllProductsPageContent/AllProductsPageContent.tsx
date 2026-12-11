@@ -117,10 +117,10 @@ function getAddProductErrorMessage(error: unknown): string {
           'Only an Active pharmacy owner can add products.',
 
         [PRODUCT_MANAGEMENT_ERROR_CODES.PRODUCT_BLOCKED]:
-          'Blocked products cannot be added to your pharmacy.',
+          'Blocked products cannot be added to your catalog.',
 
         [PRODUCT_MANAGEMENT_ERROR_CODES.ALREADY_ADDED]:
-          'This product is already added to your pharmacy.',
+          'This product is already in your catalog.',
       },
     }
   );
@@ -372,7 +372,14 @@ function AllProductsPageContent({
   };
 
   const handleConfirmAddProduct = async () => {
-    if (!productToAdd || !canManageCatalog) return;
+    if (
+      !productToAdd ||
+      !canManageCatalog ||
+      productToAdd.status !== 'active' ||
+      productToAdd.isAddedToOwner !== false ||
+      addingProductId
+    )
+      return;
 
     setAddingProductId(productToAdd.id);
 

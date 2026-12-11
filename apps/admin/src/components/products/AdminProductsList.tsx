@@ -121,6 +121,12 @@ export function AdminProductsList() {
     (filters.ownerId && !mayViewOwners)
   );
 
+  const scoped = Boolean(filters.ownerId || filters.pharmacyId);
+
+  const statusCards = STAT_CARDS.filter(
+    ({ status }) => !scoped || status !== 'new'
+  );
+
   const selectedPharmacyId = filters.pharmacyId;
 
   const loadScopedOwnerOptions = useCallback(
@@ -311,18 +317,18 @@ export function AdminProductsList() {
           <div className={registry.requestStatistics}>
             {statisticsLoading ? (
               <StatsLoadingSkeleton
-                count={3}
-                columns={3}
+                count={statusCards.length}
+                columns={scoped ? 2 : 3}
                 tabletColumns={2}
                 label="Loading product statistics"
               />
             ) : statistics ? (
               <StatsGrid
-                columns={3}
+                columns={scoped ? 2 : 3}
                 tabletColumns={2}
                 ariaLabel="Product statistics"
               >
-                {STAT_CARDS.map(({ status, key, title, tone, icon: Icon }) => (
+                {statusCards.map(({ status, key, title, tone, icon: Icon }) => (
                   <StatsCard
                     key={status}
                     title={title}
@@ -465,6 +471,7 @@ export function AdminProductsList() {
 
       {drawerOpen && (
         <AdminProductsFiltersDrawer
+          scoped={scoped}
           filters={filters}
           directory={directory}
           categoryError={

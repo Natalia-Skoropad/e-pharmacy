@@ -1,4 +1,5 @@
-import type { DataTableColumn } from '@e-pharmacy/ui/data-display';
+import { PHARMACY_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
+import { formatAmount } from '@e-pharmacy/utils/money';
 
 import {
   DataTable,
@@ -10,9 +11,8 @@ import {
 import { TableImagePreview } from '@e-pharmacy/ui/media';
 import { TextActionButton } from '@e-pharmacy/ui/primitives';
 import { StatusBadge } from '@e-pharmacy/ui/statistics';
-import { PHARMACY_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
-import { formatAmount } from '@e-pharmacy/utils/money';
 import { PharmacyBlockSourceBadge } from '@e-pharmacy/ui/statistics';
+import type { DataTableColumn } from '@e-pharmacy/ui/data-display';
 
 import { buildOwnedPharmacyDetailUrl } from '@/lib/pharmacies/owned-pharmacy-url';
 import type { ProductPharmacyRow } from '@/lib/products/own-product-pharmacies-data';
@@ -133,9 +133,10 @@ export function OwnProductPharmaciesTable({
       ariaLabel="Pharmacies with this product"
       labels={{
         loading: 'Loading product pharmacies...',
+
         empty: hasFilters
           ? 'No pharmacies match the selected filters.'
-          : 'This product has not been added to your pharmacies yet.',
+          : 'No pharmacies to display.',
       }}
     />
   );

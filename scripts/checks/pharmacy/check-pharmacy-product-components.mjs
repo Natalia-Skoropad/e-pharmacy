@@ -225,7 +225,7 @@ const removeConfirmation = await readFile(
 );
 
 assert.match(removeConfirmation, /<ConfirmationModal\b/);
-assert.match(removeConfirmation, /title="Remove product from my pharmacies\?"/);
+assert.match(removeConfirmation, /title="Remove product from my catalog\?"/);
 assert.match(removeConfirmation, /\bdestructive\b/);
 assert.match(removeConfirmation, /onConfirm=\{onConfirm\}/);
 

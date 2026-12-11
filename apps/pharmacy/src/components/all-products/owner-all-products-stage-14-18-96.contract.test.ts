@@ -43,6 +43,15 @@ test('Add button uses Active owner status, independently of pharmacy statuses', 
   assert.match(page, /canManageCatalog = user\?\.status === 'active'/);
   assert.match(page, /isAddActionDisabled=\{!canManageCatalog\}/);
   assert.match(page, /addOwnerCatalogProduct/);
+
+  const table = await source(
+    'src/components/all-products/AllProductsTable/AllProductsTable.tsx'
+  );
+
+  assert.match(table, /product\.isAddedToOwner === true/);
+  assert.match(table, /product\.isAddedToOwner === false/);
+  assert.doesNotMatch(table, /currentPharmacyId|product\.offers/);
+  assert.match(table, /Add to own products/);
 });
 
 //===================================================================

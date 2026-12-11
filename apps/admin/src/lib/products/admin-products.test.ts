@@ -285,7 +285,42 @@ test('Admin Products registry protects the routes and pharmacy scope, separates 
     /!forbiddenScope\s*&&\s*categories\?\.key\s*===\s*categoryKey\s*&&\s*!directory/
   );
 
-  assert.match(list, /StatsLoadingSkeleton\s+count=\{3\}/);
+  assert.match(list, /StatsLoadingSkeleton\s+count=\{statusCards.length\}/);
+
+  assert.match(
+    list,
+    /STAT_CARDS\.filter\(\s*\(\{ status \}\) => !scoped \|\| status !== 'new'\s*\)/
+  );
+
+  assert.match(list, /<AdminProductsFiltersDrawer\s+scoped=\{scoped\}/);
+
+  assert.match(
+    table,
+    /singlePharmacy && !row\.scopeInventory\.pharmaciesCount/
+  );
+
+  const scopedNew = parseAdminProductsPath([
+    `owner-id-${categoryId}`,
+    `product-id-${productId}`,
+    'status-new',
+    'page-2',
+  ]);
+
+  assert.equal(scopedNew.filters.status, 'all');
+  assert.equal(scopedNew.filters.productId, productId);
+  assert.equal(scopedNew.pagination.page, 1);
+
+  assert.equal(
+    adminProductQuery(scopedNew.filters, scopedNew.pagination).status,
+    undefined
+  );
+
+  assert.equal(
+    buildAdminProductsPath({ ...scopedNew.filters, status: 'new' }),
+    `/admin/products/owner-id-${categoryId}/product-id-${productId}`
+  );
+
+  assert.equal(parseAdminProductsPath(['status-new']).filters.status, 'new');
   assert.match(list, /window\.history\.replaceState/);
   assert.match(list, /window\.history\.pushState/);
   assert.match(search, /getAdminProductOptions\(/);
@@ -1445,7 +1480,7 @@ test('saved product loading keeps the canonical tabs and header visible and uses
 
   assert.match(
     shell,
-    /items=\{productEditorTabs\(true,\s*mayViewActivity,\s*mayViewStatistics,\s*mayViewPharmacies\s*\)\}/
+    /items=\{productEditorTabs\(\s*true,\s*mayViewActivity,\s*mayViewStatistics,\s*mayViewPharmacies,?\s*\)\}/
   );
 
   assert.match(resource, /resourceProductId=\{productId\}/);
@@ -1460,7 +1495,7 @@ test('saved product loading keeps the canonical tabs and header visible and uses
 
   assert.match(
     editor,
-    /items=\{productEditorTabs\(\s*Boolean\(productId\),\s*mayViewActivity,\s*mayViewStatistics,\s*mayViewPharmacies\s*\)\}/
+    /items=\{productEditorTabs\(\s*Boolean\(productId\),\s*mayViewActivity,\s*mayViewStatistics,\s*mayViewPharmacies,?\s*\)\}/
   );
 
   for (const label of [
@@ -2012,10 +2047,15 @@ test('Product Pharmacies uses one read-only table and server totals independent 
   );
 
   assert.equal((source.match(/<DataTable\b/g) ?? []).length, 1);
-  assert.match(source, /<PharmacyOwnerSearch requireOwnerForPharmacy/);
+  assert.match(source, /<PharmacyOwnerSearch\s+requireOwnerForPharmacy/);
   assert.match(source, /disabled=\{!ownerId\}/);
   assert.match(source, /navigate\(\{ ownerId: value, pharmacyId: '' \}\)/);
-  assert.match(source, /getAdminProductPharmacyOptions\(\{ productId, ownerId/);
+
+  assert.match(
+    source,
+    /getAdminProductPharmacyOptions\(\s*\{ productId, ownerId/
+  );
+
   assert.match(source, /<InventoryStatistics data=\{data.statistics\}/);
   assert.match(source, /controller\.abort\(\)/);
   assert.match(source, /<RowsPerPageSelect/);

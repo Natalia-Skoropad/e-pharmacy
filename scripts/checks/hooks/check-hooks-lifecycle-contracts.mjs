@@ -32,7 +32,7 @@ const sharedDebounceConsumers = [
   'apps/pharmacy/src/components/orders/OrderScopeSearch/OrderScopeSearch.tsx',
   'apps/pharmacy/src/components/clients/OwnerClientSearch/OwnerClientSearch.tsx',
   'apps/pharmacy/src/components/product-requests/OwnerProductRequestSearch.tsx',
-  'apps/pharmacy/src/components/products/OwnProductsPageContent/OwnProductsPageContent.tsx',
+  'apps/pharmacy/src/components/all-products/OwnerProductSearch/OwnerProductSearch.tsx',
   'apps/pharmacy/src/components/all-products/AllProductsPageContent/AllProductsPageContent.tsx',
 ];
 

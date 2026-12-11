@@ -17,6 +17,6 @@ export const OWN_PRODUCT_STATISTICS_LABELS = {
 export const ALL_PRODUCT_STATISTICS_LABELS = {
   active: 'Active products',
   blocked: 'Blocked products',
-  addedToPharmacy: 'Added to pharmacy',
+  addedToPharmacy: 'Added to own products',
   notAddedToPharmacy: 'Not added yet',
 } as const satisfies Readonly<Record<AllProductStatisticsKey, string>>;

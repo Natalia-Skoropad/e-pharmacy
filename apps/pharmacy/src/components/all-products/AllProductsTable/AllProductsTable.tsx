@@ -7,8 +7,6 @@ import type { EntityId } from '@e-pharmacy/types/primitives';
 import type { ProductDetails } from '@e-pharmacy/types/products';
 import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data';
 
-import { CategoryIcon } from '@e-pharmacy/ui/forms';
-
 import {
   DataTable,
   TableDateTime,
@@ -19,6 +17,7 @@ import {
 import { TableImagePreview } from '@e-pharmacy/ui/media';
 import { Button, TextActionButton } from '@e-pharmacy/ui/primitives';
 import { ProductStatusBadges } from '@e-pharmacy/ui/statistics';
+import { CategoryIcon } from '@e-pharmacy/ui/forms';
 
 import { getProductImageSrc } from '@/lib/products/product-images';
 import { resolveOwnerCatalogCategory } from '@/lib/products/owner-catalog-category';
@@ -29,7 +28,6 @@ import css from './AllProductsTable.module.css';
 //===================================================================
 
 type AllProductsTableProps = Readonly<{
-  currentPharmacyId?: EntityId | null;
   products: ProductDetails[];
   categoryDirectory: readonly ProductCategoryReference[];
   emptyMessage: string;
@@ -41,30 +39,13 @@ type AllProductsTableProps = Readonly<{
 
 //===================================================================
 
-function isProductAddedToCurrentPharmacy(
-  product: ProductDetails,
-  currentPharmacyId: EntityId | null | undefined
-): boolean {
-  if (typeof product.isAddedToOwner === 'boolean')
-    return product.isAddedToOwner;
+function getActionLabel(product: ProductDetails, isAddedToOwner: boolean) {
+  if (isAddedToOwner) return 'Already added';
 
-  if (!currentPharmacyId) return false;
+  if (product.status !== 'active' || product.isAddedToOwner !== false)
+    return 'Unavailable';
 
-  return product.offers.some(
-    (offer) => String(offer.pharmacyId) === String(currentPharmacyId)
-  );
-}
-
-//===================================================================
-
-function getActionLabel(
-  product: ProductDetails,
-  isAddedToCurrentPharmacy: boolean
-) {
-  if (isAddedToCurrentPharmacy) return 'Already added';
-  if (product.status === 'blocked') return 'Unavailable';
-
-  return 'Add to pharmacy';
+  return 'Add to own products';
 }
 
 //===================================================================
@@ -91,7 +72,6 @@ function renderCategory(
 //===================================================================
 
 function AllProductsTable({
-  currentPharmacyId,
   products,
   categoryDirectory,
   emptyMessage,
@@ -179,26 +159,25 @@ function AllProductsTable({
       },
       {
         key: 'addedToMyPharmacy',
-        title: <TableHeaderTitle parts={['Added to', 'pharmacy']} />,
+        title: <TableHeaderTitle parts={['Added to', 'own products']} />,
 
         render: (product) =>
-          isProductAddedToCurrentPharmacy(product, currentPharmacyId)
+          product.isAddedToOwner === true
             ? 'Yes'
-            : 'No',
+            : product.isAddedToOwner === false
+              ? 'No'
+              : '—',
       },
       {
         key: 'action',
         title: 'Action',
 
         render: (product) => {
-          const isAddedToCurrentPharmacy = isProductAddedToCurrentPharmacy(
-            product,
-            currentPharmacyId
-          );
+          const isAddedToOwner = product.isAddedToOwner === true;
 
           const canAddProduct =
             product.status === 'active' &&
-            !isAddedToCurrentPharmacy &&
+            product.isAddedToOwner === false &&
             !isAddActionDisabled &&
             Boolean(onAddProduct);
 
@@ -218,19 +197,13 @@ function AllProductsTable({
               }
               onClick={() => onAddProduct?.(product)}
             >
-              {getActionLabel(product, isAddedToCurrentPharmacy)}
+              {getActionLabel(product, isAddedToOwner)}
             </Button>
           );
         },
       },
     ],
-    [
-      addingProductId,
-      categoryDirectory,
-      currentPharmacyId,
-      isAddActionDisabled,
-      onAddProduct,
-    ]
+    [addingProductId, categoryDirectory, isAddActionDisabled, onAddProduct]
   );
 
   return (

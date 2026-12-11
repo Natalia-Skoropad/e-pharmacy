@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Building2, Search } from 'lucide-react';
 
 import { useDebouncedValue } from '@e-pharmacy/hooks/timing';
+import { formatPharmacyLocation } from '@e-pharmacy/utils';
 
 import type {
   OwnedPharmacyOption,
@@ -18,8 +19,6 @@ import {
   SearchableSelect,
   type SearchableSelectOption,
 } from '@e-pharmacy/ui/forms';
-
-import { formatPharmacyLocation } from '@e-pharmacy/utils';
 
 import { getOwnedPharmacyOptions } from '@/lib/api/browser/owned-pharmacy-registry.api';
 
@@ -38,6 +37,7 @@ type OwnedPharmacySearchProps = Readonly<{
   id?: string;
   label?: string;
   explainStatistics?: boolean;
+  ownerOnly?: boolean;
 
   statisticsContext?:
     | 'products'
@@ -97,17 +97,20 @@ export function OwnedPharmacySearch({
   id = 'owned-pharmacy-registry-search',
   label = 'Pharmacy search',
   explainStatistics = false,
+  ownerOnly = false,
   statisticsContext = 'products',
   isOptionsLoading = false,
 }: OwnedPharmacySearchProps) {
   const [query, setQuery] = useState('');
   const debouncedQuery = useDebouncedValue(query.trim(), 250);
 
-  const scope = ['dashboard', 'clients', 'client-sales', 'activity'].includes(
-    statisticsContext
-  )
-    ? ('owner' as const)
-    : undefined;
+  const scope =
+    ownerOnly ||
+    ['dashboard', 'clients', 'client-sales', 'activity'].includes(
+      statisticsContext
+    )
+      ? ('owner' as const)
+      : undefined;
 
   const moreController = useRef<AbortController | null>(null);
 

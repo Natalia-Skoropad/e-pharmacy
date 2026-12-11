@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   title: 'Global product details',
 
   description:
-    'View global product data and add it to eligible pharmacies owned by this account.',
+    'View global product data and add it to the owner catalog inherited by all owned pharmacies.',
 };
 
 //===================================================================

@@ -51,7 +51,7 @@ test('global and own product cards have independent implementations and routes',
 
   assert.match(global, /<OwnerAddProductConfirmation/);
   assert.match(own, /<RemoveOwnProductConfirmation/);
-  assert.match(removalModal, /Remove product from my pharmacies\?/);
+  assert.match(removalModal, /Remove product from my catalog\?/);
 });
 
 //===================================================================
@@ -74,7 +74,7 @@ test('stock analytics read actual per-pharmacy offers, not invented zero stock',
 
   assert.match(
     owner,
-    /!product\.offers\.some\([\s\S]*?offer\.hasRelatedOrders \|\| offer\.hasOperationalHistory/
+    /!product\.offers\.some\([\s\S]*?offer\.hasRelatedOrders\s*\|\|\s*offer\.hasOperationalHistory/
   );
 
   assert.match(detail, /formatShortDate\(dateAdded/);

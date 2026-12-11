@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+
 import type { ProductDetails } from '@e-pharmacy/types/products';
 import type { OwnedPharmacyListItem } from '@e-pharmacy/types/pharmacies';
 
@@ -103,10 +104,14 @@ test('location filters select only product offers in the requested owner pharmac
     offers: [offer(lvivId), offer(odesaId)],
   } as unknown as ProductDetails;
 
-  const rows = getProductPharmacyRows(product, [
-    pharmacy(lvivId, 'Lviv region', 'Lviv'),
-    pharmacy(odesaId, 'Odesa region', 'Odesa'),
-  ] as OwnedPharmacyListItem[]);
+  const rows = getProductPharmacyRows(
+    product,
+    [
+      pharmacy(lvivId, 'Lviv region', 'Lviv'),
+      pharmacy(odesaId, 'Odesa region', 'Odesa'),
+    ] as OwnedPharmacyListItem[],
+    true
+  );
 
   assert.equal(rows.length, 2);
 

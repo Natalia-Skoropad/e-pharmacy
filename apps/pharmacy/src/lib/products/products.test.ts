@@ -103,7 +103,14 @@ test('own product response preserves canonical stock and price values', () => {
   for (const flag of [true, false]) {
     const input = {
       ...validResponse(),
-      items: [{ ...validProduct(), hasUnpublishedChanges: flag }],
+
+      items: [
+        {
+          ...validProduct(),
+          ownerAddedAt: '2026-08-01T10:00:00.000Z',
+          hasUnpublishedChanges: flag,
+        },
+      ],
     };
 
     assert.equal(
@@ -245,4 +252,19 @@ test('owner selection without pharmacies is a valid zero-inventory row and prese
 
   assert.equal(offered.addedAt, selected.ownerAddedAt);
   assert.equal(offered.stockQuantity, 10);
+});
+
+//===================================================================
+
+test('owner-wide inventory never derives the catalog membership date from an offer', () => {
+  assert.throws(
+    () => normalizePharmacyProductsResponse(validResponse(), undefined, true),
+    isInvalidResponse
+  );
+
+  assert.equal(
+    normalizePharmacyProductsResponse(validResponse(), PHARMACY_ID).items[0]
+      ?.addedAt,
+    validProduct().offers[0]?.createdAt
+  );
 });

@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import type { ProductDetails } from '@e-pharmacy/types/products';
+import type { ProductDetails, ProductOffer } from '@e-pharmacy/types/products';
 import type { OwnedPharmacyListItem } from '@e-pharmacy/types/pharmacies';
+
+import { isISODateTimeString } from '@e-pharmacy/validation/dates';
 
 import {
   getProductPharmacyRows,
+  hasMissingOwnerProductOffers,
   getProductPharmacyStatistics,
   filterProductPharmacyRows,
   productPharmacyAddedDates,
@@ -21,11 +24,21 @@ const foreign = '6ac75e170642845c5d27fd6e';
 
 //===================================================================
 
+function fixtureDate(value: string) {
+  const normalized = new Date(value).toISOString();
+
+  assert.ok(isISODateTimeString(normalized));
+
+  return normalized;
+}
+
+//===================================================================
+
 const offer = (
   pharmacyId: string,
   availableQuantity: number,
   createdAt: string
-) => ({
+): ProductOffer => ({
   id: pharmacyId,
   pharmacyId,
   pharmacyName: pharmacyId,
@@ -37,18 +50,21 @@ const offer = (
   availableQuantity,
   reservedQuantity: 0,
   inStock: availableQuantity > 0,
-  createdAt,
-  updatedAt: createdAt,
+  createdAt: fixtureDate(createdAt),
+  updatedAt: fixtureDate(createdAt),
 });
 
 //===================================================================
 
-const pharmacy = (id: string, status: OwnedPharmacyListItem['status']) => ({
+const pharmacy = (
+  id: string,
+  status: OwnedPharmacyListItem['status']
+): OwnedPharmacyListItem => ({
   id,
   name: id,
   status,
   membershipRole: 'owner' as const,
-  createdAt: '2026-05-01T12:00:00Z',
+  createdAt: fixtureDate('2026-05-01T12:00:00Z'),
   rating: 0,
   reviewsCount: 0,
 });
@@ -66,10 +82,11 @@ test('one row per owned pharmacy, including blocked stock; never includes foreig
     ],
   } as unknown as ProductDetails;
 
-  const rows = getProductPharmacyRows(product, [
-    pharmacy(a, 'active'),
-    pharmacy(b, 'blocked'),
-  ] as OwnedPharmacyListItem[]);
+  const rows = getProductPharmacyRows(
+    product,
+    [pharmacy(a, 'active'), pharmacy(b, 'blocked')],
+    true
+  );
 
   assert.equal(rows.length, 2);
 
@@ -101,4 +118,98 @@ test('one row per owned pharmacy, including blocked stock; never includes foreig
     '2026-07-01',
     '2026-07-02',
   ]);
+});
+
+//===================================================================
+
+test('inherited offers remain visible in every pharmacy status, but selling requires an Active owner and product', () => {
+  const statuses = [
+    'new',
+    'on_verification',
+    'active',
+    'on_moderation',
+    'blocked',
+    'on_reactivation',
+  ] as const;
+
+  const pharmacies = statuses.map((status, index) =>
+    pharmacy(String(index), status)
+  );
+
+  const product = {
+    status: 'active',
+    offers: pharmacies.map((item) => offer(item.id, 9, '2026-07-01T12:00:00Z')),
+  } as unknown as ProductDetails;
+
+  const rows = getProductPharmacyRows(product, pharmacies, true);
+
+  assert.equal(rows.length, 6);
+
+  assert.equal(
+    rows.filter((row) => row.availability === 'available').length,
+    2
+  );
+
+  assert.ok(
+    getProductPharmacyRows(product, pharmacies, false).every(
+      (row) => row.availability === 'unavailable'
+    )
+  );
+
+  assert.ok(
+    getProductPharmacyRows(
+      { ...product, status: 'blocked' },
+      pharmacies,
+      true
+    ).every((row) => row.availability === 'unavailable')
+  );
+
+  assert.equal(hasMissingOwnerProductOffers(product, pharmacies), false);
+
+  assert.equal(
+    hasMissingOwnerProductOffers(
+      { ...product, offers: product.offers.slice(1) },
+      pharmacies
+    ),
+    true
+  );
+
+  assert.equal(
+    hasMissingOwnerProductOffers({ ...product, offers: [] }, []),
+    false
+  );
+
+  const managed = {
+    ...pharmacies[0]!,
+    id: foreign,
+    membershipRole: 'manager' as const,
+  };
+
+  assert.equal(
+    hasMissingOwnerProductOffers(product, [...pharmacies, managed]),
+    false
+  );
+
+  assert.equal(
+    getProductPharmacyRows(
+      {
+        ...product,
+        offers: [...product.offers, offer(foreign, 5, '2026-07-01T12:00:00Z')],
+      },
+      [...pharmacies, managed],
+      true
+    ).length,
+    6
+  );
+
+  const invalidPrice = {
+    ...product,
+    offers: product.offers.map((item) => ({ ...item, price: 0 })),
+  };
+
+  assert.ok(
+    getProductPharmacyRows(invalidPrice, pharmacies, true).every(
+      (row) => row.availability === 'unavailable'
+    )
+  );
 });

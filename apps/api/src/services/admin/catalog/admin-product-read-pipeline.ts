@@ -110,7 +110,7 @@ export const adminProductListProjection = {
 
 //===================================================================
 
-const validBalance = {
+export const validBalance = {
   $and: [
     { $isNumber: '$totalQuantity' },
     { $isNumber: '$reservedQuantity' },
@@ -369,53 +369,47 @@ export function adminProductScopeStages(
 ): PipelineStage.FacetPipelineStage[] {
   if (!scope.ownerId && !scope.pharmacyId) return [];
 
-  const stages: PipelineStage.FacetPipelineStage[] = [];
+  // A pharmacy inherits its owner's catalog, independently of offer creation
+  // and operational status. An orphan offer cannot define membership.
+  const selectionStages: PipelineStage.FacetPipelineStage[] = [];
 
-  // Owner membership is independent of pharmacy offers. A pharmacy filter
-  // additionally requires a real offer in that pharmacy, scoped to its owner.
-  if (scope.ownerId) {
-    stages.push(
+  if (scope.ownerId)
+    selectionStages.push({
+      $match: { ownerId: new Types.ObjectId(scope.ownerId) },
+    });
+
+  if (scope.pharmacyId)
+    selectionStages.push(
       {
         $lookup: {
-          from: OwnerProductSelection.collection.name,
-          localField: '_id',
-          foreignField: 'productId',
-          as: 'selectedOwnerProduct',
+          from: Pharmacy.collection.name,
+          localField: 'ownerId',
+          foreignField: 'ownerId',
+          as: 'selectedPharmacy',
 
           pipeline: [
-            { $match: { ownerId: new Types.ObjectId(scope.ownerId) } },
-            { $limit: 1 },
+            { $match: { _id: new Types.ObjectId(scope.pharmacyId) } },
             { $project: { _id: 1 } },
           ],
         },
       },
-      { $match: { 'selectedOwnerProduct.0': { $exists: true } } },
-      { $unset: 'selectedOwnerProduct' }
+      { $match: { 'selectedPharmacy.0': { $exists: true } } }
     );
-  }
 
-  if (scope.pharmacyId) {
-    stages.push(
-      {
-        $lookup: {
-          from: ProductOffer.collection.name,
-          localField: '_id',
-          foreignField: 'productId',
-          as: 'selectedOffer',
-
-          pipeline: [
-            ...adminProductOfferScope(scope),
-            { $limit: 1 },
-            { $project: { _id: 1 } },
-          ],
-        },
+  return [
+    { $match: { status: { $in: ['active', 'blocked'] } } },
+    {
+      $lookup: {
+        from: OwnerProductSelection.collection.name,
+        localField: '_id',
+        foreignField: 'productId',
+        as: 'selectedOwnerProduct',
+        pipeline: [...selectionStages, { $limit: 1 }, { $project: { _id: 1 } }],
       },
-      { $match: { 'selectedOffer.0': { $exists: true } } },
-      { $unset: 'selectedOffer' }
-    );
-  }
-
-  return stages;
+    },
+    { $match: { 'selectedOwnerProduct.0': { $exists: true } } },
+    { $unset: 'selectedOwnerProduct' },
+  ];
 }
 
 //===================================================================
