@@ -1,13 +1,28 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
-
 import mongoose, { Types } from 'mongoose';
 
 import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { User } from '../../models/accounts/user.model';
+
+import { Product } from '../../models/catalog/product.model';
+import { OwnerProductSelection } from '../../models/catalog/ownerProductSelection.model';
+
+import { ProductOffer } from '../../models/inventory/productOffer.model';
+import { StockMovement } from '../../models/inventory/stockMovement.model';
+
+import { getTestProductCategoryId } from '../catalog/__tests__/product-category-test.helper';
+import { ensureCatalogProductOffer } from '../catalog/product-offer-initialization.service';
+
+import {
+  lockActiveProduct,
+  withProductInventoryTransaction,
+} from '../catalog/product-inventory-lock';
+
 import { createPharmacyDraftService } from './pharmacy-create.service';
+import { deleteOwnedPharmacyDraftService } from './pharmacy-owner-delete-draft.service';
 
 //===============================================================
 
@@ -35,6 +50,7 @@ test(
 
     const userIds: Types.ObjectId[] = [];
     const pharmacyIds: Types.ObjectId[] = [];
+    const productId = new Types.ObjectId();
 
     async function makeOwner(status: 'new' | 'active' | 'blocked') {
       const id = new Types.ObjectId();
@@ -94,7 +110,6 @@ test(
       );
 
       pharmacyIds.push(new Types.ObjectId(first.pharmacy.id));
-
       assert.equal(first.replayed, false);
       assert.equal(first.pharmacy.status, 'new');
       assert.deepEqual(first.pharmacy.documents, []);
@@ -143,7 +158,6 @@ test(
       );
 
       pharmacyIds.push(new Types.ObjectId(third.pharmacy.id));
-
       assert.notEqual(third.pharmacy.id, first.pharmacy.id);
       assert.equal(third.pharmacy.location?.settlement, 'Odesa');
       assert.equal(third.pharmacy.location?.region, undefined);
@@ -199,7 +213,135 @@ test(
       );
 
       assert.equal(await Pharmacy.countDocuments({ ownerId: manager }), 0);
+
+      // A future inherited, empty offer must not make a draft undeletable.
+      const categoryId = await getTestProductCategoryId();
+
+      await Product.create({
+        _id: productId,
+        name: 'Draft inherited product',
+        article: `DRAFT-${String(productId)}`,
+        categoryId,
+        status: 'active',
+        inStock: false,
+      });
+
+      await OwnerProductSelection.create({ ownerId: owner, productId });
+
+      await withProductInventoryTransaction(undefined, async (session) => {
+        await lockActiveProduct(productId, session);
+
+        for (const pharmacyId of [
+          new Types.ObjectId(first.pharmacy.id),
+          oldPharmacy._id,
+        ]) {
+          assert.equal(
+            await ensureCatalogProductOffer(
+              { productId, pharmacyId, quantity: 0 },
+              session
+            ),
+            true
+          );
+        }
+      });
+
+      assert.equal(await StockMovement.countDocuments({ productId }), 0);
+
+      const draft = await Pharmacy.findById(first.pharmacy.id);
+
+      assert.ok(draft);
+
+      const revision = draft.updatedAt.toISOString();
+
+      const offer = await ProductOffer.findOne({
+        productId,
+        pharmacyId: draft._id,
+      });
+
+      assert.ok(offer);
+
+      await ProductOffer.updateOne(
+        { _id: offer._id },
+        { $set: { totalQuantity: 1, availableQuantity: 1 } }
+      );
+
+      await assert.rejects(
+        deleteOwnedPharmacyDraftService(
+          owner,
+          first.pharmacy.id,
+          revision,
+          randomUUID()
+        ),
+
+        (error) => hasStatus(error, 409)
+      );
+
+      await ProductOffer.updateOne(
+        { _id: offer._id },
+        { $set: { totalQuantity: 0, availableQuantity: 0 } }
+      );
+
+      await StockMovement.create({
+        productOfferId: offer._id,
+        productId,
+        pharmacyId: draft._id,
+        eventType: 'write_off',
+        source: 'pharmacy_stock',
+        quantity: 1,
+        stockDelta: -1,
+        availableDelta: -1,
+        reservedDelta: 0,
+        stockAfter: 0,
+        availableAfter: 0,
+        reservedAfter: 0,
+        unitPrice: offer.price,
+        comment: 'Historical stock movement',
+        occurredAt: new Date(),
+      });
+
+      await assert.rejects(
+        deleteOwnedPharmacyDraftService(
+          owner,
+          first.pharmacy.id,
+          revision,
+          randomUUID()
+        ),
+
+        (error) => hasStatus(error, 409)
+      );
+
+      assert.ok(await Pharmacy.exists({ _id: draft._id }));
+      assert.ok(await ProductOffer.exists({ _id: offer._id }));
+
+      // Remove only the test fixture to exercise the independent empty-offer case.
+      await StockMovement.deleteMany({ productId });
+
+      assert.deepEqual(
+        await deleteOwnedPharmacyDraftService(
+          owner,
+          first.pharmacy.id,
+          revision,
+          randomUUID()
+        ),
+        { deleted: true }
+      );
+
+      assert.equal(await Pharmacy.exists({ _id: draft._id }), null);
+      assert.equal(await ProductOffer.exists({ _id: offer._id }), null);
+
+      assert.ok(
+        await OwnerProductSelection.exists({ ownerId: owner, productId })
+      );
+
+      assert.ok(
+        await ProductOffer.exists({ pharmacyId: oldPharmacy._id, productId })
+      );
     } finally {
+      await StockMovement.deleteMany({ productId });
+      await ProductOffer.deleteMany({ productId });
+      await OwnerProductSelection.deleteMany({ productId });
+      await Product.deleteOne({ _id: productId });
+
       await AdminAuditLog.deleteMany({
         entityId: { $in: pharmacyIds.map(String) },
       });

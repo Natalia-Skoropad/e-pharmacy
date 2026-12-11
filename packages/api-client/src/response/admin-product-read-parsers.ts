@@ -5,6 +5,8 @@ import type {
   AdminProductOptionsResponse,
   AdminProductStatistics,
   AdminProductSales,
+  AdminProductPharmacies,
+  AdminProductPharmacyRow,
   AdminProductDetail,
   AdminProductStatusResponse,
   ProductStatus,
@@ -460,4 +462,88 @@ export function parseAdminProductSales(value: unknown): AdminProductSales {
     return invalid();
 
   return { currency: '₴', groupBy, points };
+}
+
+//===================================================================
+
+export function parseAdminProductPharmacies(
+  value: unknown
+): AdminProductPharmacies {
+  const raw = record(value);
+
+  const result = requirePaginatedResponse(
+    normalizePaginatedResponse(raw, {
+      normalizeItem: (value): AdminProductPharmacyRow => {
+        const row = record(value);
+        const { status, reviewState, blockSource } = row;
+
+        if (
+          status !== 'new' &&
+          status !== 'on_verification' &&
+          status !== 'active' &&
+          status !== 'on_moderation' &&
+          status !== 'on_reactivation' &&
+          status !== 'blocked'
+        )
+          return invalid();
+
+        if (
+          reviewState !== null &&
+          reviewState !== 'pending' &&
+          reviewState !== 'changes_requested'
+        )
+          return invalid();
+
+        if (
+          blockSource !== null &&
+          blockSource !== 'owner_deactivated' &&
+          blockSource !== 'admin_blocked'
+        )
+          return invalid();
+
+        return {
+          id: id(row.id),
+          ownerId: id(row.ownerId),
+          ownerName: nullable(row.ownerName, nonempty),
+          name: nonempty(row.name),
+          imageUrl: nullable(row.imageUrl, nonempty),
+          region: text(row.region),
+          settlement: text(row.settlement),
+          address: text(row.address),
+          status,
+          reviewState,
+          blockSource,
+          addedAt: date(row.addedAt),
+          price: amount(row.price),
+          stock: count(row.stock),
+          reserved: count(row.reserved),
+          available: count(row.available),
+          sellable: bool(row.sellable),
+          ordersCount: count(row.ordersCount),
+          soldQuantity: count(row.soldQuantity),
+          salesAmount: amount(row.salesAmount),
+          lastOrderAt: nullable(row.lastOrderAt, date),
+        };
+      },
+    })
+  );
+
+  const stats = record(raw.statistics);
+
+  const statistics = {
+    pharmacies: count(stats.pharmacies),
+    averagePrice: nullable(stats.averagePrice, amount),
+    stock: count(stats.stock),
+    reserved: count(stats.reserved),
+    available: count(stats.available),
+    stockValue: amount(stats.stockValue),
+  };
+
+  if (
+    statistics.pharmacies !== result.total ||
+    (statistics.pharmacies === 0) !== (statistics.averagePrice === null)
+  )
+    return invalid();
+
+  return { ...result, statistics };
 }

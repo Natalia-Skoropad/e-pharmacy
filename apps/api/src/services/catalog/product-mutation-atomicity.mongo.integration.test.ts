@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-
 import mongoose, { Types } from 'mongoose';
-
-import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
 
 import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 import { Order } from '../../models/orders/order.model';
@@ -18,13 +15,20 @@ import type { HttpError } from '../../types/http/errors';
 import { initialDemoOfferPrice } from '../../utils/catalog/demo-offer-price';
 
 import { createManagerOrderService } from '../orders/order-manager-orders.service';
+import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
 
-import { getTestProductCategoryId } from './__tests__/product-category-test.helper';
+import {
+  lockActiveProduct,
+  withProductInventoryTransaction,
+} from './product-inventory-lock';
 
 import {
   addProductToMyPharmacyService,
   removeProductFromMyPharmacyService,
 } from './product-management.service';
+
+import { ensureCatalogProductOffer } from './product-offer-initialization.service';
+import { getTestProductCategoryId } from './__tests__/product-category-test.helper';
 
 //===================================================================
 
@@ -161,6 +165,30 @@ test(
         1
       );
 
+      const originalOffer = await ProductOffer.findById(offer._id).lean();
+
+      await withProductInventoryTransaction(undefined, async (session) => {
+        await lockActiveProduct(productId, session);
+
+        assert.equal(
+          await ensureCatalogProductOffer(
+            { productId, pharmacyId, legacyPrice: 1, quantity: 0 },
+            session
+          ),
+          false
+        );
+      });
+
+      assert.deepEqual(
+        await ProductOffer.findById(offer._id).lean(),
+        originalOffer
+      );
+
+      assert.equal(
+        await StockMovement.countDocuments({ productOfferId: offer._id }),
+        1
+      );
+
       // Both removal scopes must reject an offer with initial stock even
       // before the first customer order or subsequent stock movement.
       for (const ownerCatalog of [false, true]) {
@@ -207,6 +235,7 @@ test(
       assert.notEqual(
         removeResult.status === 'fulfilled' &&
           orderResult.status === 'fulfilled',
+
         true,
         'remove and order creation must not both commit for the same offer'
       );

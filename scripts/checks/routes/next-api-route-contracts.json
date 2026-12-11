@@ -1630,6 +1630,14 @@
   },
   {
     "app": "admin",
+    "route": "/admin/products/[productId]/pharmacies",
+    "backend": "/admin/products/:productId/pharmacies",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
     "route": "/admin/products/[productId]",
     "backend": "/admin/products/:productId",
     "methods": {

@@ -282,3 +282,43 @@ test('Admin Products standalone mutations require exact operation rights and pri
     );
   }
 });
+
+//=================================================================================
+
+test('Product Pharmacies uses the exact related-resource permissions and read-only facet', async () => {
+  const source = await readFile(
+    path.join(ROOT_DIR, 'routes/admin/admin.routes.ts'),
+    'utf8'
+  );
+
+  const index = source.indexOf("'/products/:productId/pharmacies'");
+
+  assert.ok(index > source.indexOf('adminRoutes.use('));
+
+  const definition = source.slice(index, source.indexOf(');', index));
+
+  for (const operation of [
+    'canViewOwners',
+    'canViewPharmacies',
+    'canViewOrders',
+  ])
+    assert.ok(
+      definition.includes(`requireAdminProductOperation('${operation}')`)
+    );
+
+  assert.match(definition, /adminProductPharmaciesQuerySchema/);
+
+  const service = await readFile(
+    path.join(
+      ROOT_DIR,
+      'services/admin/catalog/admin-product-pharmacies.service.ts'
+    ),
+    'utf8'
+  );
+
+  assert.match(service, /\$facet:/);
+  assert.match(service, /statistics: \[\{ \$group:/);
+  assert.match(service, /'pharmacy.ownerId'/);
+  assert.match(service, /status: 'successful', 'items.productId': id/);
+  assert.match(service, /\$sum: '\$lines.totalPrice'/);
+});

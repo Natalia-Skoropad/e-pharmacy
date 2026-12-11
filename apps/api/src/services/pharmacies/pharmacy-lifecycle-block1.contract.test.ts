@@ -11,12 +11,16 @@ const repositoryRoot = existsSync(resolve(process.cwd(), 'apps/api/src'))
   ? process.cwd()
   : resolve(process.cwd(), '../..');
 
+//===================================================================
+
 const src = (path: string) =>
   readFileSync(resolve(repositoryRoot, path), 'utf8');
 
 //===================================================================
 
 const s = (name: string) => src(`apps/api/src/services/pharmacies/${name}`);
+
+//===================================================================
 
 const editor = src(
   'apps/pharmacy/src/components/pharmacies/OwnedPharmacyDetailPageContent/OwnedPharmacyEditableTab.tsx'
@@ -123,6 +127,22 @@ test('new drafts can be physically deleted only after checking dependent resourc
   assert.match(del, /PHARMACY_STATUSES\.NEW/);
   assert.match(del, /Order\.exists/);
   assert.match(del, /ProductRequest\.exists/);
+
+  assert.match(
+    del,
+    /ProductOffer\.exists\([\s\S]*?totalQuantity: \{ \$ne: 0 \}[\s\S]*?availableQuantity: \{ \$ne: 0 \}[\s\S]*?reservedQuantity: \{ \$ne: 0 \}/
+  );
+
+  assert.match(del, /Cart\.exists\([\s\S]*?'items.productOfferId'/);
+  assert.match(del, /StockMovement\.exists/);
+
+  assert.match(
+    del,
+    /ProductOffer\.deleteMany\([\s\S]*?pharmacyId: pharmacy\._id,[\s\S]*?totalQuantity: 0,[\s\S]*?availableQuantity: 0,[\s\S]*?reservedQuantity: 0/
+  );
+
+  assert.match(del, /deletedOffers\.deletedCount !== offerIds\.length/);
+  assert.doesNotMatch(del, /OwnerProductSelection\.delete/);
   assert.match(del, /Pharmacy\.deleteOne/);
   assert.match(del, /PharmacyDocumentFile\.deleteMany/);
   assert.match(del, /appendAdminAuditLog/);

@@ -11,9 +11,11 @@ import { OwnerProductSelection } from '../../models/catalog/ownerProductSelectio
 import { Product } from '../../models/catalog/product.model';
 
 import { httpError } from '../../utils/http/httpError';
-import { initialDemoOfferPrice } from '../../utils/catalog/demo-offer-price';
 
-import { recordInitialStockArrival } from '../inventory/stock-movement-write.service';
+import {
+  ensureCatalogProductOffer,
+  initialDemoOfferStockQuantity,
+} from './product-offer-initialization.service';
 
 import {
   lockActiveProduct,
@@ -95,14 +97,6 @@ export async function getOwnerSelectedProductIds(
 
 //===================================================================
 
-function initialQuantity(id: Types.ObjectId): number {
-  const suffix = Number.parseInt(id.toHexString().slice(-2), 16);
-
-  return 100 + (Number.isNaN(suffix) ? 0 : suffix % 35);
-}
-
-//===================================================================
-
 /** Idempotent synchronization; never overwrites an existing pharmacy's price or stock. */
 export async function ensureOwnerProductOffers(
   ownerId: string,
@@ -136,51 +130,20 @@ export async function ensureOwnerProductOffers(
 
     if (product.status !== 'active') continue;
 
-    const quantity = product.reactivatedAt ? 0 : initialQuantity(product._id);
-    const now = new Date();
+    const quantity = product.reactivatedAt
+      ? 0
+      : initialDemoOfferStockQuantity(product._id);
 
-    const result = await ProductOffer.updateOne(
-      { productId: product._id, pharmacyId },
+    await ensureCatalogProductOffer(
       {
-        $setOnInsert: {
-          price: initialDemoOfferPrice(
-            String(product._id),
-            String(pharmacyId),
-            product.price
-          ),
-
-          totalQuantity: quantity,
-          availableQuantity: quantity,
-          reservedQuantity: 0,
-          createdAt: now,
-          updatedAt: now,
-        },
+        productId: product._id,
+        pharmacyId,
+        legacyPrice: product.price,
+        quantity,
+        arrivalComment:
+          'Initial stock added from the owner-wide product catalog.',
       },
-      { upsert: true, session, timestamps: false }
-    );
 
-    const insertedOfferId = result.upsertedId ?? undefined;
-
-    if (!insertedOfferId) continue;
-
-    const offer = await ProductOffer.findById(insertedOfferId)
-      .session(session ?? null)
-      .lean();
-
-    if (!offer) throw new Error('Created product offer was not found.');
-    if (quantity === 0) continue;
-
-    await recordInitialStockArrival(
-      {
-        _id: offer._id,
-        productId: offer.productId as unknown as Types.ObjectId,
-        pharmacyId: offer.pharmacyId as unknown as Types.ObjectId,
-        price: offer.price,
-        totalQuantity: offer.totalQuantity,
-        availableQuantity: offer.availableQuantity,
-        reservedQuantity: offer.reservedQuantity,
-      },
-      'Initial stock added from the owner-wide product catalog.',
       session
     );
   }

@@ -591,7 +591,7 @@ test('Product lifecycle shares a transaction write lock with every stock-increas
 
   assert.match(
     status,
-    /totalQuantity:\s*0,\s*availableQuantity:\s*0,\s*reservedQuantity:\s*0/
+    /await ensureCatalogProductOffer\([\s\S]*?quantity: 0,[\s\S]*?session\s*\)/
   );
 
   assert.match(lock, /session\.inTransaction\(\)/);
@@ -607,7 +607,7 @@ test('Product lifecycle shares a transaction write lock with every stock-increas
 
   assert.match(
     owner,
-    /await lockPublishedProduct\(product\._id, session, product\.status\)[\s\S]*?ProductOffer\.updateOne/
+    /await lockPublishedProduct\(product\._id, session, product\.status\)[\s\S]*?ensureCatalogProductOffer/
   );
 
   assert.match(
@@ -617,7 +617,7 @@ test('Product lifecycle shares a transaction write lock with every stock-increas
 
   assert.match(
     management,
-    /await lockActiveProduct\(product\._id, session\)[\s\S]*?ProductOffer\.create/
+    /await lockActiveProduct\(product\._id, session\)[\s\S]*?ensureCatalogProductOffer/
   );
 
   assert.match(

@@ -97,6 +97,7 @@ export const adminProductSalesQuerySchema = z
     ownerId: mongoIdSchema.optional(),
     pharmacyId: mongoIdSchema.optional(),
   })
+
   .refine(({ dateFrom, dateTo }) => {
     const days = (Date.parse(dateTo) - Date.parse(dateFrom)) / 86400000;
 
@@ -107,6 +108,7 @@ export const adminProductSalesQuerySchema = z
       days <= 365
     );
   }, 'Sales period must contain at most 366 calendar days.')
+
   .refine(
     ({ ownerId, pharmacyId }) => !pharmacyId || Boolean(ownerId),
     'Select an owner before filtering by pharmacy.'
@@ -116,4 +118,28 @@ export const adminProductSalesQuerySchema = z
 
 export type AdminProductSalesQuery = z.infer<
   typeof adminProductSalesQuerySchema
+>;
+
+//===============================================================
+
+export const adminProductPharmaciesQuerySchema = z.preprocess(
+  normalizePaginationQuery,
+  z
+    .strictObject({
+      ownerId: mongoIdSchema.optional(),
+      pharmacyId: mongoIdSchema.optional(),
+      page: z.coerce.number().int().min(1).max(1000000).default(1),
+      perPage: createPerPageSchema({ defaultValue: 20, max: 100 }),
+    })
+
+    .refine(
+      ({ ownerId, pharmacyId }) => !pharmacyId || Boolean(ownerId),
+      'Select an owner before filtering by pharmacy.'
+    )
+);
+
+//===============================================================
+
+export type AdminProductPharmaciesQuery = z.infer<
+  typeof adminProductPharmaciesQuerySchema
 >;

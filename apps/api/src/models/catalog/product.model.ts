@@ -11,6 +11,7 @@ import {
   PRODUCT_REQUEST_IMAGE_RULES,
   PRODUCT_REQUEST_LIMITS,
   PRODUCT_REQUEST_LONG_TEXT_PATTERN,
+  PRODUCT_REQUEST_NAME_PATTERN,
   PRODUCT_REQUEST_SHORT_TEXT_PATTERN,
 } from '../../constants/catalog/product-request-validation';
 
@@ -118,8 +119,7 @@ const productSchema = new Schema<ProductEntity>(
             (this.status === 'active' || this.status === 'blocked');
 
           return (
-            isPublishedDocument ||
-            PRODUCT_REQUEST_SHORT_TEXT_PATTERN.test(value)
+            isPublishedDocument || PRODUCT_REQUEST_NAME_PATTERN.test(value)
           );
         },
 

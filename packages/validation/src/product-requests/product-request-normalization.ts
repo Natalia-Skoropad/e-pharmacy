@@ -1,11 +1,11 @@
 import type { ProductRequestFormPayload } from '@e-pharmacy/types/product-requests';
 
+import { normalizeLatinTextInput, normalizeOptionalText } from '../shared';
+
 import type {
   ProductRequestFormValues,
   ProductRequestPayloadFiles,
 } from './product-request-types';
-
-import { normalizeLatinTextInput, normalizeOptionalText } from '../shared';
 
 //===================================================================
 
@@ -17,6 +17,13 @@ import { normalizeLatinTextInput, normalizeOptionalText } from '../shared';
  */
 export function normalizeProductRequestLatinInput(value: string): string {
   return normalizeLatinTextInput(value);
+}
+
+//===================================================================
+
+// Only product names accept the numero symbol; characteristics keep their rules.
+export function normalizeProductRequestNameInput(value: string): string {
+  return normalizeLatinTextInput(value, /[^A-Za-z0-9 ., :;'’"()/%+&№\-]/g);
 }
 
 //===================================================================

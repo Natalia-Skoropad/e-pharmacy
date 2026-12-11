@@ -12,6 +12,7 @@ import {
   parseAdminProductDetail,
   parseAdminProductStatistics,
   parseAdminProductSales,
+  parseAdminProductPharmacies,
   parseAdminProductStatusResponse,
 } from './admin-product-read-parsers';
 
@@ -1607,4 +1608,95 @@ test('Admin product sales parser validates ordered period points and excludes re
     { ...valid, points: [valid.points[0], valid.points[0]] },
   ])
     assert.throws(() => parseAdminProductSales(invalid));
+});
+
+//===================================================================
+
+test('Product Pharmacies validates full-filter totals separately from the current page', () => {
+  const data = {
+    items: [],
+    page: 1,
+    perPage: 20,
+    total: 0,
+    totalPages: 0,
+
+    statistics: {
+      pharmacies: 0,
+      averagePrice: null,
+      stock: 0,
+      reserved: 0,
+      available: 0,
+      stockValue: 0,
+    },
+  };
+
+  assert.deepEqual(parseAdminProductPharmacies(data), data);
+
+  const row = {
+    id: '507f1f77bcf86cd799439011',
+    ownerId: '507f1f77bcf86cd799439012',
+    ownerName: 'Owner',
+    name: 'Pharmacy',
+    imageUrl: null,
+    region: '',
+    settlement: '',
+    address: '',
+    status: 'active',
+    reviewState: null,
+    blockSource: null,
+    addedAt: '2026-01-01T00:00:00.000Z',
+    price: 100,
+    stock: 5,
+    reserved: 1,
+    available: 4,
+    sellable: true,
+    ordersCount: 1,
+    soldQuantity: 2,
+    salesAmount: 140,
+    lastOrderAt: '2026-01-01T00:00:00.000Z',
+  };
+
+  const page = {
+    items: [row],
+    page: 1,
+    perPage: 1,
+    total: 2,
+    totalPages: 2,
+
+    statistics: {
+      pharmacies: 2,
+      averagePrice: 150,
+      stock: 10,
+      reserved: 2,
+      available: 8,
+      stockValue: 1500,
+    },
+  };
+
+  assert.deepEqual(parseAdminProductPharmacies(page), page);
+
+  assert.throws(() =>
+    parseAdminProductPharmacies({
+      ...page,
+      items: [{ ...row, status: 'invalid' }],
+    })
+  );
+
+  assert.throws(() =>
+    parseAdminProductPharmacies({ ...page, items: [{ ...row, price: -1 }] })
+  );
+
+  assert.throws(() =>
+    parseAdminProductPharmacies({
+      ...data,
+      statistics: { ...data.statistics, pharmacies: 1 },
+    })
+  );
+
+  assert.throws(() =>
+    parseAdminProductPharmacies({
+      ...data,
+      statistics: { ...data.statistics, averagePrice: 0 },
+    })
+  );
 });

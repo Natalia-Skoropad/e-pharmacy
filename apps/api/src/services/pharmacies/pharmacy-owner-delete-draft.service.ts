@@ -3,27 +3,30 @@ import mongoose from 'mongoose';
 import { PHARMACY_STATUSES } from '../../constants/auth/auth';
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 
-import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
-import { PharmacyDocumentFile } from '../../models/pharmacies/pharmacyDocumentFile.model';
-import { releasePharmacyIdentifierReservations } from './pharmacy-payment-uniqueness.service';
-import { PharmacyNote } from '../../models/pharmacies/pharmacyNote.model';
-
-import { Order } from '../../models/orders/order.model';
-import { ProductOffer } from '../../models/inventory/productOffer.model';
-import { PharmacyReview } from '../../models/reviews/pharmacyReview.model';
-import { StockMovement } from '../../models/inventory/stockMovement.model';
-import { ProductRequest } from '../../models/catalog/productRequest.model';
-
-import { httpError } from '../../utils/http/httpError';
-
-import { getPharmacyMembership } from './pharmacy-membership.service';
-import { appendAdminAuditLog } from '../admin/audit/admin-audit-write.service';
-
 import {
   ADMIN_AUDIT_ACTIONS,
   ADMIN_AUDIT_ENTITY_TYPES,
   ADMIN_AUDIT_SECTIONS,
 } from '../../constants/admin/audit/admin-audit';
+
+import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
+import { PharmacyDocumentFile } from '../../models/pharmacies/pharmacyDocumentFile.model';
+import { PharmacyNote } from '../../models/pharmacies/pharmacyNote.model';
+
+import { ProductOffer } from '../../models/inventory/productOffer.model';
+import { StockMovement } from '../../models/inventory/stockMovement.model';
+
+import { Order } from '../../models/orders/order.model';
+import { Cart } from '../../models/cart/cart.model';
+import { PharmacyReview } from '../../models/reviews/pharmacyReview.model';
+import { ProductRequest } from '../../models/catalog/productRequest.model';
+
+import { httpError } from '../../utils/http/httpError';
+
+import { appendAdminAuditLog } from '../admin/audit/admin-audit-write.service';
+
+import { releasePharmacyIdentifierReservations } from './pharmacy-payment-uniqueness.service';
+import { getPharmacyMembership } from './pharmacy-membership.service';
 
 //===================================================================
 
@@ -76,8 +79,29 @@ export async function deleteOwnedPharmacyDraftService(
         pharmacyId: pharmacy._id,
       }).session(session);
 
-      const offers = await ProductOffer.exists({
+      // Empty inherited offers are relationships, not operational history.
+      // Missing or invalid balance fields also fail this check.
+      const nonEmptyOffer = await ProductOffer.exists({
         pharmacyId: pharmacy._id,
+
+        $or: [
+          { totalQuantity: { $ne: 0 } },
+          { availableQuantity: { $ne: 0 } },
+          { reservedQuantity: { $ne: 0 } },
+        ],
+      }).session(session);
+
+      const offerIds = await ProductOffer.distinct('_id', {
+        pharmacyId: pharmacy._id,
+      }).session(session);
+
+      const carts = await Cart.exists({
+        'items.productOfferId': { $in: offerIds },
+      }).session(session);
+
+      const productNotes = await PharmacyNote.exists({
+        pharmacyId: pharmacy._id,
+        entityType: 'product',
       }).session(session);
 
       const reviews = await PharmacyReview.exists({
@@ -88,7 +112,15 @@ export async function deleteOwnedPharmacyDraftService(
         pharmacyId: pharmacy._id,
       }).session(session);
 
-      if (orders || requests || offers || reviews || stock) {
+      if (
+        orders ||
+        requests ||
+        nonEmptyOffer ||
+        carts ||
+        productNotes ||
+        reviews ||
+        stock
+      ) {
         throw httpError(
           HTTP_STATUS.CONFLICT,
           'This draft has linked operational records and cannot be deleted.'
@@ -106,6 +138,24 @@ export async function deleteOwnedPharmacyDraftService(
         throw httpError(
           HTTP_STATUS.CONFLICT,
           'The draft changed. Refresh and retry.'
+        );
+      }
+
+      // Delete only the zero-balance offers of this draft, never the owner's
+      // catalog or offers in another pharmacy. Concurrent modifications of
+      // these documents cause transaction write conflicts rather than data loss.
+      const deletedOffers = await ProductOffer.deleteMany({
+        pharmacyId: pharmacy._id,
+        _id: { $in: offerIds },
+        totalQuantity: 0,
+        availableQuantity: 0,
+        reservedQuantity: 0,
+      }).session(session);
+
+      if (deletedOffers.deletedCount !== offerIds.length) {
+        throw httpError(
+          HTTP_STATUS.CONFLICT,
+          'The draft product offers changed. Refresh and retry.'
         );
       }
 

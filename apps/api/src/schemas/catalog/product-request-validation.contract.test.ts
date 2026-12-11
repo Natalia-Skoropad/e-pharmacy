@@ -28,6 +28,7 @@ import {
 import {
   adminProductListQuerySchema,
   adminProductSalesQuerySchema,
+  adminProductPharmaciesQuerySchema,
   adminProductOptionsQuerySchema,
   adminProductParamsSchema,
 } from './admin-product-read.schema';
@@ -1145,5 +1146,121 @@ test('Admin product sales requires a bounded real date range and an owner for ph
       pharmacyId: validDraft.categoryId,
     }).success,
     true
+  );
+});
+
+//===============================================================
+
+test('Product Pharmacies requires owner before pharmacy and bounded pagination', () => {
+  const id = '507f1f77bcf86cd799439011';
+
+  assert.equal(adminProductPharmaciesQuerySchema.safeParse({}).success, true);
+
+  assert.equal(
+    adminProductPharmaciesQuerySchema.safeParse({
+      ownerId: id,
+      pharmacyId: id,
+      page: '2',
+      perPage: '50',
+    }).success,
+    true
+  );
+
+  for (const query of [
+    { pharmacyId: id },
+    { ownerId: 'bad' },
+    { page: 0 },
+    { perPage: 101 },
+    { productId: id },
+  ])
+    assert.equal(
+      adminProductPharmaciesQuerySchema.safeParse(query).success,
+      false
+    );
+});
+
+//===============================================================
+
+test('API accepts numero in product names and descriptions but preserves restrictions elsewhere', () => {
+  const name = 'Loratadine Max 10 mg №60';
+
+  const fullDescription =
+    `${name}. ${'Complete English product description. '.repeat(3)}`.trim();
+
+  const parsed = productRequestFormSchema.parse({
+    ...validSubmission,
+    name,
+    fullDescription,
+  });
+
+  assert.equal(parsed.name, name);
+  assert.equal(parsed.fullDescription, fullDescription);
+
+  const product = adminProductDraftSchema.parse({
+    name,
+    article: 'MED-01',
+    description: fullDescription,
+  });
+
+  assert.equal(
+    adminProductCreateSchema.safeParse({ form: product }).success,
+    true
+  );
+
+  assert.equal(product.name, name);
+  assert.equal(product.description, fullDescription);
+
+  assert.equal(
+    adminProductActivationSchema.safeParse({
+      ...product,
+
+      categoryId: validDraft.categoryId,
+      brand: 'Brand',
+      series: 'Series',
+      manufacturer: 'Manufacturer',
+
+      productImage: {
+        name: 'product.webp',
+        type: 'image/webp',
+        size: 1,
+        mediaId: validDraft.categoryId,
+      },
+
+      additionalFiles: [
+        {
+          name: 'instructions.pdf',
+          type: 'application/pdf',
+          size: 1,
+          documentId: validDraft.categoryId,
+        },
+      ],
+    }).success,
+    true
+  );
+
+  assert.equal(
+    productRequestFormSchema.safeParse({ ...validDraft, name: 'Товар №60' })
+      .success,
+    false
+  );
+
+  assert.equal(
+    productRequestFormSchema.safeParse({ ...validDraft, brand: 'Brand №1' })
+      .success,
+    false
+  );
+
+  assert.equal(
+    productRequestFormSchema.safeParse({ ...validDraft, article: 'MED-№1' })
+      .success,
+    false
+  );
+
+  assert.equal(
+    productRequestFormSchema.safeParse({
+      ...validDraft,
+      pharmacyComment: 'Note №1',
+    }).success,
+    false
   );
 });

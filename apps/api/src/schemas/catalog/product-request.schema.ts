@@ -1,22 +1,5 @@
 import { z } from 'zod';
 
-import {
-  createPerPageSchema,
-  mongoIdSchema,
-  normalizePaginationQuery,
-  positivePageSchema,
-} from '../shared/index';
-
-import { sharedSearchSchema } from '../shared/shared-validation.schema';
-
-import {
-  DATE_RANGE_MESSAGE,
-  isDateRangeOrdered,
-  dateQuerySchema,
-} from '../shared/date.schema';
-
-import { optionalTrimmedTextSchema } from '../shared/optional-text.schema';
-
 import { PRODUCT_REQUEST_CATEGORY_MODES } from '../../constants/catalog/product-request';
 
 import {
@@ -26,10 +9,27 @@ import {
   PRODUCT_REQUEST_LIMITS,
   PRODUCT_REQUEST_DESCRIPTION_PATTERN,
   PRODUCT_REQUEST_LONG_TEXT_PATTERN,
+  PRODUCT_REQUEST_NAME_PATTERN,
   PRODUCT_REQUEST_SHORT_TEXT_PATTERN,
   PRODUCT_REQUEST_STATUSES,
   PRODUCT_REQUEST_VALIDATION_MESSAGES,
 } from '../../constants/catalog/product-request-validation';
+
+import {
+  createPerPageSchema,
+  mongoIdSchema,
+  normalizePaginationQuery,
+  positivePageSchema,
+} from '../shared/index';
+
+import { sharedSearchSchema } from '../shared/shared-validation.schema';
+import { optionalTrimmedTextSchema } from '../shared/optional-text.schema';
+
+import {
+  DATE_RANGE_MESSAGE,
+  isDateRangeOrdered,
+  dateQuerySchema,
+} from '../shared/date.schema';
 
 import { productCategorySlugSchema } from './product-category.schema';
 
@@ -287,9 +287,10 @@ export const productRequestFormSchema = z
       )
 
       .regex(
-        PRODUCT_REQUEST_SHORT_TEXT_PATTERN,
+        PRODUCT_REQUEST_NAME_PATTERN,
         PRODUCT_REQUEST_VALIDATION_MESSAGES.format.shortText
       )
+
       .transform((value) => uppercaseInitial(value) ?? ''),
 
     article: z

@@ -15,6 +15,8 @@ const modules = [
   'product-management-access.ts',
 ] as const;
 
+//===================================================================
+
 const root = resolve(process.cwd(), 'src/services/catalog');
 const load = (name: string) => readFile(resolve(root, name), 'utf8');
 
@@ -146,7 +148,7 @@ test('S10 Product keeps offer projections private and mutations transactional', 
 
   assert.match(
     add.split('export async function removeProductFromMyPharmacyService')[0]!,
-    /session\.withTransaction[\s\S]*?recordInitialStockArrival/
+    /session\.withTransaction[\s\S]*?ensureCatalogProductOffer/
   );
 
   assert.match(add, /isDuplicateProductOfferError/);

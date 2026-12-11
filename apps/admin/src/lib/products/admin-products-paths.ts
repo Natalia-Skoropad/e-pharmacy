@@ -345,6 +345,7 @@ export const PRODUCT_DETAIL_TAB_LABELS = {
   'full-description': 'About product',
   documents: 'Documents',
   statistics: 'Statistics',
+  pharmacies: 'Pharmacies',
   comments: 'Comments',
   activity: 'Activity history',
 } as const;
@@ -361,7 +362,10 @@ export function resolveAdminProductDetailRoute(segments: readonly string[]) {
   if (
     !id ||
     !isValidObjectId(id) ||
-    (rawTab !== 'activity' && rawTab !== 'statistics' && segments.length > 2) ||
+    (rawTab !== 'activity' &&
+      rawTab !== 'statistics' &&
+      rawTab !== 'pharmacies' &&
+      segments.length > 2) ||
     !Object.prototype.hasOwnProperty.call(PRODUCT_DETAIL_TAB_LABELS, rawTab)
   )
     return null;
@@ -373,6 +377,18 @@ export function resolveAdminProductDetailRoute(segments: readonly string[]) {
       return null;
     }
   }
+
+  if (
+    rawTab === 'pharmacies' &&
+    !segments
+      .slice(2)
+      .every((segment) =>
+        ['owner-id-', 'pharmacy-id-', 'page-', 'per-page-'].some((prefix) =>
+          segment.startsWith(prefix)
+        )
+      )
+  )
+    return null;
 
   return { id: id.toLowerCase(), tab: rawTab as ProductDetailTab };
 }
@@ -460,5 +476,39 @@ export function buildAdminProductSalesPath(
     state.ownerId ? `${base}/owner-id-${state.ownerId.toLowerCase()}` : base,
     state,
     { allowPharmacy: Boolean(state.ownerId) }
+  );
+}
+
+//===============================================================
+
+// Product pharmacies has one fixed product identity and two dependent filters.
+export function parseAdminProductPharmaciesPath(segments: readonly string[]) {
+  const { filters, pagination } = parseAdminProductsPath(segments);
+
+  return {
+    ownerId: filters.ownerId,
+    pharmacyId: filters.pharmacyId,
+    ...pagination,
+  };
+}
+
+//===============================================================
+
+export function buildAdminProductPharmaciesPath(
+  productId: string,
+  state: ReturnType<typeof parseAdminProductPharmaciesPath>
+) {
+  const base = buildAdminProductDetailPath(productId, 'pharmacies');
+
+  return (
+    base +
+    buildAdminProductsPath(
+      {
+        ...DEFAULT_PRODUCT_FILTERS,
+        ownerId: state.ownerId,
+        pharmacyId: state.pharmacyId,
+      },
+      { page: state.page, perPage: state.perPage }
+    ).slice(ADMIN_ROUTES.PRODUCTS.length)
   );
 }

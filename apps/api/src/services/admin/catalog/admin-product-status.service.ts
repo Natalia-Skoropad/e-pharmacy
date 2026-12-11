@@ -10,9 +10,6 @@ import { ProductOffer } from '../../../models/inventory/productOffer.model';
 import { Order } from '../../../models/orders/order.model';
 import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
 
-import { httpError } from '../../../utils/http/httpError';
-import { initialDemoOfferPrice } from '../../../utils/catalog/demo-offer-price';
-
 import { adminProductActivationSchema } from '../../../schemas/catalog/admin-product.schema';
 import type { AdminProductStatusInput } from '../../../schemas/catalog/admin-product-mutation.schema';
 
@@ -23,6 +20,7 @@ import {
 
 import { lockProductArticles } from '../../catalog/product-article-lock';
 import { assertArticleAvailable } from '../../catalog/product-request-articles';
+import { ensureCatalogProductOffer } from '../../catalog/product-offer-initialization.service';
 
 import {
   copyPrivateProductPhoto,
@@ -34,6 +32,7 @@ import { publishProductPhoto } from '../../media/product-photo-lifecycle';
 
 import { HTTP_STATUS } from '../../../constants/http/httpStatus';
 import type { ProductEntity } from '../../../types/catalog/product';
+import { httpError } from '../../../utils/http/httpError';
 
 import {
   lockProductSource,
@@ -306,22 +305,16 @@ async function restoreMissingOffers(
     .session(session)
     .lean();
 
-  const now = new Date();
-
   for (const pharmacy of pharmacies) {
-    await ProductOffer.updateOne(
-      { productId: id, pharmacyId: pharmacy._id },
+    await ensureCatalogProductOffer(
       {
-        $setOnInsert: {
-          price: initialDemoOfferPrice(id, String(pharmacy._id), price),
-          totalQuantity: 0,
-          availableQuantity: 0,
-          reservedQuantity: 0,
-          createdAt: now,
-          updatedAt: now,
-        },
+        productId: id,
+        pharmacyId: pharmacy._id,
+        legacyPrice: price,
+        quantity: 0,
       },
-      { session, upsert: true, timestamps: false, setDefaultsOnInsert: true }
+
+      session
     );
   }
 }

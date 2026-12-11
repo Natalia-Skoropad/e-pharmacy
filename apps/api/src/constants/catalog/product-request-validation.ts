@@ -62,12 +62,16 @@ export const PRODUCT_REQUEST_ARTICLE_PATTERN = /^[A-Z0-9._/\-]+$/;
 export const PRODUCT_REQUEST_SHORT_TEXT_PATTERN =
   /^[A-Za-z0-9][A-Za-z0-9\s.,:;'’"()/%+&\-]*$/;
 
+// Product names may use the package-count symbol without relaxing other fields.
+export const PRODUCT_REQUEST_NAME_PATTERN =
+  /^[A-Za-z0-9][A-Za-z0-9\s.,:;'’"()/%+&№\-]*$/;
+
 export const PRODUCT_REQUEST_LONG_TEXT_PATTERN =
   /^[A-Za-z0-9\s.,!?;:'"“”()[\]_\-–—/#%+*&=~@\n\r]+$/;
 
 // Markdown pipe tables and escaped cell separators are allowed only in descriptions.
 export const PRODUCT_REQUEST_DESCRIPTION_PATTERN =
-  /^[A-Za-z0-9\s.,!?;:'"“”()[\]_\-–—/#%+*&=~@|\\\n\r]+$/;
+  /^[A-Za-z0-9\s.,!?;:'"“”()[\]_\-–—/#%+*&=~@№|\\\n\r]+$/;
 
 //===============================================================
 

@@ -5,6 +5,7 @@ import {
   PRODUCT_REQUEST_LIMITS,
   PRODUCT_REQUEST_DESCRIPTION_PATTERN,
   PRODUCT_REQUEST_LONG_TEXT_PATTERN,
+  PRODUCT_REQUEST_NAME_PATTERN,
   PRODUCT_REQUEST_SHORT_TEXT_PATTERN,
   PRODUCT_REQUEST_VALIDATION_MESSAGES,
 } from './product-request-constants';
@@ -180,7 +181,11 @@ export function validateProductRequestForm(
 
     const error = buildPatternError(
       values[field],
-      PRODUCT_REQUEST_SHORT_TEXT_PATTERN,
+
+      field === 'name'
+        ? PRODUCT_REQUEST_NAME_PATTERN
+        : PRODUCT_REQUEST_SHORT_TEXT_PATTERN,
+
       PRODUCT_REQUEST_VALIDATION_MESSAGES.format.shortText
     );
 

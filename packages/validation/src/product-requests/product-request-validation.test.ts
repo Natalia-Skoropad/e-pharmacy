@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { PHARMACY_DOCUMENT_RULES } from '../files/pharmacy-document-validation';
+
+import {
+  ADMIN_PRODUCT_INITIAL_VALUES,
+  isAdminProductActivationValid,
+  isAdminProductDraftValid,
+  normalizeAdminProductDraft,
+  validateAdminProductForm,
+} from '../products/admin-product-validation';
+
 import {
   PRODUCT_REQUEST_ATTACHMENT_RULES,
   PRODUCT_REQUEST_IMAGE_RULES,
@@ -11,6 +21,7 @@ import {
   isProductRequestSubmissionValid,
   normalizeProductRequestForm,
   normalizeProductRequestLatinInput,
+  normalizeProductRequestNameInput,
   normalizeProductRequestArticleInput,
   toProductRequestFileMetadata,
   validateProductRequestAdditionalFiles,
@@ -18,16 +29,6 @@ import {
   validateProductRequestImageFile,
   type ProductRequestFormValues,
 } from './index';
-
-import { PHARMACY_DOCUMENT_RULES } from '../files/pharmacy-document-validation';
-
-import {
-  ADMIN_PRODUCT_INITIAL_VALUES,
-  isAdminProductActivationValid,
-  isAdminProductDraftValid,
-  normalizeAdminProductDraft,
-  validateAdminProductForm,
-} from '../products/admin-product-validation';
 
 //=============================================================================
 
@@ -941,4 +942,67 @@ test('Markdown tables survive request and product description validation and nor
     }),
     false
   );
+});
+
+//===================================================================
+
+test('numero is accepted only in product names and descriptions and survives the controlled input', () => {
+  const name = 'Loratadine Max 10 mg №60';
+
+  const fullDescription =
+    `### ${name}\n\n${'Complete English product description. '.repeat(3)}`.trim();
+
+  assert.equal(
+    normalizeProductRequestNameInput('loratadine Max 10 mg №60'),
+    name
+  );
+
+  assert.equal(
+    normalizeProductRequestNameInput('Ло Loratadine №60'),
+    'Loratadine №60'
+  );
+
+  assert.equal(normalizeProductRequestLatinInput('Tablets №60'), 'Tablets 60');
+
+  const request = createSubmissionValues({ name, fullDescription });
+
+  assert.equal(
+    isProductRequestSubmissionValid(request, validModerationContext),
+    true
+  );
+
+  const { pharmacyComment, ...fields } = request;
+  const form = { ...fields, noteForAdmin: '' };
+
+  assert.equal(isAdminProductDraftValid(form), true);
+
+  assert.equal(
+    isAdminProductActivationValid(form, validModerationContext),
+    true
+  );
+
+  assert.equal(normalizeAdminProductDraft(form).name, name);
+  assert.equal(normalizeAdminProductDraft(form).description, fullDescription);
+
+  assert.ok(
+    validateProductRequestForm({ ...request, brand: 'Brand №1' }, 'draft').brand
+  );
+
+  assert.ok(
+    validateProductRequestForm({ ...request, name: 'Товар №60' }, 'draft').name
+  );
+
+  assert.ok(
+    validateProductRequestForm(
+      { ...request, pharmacyComment: 'Note №1' },
+      'draft'
+    ).pharmacyComment
+  );
+
+  assert.ok(
+    validateProductRequestForm({ ...request, article: 'MED-№1' }, 'draft')
+      .article
+  );
+
+  assert.equal(typeof pharmacyComment, 'string');
 });

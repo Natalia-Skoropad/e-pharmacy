@@ -44,6 +44,11 @@ import {
   deleteProductRequestAdminCommentService,
 } from '../admin/catalog/product-request-admin-comment.service';
 
+import { getAdminProductPharmaciesService } from '../admin/catalog/admin-product-pharmacies.service';
+import { getAdminProductSalesService } from '../admin/catalog/admin-product-sales.service';
+import { getAdminProductSource } from '../admin/catalog/admin-product-source.service';
+import { changeAdminProductStatus } from '../admin/catalog/admin-product-status.service';
+
 import {
   listAdminProductsService,
   getAdminProductDetailService,
@@ -58,10 +63,6 @@ import {
   deleteAdminProduct,
   downloadAdminProductPhoto,
 } from '../admin/catalog/admin-product-mutation.service';
-
-import { getAdminProductSource } from '../admin/catalog/admin-product-source.service';
-import { changeAdminProductStatus } from '../admin/catalog/admin-product-status.service';
-import { getAdminProductSalesService } from '../admin/catalog/admin-product-sales.service';
 
 import {
   uploadAdminProductDocument,
@@ -4013,9 +4014,24 @@ test(
       const anotherOwner = new Types.ObjectId();
 
       await pharmacyCollection.insertMany([
-        { _id: pharmacyId, name: `${search} Pharmacy`, ownerId },
-        { _id: secondPharmacy, name: `${search} Second`, ownerId },
-        { _id: thirdPharmacy, name: `${search} Third`, ownerId: anotherOwner },
+        {
+          _id: pharmacyId,
+          name: `${search} Pharmacy`,
+          ownerId,
+          status: 'active',
+        },
+        {
+          _id: secondPharmacy,
+          name: `${search} Second`,
+          ownerId,
+          status: 'active',
+        },
+        {
+          _id: thirdPharmacy,
+          name: `${search} Third`,
+          ownerId: anotherOwner,
+          status: 'blocked',
+        },
       ]);
 
       try {
@@ -4023,6 +4039,7 @@ test(
           {
             productId: activeId,
             pharmacyId: secondPharmacy,
+            createdAt: new Date(),
             price: 200,
             totalQuantity: 4,
             reservedQuantity: 1,
@@ -4031,6 +4048,7 @@ test(
           {
             productId: activeId,
             pharmacyId: thirdPharmacy,
+            createdAt: new Date(),
             price: 300,
             totalQuantity: 6,
             reservedQuantity: 0,
@@ -4115,6 +4133,7 @@ test(
           ) =>
             getAdminProductSalesService(
               String(activeId),
+
               adminProductSalesQuerySchema.parse({
                 dateFrom: '2026-01-01',
                 dateTo: '2026-01-31',
@@ -4188,6 +4207,78 @@ test(
               (point) => point.amount === 0 && point.quantity === 0
             )
           );
+
+          const inventory = (
+            scope: {
+              ownerId?: string;
+              pharmacyId?: string;
+              page?: number;
+              perPage?: number;
+            } = {}
+          ) =>
+            getAdminProductPharmaciesService(String(activeId), {
+              page: 1,
+              perPage: 20,
+              ...scope,
+            });
+
+          const allInventory = await inventory({ perPage: 1 });
+
+          assert.equal(allInventory.items.length, 1);
+          assert.equal(allInventory.total, 3);
+
+          assert.deepEqual(allInventory.statistics, {
+            pharmacies: 3,
+            averagePrice: 200,
+            stock: 15,
+            reserved: 3,
+            available: 12,
+            stockValue: 3100,
+          });
+
+          const ownerInventory = await inventory({ ownerId: String(ownerId) });
+
+          assert.deepEqual(ownerInventory.statistics, {
+            pharmacies: 2,
+            averagePrice: 150,
+            stock: 9,
+            reserved: 3,
+            available: 6,
+            stockValue: 1300,
+          });
+
+          const pharmacyInventory = await inventory({
+            ownerId: String(ownerId),
+            pharmacyId: String(secondPharmacy),
+          });
+
+          assert.equal(pharmacyInventory.total, 1);
+          assert.equal(pharmacyInventory.items[0].ordersCount, 1);
+          assert.equal(pharmacyInventory.items[0].soldQuantity, 3);
+          assert.equal(pharmacyInventory.items[0].salesAmount, 130);
+          assert.equal(pharmacyInventory.items[0].sellable, true);
+
+          assert.equal(
+            (
+              await inventory({
+                ownerId: String(anotherOwner),
+                pharmacyId: String(thirdPharmacy),
+              })
+            ).items[0].sellable,
+            false
+          );
+
+          assert.equal(
+            (
+              await inventory({
+                ownerId: String(ownerId),
+                pharmacyId: String(thirdPharmacy),
+              })
+            ).total,
+            0
+          );
+
+          assert.equal((await inventory({ page: 99, perPage: 1 })).page, 3);
 
           const draftSales = await getAdminProductSalesService(
             String(draftId),

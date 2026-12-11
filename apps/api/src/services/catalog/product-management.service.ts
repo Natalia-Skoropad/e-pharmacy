@@ -26,10 +26,7 @@ import type {
 } from '../../schemas/catalog/product.schema';
 
 import { httpError } from '../../utils/http/httpError';
-import { initialDemoOfferPrice } from '../../utils/catalog/demo-offer-price';
 import { isDuplicateProductOfferError } from '../../utils/database/mongoError';
-
-import { recordInitialStockArrival } from '../inventory/stock-movement-write.service';
 
 import {
   readManagedPhoto,
@@ -53,6 +50,11 @@ import {
   resolveManagedProductsAccess,
   getCurrentUserPharmacyForProductManagement,
 } from './product-management-access';
+
+import {
+  ensureCatalogProductOffer,
+  initialDemoOfferStockQuantity,
+} from './product-offer-initialization.service';
 
 import {
   assertOwnerCatalogAccess,
@@ -405,15 +407,6 @@ export async function getManagedProductPhotoService(
 
 //===============================================================
 
-function createInitialOfferStockQuantity(productId: Types.ObjectId): number {
-  const tail = productId.toString().slice(-2);
-  const parsed = Number.parseInt(tail, 16);
-
-  return 100 + (Number.isNaN(parsed) ? 0 : parsed % 35);
-}
-
-//===============================================================
-
 export async function addProductToMyPharmacyService(
   productId: string,
   userId: string,
@@ -471,14 +464,21 @@ export async function addProductToMyPharmacyService(
 
       const initialQuantity = current.reactivatedAt
         ? 0
-        : createInitialOfferStockQuantity(product._id);
+        : initialDemoOfferStockQuantity(product._id);
 
-      const existingOffer = await ProductOffer.exists({
-        productId: product._id,
-        pharmacyId: pharmacy._id,
-      }).session(session);
+      const inserted = await ensureCatalogProductOffer(
+        {
+          productId: product._id,
+          pharmacyId: pharmacy._id,
+          legacyPrice: current.price,
+          quantity: initialQuantity,
+          arrivalComment:
+            'Initial stock quantity added when the product was added to the pharmacy.',
+        },
+        session
+      );
 
-      if (existingOffer) {
+      if (!inserted) {
         throw httpError(
           HTTP_STATUS.CONFLICT,
           'This product is already added to your pharmacy.',
@@ -487,41 +487,6 @@ export async function addProductToMyPharmacyService(
           PRODUCT_MANAGEMENT_ERROR_CODES.ALREADY_ADDED
         );
       }
-
-      const [offer] = await ProductOffer.create(
-        [
-          {
-            productId: product._id,
-            pharmacyId: pharmacy._id,
-
-            price: initialDemoOfferPrice(
-              String(product._id),
-              String(pharmacy._id),
-              current.price
-            ),
-
-            totalQuantity: initialQuantity,
-            availableQuantity: initialQuantity,
-            reservedQuantity: 0,
-          },
-        ],
-        { session }
-      );
-
-      if (initialQuantity > 0)
-        await recordInitialStockArrival(
-          {
-            _id: offer._id as Types.ObjectId,
-            productId: offer.productId as unknown as Types.ObjectId,
-            pharmacyId: offer.pharmacyId as unknown as Types.ObjectId,
-            price: offer.price,
-            totalQuantity: offer.totalQuantity,
-            availableQuantity: offer.availableQuantity,
-            reservedQuantity: offer.reservedQuantity,
-          },
-          'Initial stock quantity added when the product was added to the pharmacy.',
-          session
-        );
     });
   } catch (error) {
     if (isDuplicateProductOfferError(error)) {

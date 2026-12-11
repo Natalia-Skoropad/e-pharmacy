@@ -1,4 +1,5 @@
 import type { ApiPaginationResponse } from '../api';
+import type { PharmacyStatus } from '../pharmacies';
 import type { EntityId, ISODateTimeString } from '../primitives';
 import type { ProductCategoryReference } from '../reference-data';
 
@@ -185,3 +186,53 @@ export type AdminProductSales = Readonly<{
     amount: number;
   }>[];
 }>;
+
+//===================================================================
+
+export type AdminProductPharmaciesQuery = Readonly<{
+  ownerId?: EntityId;
+  pharmacyId?: EntityId;
+  page?: number;
+  perPage?: number;
+}>;
+
+//===================================================================
+
+export type AdminProductPharmacyRow = Readonly<{
+  id: EntityId;
+  ownerId: EntityId;
+  ownerName: string | null;
+  name: string;
+  imageUrl: string | null;
+  region: string;
+  settlement: string;
+  address: string;
+  status: PharmacyStatus;
+  reviewState: 'pending' | 'changes_requested' | null;
+  blockSource: 'owner_deactivated' | 'admin_blocked' | null;
+  addedAt: ISODateTimeString;
+  price: number;
+  stock: number;
+  reserved: number;
+  available: number;
+  sellable: boolean;
+  ordersCount: number;
+  soldQuantity: number;
+  salesAmount: number;
+  lastOrderAt: ISODateTimeString | null;
+}>;
+
+//===================================================================
+
+export type AdminProductPharmacies =
+  ApiPaginationResponse<AdminProductPharmacyRow> &
+    Readonly<{
+      statistics: Readonly<{
+        pharmacies: number;
+        averagePrice: number | null;
+        stock: number;
+        reserved: number;
+        available: number;
+        stockValue: number;
+      }>;
+    }>;

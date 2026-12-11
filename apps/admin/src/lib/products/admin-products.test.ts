@@ -45,6 +45,8 @@ import {
   resolveAdminProductDetailRoute,
   buildAdminProductDetailPath,
   buildAdminProductSalesPath,
+  buildAdminProductPharmaciesPath,
+  parseAdminProductPharmaciesPath,
   parseAdminProductSalesPath,
   isAdminProductInternalPath,
   isAdminProductSameTabPath,
@@ -629,13 +631,23 @@ test('Create Product page uses the protected shared draft editor and a real post
     /source\?\.values\.customCategory[\s\S]*?!values\.categoryId/
   );
 
-  for (const tab of [
-    'product-data',
-    'characteristics',
-    'full-description',
-    'documents',
-  ])
-    assert.match(editor, new RegExp(`value: '${tab}'`));
+  const createTabs = editor.split('const tabs:')[1]?.split('];')[0];
+
+  assert.ok(createTabs);
+
+  assert.deepEqual(
+    Array.from(createTabs.matchAll(/value: '([^']+)'/g), (match) => match[1]),
+    ['product-data', 'characteristics', 'full-description', 'documents']
+  );
+
+  // Detail-only tabs must never enter the create editor state, including
+  // any tabs introduced by future detail sections.
+  assert.match(editor, /if \(!isDetail\) return tabs;/);
+
+  assert.match(
+    editor,
+    /const createTabItem = tabs\.find\(\(item\) => item\.value === value\);\s*if \(createTabItem\) setCreateTab\(createTabItem\.value\);/
+  );
 
   assert.match(editor, /validateAdminProductForm\(values, 'draft', context\)/);
 
@@ -688,7 +700,7 @@ test('Create Product page uses the protected shared draft editor and a real post
 
 //===============================================================
 
-test('Product detail URLs distinguish all eight tabs from filters and creation', () => {
+test('Product detail URLs distinguish all nine tabs from filters and creation', () => {
   for (const tab of [
     'details',
     'product-data',
@@ -696,6 +708,7 @@ test('Product detail URLs distinguish all eight tabs from filters and creation',
     'full-description',
     'documents',
     'statistics',
+    'pharmacies',
     'comments',
     'activity',
   ] as const) {
@@ -1432,7 +1445,7 @@ test('saved product loading keeps the canonical tabs and header visible and uses
 
   assert.match(
     shell,
-    /items=\{productEditorTabs\(true,\s*mayViewActivity,\s*mayViewStatistics\s*\)\}/
+    /items=\{productEditorTabs\(true,\s*mayViewActivity,\s*mayViewStatistics,\s*mayViewPharmacies\s*\)\}/
   );
 
   assert.match(resource, /resourceProductId=\{productId\}/);
@@ -1447,7 +1460,7 @@ test('saved product loading keeps the canonical tabs and header visible and uses
 
   assert.match(
     editor,
-    /items=\{productEditorTabs\(\s*Boolean\(productId\),\s*mayViewActivity,\s*mayViewStatistics\s*\)\}/
+    /items=\{productEditorTabs\(\s*Boolean\(productId\),\s*mayViewActivity,\s*mayViewStatistics,\s*mayViewPharmacies\s*\)\}/
   );
 
   for (const label of [
@@ -1826,7 +1839,7 @@ test('scoped product filters and table use the same separate card styles as link
   }
 });
 
-//=================================================================================
+//===================================================================
 
 test('Product sales URLs preserve owner-first scope and canonical period', () => {
   const base = `${root}/${productId}/statistics`;
@@ -1884,7 +1897,7 @@ test('Product sales URLs preserve owner-first scope and canonical period', () =>
   );
 });
 
-//=================================================================================
+//===================================================================
 
 test('Product statistics retains owner and pharmacy chart filters without summary cards and uses the owner statistics icon', async () => {
   const read = (path: string) =>
@@ -1938,4 +1951,97 @@ test('Product statistics retains owner and pharmacy chart filters without summar
   );
 
   assert.match(owner, /icon=\{<ChartNoAxesCombined size=\{23\}/);
+});
+
+//===================================================================
+
+test('Product Pharmacies has one owner-first canonical table route', () => {
+  const base = `${root}/${productId}/pharmacies`;
+
+  const state = {
+    ownerId: categoryId,
+    pharmacyId,
+    page: 2,
+    perPage: 50 as const,
+  };
+
+  const path = buildAdminProductPharmaciesPath(productId, state);
+
+  assert.equal(
+    path,
+    `${base}/owner-id-${categoryId}/pharmacy-id-${pharmacyId}/page-2/per-page-50`
+  );
+
+  assert.deepEqual(
+    parseAdminProductPharmaciesPath(segments(path).slice(2)),
+    state
+  );
+
+  assert.deepEqual(resolveAdminProductDetailRoute(segments(path)), {
+    id: productId,
+    tab: 'pharmacies',
+  });
+
+  assert.equal(
+    resolveAdminProductDetailRoute([productId, 'pharmacy-owners']),
+    null
+  );
+
+  assert.equal(
+    resolveAdminProductDetailRoute([productId, 'pharmacies', 'year-2026']),
+    null
+  );
+
+  assert.equal(
+    parseAdminProductPharmaciesPath([`pharmacy-id-${pharmacyId}`]).pharmacyId,
+    ''
+  );
+
+  assert.equal(isAdminProductSameTabPath(productId, 'pharmacies', path), true);
+});
+
+//===================================================================
+
+test('Product Pharmacies uses one read-only table and server totals independent of paging', async () => {
+  const source = await readFile(
+    new URL(
+      '../../components/products/AdminProductPharmaciesTab.tsx',
+      import.meta.url
+    ),
+    'utf8'
+  );
+
+  assert.equal((source.match(/<DataTable\b/g) ?? []).length, 1);
+  assert.match(source, /<PharmacyOwnerSearch requireOwnerForPharmacy/);
+  assert.match(source, /disabled=\{!ownerId\}/);
+  assert.match(source, /navigate\(\{ ownerId: value, pharmacyId: '' \}\)/);
+  assert.match(source, /getAdminProductPharmacyOptions\(\{ productId, ownerId/);
+  assert.match(source, /<InventoryStatistics data=\{data.statistics\}/);
+  assert.match(source, /controller\.abort\(\)/);
+  assert.match(source, /<RowsPerPageSelect/);
+  assert.match(source, /<PaginationView/);
+
+  assert.doesNotMatch(
+    source,
+    /createAdminProduct|updateAdminProduct|deleteAdminProduct/
+  );
+});
+
+//===================================================================
+
+test('product reactivation uses the same green accent confirmation as activation', async () => {
+  const actions = await readFile(
+    new URL(
+      '../../components/products/AdminProductStatusActions.tsx',
+      import.meta.url
+    ),
+    'utf8'
+  );
+
+  assert.match(
+    actions,
+    /common && action \? \([\s\S]*?withoutReason\s+tone="accent"/
+  );
+
+  assert.doesNotMatch(actions, /tone=\{action === 'reactivate'/);
 });

@@ -117,11 +117,12 @@ function ProductDetailResource({
     return () => controller.abort();
   }, [productId, attempt]);
 
-  // Comments/activity have independent permissions and requests. Keep the same
+  // Resource tabs have independent permissions and requests. Keep the same
   // mounted resource panel while the product header hydrates.
   if (
     tab === 'comments' ||
     tab === 'statistics' ||
+    tab === 'pharmacies' ||
     (tab === 'activity' && mayViewActivity)
   ) {
     const detail = resource?.detail;

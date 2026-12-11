@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   CheckCircle2,
   ChartNoAxesCombined,
+  Building2,
   ClipboardList,
   FileText,
   Files,
@@ -133,6 +134,11 @@ import {
   canViewAdminProductStatistics,
 } from './AdminProductStatisticsTab';
 
+import {
+  AdminProductPharmaciesTab,
+  canViewAdminProductPharmacies,
+} from './AdminProductPharmaciesTab';
+
 import css from './AdminCreateProduct.module.css';
 
 //===================================================================
@@ -165,7 +171,8 @@ const tabs: TabItem<Exclude<ProductEditorTab, 'note-for-admin'>>[] = [
 function productEditorTabs(
   isDetail: boolean,
   mayViewActivity: boolean,
-  mayViewStatistics: boolean
+  mayViewStatistics: boolean,
+  mayViewPharmacies: boolean
 ): TabItem<ProductDetailTab>[] {
   if (!isDetail) return tabs;
 
@@ -184,6 +191,16 @@ function productEditorTabs(
             value: 'statistics' as const,
             label: 'Statistics',
             icon: <ChartNoAxesCombined size={17} aria-hidden="true" />,
+          },
+        ]
+      : []),
+
+    ...(mayViewPharmacies
+      ? [
+          {
+            value: 'pharmacies' as const,
+            label: 'Pharmacies',
+            icon: <Building2 size={17} aria-hidden="true" />,
           },
         ]
       : []),
@@ -256,6 +273,14 @@ const productSections = {
     icon: ChartNoAxesCombined,
     loadingTitle: 'Loading product sales',
     loadingDescription: 'The product sales statistics are being loaded.',
+  },
+
+  pharmacies: {
+    title: 'Product pharmacies',
+    description: 'Review pharmacies carrying this product.',
+    icon: Building2,
+    loadingTitle: 'Loading product pharmacies',
+    loadingDescription: 'The product pharmacies are being loaded.',
   },
 
   comments: {
@@ -375,6 +400,7 @@ export function AdminProductDetailLoading({
   const pathname = usePathname();
   const { access } = useAdminAuthorization();
   const mayViewStatistics = canViewAdminProductStatistics(access);
+  const mayViewPharmacies = canViewAdminProductPharmacies(access);
 
   const tab =
     resolveAdminProductDetailRoute(pathname.split('/').slice(3))?.tab ??
@@ -411,7 +437,12 @@ export function AdminProductDetailLoading({
       >
         <Tabs<ProductDetailTab>
           idBase="admin-product-editor"
-          items={productEditorTabs(true, mayViewActivity, mayViewStatistics)}
+          items={productEditorTabs(
+            true,
+            mayViewActivity,
+            mayViewStatistics,
+            mayViewPharmacies
+          )}
           activeValue={tab}
           ariaLabel="Product editor sections"
           mobileVisibleCount={1}
@@ -581,6 +612,7 @@ export function AdminProductEditor({
   const toast = useToast();
   const { access } = useAdminAuthorization();
   const mayViewStatistics = canViewAdminProductStatistics(access);
+  const mayViewPharmacies = canViewAdminProductPharmacies(access);
 
   const [createTab, setCreateTab] =
     useState<Exclude<ProductEditorTab, 'note-for-admin'>>('product-data');
@@ -759,12 +791,11 @@ export function AdminProductEditor({
       }
 
       router.push(destination, { scroll: false });
-    } else if (
-      value !== 'details' &&
-      value !== 'comments' &&
-      value !== 'activity'
-    )
-      setCreateTab(value);
+    } else {
+      const createTabItem = tabs.find((item) => item.value === value);
+
+      if (createTabItem) setCreateTab(createTabItem.value);
+    }
   };
 
   const context = {
@@ -1474,7 +1505,8 @@ export function AdminProductEditor({
           items={productEditorTabs(
             Boolean(productId),
             mayViewActivity,
-            mayViewStatistics
+            mayViewStatistics,
+            mayViewPharmacies
           )}
           activeValue={tab}
           ariaLabel="Product editor sections"
@@ -1500,6 +1532,10 @@ export function AdminProductEditor({
         ) : productId && tab === 'statistics' && reloadState !== 'error' ? (
           <TabPanel idBase="admin-product-editor" value={tab} activeValue={tab}>
             <AdminProductStatisticsTab productId={productId} />
+          </TabPanel>
+        ) : productId && tab === 'pharmacies' && reloadState !== 'error' ? (
+          <TabPanel idBase="admin-product-editor" value={tab} activeValue={tab}>
+            <AdminProductPharmaciesTab productId={productId} />
           </TabPanel>
         ) : sourceLoading || reloadState === 'loading' ? (
           <ProductSectionState tab={tab} />
@@ -1588,7 +1624,8 @@ export function AdminProductEditor({
                   tab === 'details' ||
                   tab === 'activity' ||
                   tab === 'comments' ||
-                  tab === 'statistics'
+                  tab === 'statistics' ||
+                  tab === 'pharmacies'
                     ? 'product-data'
                     : tab
                 }

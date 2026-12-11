@@ -20,6 +20,7 @@ import {
   PRODUCT_REQUEST_IMAGE_RULES,
   PRODUCT_REQUEST_LIMITS,
   normalizeProductRequestLatinInput,
+  normalizeProductRequestNameInput,
   normalizeProductRequestArticleInput,
   validateProductRequestAdditionalFiles,
   validateProductRequestImageFile,
@@ -335,7 +336,7 @@ export function ProductEditorPanels({
                   onChange={(event) =>
                     updateValue(
                       'name',
-                      normalizeProductRequestLatinInput(event.target.value)
+                      normalizeProductRequestNameInput(event.target.value)
                     )
                   }
                 />

@@ -14,6 +14,14 @@ test('product offer add/remove mutations keep relation checks and writes in tran
     'utf8'
   );
 
+  const initialization = await readFile(
+    resolve(
+      process.cwd(),
+      'src/services/catalog/product-offer-initialization.service.ts'
+    ),
+    'utf8'
+  );
+
   const addStart = source.indexOf(
     'export async function addProductToMyPharmacyService'
   );
@@ -35,11 +43,20 @@ test('product offer add/remove mutations keep relation checks and writes in tran
 
   assert.match(addSource, /mongoose\.startSession\(\)/);
   assert.match(addSource, /session\.withTransaction/);
-  assert.match(addSource, /ProductOffer\.create\([\s\S]*?\{ session \}/);
-  assert.match(addSource, /recordInitialStockArrival\([\s\S]*?session\s*\)/);
+  assert.match(addSource, /ensureCatalogProductOffer\([\s\S]*?session\s*\)/);
+
+  assert.match(
+    initialization,
+    /ProductOffer\.updateOne\([\s\S]*?upsert: true, session/
+  );
+
+  assert.match(
+    initialization,
+    /recordInitialStockArrival\([\s\S]*?session\s*\)/
+  );
+
   assert.match(addSource, /isDuplicateProductOfferError/);
   assert.match(addSource, /PRODUCT_MANAGEMENT_ERROR_CODES\.ALREADY_ADDED/);
-
   assert.match(removeSource, /mongoose\.startSession\(\)/);
   assert.match(removeSource, /session\.withTransaction/);
   assert.match(removeSource, /assertOffersHaveNoStock\(\[offer\]\)/);

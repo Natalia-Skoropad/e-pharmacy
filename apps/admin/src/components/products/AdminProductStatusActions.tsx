@@ -335,11 +335,7 @@ export function AdminProductStatusActions({
           }
         />
       ) : common && action ? (
-        <ReasonModal
-          {...common}
-          withoutReason
-          tone={action === 'reactivate' ? 'reactivation' : 'accent'}
-        />
+        <ReasonModal {...common} withoutReason tone="accent" />
       ) : null}
     </div>
   );
