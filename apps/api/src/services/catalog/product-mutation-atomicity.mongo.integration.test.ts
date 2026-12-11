@@ -5,8 +5,10 @@ import mongoose, { Types } from 'mongoose';
 import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 import { Order } from '../../models/orders/order.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
-import { Product } from '../../models/catalog/product.model';
 import { User } from '../../models/accounts/user.model';
+
+import { Product } from '../../models/catalog/product.model';
+import { OwnerProductSelection } from '../../models/catalog/ownerProductSelection.model';
 
 import { ProductOffer } from '../../models/inventory/productOffer.model';
 import { StockMovement } from '../../models/inventory/stockMovement.model';
@@ -23,8 +25,8 @@ import {
 } from './product-inventory-lock';
 
 import {
-  addProductToMyPharmacyService,
-  removeProductFromMyPharmacyService,
+  addProductToOwnerCatalogService,
+  removeProductFromOwnerCatalogService,
 } from './product-management.service';
 
 import { ensureCatalogProductOffer } from './product-offer-initialization.service';
@@ -110,31 +112,30 @@ test(
 
     try {
       const addResults = await Promise.allSettled([
-        addProductToMyPharmacyService(productId.toString(), ownerId.toString()),
-        addProductToMyPharmacyService(productId.toString(), ownerId.toString()),
+        addProductToOwnerCatalogService(
+          productId.toString(),
+          ownerId.toString()
+        ),
+
+        addProductToOwnerCatalogService(
+          productId.toString(),
+          ownerId.toString()
+        ),
       ]);
 
       assert.equal(
         addResults.filter((result) => result.status === 'fulfilled').length,
+        2
+      );
+
+      assert.equal(
+        await OwnerProductSelection.countDocuments({ ownerId, productId }),
         1
       );
 
       assert.equal(
-        addResults.filter((result) => result.status === 'rejected').length,
+        await ProductOffer.countDocuments({ productId, pharmacyId }),
         1
-      );
-
-      const rejectedAdd = addResults.find(
-        (result): result is PromiseRejectedResult =>
-          result.status === 'rejected'
-      );
-
-      assert.ok(rejectedAdd);
-      assert.equal((rejectedAdd.reason as HttpError).status, 409);
-
-      assert.equal(
-        (rejectedAdd.reason as HttpError).code,
-        'PRODUCT_MANAGEMENT_ALREADY_ADDED'
       );
 
       const offer = await ProductOffer.findOne({ productId, pharmacyId }).lean<{
@@ -189,22 +190,18 @@ test(
         1
       );
 
-      // Both removal scopes must reject an offer with initial stock even
-      // before the first customer order or subsequent stock movement.
-      for (const ownerCatalog of [false, true]) {
-        await assert.rejects(
-          () =>
-            removeProductFromMyPharmacyService(
-              productId.toString(),
-              ownerId.toString(),
-              ownerCatalog
-            ),
+      // Even initial stock before any customer order prevents owner-wide removal.
+      await assert.rejects(
+        () =>
+          removeProductFromOwnerCatalogService(
+            productId.toString(),
+            ownerId.toString()
+          ),
 
-          (error: HttpError) =>
-            error.status === 409 &&
-            error.code === 'PRODUCT_MANAGEMENT_HAS_REMAINING_STOCK'
-        );
-      }
+        (error: HttpError) =>
+          error.status === 409 &&
+          error.code === 'PRODUCT_MANAGEMENT_HAS_REMAINING_STOCK'
+      );
 
       assert.ok(await ProductOffer.exists({ _id: offer._id }));
 
@@ -214,7 +211,7 @@ test(
       );
 
       const [removeResult, orderResult] = await Promise.allSettled([
-        removeProductFromMyPharmacyService(
+        removeProductFromOwnerCatalogService(
           productId.toString(),
           ownerId.toString()
         ),
@@ -278,6 +275,7 @@ test(
         Order.deleteMany({ pharmacyId }),
         StockMovement.deleteMany({ productId, pharmacyId }),
         ProductOffer.deleteMany({ productId, pharmacyId }),
+        OwnerProductSelection.deleteMany({ ownerId, productId }),
         Product.deleteOne({ _id: productId }),
         Pharmacy.deleteOne({ _id: pharmacyId }),
         User.deleteMany({ _id: { $in: [ownerId, clientId] } }),

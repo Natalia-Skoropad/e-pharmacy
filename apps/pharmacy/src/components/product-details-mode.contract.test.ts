@@ -69,7 +69,8 @@ test('stock analytics read actual per-pharmacy offers, not invented zero stock',
     ),
   ]);
 
-  assert.match(owner, /getProductOffer\(product, currentPharmacyId\)/);
+  assert.doesNotMatch(owner, /currentPharmacyId|usePharmacyProfile/);
+  assert.match(detail, /product.ownerAddedAt/);
 
   assert.match(
     owner,

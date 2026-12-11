@@ -24,23 +24,23 @@ export function OwnerAddProductConfirmation({
     <ConfirmationModal
       isOpen={isOpen}
       eyebrow="ALL PRODUCTS"
-      title="Add product to eligible pharmacies?"
+      title="Add product to your catalog?"
       description={
         <div className={css.copy}>
           {productName ? (
             <p>
-              <strong>{productName}</strong> will be added to all your Active
-              and On moderation pharmacies.
+              <strong>{productName}</strong> will be added to your Own products
+              catalog.
             </p>
           ) : null}
           <p>
-            When another pharmacy becomes Active, missing selected products will
-            be added automatically. Existing products, prices and stock will not
-            be duplicated or overwritten.
+            All your existing and future pharmacies inherit this product,
+            regardless of status. Existing prices, stock and history are
+            preserved.
           </p>
         </div>
       }
-      confirmLabel="Add to pharmacy"
+      confirmLabel="Add product"
       cancelLabel="Cancel"
       confirmIconLeft={<PackagePlus size={17} aria-hidden="true" />}
       cancelIconLeft={<X size={17} aria-hidden="true" />}

@@ -68,7 +68,8 @@ test('all member-facing business modules use the centralized capability gate', a
   const checks: Record<string, string> = {
     'src/services/orders/order-access.ts': 'manage_orders',
     'src/services/clients/client-access.ts': 'read_clients',
-    'src/services/catalog/product-management-access.ts': 'manage_products',
+    'src/services/catalog/product-management-access.ts': 'read_products',
+    'src/services/catalog/owner-product-catalog.service.ts': 'lockOwnerCatalog',
     'src/services/catalog/product-request-access.ts': 'manage_product_requests',
     'src/services/inventory/stock-movement-read.service.ts': 'read_stock',
 

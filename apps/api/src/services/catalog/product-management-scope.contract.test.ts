@@ -80,3 +80,22 @@ test('pharmacy management offer projection exposes operational fields only for t
     /pharmacyFilter\.\$or = \[[\s\S]*?PUBLIC_PRODUCT_OFFER_PHARMACY_STATUSES[\s\S]*?new Types\.ObjectId\(visibility\.pharmacyId\)/
   );
 });
+
+//===================================================================
+
+test('public mutation endpoints require explicit owner-catalog scope', async () => {
+  const controller = await readFile(
+    resolve(process.cwd(), 'src/controllers/catalog/product.controller.ts'),
+    'utf8'
+  );
+
+  assert.match(
+    controller,
+    /if \(req.query.ownerCatalog !== 'true'\)[\s\S]*?HTTP_STATUS.FORBIDDEN[\s\S]*?addProductToOwnerCatalogService/
+  );
+
+  assert.match(
+    controller,
+    /if \(req.query.ownerProducts !== 'true'\)[\s\S]*?HTTP_STATUS.FORBIDDEN[\s\S]*?removeProductFromOwnerCatalogService/
+  );
+});

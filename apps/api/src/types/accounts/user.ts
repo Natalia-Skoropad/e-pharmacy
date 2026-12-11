@@ -11,11 +11,14 @@ import type {
 //===============================================================
 
 export type UserRole = (typeof USER_ROLES)[keyof typeof USER_ROLES];
-
 export type UserStatus = (typeof USER_STATUSES)[keyof typeof USER_STATUSES];
+
+//===============================================================
 
 export type ClientAccountStatus = (typeof CLIENT_ACCOUNT_STATUSES)[number];
 export type AdminAccountStatus = (typeof ADMIN_ACCOUNT_STATUSES)[number];
+
+//===============================================================
 
 export type PharmacyOwnerAccountStatus =
   (typeof PHARMACY_OWNER_ACCOUNT_STATUSES)[number];
@@ -29,6 +32,7 @@ export type UserEntity = {
   role: UserRole;
   status: UserStatus;
   statusReason?: string;
+  catalogRevision?: number;
   phone: string;
   address?: string;
   pictureUrl?: string;

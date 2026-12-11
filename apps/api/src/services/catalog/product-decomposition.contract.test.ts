@@ -128,9 +128,9 @@ test('S10 Product keeps offer projections private and mutations transactional', 
     /requirePharmacyCapability\(\s*userId,\s*'read_products'/
   );
 
-  assert.match(
+  assert.doesNotMatch(
     accessControl,
-    /requirePharmacyCapability\(userId, 'manage_products'\)/
+    /getCurrentUserPharmacyForProductManagement/
   );
 
   assert.match(
@@ -138,24 +138,26 @@ test('S10 Product keeps offer projections private and mutations transactional', 
     /assertCurrentPharmacyScope\(query\.pharmacyId, currentPharmacyId\)/
   );
 
-  const add = management.split(
-    'export async function addProductToMyPharmacyService'
+  const ownerCatalog = await load('owner-product-catalog.service.ts');
+
+  const add = ownerCatalog.split(
+    'export async function addOwnerCatalogProduct'
   )[1]!;
 
   const remove = management.split(
-    'export async function removeProductFromMyPharmacyService'
+    'export async function removeProductFromOwnerCatalogService'
   )[1]!;
 
   assert.match(
-    add.split('export async function removeProductFromMyPharmacyService')[0]!,
-    /session\.withTransaction[\s\S]*?ensureCatalogProductOffer/
+    add,
+    /withProductInventoryTransaction[\s\S]*?ensureCatalogProductOffer/
   );
 
-  assert.match(add, /isDuplicateProductOfferError/);
+  assert.match(add, /OwnerProductSelection\.updateOne/);
 
   assert.match(
     remove,
-    /session\.withTransaction[\s\S]*?Order\.exists[\s\S]*?ProductOffer\.deleteOne/
+    /session\.withTransaction[\s\S]*?Order\.exists[\s\S]*?ProductOffer\.deleteMany/
   );
 });
 

@@ -134,7 +134,7 @@ test('catalog add action remains full-width, eligibility checked, with no second
     /!isAdded \? \(\s*<div className=\{css\.ownerActions\}>/
   );
 
-  assert.match(source, /ownerHasEligiblePharmacies/);
+  assert.match(source, /canManageCatalog = user\?\.status === 'active'/);
   assert.match(source, /<Plus size=\{17\}/);
   assert.match(css, /\.ownerActions \.actionButton\s*\{\s*width: 100%/);
   assert.doesNotMatch(source, /Request another product|Back to own products/);

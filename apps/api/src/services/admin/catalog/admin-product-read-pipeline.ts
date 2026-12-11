@@ -369,27 +369,11 @@ export function adminProductScopeStages(
 ): PipelineStage.FacetPipelineStage[] {
   if (!scope.ownerId && !scope.pharmacyId) return [];
 
-  const stages: PipelineStage.FacetPipelineStage[] = [
-    {
-      $lookup: {
-        from: ProductOffer.collection.name,
-        localField: '_id',
-        foreignField: 'productId',
-        as: 'selectedOffer',
+  const stages: PipelineStage.FacetPipelineStage[] = [];
 
-        pipeline: [
-          ...adminProductOfferScope(scope),
-          { $limit: 1 },
-          { $project: { _id: 1 } },
-        ],
-      },
-    },
-  ];
-
-  // Match the owner cabinet's catalog: an explicit owner selection survives
-  // even if it currently has no pharmacy offer. A pharmacy filter always
-  // requires an actual offer; when both IDs are present they must intersect.
-  if (scope.ownerId && !scope.pharmacyId) {
+  // Owner membership is independent of pharmacy offers. A pharmacy filter
+  // additionally requires a real offer in that pharmacy, scoped to its owner.
+  if (scope.ownerId) {
     stages.push(
       {
         $lookup: {
@@ -397,6 +381,7 @@ export function adminProductScopeStages(
           localField: '_id',
           foreignField: 'productId',
           as: 'selectedOwnerProduct',
+
           pipeline: [
             { $match: { ownerId: new Types.ObjectId(scope.ownerId) } },
             { $limit: 1 },
@@ -404,18 +389,27 @@ export function adminProductScopeStages(
           ],
         },
       },
+      { $match: { 'selectedOwnerProduct.0': { $exists: true } } },
+      { $unset: 'selectedOwnerProduct' }
+    );
+  }
+
+  if (scope.pharmacyId) {
+    stages.push(
       {
-        $match: {
-          $or: [
-            { 'selectedOffer.0': { $exists: true } },
-            { 'selectedOwnerProduct.0': { $exists: true } },
+        $lookup: {
+          from: ProductOffer.collection.name,
+          localField: '_id',
+          foreignField: 'productId',
+          as: 'selectedOffer',
+
+          pipeline: [
+            ...adminProductOfferScope(scope),
+            { $limit: 1 },
+            { $project: { _id: 1 } },
           ],
         },
       },
-      { $unset: ['selectedOffer', 'selectedOwnerProduct'] }
-    );
-  } else {
-    stages.push(
       { $match: { 'selectedOffer.0': { $exists: true } } },
       { $unset: 'selectedOffer' }
     );

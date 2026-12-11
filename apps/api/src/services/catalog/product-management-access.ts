@@ -1,4 +1,4 @@
-import { PHARMACY_STATUSES, USER_ROLES } from '../../constants/auth/auth';
+import { USER_ROLES } from '../../constants/auth/auth';
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 import { PRODUCT_MANAGEMENT_ERROR_CODES } from '../../constants/catalog/product-management';
 
@@ -12,13 +12,6 @@ import {
 } from '../pharmacies/pharmacy-membership.service';
 
 import type { ProductOfferVisibility } from './product-projections';
-
-//===============================================================
-
-const PHARMACY_PRODUCT_MANAGEMENT_STATUSES = [
-  PHARMACY_STATUSES.ACTIVE,
-  PHARMACY_STATUSES.ON_MODERATION,
-] as const;
 
 //===============================================================
 
@@ -123,44 +116,4 @@ export async function resolveManagedProductsAccess(
 
     offerVisibility,
   };
-}
-
-//===============================================================
-
-export async function getCurrentUserPharmacyForProductManagement(
-  userId: string
-) {
-  let pharmacy;
-
-  try {
-    ({ pharmacy } = await requirePharmacyCapability(userId, 'manage_products'));
-  } catch (error) {
-    if (isPharmacyMembershipMissing(error)) {
-      throw httpError(
-        HTTP_STATUS.NOT_FOUND,
-        'Pharmacy profile was not found.',
-        undefined,
-
-        PRODUCT_MANAGEMENT_ERROR_CODES.PHARMACY_NOT_FOUND
-      );
-    }
-
-    throw error;
-  }
-
-  const canManageProducts = PHARMACY_PRODUCT_MANAGEMENT_STATUSES.some(
-    (status) => status === pharmacy.status
-  );
-
-  if (!canManageProducts) {
-    throw httpError(
-      HTTP_STATUS.FORBIDDEN,
-      'Products can be added only after Admin verifies the pharmacy profile.',
-      undefined,
-
-      PRODUCT_MANAGEMENT_ERROR_CODES.PHARMACY_LOCKED
-    );
-  }
-
-  return pharmacy;
 }

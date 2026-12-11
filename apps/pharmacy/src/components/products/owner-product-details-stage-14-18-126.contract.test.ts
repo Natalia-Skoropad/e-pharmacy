@@ -106,7 +106,7 @@ test('separate detail CSS modules and responsive owner actions remain available'
   assert.doesNotMatch(owner, /\.addedProductNotice/);
   assert.match(owner, /\.actions\.ownProductActions/);
   assert.match(details, /Open global product/);
-  assert.match(details, /Remove from my pharmacy/);
+  assert.match(details, /Remove from my catalog/);
   assert.doesNotMatch(details, /getProductPriceLabel|Product sales analytics/);
 });
 

@@ -8,7 +8,6 @@ import { OwnerProductSelection } from '../../../models/catalog/ownerProductSelec
 
 import { ProductOffer } from '../../../models/inventory/productOffer.model';
 import { Order } from '../../../models/orders/order.model';
-import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
 
 import { adminProductActivationSchema } from '../../../schemas/catalog/admin-product.schema';
 import type { AdminProductStatusInput } from '../../../schemas/catalog/admin-product-mutation.schema';
@@ -20,7 +19,6 @@ import {
 
 import { lockProductArticles } from '../../catalog/product-article-lock';
 import { assertArticleAvailable } from '../../catalog/product-request-articles';
-import { ensureCatalogProductOffer } from '../../catalog/product-offer-initialization.service';
 
 import {
   copyPrivateProductPhoto,
@@ -272,55 +270,6 @@ async function assertNoStockOrOpenOrders(id: string, session: ClientSession) {
 
 //===================================================================
 
-// Only fill absent eligible owner offers on reactivation. Never reset an existing
-// offer or invent stock; the owner's existing selection and sales history remain.
-async function restoreMissingOffers(
-  id: string,
-  price: number,
-  session: ClientSession
-) {
-  const explicitOwners = await OwnerProductSelection.distinct('ownerId', {
-    productId: id,
-  }).session(session);
-
-  const previousPharmacies = await ProductOffer.distinct('pharmacyId', {
-    productId: id,
-  }).session(session);
-
-  const legacyOwners = await Pharmacy.distinct('ownerId', {
-    _id: { $in: previousPharmacies },
-  }).session(session);
-
-  const ownerIds = [
-    ...new Set([...explicitOwners, ...legacyOwners].map(String)),
-  ];
-
-  if (!ownerIds.length) return;
-
-  const pharmacies = await Pharmacy.find({
-    ownerId: { $in: ownerIds },
-    status: { $in: ['active', 'on_moderation'] },
-  })
-    .select('_id')
-    .session(session)
-    .lean();
-
-  for (const pharmacy of pharmacies) {
-    await ensureCatalogProductOffer(
-      {
-        productId: id,
-        pharmacyId: pharmacy._id,
-        legacyPrice: price,
-        quantity: 0,
-      },
-
-      session
-    );
-  }
-}
-
-//===================================================================
-
 async function cleanup(mediaId?: string) {
   if (!mediaId) return;
 
@@ -505,8 +454,6 @@ export async function changeAdminProductStatus(
               requestId: auditRequestId,
             });
           }
-
-          await restoreMissingOffers(id, product.price ?? 0, session);
 
           product.reactivatedAt = new Date();
         }

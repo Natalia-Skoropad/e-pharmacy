@@ -15,6 +15,8 @@ import { StockMovement } from '../../models/inventory/stockMovement.model';
 
 import { getTestProductCategoryId } from '../catalog/__tests__/product-category-test.helper';
 import { ensureCatalogProductOffer } from '../catalog/product-offer-initialization.service';
+import { addOwnerCatalogProduct } from '../catalog/owner-product-catalog.service';
+import { getManagedProductsService } from '../catalog/product-management.service';
 
 import {
   lockActiveProduct,
@@ -336,6 +338,103 @@ test(
       assert.ok(
         await ProductOffer.exists({ pharmacyId: oldPharmacy._id, productId })
       );
+
+      // A New account cannot add products, even with an Active pharmacy.
+      await assert.rejects(
+        addOwnerCatalogProduct(String(productId), owner),
+        (error) => hasStatus(error, 403)
+      );
+
+      const catalogOwner = await makeOwner('active');
+
+      await addOwnerCatalogProduct(String(productId), catalogOwner);
+
+      const catalog = await getManagedProductsService(
+        { page: 1, perPage: 20, ownerProducts: true },
+        { userId: catalogOwner, role: 'pharmacy' },
+        { includeOffers: true }
+      );
+
+      assert.equal(catalog.total, 1);
+      assert.equal(catalog.items[0]?.id, String(productId));
+      assert.equal(await Pharmacy.countDocuments({ ownerId: catalogOwner }), 0);
+
+      const originalSelection = await OwnerProductSelection.findOne({
+        ownerId: catalogOwner,
+        productId,
+      }).lean();
+
+      assert.ok(originalSelection);
+
+      // Add and creation may run concurrently. Neither duplicates the selection
+      // nor omits the inherited offer; the New draft starts at zero stock.
+      const [newDraft] = await Promise.all([
+        createPharmacyDraftService(
+          catalogOwner,
+          { clientRequestId: randomUUID(), name: 'Inherited catalog' },
+          randomUUID()
+        ),
+
+        addOwnerCatalogProduct(String(productId), catalogOwner),
+      ]);
+
+      pharmacyIds.push(new Types.ObjectId(newDraft.pharmacy.id));
+
+      const inherited = await ProductOffer.findOne({
+        productId,
+        pharmacyId: newDraft.pharmacy.id,
+      }).lean();
+
+      assert.ok(inherited);
+      assert.equal(inherited.totalQuantity, 0);
+      assert.equal(inherited.reservedQuantity, 0);
+
+      assert.equal(
+        await ProductOffer.countDocuments({
+          productId,
+          pharmacyId: newDraft.pharmacy.id,
+        }),
+        1
+      );
+
+      assert.equal(
+        await OwnerProductSelection.countDocuments({
+          ownerId: catalogOwner,
+          productId,
+        }),
+        1
+      );
+
+      const unchangedSelection = await OwnerProductSelection.findOne({
+        ownerId: catalogOwner,
+        productId,
+      }).lean();
+
+      assert.deepEqual(unchangedSelection, originalSelection);
+
+      // The selected product may subsequently be blocked. A new pharmacy
+      // still inherits it, with no stock and no synthetic arrivals.
+      await Product.updateOne(
+        { _id: productId },
+        { $set: { status: 'blocked' } }
+      );
+
+      const blockedProductDraft = await createPharmacyDraftService(
+        catalogOwner,
+        { clientRequestId: randomUUID(), name: 'Blocked product inheritance' },
+        randomUUID()
+      );
+
+      pharmacyIds.push(new Types.ObjectId(blockedProductDraft.pharmacy.id));
+
+      const blockedOffer = await ProductOffer.findOne({
+        productId,
+        pharmacyId: blockedProductDraft.pharmacy.id,
+      }).lean();
+
+      assert.ok(blockedOffer);
+      assert.equal(blockedOffer.totalQuantity, 0);
+      assert.equal(await StockMovement.countDocuments({ productId }), 0);
     } finally {
       await StockMovement.deleteMany({ productId });
       await ProductOffer.deleteMany({ productId });

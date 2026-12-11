@@ -34,9 +34,19 @@ test('server restricts product and stock queries to the owner offer allow-list',
   assert.match(shared, /if \(options\.ownedPharmacyIds\)/);
   assert.match(shared, /ProductOffer\.distinct\('productId'/);
 
+  assert.doesNotMatch(
+    shared,
+    /legacyFirstAdded|\[\.\.\.ownedProductIds, \.\.\.explicitSelections/
+  );
+
   assert.match(
     shared,
-    /applyProductIdIncludeFilter\(filter, ownedProductIds\)/
+    /ownerFirstAdded = ownerWide[\s\S]*?addedAt: row\.createdAt/
+  );
+
+  assert.match(
+    shared,
+    /applyProductIdIncludeFilter\(\s*filter,\s*ownerWide\s*\? explicitSelections\.map/
   );
 
   assert.match(
@@ -52,4 +62,28 @@ test('new query option validates and never changes public query shape', async ()
 
   assert.match(schema, /ownerProducts: booleanQuerySchema\.optional\(\)/);
   assert.match(schema, /publicProductsQuerySchema = z\.preprocess/);
+});
+
+//===================================================================
+
+test('owner removal keeps every stock movement and reads all pharmacy ids under the owner lock', async () => {
+  const management = await read(
+    'src/services/catalog/product-management.service.ts'
+  );
+
+  const remove = management.split(
+    'export async function removeProductFromOwnerCatalogService('
+  )[1]!;
+
+  assert.match(
+    remove,
+    /lockOwnerCatalog\(ownerId, session\)[\s\S]*?Pharmacy\.distinct\('_id', \{ ownerId \}\)\.session/
+  );
+
+  assert.match(
+    remove,
+    /StockMovement\.exists\(\{\s*productId: product\._id,\s*pharmacyId: \{ \$in: pharmacyIds \}/
+  );
+
+  assert.doesNotMatch(remove, /StockMovement\.deleteMany|\$nor/);
 });

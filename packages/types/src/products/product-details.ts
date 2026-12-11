@@ -17,4 +17,5 @@ export type ProductDetails = ProductSummary &
     pharmacyName?: string;
     offers: readonly ProductOffer[];
     isAddedToOwner?: boolean;
+    ownerAddedAt?: string;
   }>;

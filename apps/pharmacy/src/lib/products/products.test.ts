@@ -203,3 +203,46 @@ test('all product statistics require canonical non-negative integer counts', () 
     );
   }
 });
+
+//===================================================================
+
+test('owner selection without pharmacies is a valid zero-inventory row and preserves its added date', () => {
+  const selected = {
+    ...validProduct(),
+    offers: [],
+    ownerAddedAt: '2026-08-01T10:00:00.000Z',
+  };
+
+  const payload = { ...validResponse(), items: [selected] };
+
+  const row = normalizePharmacyProductsResponse(payload, undefined, true)
+    .items[0]!;
+
+  assert.equal(row.addedAt, selected.ownerAddedAt);
+  assert.equal(row.stockQuantity, 0);
+  assert.equal(row.availableQuantity, 0);
+  assert.equal(row.currentPrice, 0);
+  assert.equal(row.hasOperationalHistory, false);
+
+  assert.throws(
+    () =>
+      normalizePharmacyProductsResponse(
+        { ...payload, items: [{ ...selected, ownerAddedAt: undefined }] },
+        undefined,
+        true
+      ),
+    isInvalidResponse
+  );
+
+  const offered = normalizePharmacyProductsResponse(
+    {
+      ...payload,
+      items: [{ ...validProduct(), ownerAddedAt: selected.ownerAddedAt }],
+    },
+    undefined,
+    true
+  ).items[0]!;
+
+  assert.equal(offered.addedAt, selected.ownerAddedAt);
+  assert.equal(offered.stockQuantity, 10);
+});

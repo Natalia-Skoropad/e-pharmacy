@@ -1,23 +1,18 @@
 import { ArrowRight, Trash2 } from 'lucide-react';
 
-import type { ProductDetails, ProductOffer } from '@e-pharmacy/types/products';
+import type { ProductDetails } from '@e-pharmacy/types/products';
 import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data';
-import type { PharmacyStatus } from '@e-pharmacy/types/pharmacies';
 
-import {
-  PRODUCT_STATUS_PRESENTATION,
-  PHARMACY_STATUS_PRESENTATION,
-} from '@e-pharmacy/config/presentation';
-
+import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
 import { formatShortDate } from '@e-pharmacy/utils/date';
+
 import { LinkButton } from '@e-pharmacy/ui/navigation';
 import { Button } from '@e-pharmacy/ui/primitives';
-import { ProductStatusBadges, StatusBanner } from '@e-pharmacy/ui/statistics';
+import { ProductStatusBadges } from '@e-pharmacy/ui/statistics';
 import { CategoryIcon } from '@e-pharmacy/ui/forms';
 import { ShimmerImage } from '@e-pharmacy/ui/media';
 
 import { getPharmacyAllProductPath } from '@/lib/routes';
-import { getLockedFeatureBannerStatus } from '@/lib/pharmacies/current-pharmacy-status';
 
 import { getProductImageSrc } from '@/lib/products/product-images';
 import { resolveOwnerCatalogCategory } from '@/lib/products/owner-catalog-category';
@@ -28,8 +23,6 @@ import css from './OwnProductDetailsPageContent.module.css';
 
 type OwnProductDetailsTabProps = Readonly<{
   product: ProductDetails;
-  currentOffer: ProductOffer | null;
-  pharmacyStatus: PharmacyStatus | null;
   categories: readonly ProductCategoryReference[];
   canRemove: boolean;
   removing: boolean;
@@ -40,17 +33,13 @@ type OwnProductDetailsTabProps = Readonly<{
 
 export function OwnProductDetailsTab({
   product,
-  currentOffer,
-  pharmacyStatus,
   categories,
   canRemove,
   removing,
   onRemove,
 }: OwnProductDetailsTabProps) {
-  const bannerStatus = getLockedFeatureBannerStatus(pharmacyStatus);
-
   const dateAdded =
-    currentOffer?.createdAt ??
+    product.ownerAddedAt ??
     product.offers.reduce<string | null>(
       (earliest, offer) =>
         offer.createdAt && (!earliest || offer.createdAt < earliest)
@@ -63,21 +52,6 @@ export function OwnProductDetailsTab({
 
   return (
     <div className={css.detailsTab}>
-      {bannerStatus ? (
-        <StatusBanner
-          {...PHARMACY_STATUS_PRESENTATION[bannerStatus]}
-          title={
-            bannerStatus === 'blocked'
-              ? 'Product management is unavailable'
-              : 'Product management is locked for now'
-          }
-          message={
-            bannerStatus === 'blocked'
-              ? 'Your pharmacy is temporarily blocked. Product details remain visible, but catalog, price, and stock mutations are disabled until Admin restores access.'
-              : 'You can review product details now. Price and stock management unlock after Admin verifies your pharmacy profile.'
-          }
-        />
-      ) : null}
       <section className={css.detailsGrid} aria-label="Product summary">
         <div className={css.visualCard}>
           {imageSrc ? (
@@ -130,20 +104,24 @@ export function OwnProductDetailsTab({
                 </span>
               </dd>
             </div>
+
             <div className={css.adminMetadataItem}>
               <dt>Article</dt>
               <dd>{product.article}</dd>
             </div>
+
             <div className={css.adminMetadataItem}>
               <dt>Product ID</dt>
               <dd>{product.id}</dd>
             </div>
+
             <div className={css.adminMetadataItem}>
               <dt>Admin last update date</dt>
               <dd>{formatShortDate(product.updatedAt) ?? '—'}</dd>
             </div>
+
             <div className={css.adminMetadataItem}>
-              <dt>Date added to pharmacy</dt>
+              <dt>Date added to catalog</dt>
               <dd>{dateAdded ? (formatShortDate(dateAdded) ?? '—') : '—'}</dd>
             </div>
           </dl>
@@ -160,8 +138,9 @@ export function OwnProductDetailsTab({
               loadingLabel="Removing product..."
               onClick={onRemove}
             >
-              Remove from my pharmacy
+              Remove from my catalog
             </Button>
+
             <LinkButton
               href={getPharmacyAllProductPath(product.id)}
               className={`${css.actionButton} ${css.ownProductLink}`}

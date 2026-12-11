@@ -35,18 +35,13 @@ test('all products is account-wide, not a selected-pharmacy route', async () => 
 
 //===================================================================
 
-test('Add button fails closed without Active or On moderation pharmacies', async () => {
+test('Add button uses Active owner status, independently of pharmacy statuses', async () => {
   const page = await source(
     'src/components/all-products/AllProductsPageContent/AllProductsPageContent.tsx'
   );
 
-  assert.match(page, /summary\.active \+ summary\.onModeration > 0/);
-
-  assert.match(
-    page,
-    /isAddActionDisabled=\{isCheckingEligibility \|\| !hasEligiblePharmacy\}/
-  );
-
+  assert.match(page, /canManageCatalog = user\?\.status === 'active'/);
+  assert.match(page, /isAddActionDisabled=\{!canManageCatalog\}/);
   assert.match(page, /addOwnerCatalogProduct/);
 });
 

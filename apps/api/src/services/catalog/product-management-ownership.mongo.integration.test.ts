@@ -3,14 +3,16 @@ import test from 'node:test';
 
 import mongoose, { Types } from 'mongoose';
 
-import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
-
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { User } from '../../models/accounts/user.model';
-import { Product } from '../../models/catalog/product.model';
 import { ProductOffer } from '../../models/inventory/productOffer.model';
 
+import { Product } from '../../models/catalog/product.model';
+import { OwnerProductSelection } from '../../models/catalog/ownerProductSelection.model';
+
 import type { HttpError } from '../../types/http/errors';
+
+import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
 
 import {
   getManagedProductDetailsService,
@@ -107,6 +109,49 @@ test(
     ]);
 
     try {
+      const actor = { userId: ownerId.toString(), role: 'pharmacy' as const };
+      const ownCatalogQuery = { page: 1, perPage: 20, ownerProducts: true };
+
+      assert.equal(
+        (await getManagedProductsService(ownCatalogQuery, actor)).total,
+        0
+      );
+      const unselected = (
+        await getManagedProductDetailsService(String(product._id), actor, true)
+      ).product;
+
+      assert.ok('isAddedToOwner' in unselected);
+      assert.equal(unselected.isAddedToOwner, false);
+
+      const selection = await OwnerProductSelection.create({
+        ownerId,
+        productId: product._id,
+      });
+
+      const selectedCatalog = await getManagedProductsService(
+        ownCatalogQuery,
+        actor,
+        { includeOffers: true }
+      );
+
+      assert.equal(selectedCatalog.total, 1);
+
+      const selectedProduct = selectedCatalog.items[0];
+
+      assert.ok(selectedProduct && 'ownerAddedAt' in selectedProduct);
+
+      assert.equal(
+        selectedProduct.ownerAddedAt,
+        selection.createdAt.toISOString()
+      );
+
+      const selectedDetails = (
+        await getManagedProductDetailsService(String(product._id), actor, true)
+      ).product;
+
+      assert.ok('isAddedToOwner' in selectedDetails);
+      assert.equal(selectedDetails.isAddedToOwner, true);
+
       // A blocked pharmacy cannot open managed-product reads.
       await assert.rejects(
         getManagedProductsService(
@@ -156,7 +201,6 @@ test(
       assert.equal(currentOffer.totalQuantity, 10);
       assert.equal(currentOffer.reservedQuantity, 2);
       assert.equal(currentOffer.hasRelatedOrders, false);
-
       assert.ok(foreignOffer);
       assert.equal(foreignOffer.totalQuantity, undefined);
       assert.equal(foreignOffer.reservedQuantity, undefined);
@@ -255,6 +299,7 @@ test(
     } finally {
       await Promise.all([
         ProductOffer.deleteMany({ productId: product._id }),
+        OwnerProductSelection.deleteMany({ productId: product._id }),
         Product.deleteOne({ _id: product._id }),
 
         Pharmacy.deleteMany({

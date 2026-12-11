@@ -90,6 +90,9 @@ const userSchema = new Schema<UserEntity>(
       },
     },
 
+    // Shared write fence for catalog and pharmacy membership mutations.
+    catalogRevision: { type: Number, default: 0, select: false },
+
     statusReason: {
       type: String,
       trim: true,

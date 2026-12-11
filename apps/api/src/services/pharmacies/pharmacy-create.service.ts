@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-
 import mongoose, { Types, type ClientSession } from 'mongoose';
 
 import {
@@ -15,17 +14,24 @@ import {
 } from '../../constants/auth/auth';
 
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
+
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { User } from '../../models/accounts/user.model';
+
+import { httpError } from '../../utils/http/httpError';
+import { hasMongoDuplicateKeyCode } from '../../utils/database/mongoError';
 
 import type { CreatePharmacyDraftInput } from '../../schemas/pharmacies/pharmacy.schema';
 import type { MyPharmacyProfileResponseDto } from '../../types/pharmacies/pharmacy';
 
-import { httpError } from '../../utils/http/httpError';
-import { appendAdminAuditLog } from '../admin/audit/admin-audit-write.service';
-import { serializePharmacyProfile } from './pharmacy-profile.shared';
+import {
+  inheritOwnerCatalogForNewPharmacy,
+  lockOwnerCatalog,
+} from '../catalog/owner-product-catalog.service';
 
-import { hasMongoDuplicateKeyCode } from '../../utils/database/mongoError';
+import { appendAdminAuditLog } from '../admin/audit/admin-audit-write.service';
+
+import { serializePharmacyProfile } from './pharmacy-profile.shared';
 
 import {
   ensurePharmacyPaymentUniqueIndex,
@@ -218,6 +224,7 @@ export async function createPharmacyDraftService(
     await session.withTransaction(async () => {
       // Revalidate inside the transaction, including after account blocking.
       await assertCanCreatePharmacy(ownerUserId, session);
+      await lockOwnerCatalog(ownerUserId, session, false);
 
       const replay = await findReplay(
         ownerUserId,
@@ -247,6 +254,12 @@ export async function createPharmacyDraftService(
       );
 
       created = pharmacy;
+
+      await inheritOwnerCatalogForNewPharmacy(
+        ownerUserId,
+        pharmacy._id,
+        session
+      );
 
       await syncPharmacyPaymentIdentifiers(pharmacy, session);
 

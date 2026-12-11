@@ -844,6 +844,7 @@ export function parseProductDetails(
       pharmacyId: 'string',
       pharmacyName: 'string',
       isAddedToOwner: 'boolean',
+      ownerAddedAt: 'string',
       hasUnpublishedChanges: 'boolean',
     },
     context

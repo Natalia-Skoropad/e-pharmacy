@@ -26,7 +26,6 @@ import type {
 } from '../../schemas/catalog/product.schema';
 
 import { httpError } from '../../utils/http/httpError';
-import { isDuplicateProductOfferError } from '../../utils/database/mongoError';
 
 import {
   readManagedPhoto,
@@ -35,10 +34,7 @@ import {
 
 import { requirePharmacyCapability } from '../pharmacies/pharmacy-membership.service';
 
-import {
-  lockActiveProduct,
-  lockPublishedProduct,
-} from './product-inventory-lock';
+import { lockPublishedProduct } from './product-inventory-lock';
 
 import type { ProductManagementActor } from './product-management-access';
 import { serializeProductCategoryReference } from './product-category.service';
@@ -48,18 +44,13 @@ import {
   getCurrentUserPharmacyForManagedProductRead,
   getManagedProductOfferVisibility,
   resolveManagedProductsAccess,
-  getCurrentUserPharmacyForProductManagement,
 } from './product-management-access';
-
-import {
-  ensureCatalogProductOffer,
-  initialDemoOfferStockQuantity,
-} from './product-offer-initialization.service';
 
 import {
   assertOwnerCatalogAccess,
   getOwnerSelectedProductIds,
   addOwnerCatalogProduct,
+  lockOwnerCatalog,
 } from './owner-product-catalog.service';
 
 //===============================================================
@@ -196,6 +187,7 @@ export async function getManagedProductsService(
       ...options,
 
       ownedPharmacyIds: pharmacyIds,
+      ownerCatalogOwnerId: actor.userId,
 
       offerVisibility: {
         mode: 'owner-management',
@@ -249,9 +241,12 @@ export async function getManagedProductDetailsService(
   if (ownerCatalog && actor.role === USER_ROLES.PHARMACY) {
     await assertOwnerCatalogAccess(actor.userId);
 
-    const [selectedIds, ownerPharmacyIds] = await Promise.all([
-      getOwnerSelectedProductIds(actor.userId),
+    const [ownerPharmacyIds, selection] = await Promise.all([
       Pharmacy.distinct('_id', { ownerId: actor.userId }),
+
+      OwnerProductSelection.findOne({ ownerId: actor.userId, productId })
+        .select('createdAt')
+        .lean<{ createdAt: Date } | null>(),
     ]);
 
     const result = await getProductDetailsByScope(
@@ -261,9 +256,20 @@ export async function getManagedProductDetailsService(
       { mode: 'owner-management', pharmacyIds: ownerPharmacyIds.map(String) }
     );
 
-    const isAddedToOwner = selectedIds.some((id) => String(id) === productId);
+    const isAddedToOwner = Boolean(selection);
 
-    return { ...result, product: { ...result.product, isAddedToOwner } };
+    return {
+      ...result,
+
+      product: {
+        ...result.product,
+        isAddedToOwner,
+
+        ...(selection
+          ? { ownerAddedAt: selection.createdAt.toISOString() }
+          : {}),
+      },
+    };
   }
 
   const offerVisibility = await getManagedProductOfferVisibility(actor);
@@ -407,112 +413,19 @@ export async function getManagedProductPhotoService(
 
 //===============================================================
 
-export async function addProductToMyPharmacyService(
+export async function addProductToOwnerCatalogService(
   productId: string,
-  userId: string,
-  ownerCatalog = false
+  ownerId: string
 ) {
-  if (ownerCatalog) {
-    const added = await addOwnerCatalogProduct(productId, userId);
+  const added = await addOwnerCatalogProduct(productId, ownerId);
 
-    const pharmacyIds = (
-      await Pharmacy.distinct('_id', { ownerId: userId })
-    ).map(String);
+  const details = await getManagedProductDetailsService(
+    productId,
+    { userId: ownerId, role: USER_ROLES.PHARMACY },
+    true
+  );
 
-    const details = await getProductDetailsByScope(
-      productId,
-      undefined,
-      'management',
-      { mode: 'owner-management', pharmacyIds }
-    );
-
-    return { ...details, message: added.message };
-  }
-
-  const [pharmacy, product] = await Promise.all([
-    getCurrentUserPharmacyForProductManagement(userId),
-    Product.findById(productId).lean(),
-  ]);
-
-  if (!product) {
-    throw httpError(HTTP_STATUS.NOT_FOUND, API_MESSAGES.PRODUCT_NOT_FOUND);
-  }
-
-  if (product.status !== 'active') {
-    throw httpError(
-      HTTP_STATUS.BAD_REQUEST,
-      'Blocked products cannot be added to a pharmacy.',
-      undefined,
-
-      PRODUCT_MANAGEMENT_ERROR_CODES.PRODUCT_BLOCKED
-    );
-  }
-
-  const session = await mongoose.startSession();
-
-  try {
-    await session.withTransaction(async () => {
-      await lockActiveProduct(product._id, session);
-
-      const current = await Product.findById(product._id)
-        .select('+reactivatedAt price')
-        .session(session)
-        .lean();
-
-      if (!current)
-        throw httpError(HTTP_STATUS.NOT_FOUND, API_MESSAGES.PRODUCT_NOT_FOUND);
-
-      const initialQuantity = current.reactivatedAt
-        ? 0
-        : initialDemoOfferStockQuantity(product._id);
-
-      const inserted = await ensureCatalogProductOffer(
-        {
-          productId: product._id,
-          pharmacyId: pharmacy._id,
-          legacyPrice: current.price,
-          quantity: initialQuantity,
-          arrivalComment:
-            'Initial stock quantity added when the product was added to the pharmacy.',
-        },
-        session
-      );
-
-      if (!inserted) {
-        throw httpError(
-          HTTP_STATUS.CONFLICT,
-          'This product is already added to your pharmacy.',
-          undefined,
-
-          PRODUCT_MANAGEMENT_ERROR_CODES.ALREADY_ADDED
-        );
-      }
-    });
-  } catch (error) {
-    if (isDuplicateProductOfferError(error)) {
-      throw httpError(
-        HTTP_STATUS.CONFLICT,
-        'This product is already added to your pharmacy.',
-        undefined,
-
-        PRODUCT_MANAGEMENT_ERROR_CODES.ALREADY_ADDED
-      );
-    }
-
-    throw error;
-  } finally {
-    await session.endSession();
-  }
-
-  const details = await getManagedProductDetailsService(productId, {
-    userId,
-    role: USER_ROLES.PHARMACY,
-  });
-
-  return {
-    ...details,
-    message: 'Product added to your pharmacy.',
-  };
+  return { ...details, message: added.message };
 }
 
 //===============================================================
@@ -547,16 +460,13 @@ function assertOffersHaveNoStock(
  * Never remove a single pharmacy offer; keep historical orders and stock
  * movements intact by rejecting products that have operational history.
  */
-async function removeOwnerProductSelectionService(
+export async function removeProductFromOwnerCatalogService(
   productId: string,
   ownerId: string
 ) {
   await assertOwnerCatalogAccess(ownerId);
 
-  const [product, pharmacyIds] = await Promise.all([
-    Product.findById(productId).lean(),
-    Pharmacy.distinct('_id', { ownerId: new Types.ObjectId(ownerId) }),
-  ]);
+  const product = await Product.findById(productId).lean();
 
   if (!product)
     throw httpError(HTTP_STATUS.NOT_FOUND, API_MESSAGES.PRODUCT_NOT_FOUND);
@@ -565,7 +475,12 @@ async function removeOwnerProductSelectionService(
 
   try {
     await session.withTransaction(async () => {
+      await lockOwnerCatalog(ownerId, session);
       await lockPublishedProduct(product._id, session);
+
+      const pharmacyIds = await Pharmacy.distinct('_id', { ownerId }).session(
+        session
+      );
 
       const offers = await ProductOffer.find({
         productId: product._id,
@@ -589,7 +504,11 @@ async function removeOwnerProductSelectionService(
       // Orders remain authoritative even if an earlier stock snapshot is absent.
       const relatedOrders = await Order.exists({
         pharmacyId: { $in: pharmacyIds },
-        'items.productId': product._id,
+
+        $or: [
+          { 'items.productId': product._id },
+          { 'activityHistory.productId': product._id },
+        ],
       }).session(session);
 
       if (relatedOrders) {
@@ -601,17 +520,10 @@ async function removeOwnerProductSelectionService(
         );
       }
 
-      // The automatic initial arrival is not a sale or an operator adjustment.
-      // Any later movement is real history and must never be deleted.
+      // Any recorded stock movement, including an initial arrival, is history.
       const activity = await StockMovement.exists({
-        productOfferId: { $in: offerIds },
-        $nor: [
-          {
-            eventType: 'arrival',
-            source: 'pharmacy_stock',
-            comment: /^Initial stock/i,
-          },
-        ],
+        productId: product._id,
+        pharmacyId: { $in: pharmacyIds },
       }).session(session);
 
       if (activity) {
@@ -642,12 +554,6 @@ async function removeOwnerProductSelectionService(
         );
       }
 
-      // Remove only synthetic initial arrivals for offers that can safely go.
-      await StockMovement.deleteMany(
-        { productOfferId: { $in: offerIds } },
-        { session }
-      );
-
       await ProductOffer.deleteMany({ _id: { $in: offerIds } }, { session });
 
       await OwnerProductSelection.deleteOne(
@@ -671,92 +577,5 @@ async function removeOwnerProductSelectionService(
   return {
     ...details,
     message: 'Product removed from your owner catalog and pharmacies.',
-  };
-}
-
-//===============================================================
-
-export async function removeProductFromMyPharmacyService(
-  productId: string,
-  userId: string,
-  ownerProducts = false
-) {
-  if (ownerProducts)
-    return removeOwnerProductSelectionService(productId, userId);
-
-  const [pharmacy, product] = await Promise.all([
-    getCurrentUserPharmacyForProductManagement(userId),
-    Product.findById(productId).lean(),
-  ]);
-
-  if (!product) {
-    throw httpError(HTTP_STATUS.NOT_FOUND, API_MESSAGES.PRODUCT_NOT_FOUND);
-  }
-
-  const session = await mongoose.startSession();
-
-  try {
-    await session.withTransaction(async () => {
-      await lockPublishedProduct(product._id, session);
-
-      const offer = await ProductOffer.findOne({
-        productId: product._id,
-        pharmacyId: pharmacy._id,
-      }).session(session);
-
-      if (!offer) {
-        throw httpError(
-          HTTP_STATUS.NOT_FOUND,
-          'This product is not added to your pharmacy.',
-          undefined,
-
-          PRODUCT_MANAGEMENT_ERROR_CODES.NOT_ADDED
-        );
-      }
-
-      assertOffersHaveNoStock([offer]);
-
-      const hasRelatedOrders = await Order.exists({
-        pharmacyId: pharmacy._id,
-        'items.productOfferId': offer._id,
-      }).session(session);
-
-      if (hasRelatedOrders) {
-        throw httpError(
-          HTTP_STATUS.CONFLICT,
-          'Product cannot be removed because it already has related orders.',
-          undefined,
-
-          PRODUCT_MANAGEMENT_ERROR_CODES.HAS_RELATED_ORDERS
-        );
-      }
-
-      const activity = await StockMovement.exists({
-        productOfferId: offer._id,
-      }).session(session);
-
-      if (activity) {
-        throw httpError(
-          HTTP_STATUS.CONFLICT,
-          'Product cannot be removed because stock movement history exists.',
-          undefined,
-          PRODUCT_MANAGEMENT_ERROR_CODES.HAS_RELATED_ORDERS
-        );
-      }
-
-      await ProductOffer.deleteOne({ _id: offer._id }, { session });
-    });
-  } finally {
-    await session.endSession();
-  }
-
-  const details = await getManagedProductDetailsService(productId, {
-    userId,
-    role: USER_ROLES.PHARMACY,
-  });
-
-  return {
-    ...details,
-    message: 'Product was removed from your pharmacy.',
   };
 }

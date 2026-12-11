@@ -25,7 +25,7 @@ export function RemoveOwnProductConfirmation({
       title="Remove product from my pharmacies?"
       description={
         productName
-          ? `Remove ${productName} from your own product catalog and all your pharmacies? This is allowed only when no orders or subsequent stock movements exist.`
+          ? `Remove ${productName} from your own product catalog and all your pharmacies? This is allowed only when no stock, reservations, orders or stock movement history exist.`
           : undefined
       }
       destructive

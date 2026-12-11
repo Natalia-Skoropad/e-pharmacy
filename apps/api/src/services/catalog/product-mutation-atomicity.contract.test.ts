@@ -22,27 +22,29 @@ test('product offer add/remove mutations keep relation checks and writes in tran
     'utf8'
   );
 
-  const addStart = source.indexOf(
-    'export async function addProductToMyPharmacyService'
+  const ownerCatalog = await readFile(
+    resolve(
+      process.cwd(),
+      'src/services/catalog/owner-product-catalog.service.ts'
+    ),
+    'utf8'
   );
 
-  const removeStart = source.indexOf(
-    'export async function removeProductFromMyPharmacyService'
+  const addSource = ownerCatalog.split(
+    'export async function addOwnerCatalogProduct('
+  )[1]!;
+
+  const removeSource = source.split(
+    'export async function removeProductFromOwnerCatalogService('
+  )[1]!;
+
+  assert.match(
+    addSource,
+    /withProductInventoryTransaction\(undefined, async \(session\)/
   );
 
-  const addSource = source.slice(addStart, removeStart);
-
-  const removeSource = source.slice(
-    removeStart,
-
-    source.indexOf(
-      '//===============================================================',
-      removeStart + 100
-    )
-  );
-
-  assert.match(addSource, /mongoose\.startSession\(\)/);
-  assert.match(addSource, /session\.withTransaction/);
+  assert.match(addSource, /lockOwnerCatalog\(ownerId, session\)/);
+  assert.match(addSource, /lockActiveProduct\(product\._id, session\)/);
   assert.match(addSource, /ensureCatalogProductOffer\([\s\S]*?session\s*\)/);
 
   assert.match(
@@ -55,32 +57,36 @@ test('product offer add/remove mutations keep relation checks and writes in tran
     /recordInitialStockArrival\([\s\S]*?session\s*\)/
   );
 
-  assert.match(addSource, /isDuplicateProductOfferError/);
-  assert.match(addSource, /PRODUCT_MANAGEMENT_ERROR_CODES\.ALREADY_ADDED/);
+  assert.match(initialization, /if \(!insertedOfferId\) return false/);
   assert.match(removeSource, /mongoose\.startSession\(\)/);
   assert.match(removeSource, /session\.withTransaction/);
-  assert.match(removeSource, /assertOffersHaveNoStock\(\[offer\]\)/);
-  assert.match(addSource, /assertOffersHaveNoStock\(offers\)/);
+  assert.match(removeSource, /lockOwnerCatalog\(ownerId, session\)/);
+  assert.match(removeSource, /lockPublishedProduct\(product\._id, session\)/);
+  assert.match(removeSource, /assertOffersHaveNoStock\(offers\)/);
 
   assert.match(
-    addSource,
+    source,
     /offer\.totalQuantity !== 0[\s\S]*?offer\.reservedQuantity !== 0[\s\S]*?offer\.availableQuantity !== 0/
   );
 
-  assert.match(
-    addSource,
-    /PRODUCT_MANAGEMENT_ERROR_CODES\.HAS_REMAINING_STOCK/
-  );
-
+  assert.match(source, /PRODUCT_MANAGEMENT_ERROR_CODES\.HAS_REMAINING_STOCK/);
   assert.match(removeSource, /Order\.exists\([\s\S]*?\.session\(session\)/);
+  assert.match(removeSource, /'activityHistory\.productId': product\._id/);
 
   assert.match(
     removeSource,
-    /ProductOffer\.deleteOne\(\{ _id: offer\._id \}, \{ session \}\)/
+    /ProductOffer\.deleteMany\(\{ _id: \{ \$in: offerIds \} \}, \{ session \}\)/
   );
+
+  assert.match(removeSource, /OwnerProductSelection\.deleteOne/);
 
   assert.match(
     removeSource,
     /PRODUCT_MANAGEMENT_ERROR_CODES\.HAS_RELATED_ORDERS/
+  );
+
+  assert.doesNotMatch(
+    source,
+    /addProductToMyPharmacyService|removeProductFromMyPharmacyService|ProductOffer\.deleteOne/
   );
 });

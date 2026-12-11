@@ -192,6 +192,9 @@ function OwnProductsTable({
                   variant="secondary"
                   size="sm"
                   disabled={
+                    product.stockQuantity !== 0 ||
+                    product.reservedQuantity !== 0 ||
+                    product.availableQuantity !== 0 ||
                     product.hasRelatedOrders ||
                     product.hasOperationalHistory ||
                     removingProductId === product.id

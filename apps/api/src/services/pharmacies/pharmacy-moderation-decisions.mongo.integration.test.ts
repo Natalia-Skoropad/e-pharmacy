@@ -3,19 +3,25 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import mongoose, { Types } from 'mongoose';
 
-import { ADMIN_AUDIT_ACTIONS } from '../../constants/admin/audit/admin-audit';
+import { Product } from '../../models/catalog/product.model';
+import { OwnerProductSelection } from '../../models/catalog/ownerProductSelection.model';
+
+import { ProductOffer } from '../../models/inventory/productOffer.model';
+import { StockMovement } from '../../models/inventory/stockMovement.model';
+
+import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
+import { PharmacyPaymentIdentifier } from '../../models/pharmacies/pharmacyPaymentIdentifier.model';
 
 import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 import { Order } from '../../models/orders/order.model';
 import { User } from '../../models/accounts/user.model';
-
-import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
-import { PharmacyPaymentIdentifier } from '../../models/pharmacies/pharmacyPaymentIdentifier.model';
 import { PharmacyOwnerDocument } from '../../models/owners/pharmacyOwnerDocument.model';
 
 import { hashPassword } from '../../utils/auth/password';
-import { decidePharmacyModerationByAdminService } from '../admin/pharmacies/admin.service';
+import { ADMIN_AUDIT_ACTIONS } from '../../constants/admin/audit/admin-audit';
 
+import { decidePharmacyModerationByAdminService } from '../admin/pharmacies/admin.service';
+import { getTestProductCategoryId } from '../catalog/__tests__/product-category-test.helper';
 import { moderationReadyPharmacyFields } from '../__tests__/fixtures/pharmacy-moderation-ready.helper';
 
 import { updateMyPharmacyProfileService } from './pharmacy-owner-profile.service';
@@ -58,6 +64,8 @@ test(
     let pharmacyId: Types.ObjectId | undefined;
     let neverActivatedPharmacyId: Types.ObjectId | undefined;
 
+    const catalogProductId = new Types.ObjectId();
+
     try {
       const owner = await User.create({
         name: 'Moderation Owner',
@@ -94,6 +102,34 @@ test(
       });
 
       pharmacyId = pharmacy._id;
+
+      await Product.create({
+        _id: catalogProductId,
+        name: `Moderation catalog product ${marker}`,
+        article: `MOD-${marker}`,
+        categoryId: await getTestProductCategoryId(),
+        status: 'active',
+      });
+
+      await OwnerProductSelection.create({
+        ownerId,
+        productId: catalogProductId,
+      });
+
+      await ProductOffer.create({
+        productId: catalogProductId,
+        pharmacyId,
+        price: 123,
+        totalQuantity: 0,
+        reservedQuantity: 0,
+        availableQuantity: 0,
+      });
+
+      const existingOffers = await ProductOffer.find({
+        productId: catalogProductId,
+      })
+        .sort({ _id: 1 })
+        .lean();
 
       const ownerDocumentContent = Buffer.from(
         '%PDF-1.4 owner registration evidence'
@@ -257,6 +293,13 @@ test(
       assert.equal(approved.pendingModeration, undefined);
       assert.equal(approved.status, 'active');
 
+      assert.deepEqual(
+        await ProductOffer.find({ productId: catalogProductId })
+          .sort({ _id: 1 })
+          .lean(),
+        existingOffers
+      );
+
       // Raw order fixture isolates moderation guard without depending on order checkout.
       const orderId = new Types.ObjectId();
 
@@ -386,6 +429,14 @@ test(
       );
 
       assert.equal(reactivated.status, 'active');
+
+      assert.deepEqual(
+        await ProductOffer.find({ productId: catalogProductId })
+          .sort({ _id: 1 })
+          .lean(),
+        existingOffers
+      );
+
       assert.equal(reactivated.name, 'Reviewed Reactivated Pharmacy');
       assert.equal(reactivated.pendingModeration, undefined);
 
@@ -402,7 +453,7 @@ test(
       assert.ok(publishedAfterReactivation?.approvedAt);
 
       // Public list and public detail use the same record immediately after
-      // transaction commit. A pharmacy with no offers must still be visible.
+      // transaction commit. A pharmacy without sellable stock must still be visible.
       const publicList = await getPharmaciesService({
         page: 1,
         perPage: 24,
@@ -433,6 +484,16 @@ test(
 
       neverActivatedPharmacyId = firstPharmacy._id;
 
+      // Intentionally incomplete fixture: changing status must never repair
+      // catalog relations. Missing offers are reported by diagnostics instead.
+      assert.equal(
+        await ProductOffer.exists({
+          productId: catalogProductId,
+          pharmacyId: neverActivatedPharmacyId,
+        }),
+        null
+      );
+
       const firstKey = String(firstPharmacy._id);
 
       const firstRequest = await requestOwnedPharmacyReactivationService(
@@ -461,6 +522,18 @@ test(
 
       assert.equal(firstApproval.status, 'active');
 
+      assert.deepEqual(
+        await ProductOffer.find({ productId: catalogProductId })
+          .sort({ _id: 1 })
+          .lean(),
+        existingOffers
+      );
+
+      assert.equal(
+        await StockMovement.countDocuments({ productId: catalogProductId }),
+        0
+      );
+
       const firstActiveRecord = await Pharmacy.findById(firstPharmacy._id);
 
       assert.ok(firstActiveRecord?.activatedAt);
@@ -485,6 +558,11 @@ test(
         3 // Initial submission and two resubmissions after corrections.
       );
     } finally {
+      await StockMovement.deleteMany({ productId: catalogProductId });
+      await ProductOffer.deleteMany({ productId: catalogProductId });
+      await OwnerProductSelection.deleteMany({ productId: catalogProductId });
+      await Product.deleteOne({ _id: catalogProductId });
+
       if (neverActivatedPharmacyId) {
         await PharmacyPaymentIdentifier.deleteMany({
           pharmacyId: neverActivatedPharmacyId,

@@ -25,13 +25,13 @@ import {
 } from '../../services/catalog/product-public.service';
 
 import {
-  addProductToMyPharmacyService,
+  addProductToOwnerCatalogService,
   getManagedProductDetailsService,
   getManagedProductPhotoService,
   getManagedProductFiltersService,
   getManagedProductStatisticsService,
   getManagedProductsService,
-  removeProductFromMyPharmacyService,
+  removeProductFromOwnerCatalogService,
 } from '../../services/catalog/product-management.service';
 
 import {
@@ -44,8 +44,10 @@ import {
 
 import { getProductStockMovementsService } from '../../services/inventory/stock-movement-read.service';
 
-import type { ValidatedResponse } from '../../types/http/validated-request';
 import { sendSuccessResponse } from '../../utils/http/apiResponse';
+import { httpError } from '../../utils/http/httpError';
+
+import type { ValidatedResponse } from '../../types/http/validated-request';
 
 //===============================================================
 
@@ -255,10 +257,16 @@ export async function addProductToMyPharmacy(
 ): Promise<void> {
   const { productId } = res.locals.validated.params;
 
-  const data = await addProductToMyPharmacyService(
+  if (req.query.ownerCatalog !== 'true') {
+    throw httpError(
+      HTTP_STATUS.FORBIDDEN,
+      'Products can only be added to or removed from the owner catalog.'
+    );
+  }
+
+  const data = await addProductToOwnerCatalogService(
     productId,
-    req.user?.id ?? '',
-    req.query.ownerCatalog === 'true'
+    req.user?.id ?? ''
   );
 
   sendSuccessResponse({ res, statusCode: HTTP_STATUS.CREATED, data });
@@ -272,10 +280,16 @@ export async function removeProductFromMyPharmacy(
 ): Promise<void> {
   const { productId } = res.locals.validated.params;
 
-  const data = await removeProductFromMyPharmacyService(
+  if (req.query.ownerProducts !== 'true') {
+    throw httpError(
+      HTTP_STATUS.FORBIDDEN,
+      'Products can only be added to or removed from the owner catalog.'
+    );
+  }
+
+  const data = await removeProductFromOwnerCatalogService(
     productId,
-    req.user?.id ?? '',
-    req.query.ownerProducts === 'true'
+    req.user?.id ?? ''
   );
 
   sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });

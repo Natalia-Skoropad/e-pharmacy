@@ -16,30 +16,59 @@ const source = (path: string) => readFile(resolve(process.cwd(), path), 'utf8');
 
 //===================================================================
 
-test('owner catalog Add requires an Active or On moderation pharmacy before persisting selection', async () => {
+test('owner catalog Add requires an Active owner and includes every pharmacy regardless of status', async () => {
   const service = await source(
     'src/services/catalog/owner-product-catalog.service.ts'
   );
 
-  assert.match(
-    service,
-    /PHARMACY_STATUSES\.ACTIVE[\s\S]*?PHARMACY_STATUSES\.ON_MODERATION/
+  const add = service.slice(
+    service.indexOf('export async function addOwnerCatalogProduct(')
   );
 
-  const eligibleIndex = service.indexOf('if (activePharmacies.length === 0)');
+  assert.match(service, /status: requireActive\s*\? USER_STATUSES\.ACTIVE/);
+  assert.match(service, /\$inc: \{ catalogRevision: 1 \}/);
+  assert.match(add, /await lockOwnerCatalog\(ownerId, session\)/);
+  assert.match(add, /Pharmacy\.find\(\{ ownerId \}\)/);
 
-  const selectionIndex = service.indexOf(
-    'await OwnerProductSelection.updateOne(',
-    eligibleIndex
+  assert.doesNotMatch(
+    add,
+    /activePharmacies|OWNER_CATALOG_ELIGIBLE_STATUSES|pharmacies\.length === 0/
   );
 
-  assert.ok(eligibleIndex >= 0 && selectionIndex > eligibleIndex);
-  assert.match(service, /HTTP_STATUS\.CONFLICT/);
+  assert.match(add, /await OwnerProductSelection\.updateOne/);
+  assert.match(add, /for \(const pharmacy of pharmacies\)/);
+  assert.match(add, /DEMO_STOCK_PHARMACY_STATUSES\.some/);
+  assert.match(add, /initialDemoOfferStockQuantity\(product\._id\) : 0/);
 });
 
 //===================================================================
 
-test('activation sync uses idempotent offers and never initializes existing stock again', async () => {
+test('new pharmacies inherit active and blocked products with zero inventory in the owner transaction', async () => {
+  const [service, creation, deletion] = await Promise.all([
+    source('src/services/catalog/owner-product-catalog.service.ts'),
+    source('src/services/pharmacies/pharmacy-create.service.ts'),
+    source('src/services/pharmacies/pharmacy-owner-delete-draft.service.ts'),
+  ]);
+
+  const inherit = service.slice(
+    service.indexOf('export async function inheritOwnerCatalogForNewPharmacy'),
+    service.indexOf('export async function addOwnerCatalogProduct')
+  );
+
+  assert.match(inherit, /status: \{ \$in: \['active', 'blocked'\] \}/);
+  assert.match(inherit, /quantity: 0/);
+
+  assert.match(
+    creation,
+    /await lockOwnerCatalog\(ownerUserId, session, false\)[\s\S]*?Pharmacy\.create[\s\S]*?await inheritOwnerCatalogForNewPharmacy\(ownerUserId, pharmacy\._id, session\)/
+  );
+
+  assert.match(deletion, /await lockOwnerCatalog\(userId, session, false\)/);
+});
+
+//===================================================================
+
+test('owner catalog writes are idempotent and status changes never create offers', async () => {
   const [service, offer, selection, moderation, initialization] =
     await Promise.all([
       source('src/services/catalog/owner-product-catalog.service.ts'),
@@ -67,15 +96,28 @@ test('activation sync uses idempotent offers and never initializes existing stoc
   assert.match(initialization, /if \(quantity === 0\) return true/);
   assert.match(initialization, /recordInitialStockArrival/);
 
-  assert.match(
+  assert.doesNotMatch(
     moderation,
-    /nextStatus === PHARMACY_STATUSES\.ACTIVE\s*&&\s*previousStatus !== PHARMACY_STATUSES\.ACTIVE/
+    /ensureOwnerProductOffers|ensureCatalogProductOffer/
   );
 
-  assert.match(
-    moderation,
-    /ensureOwnerProductOffers\(\s*String\(saved\.ownerId\),\s*saved\._id,\s*session\s*\)/
+  assert.doesNotMatch(service, /ensureOwnerProductOffers/);
+
+  const productStatus = await source(
+    'src/services/admin/catalog/admin-product-status.service.ts'
   );
+
+  assert.doesNotMatch(
+    productStatus,
+    /restoreMissingOffers|ensureCatalogProductOffer/
+  );
+
+  const selectionRead = service
+    .split('export async function getOwnerSelectedProductIds')[1]!
+    .split('export async function inheritOwnerCatalogForNewPharmacy')[0]!;
+
+  assert.match(selectionRead, /OwnerProductSelection\.distinct\('productId'/);
+  assert.doesNotMatch(selectionRead, /ProductOffer\.|Pharmacy\.distinct/);
 });
 
 //===================================================================
@@ -135,11 +177,9 @@ test('temporary offer prices preserve positive legacy prices and generate a stab
 
 //===================================================================
 
-test('all three offer initialization paths share one insertion-only writer', async () => {
-  const [owner, single, reactivation, initialization] = await Promise.all([
+test('adding to the owner catalog and creating a pharmacy share one insertion-only writer', async () => {
+  const [owner, initialization] = await Promise.all([
     source('src/services/catalog/owner-product-catalog.service.ts'),
-    source('src/services/catalog/product-management.service.ts'),
-    source('src/services/admin/catalog/admin-product-status.service.ts'),
     source('src/services/catalog/product-offer-initialization.service.ts'),
   ]);
 
@@ -160,7 +200,13 @@ test('all three offer initialization paths share one insertion-only writer', asy
 
   assert.match(initialization, /quantity > 0 && !arrivalComment/);
 
-  for (const caller of [owner, single, reactivation]) {
+  const inherit = owner
+    .split('export async function inheritOwnerCatalogForNewPharmacy')[1]!
+    .split('export async function addOwnerCatalogProduct')[0]!;
+
+  const add = owner.split('export async function addOwnerCatalogProduct')[1]!;
+
+  for (const caller of [inherit, add]) {
     assert.match(caller, /ensureCatalogProductOffer\(/);
     assert.doesNotMatch(
       caller,
@@ -168,25 +214,52 @@ test('all three offer initialization paths share one insertion-only writer', asy
     );
   }
 
+  assert.match(inherit, /quantity: 0/);
+
   assert.match(
-    owner,
-    /product\.reactivatedAt\s*\? 0\s*:\s*initialDemoOfferStockQuantity/
+    add,
+    /!product\.reactivatedAt && DEMO_STOCK_PHARMACY_STATUSES\.some/
+  );
+
+  assert.match(add, /initialDemoOfferStockQuantity\(product\._id\) : 0/);
+});
+
+//===================================================================
+
+test('development seed creates canonical selections and complete zero-stock inherited offers', async () => {
+  const seed = await source('src/scripts/seeds/seed.ts');
+
+  assert.match(seed, /OwnerProductSelection\.deleteMany\(\{\}\)/);
+  assert.match(seed, /status === 'blocked'\s*\? 0/);
+  assert.match(seed, /index < 2 && !remainingStock && !unfinishedOrder/);
+
+  const finalize = seed
+    .split('async function seedOwnerCatalogRelations')[1]!
+    .split('async function seedDatabase')[0]!;
+
+  assert.match(finalize, /session\.withTransaction/);
+
+  assert.match(
+    finalize,
+    /collection\(OwnerProductSelection\.collection\.name\)\.insertMany/
   );
 
   assert.match(
-    single,
-    /current\.reactivatedAt\s*\? 0\s*:\s*initialDemoOfferStockQuantity/
+    finalize,
+    /collection\(ProductOffer\.collection\.name\)\.insertMany[\s\S]*?totalQuantity: 0,\s*reservedQuantity: 0,\s*availableQuantity: 0/
   );
 
   assert.match(
-    reactivation,
-    /await ensureCatalogProductOffer\([\s\S]*?quantity: 0/
+    finalize,
+    /verified\.missingSelections \|\| verified\.missingOffers/
   );
 
-  assert.match(
-    single,
-    /if \(!inserted\)[\s\S]*?PRODUCT_MANAGEMENT_ERROR_CODES\.ALREADY_ADDED/
+  assert.doesNotMatch(
+    finalize,
+    /StockMovement\.insertMany|ProductOffer\.update/
   );
+
+  assert.match(seed, /await seedOwnerCatalogRelations\(\)/);
 });
 
 //===================================================================
@@ -638,7 +711,7 @@ test('blocked product order diagnostics count distinct orders rather than matchi
 
   assert.match(
     script,
-    /productId: '\$items\.productId', orderId: '\$_id', status: '\$status'/
+    /productId: '\$items\.productId',\s*orderId: '\$_id',\s*status: '\$status'/
   );
 
   assert.match(script, /\['new', 'in_progress'\]/);
@@ -697,7 +770,7 @@ test('selection-only migration requires explicit maintenance approval and writes
 
   assert.match(
     script,
-    /db\.collection\(OwnerProductSelection\.collection\.name\)/
+    /db\.collection\(\s*OwnerProductSelection\.collection\.name\s*\)/
   );
 
   assert.match(script, /collection\.insertMany/);
@@ -708,4 +781,127 @@ test('selection-only migration requires explicit maintenance approval and writes
     script,
     /\.(?:updateOne|updateMany|deleteOne|deleteMany|bulkWrite|createIndex|createIndexes)\s*\(/
   );
+});
+
+//===================================================================
+
+test('offer backfill plans every missing pair beyond the sample limit and never changes existing inventory', () => {
+  const fixture = migrationFixture();
+
+  fixture.selections.push({
+    id: migrationId(201),
+    ownerId: migrationId(1),
+    productId: migrationId(100),
+    createdAt: migrationDate,
+  });
+
+  for (let i = 0; i < 25; i++) {
+    fixture.pharmacies.push({
+      id: migrationId(500 + i),
+      ownerId: migrationId(1),
+      status: 'blocked',
+    });
+  }
+
+  const original = structuredClone(fixture);
+  const preview = planOwnerCatalogMigration(fixture);
+
+  const full = planOwnerCatalogMigration(fixture, {
+    includeMissingOffers: true,
+  });
+
+  assert.equal(preview.missingOfferRows, undefined);
+  assert.equal(full.missingSelections, 0);
+  assert.equal(full.missingOfferSamples.length, 20);
+  assert.equal(full.missingOfferRows?.length, 61);
+  assert.equal(full.missingOffers, 61);
+  assert.deepEqual(fixture, original);
+
+  const rows = full.missingOfferRows ?? [];
+
+  assert.equal(
+    new Set(rows.map((row) => `${row.pharmacyId}:${row.productId}`)).size,
+    61
+  );
+
+  assert.ok(rows.some((row) => row.productStatus === 'blocked'));
+  assert.ok(rows.some((row) => row.pharmacyStatus === 'new'));
+
+  assert.ok(
+    !rows.some(
+      (row) =>
+        row.pharmacyId === fixture.offers[0].pharmacyId &&
+        row.productId === fixture.offers[0].productId
+    )
+  );
+
+  for (const row of rows) {
+    fixture.offers.push({
+      id: migrationId(1000 + fixture.offers.length),
+      pharmacyId: row.pharmacyId,
+      productId: row.productId,
+      createdAt: migrationDate,
+      price: initialDemoOfferPrice(row.productId, row.pharmacyId),
+      totalQuantity: 0,
+      reservedQuantity: 0,
+      availableQuantity: 0,
+    });
+  }
+
+  const verified = planOwnerCatalogMigration(fixture, {
+    includeMissingOffers: true,
+  });
+
+  assert.equal(verified.scanned.offers, 62);
+  assert.equal(verified.missingOffers, 0);
+  assert.deepEqual(verified.missingOfferRows, []);
+  assert.deepEqual(verified.blockingIssues, {});
+  assert.deepEqual(verified.warnings, {});
+  assert.deepEqual(fixture.offers[0], original.offers[0]);
+  assert.deepEqual(fixture.selections, original.selections);
+});
+
+//===================================================================
+
+test('offer-only migration refuses incomplete selection backfill and missing offers with historical operations', async () => {
+  const script = await source(
+    'src/scripts/migrations/catalog/backfill-owner-product-offers.ts'
+  );
+
+  assert.match(script, /includeMissingOffers: true/);
+  assert.match(script, /plan\.missingSelections !== 0/);
+  assert.match(script, /blockingIssues\.missing_owner_selections/);
+  assert.match(script, /StockMovement\.collection\.name/);
+  assert.match(script, /Order\.collection\.name/);
+  assert.match(script, /'activityHistory\.productId'/);
+  assert.match(script, /missing_offer_with_stock_history/);
+  assert.match(script, /missing_offer_with_order_history/);
+  assert.match(script, /Object\.keys\(blockingIssues\)\.length === 0/);
+  assert.match(script, /--maintenance-approved/);
+  assert.match(script, /--production-approved/);
+  assert.match(script, /--expected-missing=/);
+  assert.match(script, /mode: 'read-only-preview'/);
+  assert.match(script, /session\.withTransaction/);
+  assert.match(script, /db\.collection\(ProductOffer\.collection\.name\)/);
+  assert.match(script, /collection\.insertMany/);
+  assert.match(script, /initialDemoOfferPrice\(/);
+
+  assert.match(
+    script,
+    /totalQuantity: 0,\s*reservedQuantity: 0,\s*availableQuantity: 0/
+  );
+
+  assert.match(script, /verified\.plan\.missingOffers !== 0/);
+
+  assert.match(
+    script,
+    /verified\.plan\.scanned\.selections !== plan\.scanned\.selections/
+  );
+
+  assert.doesNotMatch(
+    script,
+    /\.(?:updateOne|updateMany|deleteOne|deleteMany|bulkWrite|createIndex|createIndexes)\s*\(/
+  );
+
+  assert.doesNotMatch(script, /recordInitialStockArrival/);
 });

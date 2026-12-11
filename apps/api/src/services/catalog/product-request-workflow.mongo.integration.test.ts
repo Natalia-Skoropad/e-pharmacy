@@ -3402,6 +3402,21 @@ test(
               productId: id,
             });
 
+            const inheritedOffer = await ProductOffer.create({
+              productId: id,
+              pharmacyId: pharmacyB,
+              price: 21,
+              totalQuantity: 0,
+              availableQuantity: 0,
+              reservedQuantity: 0,
+            });
+
+            const offersBeforeReactivation = await ProductOffer.find({
+              productId: id,
+            })
+              .sort({ _id: 1 })
+              .lean();
+
             const reactivated = await changeAdminProductStatus(
               id,
 
@@ -3438,15 +3453,18 @@ test(
               0
             );
 
-            const restored = await ProductOffer.findOne({
-              productId: id,
-              pharmacyId: pharmacyB,
-            });
+            assert.deepEqual(
+              await ProductOffer.find({ productId: id })
+                .sort({ _id: 1 })
+                .lean(),
+              offersBeforeReactivation
+            );
 
-            assert.ok(restored);
-            assert.equal(restored.totalQuantity, 0);
-            assert.equal(restored.reservedQuantity, 0);
-            assert.ok(restored.createdAt);
+            assert.equal(
+              (await ProductOffer.findById(inheritedOffer._id))?.price,
+              21
+            );
+
             assert.ok(await readManagedPhoto(publicPhoto, 'large'));
 
             assert.equal(

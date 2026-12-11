@@ -13,10 +13,8 @@ import {
   UsersRound,
 } from 'lucide-react';
 
-import type { ProductDetails, ProductOffer } from '@e-pharmacy/types/products';
+import type { ProductDetails } from '@e-pharmacy/types/products';
 import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data';
-
-import { PRODUCT_MANAGEMENT_ERROR_CODES } from '@e-pharmacy/config/products';
 
 import { ProfileResourceState } from '@e-pharmacy/ui/profile';
 import { Tabs, type TabItem } from '@e-pharmacy/ui/navigation';
@@ -24,6 +22,8 @@ import { RatingSummary } from '@e-pharmacy/ui/data-display';
 import { PageHeader } from '@e-pharmacy/ui/layout';
 import { useToast } from '@e-pharmacy/ui/feedback';
 
+import { PRODUCT_MANAGEMENT_ERROR_CODES } from '@e-pharmacy/config/products';
+import { useAuth } from '@e-pharmacy/auth/react';
 import { isApiError } from '@e-pharmacy/api-client/transport';
 
 import { getProductCategories } from '@/lib/api/browser';
@@ -34,8 +34,6 @@ import { getSafeApiErrorMessage } from '@/lib/errors/get-safe-api-error-message'
 
 import { getClientProductUrl } from '@/lib/layout/external-links';
 import { dispatchPharmacyBreadcrumbLabel } from '@/lib/layout/breadcrumbs';
-
-import { usePharmacyProfile } from '@/providers/PharmacyProfileProvider';
 
 import {
   getOwnProductDetailTabPath,
@@ -129,27 +127,13 @@ function shouldReconcileRemove(error: unknown) {
 
 //===================================================================
 
-function getProductOffer(
-  product: ProductDetails,
-  pharmacyId: string | null
-): ProductOffer | null {
-  return pharmacyId
-    ? (product.offers.find(
-        (offer) => String(offer.pharmacyId) === String(pharmacyId)
-      ) ?? null)
-    : null;
-}
-
-//===================================================================
-
 function OwnProductDetailsPageContent({
   productId,
 }: Readonly<{ productId: string }>) {
   const pathname = usePathname();
   const router = useRouter();
   const toast = useToast();
-  const { profile: pharmacyProfile } = usePharmacyProfile();
-  const currentPharmacyId = pharmacyProfile?.id ?? null;
+  const { user } = useAuth();
 
   const activeTab =
     parseOwnProductDetailTabPath(pathname, productId) ?? 'details';
@@ -170,15 +154,17 @@ function OwnProductDetailsPageContent({
   const [isRemoveModalOpen, setIsRemoveModalOpen] = useState(false);
   const [isRemovingProduct, setIsRemovingProduct] = useState(false);
 
-  const selectedOffer = product
-    ? getProductOffer(product, currentPharmacyId)
-    : null;
-
   const canRemove = Boolean(
     product &&
     product.isAddedToOwner &&
+    user?.status === 'active' &&
     !product.offers.some(
-      (offer) => offer.hasRelatedOrders || offer.hasOperationalHistory
+      (offer) =>
+        offer.totalQuantity !== 0 ||
+        offer.availableQuantity !== 0 ||
+        offer.reservedQuantity !== 0 ||
+        offer.hasRelatedOrders ||
+        offer.hasOperationalHistory
     )
   );
 
@@ -300,6 +286,7 @@ function OwnProductDetailsPageContent({
               titleId="own-product-page-title"
               icon={<Boxes size={23} aria-hidden="true" />}
             />
+
             {product || isLoading ? (
               <RatingSummary
                 className={css.titleRating}
@@ -326,6 +313,7 @@ function OwnProductDetailsPageContent({
               })
             }
           />
+
           {activeTab !== 'comments' ? (
             <OwnProductTabHeading
               tab={activeTab}
@@ -334,6 +322,7 @@ function OwnProductDetailsPageContent({
               }
             />
           ) : null}
+
           {activeTab === 'statistics' ? (
             <OwnProductStatisticsTab productId={productId} />
           ) : activeTab === 'clients' ? (
@@ -378,8 +367,6 @@ function OwnProductDetailsPageContent({
           ) : activeTab === 'details' ? (
             <OwnProductDetailsTab
               product={product}
-              currentOffer={selectedOffer}
-              pharmacyStatus={pharmacyProfile?.status ?? null}
               categories={categoryDirectory}
               canRemove={canRemove}
               removing={isRemovingProduct}

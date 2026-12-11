@@ -171,13 +171,13 @@ test('Admin Products detail and filters keep protected relation identities and g
     /\$in:\s*query\.ownerId \|\| query\.pharmacyId\s*\? \['active', 'blocked'\]\s*: \['new', 'active', 'blocked'\]/
   );
 
-  assert.match(pipeline, /if \(scope\.ownerId && !scope\.pharmacyId\)/);
+  assert.match(pipeline, /if \(scope\.ownerId\)/);
   assert.match(pipeline, /as: 'selectedOwnerProduct'/);
   assert.match(pipeline, /'selectedOwnerProduct\.0': \{ \$exists: true \}/);
 
   assert.match(
     pipeline,
-    /else \{\s*stages\.push\(\s*\{ \$match: \{ 'selectedOffer\.0'/
+    /if \(scope\.pharmacyId\) \{\s*stages\.push\([\s\S]*?\{ \$match: \{ 'selectedOffer\.0'/
   );
 
   assert.match(pipeline, /\$avg:/);
@@ -317,8 +317,8 @@ test('Product Pharmacies uses the exact related-resource permissions and read-on
   );
 
   assert.match(service, /\$facet:/);
-  assert.match(service, /statistics: \[\{ \$group:/);
+  assert.match(service, /statistics:\s*\[\s*\{\s*\$group:/);
   assert.match(service, /'pharmacy.ownerId'/);
-  assert.match(service, /status: 'successful', 'items.productId': id/);
+  assert.match(service, /status:\s*'successful',\s*'items\.productId':\s*id/);
   assert.match(service, /\$sum: '\$lines.totalPrice'/);
 });

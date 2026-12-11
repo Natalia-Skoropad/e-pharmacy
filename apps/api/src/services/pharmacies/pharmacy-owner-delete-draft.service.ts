@@ -23,6 +23,7 @@ import { ProductRequest } from '../../models/catalog/productRequest.model';
 
 import { httpError } from '../../utils/http/httpError';
 
+import { lockOwnerCatalog } from '../catalog/owner-product-catalog.service';
 import { appendAdminAuditLog } from '../admin/audit/admin-audit-write.service';
 
 import { releasePharmacyIdentifierReservations } from './pharmacy-payment-uniqueness.service';
@@ -53,6 +54,8 @@ export async function deleteOwnedPharmacyDraftService(
           'Only the pharmacy owner can delete a draft.'
         );
       }
+
+      await lockOwnerCatalog(userId, session, false);
 
       if (pharmacy.status !== PHARMACY_STATUSES.NEW) {
         throw httpError(

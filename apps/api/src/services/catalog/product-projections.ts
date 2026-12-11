@@ -82,29 +82,28 @@ export async function getOffersByProductIds(
     );
   });
 
+  const operationalOfferIds = operationalOffers.map((offer) => offer._id);
+
+  const [currentOrderOfferIds, historicalOrderOfferIds] =
+    operationalOffers.length
+      ? await Promise.all([
+          Order.distinct('items.productOfferId', {
+            'items.productOfferId': { $in: operationalOfferIds },
+          }),
+          Order.distinct('activityHistory.productOfferId', {
+            'activityHistory.productOfferId': { $in: operationalOfferIds },
+          }),
+        ])
+      : [[], []];
+
   const relatedOfferIds = new Set<string>(
-    (operationalOffers.length
-      ? await Order.distinct('items.productOfferId', {
-          'items.productOfferId': {
-            $in: operationalOffers.map((offer) => offer._id),
-          },
-        })
-      : []
-    ).map(String)
+    [...currentOrderOfferIds, ...historicalOrderOfferIds].map(String)
   );
 
-  const laterMovementOfferIds = new Set<string>(
+  const movementOfferIds = new Set<string>(
     (operationalOffers.length
       ? await StockMovement.distinct('productOfferId', {
           productOfferId: { $in: operationalOffers.map((offer) => offer._id) },
-
-          $nor: [
-            {
-              eventType: 'arrival',
-              source: 'pharmacy_stock',
-              comment: /^Initial stock/i,
-            },
-          ],
         })
       : []
     ).map(String)
@@ -191,7 +190,7 @@ export async function getOffersByProductIds(
             totalQuantity: offer.totalQuantity,
             reservedQuantity: offer.reservedQuantity,
             hasRelatedOrders: relatedOfferIds.has(String(offer._id)),
-            hasOperationalHistory: laterMovementOfferIds.has(String(offer._id)),
+            hasOperationalHistory: movementOfferIds.has(String(offer._id)),
           }
         : {}),
 

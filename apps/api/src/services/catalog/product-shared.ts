@@ -4,6 +4,8 @@ import { HTTP_STATUS } from '../../constants/http/httpStatus';
 import { API_MESSAGES } from '../../constants/shared/messages';
 
 import { Product } from '../../models/catalog/product.model';
+import { OwnerProductSelection } from '../../models/catalog/ownerProductSelection.model';
+
 import { ProductOffer } from '../../models/inventory/productOffer.model';
 
 import type { ManagedProductsQuery } from '../../schemas/catalog/product.schema';
@@ -161,7 +163,10 @@ function createEmptyOwnProductStatistics() {
 
 //===============================================================
 
-async function getOwnProductStatistics(pharmacyIds: readonly string[]) {
+async function getOwnProductStatistics(
+  pharmacyIds: readonly string[],
+  selectedProductIds?: readonly Types.ObjectId[]
+) {
   const [row] = await ProductOffer.aggregate<{
     stockQuantity: number;
     stockValue: number;
@@ -174,6 +179,10 @@ async function getOwnProductStatistics(pharmacyIds: readonly string[]) {
     {
       $match: {
         pharmacyId: { $in: pharmacyIds.map((id) => new Types.ObjectId(id)) },
+
+        ...(selectedProductIds
+          ? { productId: { $in: selectedProductIds } }
+          : {}),
       },
     },
 
@@ -240,6 +249,7 @@ export async function getProductsByScope(
     offerVisibility?: ProductOfferVisibility;
     ownerSelectedProductIds?: Types.ObjectId[];
     ownedPharmacyIds?: string[];
+    ownerCatalogOwnerId?: string;
   }> = {}
 ) {
   const filter: Record<string, unknown> = {};
@@ -317,7 +327,20 @@ export async function getProductsByScope(
     };
   }
 
+  const ownerCatalog = Boolean(
+    options.ownerCatalogOwnerId && query.ownerProducts
+  );
+
+  const ownerWide = ownerCatalog && !query.pharmacyId;
+
+  const explicitSelections = ownerCatalog
+    ? await OwnerProductSelection.find({ ownerId: options.ownerCatalogOwnerId })
+        .select('productId createdAt')
+        .lean<Array<{ productId: Types.ObjectId; createdAt: Date }>>()
+    : [];
+
   let allowedProductIds: Types.ObjectId[] | undefined;
+  let selectionsWithoutOffers: Types.ObjectId[] = [];
 
   const offerFilter: Record<string, unknown> = {};
 
@@ -333,7 +356,26 @@ export async function getProductsByScope(
       pharmacyId: offerFilter.pharmacyId,
     });
 
-    applyProductIdIncludeFilter(filter, ownedProductIds);
+    if (ownerWide) {
+      const offered = new Set(ownedProductIds.map(String));
+
+      selectionsWithoutOffers = explicitSelections
+        .filter((row) => !offered.has(String(row.productId)))
+        .map((row) => row.productId);
+    }
+
+    applyProductIdIncludeFilter(
+      filter,
+      ownerWide
+        ? explicitSelections.map((row) => row.productId)
+        : ownedProductIds
+    );
+
+    if (ownerCatalog && !ownerWide)
+      applyProductIdIncludeFilter(
+        filter,
+        explicitSelections.map((row) => row.productId)
+      );
   } else if (query.pharmacyId) offerFilter.pharmacyId = query.pharmacyId;
 
   if (
@@ -391,8 +433,23 @@ export async function getProductsByScope(
       offerFilter.availableQuantity = 0;
     }
 
-    if (Object.keys(offerFilter).length) {
+    // The unfiltered owner catalog is membership-based, not offer-based.
+    // Price/stock filters still operate on actual pharmacy inventory.
+    if (
+      Object.keys(offerFilter).length &&
+      (!ownerWide ||
+        Object.keys(offerFilter).some((key) => key !== 'pharmacyId'))
+    ) {
       allowedProductIds = await ProductOffer.distinct('productId', offerFilter);
+
+      if (
+        ownerWide &&
+        query.stock === 'empty' &&
+        Object.keys(offerFilter).length === 2
+      ) {
+        allowedProductIds.push(...selectionsWithoutOffers);
+      }
+
       applyProductIdIncludeFilter(filter, allowedProductIds);
     }
   }
@@ -422,25 +479,17 @@ export async function getProductsByScope(
     }
   }
 
-  // For the owner-wide table the Added date is the first time the product
-  // entered ANY owned pharmacy, not its Admin catalog creation time, nor its
-  // latest synchronization to another pharmacy.
-  const ownerFirstAdded =
-    options.ownedPharmacyIds && query.ownerProducts
-      ? await ProductOffer.aggregate<{ _id: Types.ObjectId; addedAt: Date }>([
-          {
-            $match: {
-              pharmacyId: {
-                $in: options.ownedPharmacyIds.map(
-                  (id) => new Types.ObjectId(id)
-                ),
-              },
-            },
-          },
-          { $group: { _id: '$productId', addedAt: { $min: '$createdAt' } } },
-          { $sort: { addedAt: -1, _id: 1 } },
-        ])
-      : null;
+  // Membership and its date are authoritative at owner level. Offer dates
+  // remain meaningful only for a specific pharmacy.
+  const ownerFirstAdded = ownerWide
+    ? explicitSelections
+        .map((row) => ({ _id: row.productId, addedAt: row.createdAt }))
+        .sort(
+          (a, b) =>
+            b.addedAt.getTime() - a.addedAt.getTime() ||
+            String(a._id).localeCompare(String(b._id))
+        )
+    : null;
 
   if (
     ownerFirstAdded &&
@@ -564,7 +613,9 @@ export async function getProductsByScope(
           .lean<{ createdAt: Date } | null>();
 
   const dateOrder =
-    ownerFirstAdded && (!query.sort || query.sort === 'newest')
+    ownerFirstAdded &&
+    !query.pharmacyId &&
+    (!query.sort || query.sort === 'newest')
       ? ownerFirstAdded
       : query.pharmacyId && (!query.sort || query.sort === 'newest')
         ? await ProductOffer.aggregate<{ _id: Types.ObjectId; addedAt: Date }>([
@@ -619,7 +670,10 @@ export async function getProductsByScope(
 
     options.ownedPharmacyIds
       ? getOwnProductStatistics(
-          query.pharmacyId ? [query.pharmacyId] : options.ownedPharmacyIds
+          query.pharmacyId ? [query.pharmacyId] : options.ownedPharmacyIds,
+          ownerCatalog
+            ? explicitSelections.map((row) => row.productId)
+            : undefined
         )
       : query.pharmacyId
         ? getOwnProductStatistics([query.pharmacyId])
@@ -674,8 +728,32 @@ export async function getProductsByScope(
   if (query.sort === 'price-asc') items.sort((a, b) => a.price - b.price);
   if (query.sort === 'price-desc') items.sort((a, b) => b.price - a.price);
 
+  const ownerDates =
+    ownerWide && ownerFirstAdded
+      ? new Map(
+          ownerFirstAdded.map((row) => [
+            String(row._id),
+            row.addedAt.toISOString(),
+          ])
+        )
+      : null;
+
+  const noOfferCount =
+    ownerWide && selectionsWithoutOffers.length
+      ? await Product.countDocuments({
+          _id: { $in: selectionsWithoutOffers },
+          status: { $in: ['active', 'blocked'] },
+        })
+      : 0;
+
   return {
-    items,
+    items: ownerDates
+      ? items.map((product) => ({
+          ...product,
+          ownerAddedAt: ownerDates.get(product.id),
+        }))
+      : items,
+
     page: total === 0 ? 1 : query.page,
     perPage: query.perPage,
     total,
@@ -696,7 +774,16 @@ export async function getProductsByScope(
       ? { availableAddedDates: availableAddedDatesRows.map((row) => row._id) }
       : {}),
 
-    ...(ownProductStatistics ? { ownProductStatistics } : {}),
+    ...(ownProductStatistics
+      ? {
+          ownProductStatistics: {
+            ...ownProductStatistics,
+            outOfStock: {
+              quantity: ownProductStatistics.outOfStock.quantity + noOfferCount,
+            },
+          },
+        }
+      : {}),
   };
 }
 

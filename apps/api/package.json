@@ -23,6 +23,7 @@
     "migrate:product-request-draft-index": "tsx src/scripts/migrations/catalog/ensure-product-request-draft-index.ts",
     "diagnose:owner-catalog-migration": "tsx src/scripts/diagnostics/diagnose-owner-catalog-migration.ts",
     "migrate:owner-catalog-selections": "tsx src/scripts/migrations/catalog/backfill-owner-product-selections.ts",
+    "migrate:owner-catalog-offers": "tsx src/scripts/migrations/catalog/backfill-owner-product-offers.ts",
     "migrate:demo-offer-prices": "tsx src/scripts/migrations/catalog/backfill-demo-offer-prices.ts",
     "migrate:demo-product-characteristics": "tsx src/scripts/migrations/catalog/backfill-demo-product-characteristics.ts",
     "migrate:public-pharmacy-name-index": "node ../../scripts/dev/run-with-bff-secret.mjs tsx src/scripts/migrations/pharmacies/ensure-public-pharmacy-name-index.ts",

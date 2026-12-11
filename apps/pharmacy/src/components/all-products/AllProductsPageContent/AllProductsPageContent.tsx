@@ -4,8 +4,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { PackageSearch } from 'lucide-react';
 
+import { useAuth } from '@e-pharmacy/auth/react';
 import { useDebouncedValue } from '@e-pharmacy/hooks/timing';
 import { PRODUCT_MANAGEMENT_ERROR_CODES } from '@e-pharmacy/config/products';
+import { countTrueConditions } from '@e-pharmacy/utils/collections';
+import { isCalendarDateString } from '@e-pharmacy/validation/dates';
 
 import { CountLabel } from '@e-pharmacy/ui/data-display';
 import { ProfileResourceState } from '@e-pharmacy/ui/profile';
@@ -15,9 +18,6 @@ import { RowsPerPageSelect, type RowsPerPageValue } from '@e-pharmacy/ui/forms';
 import { PaginationView } from '@e-pharmacy/ui/navigation';
 import { useToast } from '@e-pharmacy/ui/feedback';
 import { PageHeader } from '@e-pharmacy/ui/layout';
-
-import { countTrueConditions } from '@e-pharmacy/utils/collections';
-import { isCalendarDateString } from '@e-pharmacy/validation/dates';
 
 import type { EntityId } from '@e-pharmacy/types/primitives';
 import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data';
@@ -33,7 +33,6 @@ import type {
 } from '@e-pharmacy/types/products';
 
 import { getProductCategories } from '@/lib/api/browser';
-import { getOwnedPharmacyStatistics } from '@/lib/api/browser/owned-pharmacy-registry.api';
 
 import {
   getOwnerCatalogProducts,
@@ -43,11 +42,6 @@ import {
 
 import { getSafeApiErrorMessage } from '@/lib/errors/get-safe-api-error-message';
 
-import {
-  DEFAULT_ALL_PRODUCTS_FILTERS,
-  type AllProductsFilterState,
-} from '@/lib/products/all-products-filters';
-
 import { DEFAULT_ALL_PRODUCT_STATISTICS } from '@/lib/statistics/defaults';
 
 import {
@@ -55,6 +49,11 @@ import {
   DEFAULT_ALL_PRODUCTS_PAGINATION,
   type AllProductsPagination,
 } from '@/lib/products/all-product-paths';
+
+import {
+  DEFAULT_ALL_PRODUCTS_FILTERS,
+  type AllProductsFilterState,
+} from '@/lib/products/all-products-filters';
 
 import { clampProductListPage } from '@/lib/products/product-pagination';
 
@@ -115,7 +114,7 @@ function getAddProductErrorMessage(error: unknown): string {
           'Pharmacy profile is unavailable for this account.',
 
         [PRODUCT_MANAGEMENT_ERROR_CODES.PHARMACY_LOCKED]:
-          'Adding products is unavailable until Admin verifies the pharmacy.',
+          'Only an Active pharmacy owner can add products.',
 
         [PRODUCT_MANAGEMENT_ERROR_CODES.PRODUCT_BLOCKED]:
           'Blocked products cannot be added to your pharmacy.',
@@ -143,6 +142,8 @@ function AllProductsPageContent({
   const router = useRouter();
   const pathname = usePathname();
   const toast = useToast();
+  const { user } = useAuth();
+  const canManageCatalog = user?.status === 'active';
 
   const [filters, setFilters] =
     useState<AllProductsFilterState>(initialFilters);
@@ -192,10 +193,6 @@ function AllProductsPageContent({
   const [productToAdd, setProductToAdd] = useState<ProductDetails | null>(null);
   const [addingProductId, setAddingProductId] = useState<EntityId | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
-
-  // Fail closed until the real owner-wide pharmacy status summary is available.
-  const [hasEligiblePharmacy, setHasEligiblePharmacy] = useState(false);
-  const [isCheckingEligibility, setIsCheckingEligibility] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
@@ -204,25 +201,6 @@ function AllProductsPageContent({
     setIsProductStatisticsLoading(true);
     setRefreshVersion((version) => version + 1);
   };
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    void getOwnedPharmacyStatistics({ signal: controller.signal })
-      .then((summary) => {
-        if (!controller.signal.aborted) {
-          setHasEligiblePharmacy(summary.active + summary.onModeration > 0);
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setHasEligiblePharmacy(false);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setIsCheckingEligibility(false);
-      });
-
-    return () => controller.abort();
-  }, [refreshVersion]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -394,7 +372,7 @@ function AllProductsPageContent({
   };
 
   const handleConfirmAddProduct = async () => {
-    if (!productToAdd || isCheckingEligibility || !hasEligiblePharmacy) return;
+    if (!productToAdd || !canManageCatalog) return;
 
     setAddingProductId(productToAdd.id);
 
@@ -431,7 +409,7 @@ function AllProductsPageContent({
       reloadStatistics();
 
       toast.success(
-        response.message || 'Product added to your active pharmacies.'
+        response.message || 'Product added to your catalog and pharmacies.'
       );
     } catch (addError) {
       toast.error(getAddProductErrorMessage(addError));
@@ -575,10 +553,9 @@ function AllProductsPageContent({
           />
         ) : null}
 
-        {!isCheckingEligibility && !hasEligiblePharmacy ? (
+        {!canManageCatalog ? (
           <p role="note" className={css.addEligibilityNotice}>
-            To add products, at least one of your pharmacies must be Active or
-            On moderation.
+            Only an Active pharmacy owner can add products to the catalog.
           </p>
         ) : null}
 
@@ -586,7 +563,7 @@ function AllProductsPageContent({
           products={products}
           categoryDirectory={categoryDirectory}
           isLoading={isLoading}
-          isAddActionDisabled={isCheckingEligibility || !hasEligiblePharmacy}
+          isAddActionDisabled={!canManageCatalog}
           addingProductId={addingProductId}
           onAddProduct={setProductToAdd}
           emptyMessage={
@@ -607,7 +584,7 @@ function AllProductsPageContent({
       </section>
 
       <OwnerAddProductConfirmation
-        isOpen={Boolean(productToAdd) && hasEligiblePharmacy}
+        isOpen={Boolean(productToAdd) && canManageCatalog}
         productName={productToAdd?.name}
         isLoading={Boolean(addingProductId)}
         onConfirm={() => void handleConfirmAddProduct()}

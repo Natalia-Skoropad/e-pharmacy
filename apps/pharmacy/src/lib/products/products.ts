@@ -1,5 +1,4 @@
 import { PRODUCT_STATUSES } from '@e-pharmacy/config/products';
-import { ApiError } from '@e-pharmacy/api-client/transport';
 
 import {
   isISODateTimeString,
@@ -9,15 +8,12 @@ import {
 import { isProductCategory } from '@e-pharmacy/validation/products';
 import { isValidObjectId } from '@e-pharmacy/validation/url';
 
-import type {
-  AllProductStatisticsCounts,
-  OwnProductStatisticsCounts,
-} from '@e-pharmacy/types/products';
-
 import {
   parseProductDetails,
   parseProductsWithOffersResponse,
 } from '@e-pharmacy/api-client/response';
+
+import { ApiError } from '@e-pharmacy/api-client/transport';
 
 import { isRecord } from '@e-pharmacy/utils/guards';
 import { getFiniteNumber } from '@e-pharmacy/utils/numbers';
@@ -25,12 +21,18 @@ import { getTrimmedString } from '@e-pharmacy/utils/strings';
 
 import type { ApiPaginationResponse } from '@e-pharmacy/types/api';
 import type { EntityId } from '@e-pharmacy/types/primitives';
-import type { ProductDetails } from '@e-pharmacy/types/products';
 
 import type {
   ProductCategoryReference,
   ProductCategorySlug,
 } from '@e-pharmacy/types/reference-data';
+
+import type {
+  AllProductStatisticsCounts,
+  OwnProductStatisticsCounts,
+} from '@e-pharmacy/types/products';
+
+import type { ProductDetails } from '@e-pharmacy/types/products';
 
 //===================================================================
 
@@ -300,11 +302,46 @@ export function normalizePharmacyProduct(
 export function projectOwnerProduct(
   product: ProductDetails
 ): PharmacyProductRow {
-  if (!product.offers.length)
-    invalidProductContract(
-      'Owner product must have at least one offer.',
-      product
-    );
+  if (
+    product.ownerAddedAt !== undefined &&
+    !isISODateTimeString(product.ownerAddedAt)
+  )
+    invalidProductContract('Owner product selection date is invalid.', product);
+
+  if (!product.offers.length) {
+    const name = getTrimmedString(product.name);
+    const article = getTrimmedString(product.article);
+
+    if (
+      !product.ownerAddedAt ||
+      !isValidObjectId(product.id) ||
+      !name ||
+      !article ||
+      !isProductCategory(product.category) ||
+      !isOwnProductStatus(product.status)
+    )
+      invalidProductContract(
+        'Owner product without offers requires valid selection data.',
+        product
+      );
+
+    return {
+      id: product.id,
+      addedAt: product.ownerAddedAt,
+      name,
+      article,
+      category: product.category,
+      status: product.status,
+      imageUrl: getTrimmedString(product.imageUrl) || undefined,
+      hasUnpublishedChanges: product.hasUnpublishedChanges,
+      stockQuantity: 0,
+      reservedQuantity: 0,
+      availableQuantity: 0,
+      currentPrice: 0,
+      hasRelatedOrders: false,
+      hasOperationalHistory: false,
+    };
+  }
 
   const rows = product.offers.map((offer) =>
     projectPharmacyProduct({ ...product, offers: [offer] }, offer.pharmacyId)
@@ -313,10 +350,12 @@ export function projectOwnerProduct(
   return {
     ...rows[0]!,
 
-    addedAt: rows.reduce(
-      (earliest, row) => (row.addedAt < earliest ? row.addedAt : earliest),
-      rows[0]!.addedAt
-    ),
+    addedAt:
+      product.ownerAddedAt ??
+      rows.reduce(
+        (earliest, row) => (row.addedAt < earliest ? row.addedAt : earliest),
+        rows[0]!.addedAt
+      ),
 
     stockQuantity: rows.reduce((total, row) => total + row.stockQuantity, 0),
 

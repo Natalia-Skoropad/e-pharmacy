@@ -41,8 +41,8 @@ import { Button } from '@e-pharmacy/ui/primitives';
 
 import { isApiError } from '@e-pharmacy/api-client/transport';
 import { formatShortDate } from '@e-pharmacy/utils/date';
+import { useAuth } from '@e-pharmacy/auth/react';
 
-import { getOwnedPharmacyStatistics } from '@/lib/api/browser/owned-pharmacy-registry.api';
 import { getProductCategories } from '@/lib/api/browser';
 
 import {
@@ -248,6 +248,8 @@ function AllProductDetailsPageContent({
   const pathname = usePathname();
   const router = useRouter();
   const toast = useToast();
+  const { user } = useAuth();
+  const canManageCatalog = user?.status === 'active';
 
   const activeTab =
     parseAllProductDetailTabPath(pathname, productId) ?? 'details';
@@ -258,9 +260,6 @@ function AllProductDetailsPageContent({
     readonly ProductCategoryReference[]
   >([]);
 
-  const [ownerHasEligiblePharmacies, setOwnerHasEligiblePharmacies] =
-    useState(false);
-
   const [isLoading, setIsLoading] = useState(true);
 
   const [error, setError] = useState<ReturnType<typeof getLoadError> | null>(
@@ -270,23 +269,6 @@ function AllProductDetailsPageContent({
   const [retry, setRetry] = useState(0);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isAddingProduct, setIsAddingProduct] = useState(false);
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    void getOwnedPharmacyStatistics({ signal: controller.signal })
-      .then((summary) => {
-        if (!controller.signal.aborted)
-          setOwnerHasEligiblePharmacies(
-            summary.active + summary.onModeration > 0
-          );
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setOwnerHasEligiblePharmacies(false);
-      });
-
-    return () => controller.abort();
-  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -334,10 +316,7 @@ function AllProductDetailsPageContent({
   const isAdded = Boolean(product?.isAddedToOwner);
 
   const canAdd = Boolean(
-    product &&
-    product.status === 'active' &&
-    !isAdded &&
-    ownerHasEligiblePharmacies
+    product && product.status === 'active' && !isAdded && canManageCatalog
   );
 
   async function confirmAdd() {
@@ -350,7 +329,10 @@ function AllProductDetailsPageContent({
 
       setProduct({ ...response.product, isAddedToOwner: true });
       setIsAddModalOpen(false);
-      toast.success(response.message || 'Product added to your pharmacy.');
+
+      toast.success(
+        response.message || 'Product added to your catalog and pharmacies.'
+      );
     } catch (addError) {
       const message = getSafeApiErrorMessage(
         addError,
@@ -361,7 +343,7 @@ function AllProductDetailsPageContent({
               'Pharmacy profile is unavailable for this account.',
 
             [PRODUCT_MANAGEMENT_ERROR_CODES.PHARMACY_LOCKED]:
-              'Product management is unavailable until Admin verifies the pharmacy.',
+              'Only an Active pharmacy owner can add products.',
 
             [PRODUCT_MANAGEMENT_ERROR_CODES.PRODUCT_BLOCKED]:
               'Blocked products cannot be added to your pharmacy.',
@@ -387,6 +369,7 @@ function AllProductDetailsPageContent({
               titleId="global-product-page-title"
               icon={<PackageSearch size={23} aria-hidden="true" />}
             />
+
             {product || isLoading ? (
               <RatingSummary
                 className={css.titleRating}
@@ -420,6 +403,7 @@ function AllProductDetailsPageContent({
               !isLoading && !error ? getClientProductUrl(product) : undefined
             }
           />
+
           {isLoading || error || !product ? (
             <ProfileResourceState
               variant={error ? 'error' : 'loading'}
@@ -487,6 +471,7 @@ function AllProductDetailsPageContent({
                         />
                       </dd>
                     </div>
+
                     <div className={css.adminMetadataItem}>
                       <dt>Category</dt>
                       <dd>
@@ -506,23 +491,28 @@ function AllProductDetailsPageContent({
                         </span>
                       </dd>
                     </div>
+
                     <div className={css.adminMetadataItem}>
                       <dt>Article</dt>
                       <dd>{product.article}</dd>
                     </div>
+
                     <div className={css.adminMetadataItem}>
                       <dt>Product ID</dt>
                       <dd>{product.id}</dd>
                     </div>
+
                     <div className={css.adminMetadataItem}>
                       <dt>Admin creation date</dt>
                       <dd>{formatShortDate(product.createdAt) ?? '—'}</dd>
                     </div>
+
                     <div className={css.adminMetadataItem}>
                       <dt>Admin last update date</dt>
                       <dd>{formatShortDate(product.updatedAt) ?? '—'}</dd>
                     </div>
                   </dl>
+
                   {!isAdded ? (
                     <div className={css.ownerActions}>
                       <Button
@@ -555,6 +545,7 @@ function AllProductDetailsPageContent({
           )}
         </div>
       </section>
+
       <OwnerAddProductConfirmation
         isOpen={isAddModalOpen}
         productName={product?.name}

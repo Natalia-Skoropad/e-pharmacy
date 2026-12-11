@@ -4,17 +4,7 @@ import path from 'node:path';
 import mongoose, { Types } from 'mongoose';
 
 import { connectDB } from '../../db/connectDB';
-
-import {
-  PRODUCT_BLUEPRINTS,
-  PRODUCT_REQUEST_SEED_NAMES,
-  createProductName,
-  getDemoProductCharacteristics,
-  getDemoRequestCharacteristics,
-} from './catalog-demo-characteristics';
-
 import { env } from '../../config/env';
-import { hashPassword } from '../../utils/auth/password';
 
 import {
   PHARMACY_STATUSES,
@@ -29,23 +19,42 @@ import {
 
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { PharmacyNote } from '../../models/pharmacies/pharmacyNote.model';
-import { User } from '../../models/accounts/user.model';
+
 import { ProductOffer } from '../../models/inventory/productOffer.model';
 import { StockMovement } from '../../models/inventory/stockMovement.model';
+
 import { ProductReview } from '../../models/reviews/productReview.model';
 import { PharmacyReview } from '../../models/reviews/pharmacyReview.model';
-import { Order } from '../../models/orders/order.model';
-import { Client } from '../../models/clients/client.model';
-import { Cart } from '../../models/cart/cart.model';
+
 import { ProductRequest } from '../../models/catalog/productRequest.model';
 import { ProductCategory } from '../../models/catalog/productCategory.model';
 import { Product } from '../../models/catalog/product.model';
+import { OwnerProductSelection } from '../../models/catalog/ownerProductSelection.model';
+
+import { Order } from '../../models/orders/order.model';
+import { Client } from '../../models/clients/client.model';
+import { Cart } from '../../models/cart/cart.model';
+import { User } from '../../models/accounts/user.model';
+
+import { initialDemoOfferPrice } from '../../utils/catalog/demo-offer-price';
+import { planOwnerCatalogMigration } from '../../utils/catalog/owner-catalog-migration-plan';
+import { hashPassword } from '../../utils/auth/password';
 
 import { ensureDefaultPharmacyClient } from '../../services/clients/default-pharmacy-client.service';
 import { ensureInitialProductCategories } from '../../services/catalog/product-category-bootstrap.service';
 
 import type { PharmacyEntity } from '../../types/pharmacies/pharmacy';
 import type { PublishedProductEntity } from '../../types/catalog/product';
+
+import { readOwnerCatalogSnapshot } from '../diagnostics/owner-catalog-snapshot';
+
+import {
+  PRODUCT_BLUEPRINTS,
+  PRODUCT_REQUEST_SEED_NAMES,
+  createProductName,
+  getDemoProductCharacteristics,
+  getDemoRequestCharacteristics,
+} from './catalog-demo-characteristics';
 
 //===============================================================
 
@@ -1102,9 +1111,11 @@ function createSeedProducts(
               pharmacy,
               basePrice + offerIndex * (7 + (index % 5)),
 
-              shouldForceRichStock && offerIndex < 10
-                ? 40 + ((index + offerIndex) % 35)
-                : 12 + ((index + offerIndex) % 48)
+              status === 'blocked'
+                ? 0
+                : shouldForceRichStock && offerIndex < 10
+                  ? 40 + ((index + offerIndex) % 35)
+                  : 12 + ((index + offerIndex) % 48)
             )
           );
 
@@ -3443,15 +3454,41 @@ async function seedSoldOutAndLowStockProducts(): Promise<{
     )
   );
 
-  await Product.updateMany(
-    { _id: { $in: soldOutProducts.slice(0, 2).map((product) => product._id) } },
-    { $set: { status: 'blocked', inStock: false } }
-  );
+  // A local sellout does not imply a global sellout. Seed Blocked only when
+  // no pharmacy has inventory and no unfinished order contains the product.
+  for (const [index, product] of soldOutProducts.entries()) {
+    const remainingStock = await ProductOffer.exists({
+      productId: product._id,
 
-  await Product.updateMany(
-    { _id: { $in: soldOutProducts.slice(2).map((product) => product._id) } },
-    { $set: { status: 'active', inStock: false } }
-  );
+      $or: [
+        { totalQuantity: { $ne: 0 } },
+        { reservedQuantity: { $ne: 0 } },
+        { availableQuantity: { $ne: 0 } },
+      ],
+    });
+
+    const unfinishedOrder = await Order.exists({
+      'items.productId': product._id,
+      status: { $in: ['new', 'in_progress'] },
+    });
+
+    const blocked = index < 2 && !remainingStock && !unfinishedOrder;
+
+    const available = await ProductOffer.exists({
+      productId: product._id,
+      availableQuantity: { $gt: 0 },
+    });
+
+    await Product.updateOne(
+      { _id: product._id },
+      {
+        $set: {
+          status: blocked ? 'blocked' : 'active',
+          inStock: !blocked && Boolean(available),
+        },
+      }
+    );
+  }
 
   const soldOutProductIds = soldOutProducts.map((product) => product._id);
 
@@ -3509,6 +3546,7 @@ async function seedSoldOutAndLowStockProducts(): Promise<{
 
     offer.totalQuantity = targetTotal;
     offer.availableQuantity = targetAvailable;
+
     await offer.save();
 
     await Product.updateOne(
@@ -4353,6 +4391,106 @@ function assertProductRequestSeedsAreValid(): void {
 
 //===============================================================
 
+/** Finish the exclusive development seed with the same catalog invariant as
+ * runtime. This is not an application repair or a status-triggered sync. */
+async function seedOwnerCatalogRelations(): Promise<void> {
+  const db = mongoose.connection.db;
+
+  if (!db) throw new Error('Database connection unavailable.');
+
+  await OwnerProductSelection.createIndexes();
+  await ProductOffer.createIndexes();
+
+  const session = await mongoose.startSession();
+
+  try {
+    await session.withTransaction(async () => {
+      const { snapshot, products } = await readOwnerCatalogSnapshot(
+        db,
+        session
+      );
+
+      const plan = planOwnerCatalogMigration(snapshot, {
+        includeMissingSelections: true,
+        includeMissingOffers: true,
+      });
+
+      if (
+        Object.keys(plan.blockingIssues).length ||
+        Object.keys(plan.warnings).length
+      )
+        throw new Error(
+          'Seed catalog invariant check failed: ' +
+            JSON.stringify({
+              blockingIssues: plan.blockingIssues,
+              warnings: plan.warnings,
+            })
+        );
+
+      const now = new Date();
+      const selections = plan.missingSelectionRows ?? [];
+      const offers = plan.missingOfferRows ?? [];
+
+      const priceById = new Map<string, number | undefined>(
+        products.map((product) => [
+          String(product._id),
+          typeof product.price === 'number' ? product.price : undefined,
+        ])
+      );
+
+      if (selections.length)
+        await db.collection(OwnerProductSelection.collection.name).insertMany(
+          selections.map((row) => ({
+            ownerId: new Types.ObjectId(row.ownerId),
+            productId: new Types.ObjectId(row.productId),
+            createdAt: new Date(row.earliestKnownDate!),
+            updatedAt: now,
+          })),
+
+          { session }
+        );
+
+      if (offers.length)
+        await db.collection(ProductOffer.collection.name).insertMany(
+          offers.map((row) => ({
+            pharmacyId: new Types.ObjectId(row.pharmacyId),
+            productId: new Types.ObjectId(row.productId),
+
+            price: initialDemoOfferPrice(
+              row.productId,
+              row.pharmacyId,
+              priceById.get(row.productId)
+            ),
+
+            totalQuantity: 0,
+            reservedQuantity: 0,
+            availableQuantity: 0,
+            createdAt: now,
+            updatedAt: now,
+          })),
+
+          { session }
+        );
+
+      const verified = planOwnerCatalogMigration(
+        (await readOwnerCatalogSnapshot(db, session)).snapshot
+      );
+
+      if (
+        verified.missingSelections ||
+        verified.missingOffers ||
+        Object.keys(verified.blockingIssues).length ||
+        Object.keys(verified.warnings).length
+      )
+        throw new Error('Seed catalog relation verification failed.');
+    });
+  } finally {
+    await session.endSession();
+  }
+}
+
+//===============================================================
+
 async function seedDatabase(): Promise<void> {
   if (process.env.NODE_ENV === 'production') {
     throw new Error('Seed script is blocked in production');
@@ -4385,6 +4523,7 @@ async function seedDatabase(): Promise<void> {
     Pharmacy.deleteMany({}),
     Product.deleteMany({}),
     ProductOffer.deleteMany({}),
+    OwnerProductSelection.deleteMany({}),
     ProductReview.deleteMany({}),
     PharmacyReview.deleteMany({}),
     Order.deleteMany({}),
@@ -4436,22 +4575,24 @@ async function seedDatabase(): Promise<void> {
   );
 
   await StockMovement.insertMany(
-    createdProductOffers.map((offer) => ({
-      productOfferId: offer._id,
-      productId: offer.productId,
-      pharmacyId: offer.pharmacyId,
-      eventType: 'arrival',
-      source: 'pharmacy_stock',
-      stockDelta: offer.totalQuantity,
-      reservedDelta: 0,
-      availableDelta: offer.availableQuantity,
-      stockAfter: offer.totalQuantity,
-      reservedAfter: offer.reservedQuantity,
-      availableAfter: offer.availableQuantity,
-      unitPrice: offer.price,
-      comment: 'Initial stock quantity added to the pharmacy warehouse.',
-      occurredAt: offer.createdAt,
-    }))
+    createdProductOffers
+      .filter((offer) => offer.totalQuantity > 0)
+      .map((offer) => ({
+        productOfferId: offer._id,
+        productId: offer.productId,
+        pharmacyId: offer.pharmacyId,
+        eventType: 'arrival',
+        source: 'pharmacy_stock',
+        stockDelta: offer.totalQuantity,
+        reservedDelta: 0,
+        availableDelta: offer.availableQuantity,
+        stockAfter: offer.totalQuantity,
+        reservedAfter: offer.reservedQuantity,
+        availableAfter: offer.availableQuantity,
+        unitPrice: offer.price,
+        comment: 'Initial stock quantity added to the pharmacy warehouse.',
+        occurredAt: offer.createdAt,
+      }))
   );
 
   await ProductReview.insertMany(
@@ -4499,12 +4640,13 @@ async function seedDatabase(): Promise<void> {
 
   const inventoryScenario = await seedSoldOutAndLowStockProducts();
   const reconciledOffersCount = await reconcileActivePharmacyInventoryLedger();
-
   const productRequestsCount = await seedProductRequests();
   const productRequestCommentsCount = await seedProductRequestComments();
   const productManagerNotesCount = await seedOwnProductManagerNotes();
   const clientManagerNotesCount = await seedClientManagerNotes();
+
   await assertDemoOrderStatusCounts();
+  await seedOwnerCatalogRelations();
 
   console.log(
     `Seed completed: ${activePharmacyOffersCount} active pharmacy offers created`

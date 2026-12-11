@@ -92,7 +92,11 @@ function sample<T>(rows: T[], row: T): void {
  */
 export function planOwnerCatalogMigration(
   snapshot: CatalogSnapshot,
-  options: { includeMissingSelections?: boolean } = {}
+
+  options: {
+    includeMissingSelections?: boolean;
+    includeMissingOffers?: boolean;
+  } = {}
 ) {
   const blockingIssues: Record<string, number> = {};
   const warnings: Record<string, number> = {};
@@ -272,6 +276,7 @@ export function planOwnerCatalogMigration(
   const missingSelectionSamples: MissingSelection[] = [];
   const missingSelectionRows: MissingSelection[] = [];
   const missingOfferSamples: MissingOffer[] = [];
+  const missingOfferRows: MissingOffer[] = [];
 
   for (const [ownerId, selected] of selectedByOwner) {
     const ownPharmacies = pharmaciesByOwner.get(ownerId) ?? [];
@@ -318,13 +323,16 @@ export function planOwnerCatalogMigration(
         increment(missingOffersByPharmacyStatus, pharmacy.status);
         increment(missingOffersByProductStatus, productStatus);
 
-        sample(missingOfferSamples, {
+        const row = {
           ownerId,
           pharmacyId: pharmacy.id,
           productId,
           pharmacyStatus: pharmacy.status,
           productStatus,
-        });
+        };
+
+        sample(missingOfferSamples, row);
+        if (options.includeMissingOffers) missingOfferRows.push(row);
       }
     }
 
@@ -392,6 +400,7 @@ export function planOwnerCatalogMigration(
     warnings,
 
     ...(options.includeMissingSelections ? { missingSelectionRows } : {}),
+    ...(options.includeMissingOffers ? { missingOfferRows } : {}),
 
     missingSelectionSamples,
     missingOfferSamples,

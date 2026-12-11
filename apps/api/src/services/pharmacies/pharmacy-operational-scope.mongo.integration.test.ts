@@ -3,22 +3,34 @@ import test from 'node:test';
 import type { Request, Response } from 'express';
 import mongoose, { Types } from 'mongoose';
 
-import { attachPharmacySelection } from '../../middlewares/pharmacies/pharmacy-selection.middleware';
+import {
+  ordersQuerySchema,
+  orderSalesStatisticsQuerySchema,
+} from '../../schemas/orders/order.schema';
+
+import {
+  clientsQuerySchema,
+  clientProductsQuerySchema,
+} from '../../schemas/clients/client.schema';
+
+import { productRequestsQuerySchema } from '../../schemas/catalog/product-request.schema';
 
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { User } from '../../models/accounts/user.model';
-import { Product } from '../../models/catalog/product.model';
-import { ProductOffer } from '../../models/inventory/productOffer.model';
-import { ProductRequest } from '../../models/catalog/productRequest.model';
 import { Order } from '../../models/orders/order.model';
 import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
+
+import { Product } from '../../models/catalog/product.model';
+import { OwnerProductSelection } from '../../models/catalog/ownerProductSelection.model';
+import { ProductRequest } from '../../models/catalog/productRequest.model';
+
+import { ProductOffer } from '../../models/inventory/productOffer.model';
 import { StockMovement } from '../../models/inventory/stockMovement.model';
 
+import { attachPharmacySelection } from '../../middlewares/pharmacies/pharmacy-selection.middleware';
 import type { HttpError } from '../../types/http/errors';
 
 import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
-import { getTestProductCategoryId } from '../catalog/__tests__/product-category-test.helper';
-
 import { getAdminPharmacyOwnerSalesStatisticsService } from '../admin/owners/admin-pharmacy-owner-sales.service';
 
 import {
@@ -38,8 +50,8 @@ import {
 import { getClientPurchasedProductsService } from '../clients/client-purchases.service';
 
 import {
-  addProductToMyPharmacyService,
-  removeProductFromMyPharmacyService,
+  addProductToOwnerCatalogService,
+  removeProductFromOwnerCatalogService,
   getManagedProductStatisticsService,
 } from '../catalog/product-management.service';
 
@@ -56,17 +68,7 @@ import {
   getProductRequestStatisticsService,
 } from '../catalog/product-request-read.service';
 
-import {
-  ordersQuerySchema,
-  orderSalesStatisticsQuerySchema,
-} from '../../schemas/orders/order.schema';
-
-import {
-  clientsQuerySchema,
-  clientProductsQuerySchema,
-} from '../../schemas/clients/client.schema';
-
-import { productRequestsQuerySchema } from '../../schemas/catalog/product-request.schema';
+import { getTestProductCategoryId } from '../catalog/__tests__/product-category-test.helper';
 
 //===================================================================
 
@@ -630,18 +632,31 @@ test(
           404
         );
 
-        await addProductToMyPharmacyService(
+        await addProductToOwnerCatalogService(
           additionalProductId.toHexString(),
           owner
         );
 
-        const extraOffer = await ProductOffer.findOne({
-          pharmacyId: pharmacyA,
+        const extraOffers = await ProductOffer.find({
           productId: additionalProductId,
-        });
+        }).lean();
 
-        assert.ok(extraOffer);
-        createdOfferIds.push(extraOffer._id as Types.ObjectId);
+        assert.deepEqual(
+          new Set(extraOffers.map((offer) => String(offer.pharmacyId))),
+          new Set([String(pharmacyA), String(pharmacyB)])
+        );
+
+        createdOfferIds.push(
+          ...extraOffers.map((offer) => offer._id as Types.ObjectId)
+        );
+
+        assert.equal(
+          await OwnerProductSelection.countDocuments({
+            ownerId,
+            productId: additionalProductId,
+          }),
+          1
+        );
 
         const products = await getManagedProductStatisticsService({
           userId: owner,
@@ -654,11 +669,11 @@ test(
       await withSelectedPharmacy(pharmacyB.toHexString(), async () => {
         await expectStatus(
           () =>
-            removeProductFromMyPharmacyService(
+            removeProductFromOwnerCatalogService(
               additionalProductId.toHexString(),
               owner
             ),
-          404
+          409
         );
 
         const products = await getManagedProductStatisticsService({
@@ -666,18 +681,29 @@ test(
           role: 'pharmacy',
         });
 
-        assert.equal(products.addedToPharmacy, 1);
+        assert.equal(products.addedToPharmacy, 2);
       });
 
-      await expectStatus(
-        () =>
-          withSelectedPharmacy(foreignPharmacy.toHexString(), () =>
-            addProductToMyPharmacyService(
-              additionalProductId.toHexString(),
-              owner
-            )
-          ),
-        403
+      // Owner-wide catalog commands never use a selected pharmacy header to
+      // expand the mutation scope. Replaying is harmless, even with a foreign header.
+      await withSelectedPharmacy(foreignPharmacy.toHexString(), () =>
+        addProductToOwnerCatalogService(
+          additionalProductId.toHexString(),
+          owner
+        )
+      );
+
+      assert.equal(
+        await ProductOffer.countDocuments({ productId: additionalProductId }),
+        2
+      );
+
+      assert.equal(
+        await ProductOffer.countDocuments({
+          productId: additionalProductId,
+          pharmacyId: foreignPharmacy,
+        }),
+        0
       );
 
       await withSelectedPharmacy(pharmacyB.toHexString(), () =>
@@ -711,6 +737,10 @@ test(
 
       await AdminAuditLog.deleteMany({ actorUserId: { $in: userIds } });
       await ProductOffer.deleteMany({ pharmacyId: { $in: pharmacyIds } });
+
+      await OwnerProductSelection.deleteMany({
+        ownerId: { $in: [ownerId, foreignOwnerId] },
+      });
 
       await Product.deleteMany({
         _id: { $in: [productId, additionalProductId] },

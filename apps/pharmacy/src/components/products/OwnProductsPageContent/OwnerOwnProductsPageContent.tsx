@@ -6,6 +6,7 @@ import { Archive, Boxes, ShoppingBag } from 'lucide-react';
 
 import { countTrueConditions } from '@e-pharmacy/utils/collections';
 import { isCalendarDateString } from '@e-pharmacy/validation/dates';
+import { useAuth } from '@e-pharmacy/auth/react';
 
 import { CountLabel } from '@e-pharmacy/ui/data-display';
 import { FiltersButton } from '@e-pharmacy/ui/primitives';
@@ -34,9 +35,10 @@ import {
 } from '@/lib/api/browser/owner-own-products.api';
 
 import { getSafeApiErrorMessage } from '@/lib/errors/get-safe-api-error-message';
-import type { PharmacyProductRow } from '@/lib/products/products';
 import { DEFAULT_OWN_PRODUCT_STATISTICS } from '@/lib/statistics/defaults';
+
 import { clampProductListPage } from '@/lib/products/product-pagination';
+import type { PharmacyProductRow } from '@/lib/products/products';
 
 import {
   DEFAULT_OWN_PRODUCTS_FILTERS,
@@ -83,6 +85,8 @@ function OwnerOwnProductsPageContent({
   const pathname = usePathname();
   const router = useRouter();
   const toast = useToast();
+  const { user } = useAuth();
+  const canManageCatalog = user?.status === 'active';
 
   // Derive the registry state from the current route. Next.js can preserve
   // this component between filter routes, including reset and Back/Forward.
@@ -357,7 +361,13 @@ function OwnerOwnProductsPageContent({
   };
 
   const removeProduct = async () => {
-    if (!productToRemove || filters.pharmacyId || embeddedPharmacyId) return;
+    if (
+      !canManageCatalog ||
+      !productToRemove ||
+      filters.pharmacyId ||
+      embeddedPharmacyId
+    )
+      return;
 
     setRemovingProductId(productToRemove.id);
 
@@ -553,7 +563,7 @@ function OwnerOwnProductsPageContent({
           categoryReference={categoryMap}
           removingProductId={removingProductId}
           onRemoveProduct={
-            !filters.pharmacyId && !embeddedPharmacyId
+            canManageCatalog && !filters.pharmacyId && !embeddedPharmacyId
               ? setProductToRemove
               : undefined
           }
