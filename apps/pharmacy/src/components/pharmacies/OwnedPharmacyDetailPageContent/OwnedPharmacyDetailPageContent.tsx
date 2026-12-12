@@ -453,6 +453,7 @@ export function OwnedPharmacyDetailPageContent({
               }
             />
           </div>
+
           {detail?.metrics ? (
             <StatsGrid
               className={css.statistics}
@@ -604,6 +605,7 @@ export function OwnedPharmacyDetailPageContent({
                     onChanged={refresh}
                   />
                 ) : null}
+
                 {visibleTab === 'payment' &&
                 pharmacy.membershipRole !== 'owner' ? (
                   <Payment pharmacy={pharmacy} />
@@ -671,12 +673,14 @@ export function OwnedPharmacyDetailPageContent({
                       label="Loading pharmacy client statistics"
                     />
                   </div>
+
                   <CountLabel
                     shown={0}
                     total={0}
                     label="clients"
                     fullWidthOnMobile
                   />
+
                   <ClientsTable clients={[]} isLoading emptyMessage="" />
                 </div>
               ) : (

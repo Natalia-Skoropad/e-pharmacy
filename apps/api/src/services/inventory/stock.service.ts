@@ -2,9 +2,15 @@ import mongoose, { Types } from 'mongoose';
 
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 import { STOCK_CHANGED_ERROR_CODE } from '../../constants/inventory/stock';
+import { USER_ROLES, USER_STATUSES } from '../../constants/auth/auth';
 
 import { ProductOffer } from '../../models/inventory/productOffer.model';
+import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
+import { User } from '../../models/accounts/user.model';
+
 import { httpError } from '../../utils/http/httpError';
+
+import { PUBLIC_PHARMACY_STATUS_FILTER } from '../pharmacies/pharmacy-public-status';
 
 import {
   lockActiveProduct,
@@ -74,17 +80,73 @@ export async function reserveOfferStock(
     );
 
   const target = await ProductOffer.findById(productOfferId)
-    .select('productId')
+    .select('productId pharmacyId')
     .session(session)
-    .lean<Pick<StockOfferSnapshot, 'productId'> | null>();
+    .lean<Pick<StockOfferSnapshot, 'productId' | 'pharmacyId'> | null>();
 
   if (!target)
     throw httpError(HTTP_STATUS.NOT_FOUND, 'Product offer was not found.');
 
   await lockActiveProduct(target.productId, session);
 
+  // A snapshot read alone permits a concurrent block/deactivation to commit.
+  // Write the same account and pharmacy documents as lifecycle operations.
+  // No business timestamps are changed by these internal revision locks.
+  const pharmacy = await Pharmacy.findOne({
+    _id: target.pharmacyId,
+    status: PUBLIC_PHARMACY_STATUS_FILTER,
+  })
+    .select('ownerId')
+    .session(session)
+    .lean<{ ownerId: Types.ObjectId } | null>();
+
+  if (!pharmacy) {
+    throw httpError(
+      HTTP_STATUS.CONFLICT,
+      'Pharmacy is unavailable for new reservations.'
+    );
+  }
+
+  const ownerLock = await User.updateOne(
+    {
+      _id: pharmacy.ownerId,
+      role: USER_ROLES.PHARMACY,
+      status: USER_STATUSES.ACTIVE,
+    },
+    { $inc: { catalogRevision: 1 } },
+    { session, timestamps: false }
+  );
+
+  if (ownerLock.matchedCount !== 1) {
+    throw httpError(
+      HTTP_STATUS.CONFLICT,
+      'Pharmacy owner is unavailable for new reservations.'
+    );
+  }
+
+  const pharmacyLock = await Pharmacy.updateOne(
+    {
+      _id: target.pharmacyId,
+      ownerId: pharmacy.ownerId,
+      status: PUBLIC_PHARMACY_STATUS_FILTER,
+    },
+    { $inc: { salesRevision: 1 } },
+    { session, timestamps: false }
+  );
+
+  if (pharmacyLock.matchedCount !== 1) {
+    throw httpError(
+      HTTP_STATUS.CONFLICT,
+      'Pharmacy is unavailable for new reservations.'
+    );
+  }
+
   const offer = await ProductOffer.findOneAndUpdate(
-    { _id: productOfferId, availableQuantity: { $gte: quantity } },
+    {
+      _id: productOfferId,
+      availableQuantity: { $gte: quantity },
+      price: { $gt: 0 },
+    },
     { $inc: { availableQuantity: -quantity, reservedQuantity: quantity } },
     { returnDocument: 'after', session, runValidators: true }
   ).lean<StockOfferSnapshot | null>();

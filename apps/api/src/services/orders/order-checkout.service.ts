@@ -20,14 +20,6 @@ import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { User } from '../../models/accounts/user.model';
 
 import { httpError } from '../../utils/http/httpError';
-import { reserveOfferStock } from '../inventory/stock.service';
-import { getCartService } from '../cart/cart.service';
-
-import {
-  getProductCategoryReferenceMap,
-  getProductCategoryReferenceOrThrow,
-} from '../catalog/product-category.service';
-
 import type { CheckoutOrderInput } from '../../schemas/orders/order.schema';
 
 import type {
@@ -35,7 +27,16 @@ import type {
   OrderResponseDto,
 } from '../../types/orders/order';
 
+import { getPublicPharmacyIds } from '../pharmacies/pharmacy-public-status';
 import { hasCompleteBankDetails } from '../pharmacies/bank-details';
+
+import { reserveOfferStock } from '../inventory/stock.service';
+import { getCartService } from '../cart/cart.service';
+
+import {
+  getProductCategoryReferenceMap,
+  getProductCategoryReferenceOrThrow,
+} from '../catalog/product-category.service';
 
 import type {
   CartItemDocument,
@@ -110,6 +111,13 @@ function validateCheckoutCartItemsOrThrow({
         undefined,
 
         CHECKOUT_CART_CHANGED_ERROR_CODE
+      );
+    }
+
+    if (!Number.isFinite(offer.price) || offer.price <= 0) {
+      throw httpError(
+        HTTP_STATUS.CONFLICT,
+        'Product offer is unavailable for checkout.'
       );
     }
 
@@ -262,7 +270,11 @@ export async function checkoutOrderService(
         .session(session)
         .lean<PharmacyDocument | null>();
 
-      if (!pharmacy || !isPharmacyOperationalStatus(pharmacy.status)) {
+      if (
+        !pharmacy ||
+        !isPharmacyOperationalStatus(pharmacy.status) ||
+        !(await getPublicPharmacyIds(String(pharmacy._id), session)).length
+      ) {
         throw httpError(
           HTTP_STATUS.CONFLICT,
           'Pharmacy is unavailable for checkout.',

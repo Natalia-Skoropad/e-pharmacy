@@ -31,12 +31,14 @@ export const PRODUCT_COLUMNS: Array<
 > = [
   {
     key: 'firstOrderDate',
-    title: <TableHeaderTitle parts={['First order', 'date']} />,
+    title: <TableHeaderTitle parts={['First', 'addition']} />,
+    width: '80x',
     render: (item) => <TableDateTime value={item.firstOrderDate} />,
   },
   {
     key: 'photo',
     title: <TableHeaderTitle parts={['Product', 'photo']} />,
+    width: '80x',
 
     render: (item) => (
       <TableImagePreview
@@ -48,7 +50,7 @@ export const PRODUCT_COLUMNS: Array<
   },
   {
     key: 'productId',
-    width: '126px',
+    width: '90px',
     title: <TableHeaderTitle parts={['Product', 'ID']} />,
 
     render: (item) =>
@@ -66,6 +68,7 @@ export const PRODUCT_COLUMNS: Array<
   {
     key: 'article',
     title: <TableHeaderTitle parts={['Product', 'article']} />,
+    width: '90px',
 
     render: (item) =>
       item.currentProductExists ? (
@@ -79,6 +82,7 @@ export const PRODUCT_COLUMNS: Array<
   {
     key: 'name',
     title: <TableHeaderTitle parts={['Product', 'name']} />,
+    width: '170px',
 
     render: (item) =>
       item.currentProductExists ? (
@@ -95,6 +99,7 @@ export const PRODUCT_COLUMNS: Array<
   {
     key: 'category',
     title: <TableHeaderTitle parts={['Product', 'category']} />,
+    width: '150px',
     render: (item) => item.category?.name ?? '—',
   },
   {

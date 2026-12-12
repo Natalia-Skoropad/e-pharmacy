@@ -21,6 +21,8 @@ import type { ProductCategoryReferenceDto } from '../../types/catalog/product-ca
 import { requireISODateTime } from '../../utils/dates/date-contract';
 import { buildPublicEntitySlugId } from '../../utils/catalog/public-slug-id';
 
+import { getActivePharmacyOwnerIds } from '../pharmacies/pharmacy-public-status';
+
 //===============================================================
 
 type ProductDocument = PublishedProductEntity & {
@@ -119,6 +121,7 @@ export async function getOffersByProductIds(
 
   if (visibility.mode === 'public') {
     pharmacyFilter.status = { $in: PUBLIC_PRODUCT_OFFER_PHARMACY_STATUSES };
+    pharmacyFilter.ownerId = { $in: await getActivePharmacyOwnerIds() };
   } else if (visibility.mode === 'owner-management') {
     pharmacyFilter._id = { $in: visibility.pharmacyIds };
   } else if (visibility.mode === 'pharmacy-management') {
@@ -140,6 +143,12 @@ export async function getOffersByProductIds(
     const pharmacy = pharmacyMap.get(String(offer.pharmacyId));
 
     if (!pharmacy) continue;
+
+    if (
+      visibility.mode === 'public' &&
+      !(Number.isFinite(offer.price) && offer.price > 0)
+    )
+      continue;
 
     const canSeeOperationalFields =
       visibility.mode === 'admin-management' ||
@@ -226,6 +235,7 @@ export async function getOfferSummaryByProductIds(
   const match: Record<string, unknown> = {
     productId: { $in: productIds },
     availableQuantity: { $gt: 0 },
+    price: { $gt: 0 },
   };
 
   if (pharmacyId) match.pharmacyId = new Types.ObjectId(pharmacyId);
@@ -253,6 +263,7 @@ export async function getOfferSummaryByProductIds(
     {
       $match: {
         'pharmacy.status': { $in: ['active', 'on_moderation'] },
+        'pharmacy.ownerId': { $in: await getActivePharmacyOwnerIds() },
       },
     },
 

@@ -174,6 +174,7 @@ export function ClientProductsTab({
                 onChange={onRowsPerPageChange}
               />
             </div>
+
             {productsStatus !== 'error' ? (
               <CountLabel
                 className={css.countLabel}
@@ -202,7 +203,7 @@ export function ClientProductsTab({
               isLoading={
                 productsStatus === 'idle' || productsStatus === 'loading'
               }
-              minWidth={960}
+              minWidth={980}
               labels={{
                 loading: 'Loading purchased products...',
                 empty: 'No successful-order products match the filters.',

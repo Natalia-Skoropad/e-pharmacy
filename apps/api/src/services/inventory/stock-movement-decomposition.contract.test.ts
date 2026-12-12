@@ -8,6 +8,8 @@ import test from 'node:test';
 
 const root = resolve(process.cwd(), 'src/services/inventory');
 
+//===============================================================
+
 const modules = [
   'stock-movement-types.ts',
   'stock-movement-balance.ts',
@@ -18,6 +20,8 @@ const modules = [
   'stock-movement-read.service.ts',
 ] as const;
 
+//===============================================================
+
 const read = (name: string) => readFile(resolve(root, name), 'utf8');
 
 //===============================================================
@@ -27,7 +31,7 @@ test('S10.7 uses direct stock movement services without retaining the monolith o
     code: 'ENOENT',
   });
 
-  const [controller, management, stock] = await Promise.all([
+  const [controller, management, initialization, stock] = await Promise.all([
     readFile(
       resolve(process.cwd(), 'src/controllers/catalog/product.controller.ts'),
       'utf8'
@@ -41,16 +45,31 @@ test('S10.7 uses direct stock movement services without retaining the monolith o
       'utf8'
     ),
 
+    readFile(
+      resolve(
+        process.cwd(),
+        'src/services/catalog/product-offer-initialization.service.ts'
+      ),
+      'utf8'
+    ),
+
     read('stock.service.ts'),
   ]);
 
   assert.match(controller, /inventory\/stock-movement-read\.service/);
-  assert.match(management, /inventory\/stock-movement-write\.service/);
+  assert.match(initialization, /inventory\/stock-movement-write\.service/);
+  assert.match(initialization, /await recordInitialStockArrival\(/);
+
+  assert.doesNotMatch(
+    management,
+    /stock-movement-write\.service|recordInitialStockArrival/
+  );
+
   assert.match(stock, /from '\.\/stock-movement-write\.service'/);
   assert.match(stock, /from '\.\/stock-movement-types'/);
   assert.doesNotMatch(stock, /^type StockOfferSnapshot\s*=/m);
 
-  for (const source of [controller, management, stock]) {
+  for (const source of [controller, management, initialization, stock]) {
     assert.doesNotMatch(source, /stockMovement\.service/);
   }
 

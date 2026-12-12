@@ -38,7 +38,11 @@ test('owner catalog Add requires an Active owner and includes every pharmacy reg
   assert.match(add, /await OwnerProductSelection\.updateOne/);
   assert.match(add, /for \(const pharmacy of pharmacies\)/);
   assert.match(add, /DEMO_STOCK_PHARMACY_STATUSES\.some/);
-  assert.match(add, /initialDemoOfferStockQuantity\(product\._id\) : 0/);
+
+  assert.match(
+    add,
+    /\?\s*initialDemoOfferStockQuantity\(product\._id\)\s*:\s*0/
+  );
 });
 
 //===================================================================
@@ -60,7 +64,7 @@ test('new pharmacies inherit active and blocked products with zero inventory in 
 
   assert.match(
     creation,
-    /await lockOwnerCatalog\(ownerUserId, session, false\)[\s\S]*?Pharmacy\.create[\s\S]*?await inheritOwnerCatalogForNewPharmacy\(ownerUserId, pharmacy\._id, session\)/
+    /await lockOwnerCatalog\(ownerUserId, session, false\)[\s\S]*?Pharmacy\.create[\s\S]*?await inheritOwnerCatalogForNewPharmacy\(\s*ownerUserId,\s*pharmacy\._id,\s*session\s*\)/
   );
 
   assert.match(deletion, /await lockOwnerCatalog\(userId, session, false\)/);
@@ -218,10 +222,13 @@ test('adding to the owner catalog and creating a pharmacy share one insertion-on
 
   assert.match(
     add,
-    /!product\.reactivatedAt && DEMO_STOCK_PHARMACY_STATUSES\.some/
+    /!product\.reactivatedAt\s*&&\s*DEMO_STOCK_PHARMACY_STATUSES\.some/
   );
 
-  assert.match(add, /initialDemoOfferStockQuantity\(product\._id\) : 0/);
+  assert.match(
+    add,
+    /\?\s*initialDemoOfferStockQuantity\(product\._id\)\s*:\s*0/
+  );
 });
 
 //===================================================================
@@ -251,7 +258,7 @@ test('development seed creates canonical selections and complete zero-stock inhe
 
   assert.match(
     finalize,
-    /verified\.missingSelections \|\| verified\.missingOffers/
+    /verified\.missingSelections\s*\|\|\s*verified\.missingOffers/
   );
 
   assert.doesNotMatch(

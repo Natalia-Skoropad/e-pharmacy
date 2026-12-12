@@ -139,6 +139,9 @@ export type PharmacyEntity = {
   reviewsCount?: number;
   ownerId: Types.ObjectId;
 
+  /** Internal transaction revision for sale admission; never public. */
+  salesRevision?: number;
+
   /** Private owner-scoped idempotency key; never supplied as an ownerId. */
   creationRequestId?: string;
   creationFingerprint?: string;

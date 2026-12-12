@@ -166,3 +166,67 @@ test('pharmacy-scoped public product summaries expose only current pharmacy stoc
     /summaryMap\.get\(String\(product\._id\)\),\s*favorites\.products,\s*Boolean\(query\.pharmacyId\)/
   );
 });
+
+//===============================================================
+
+test('public offer and pharmacy reads share the active-owner visibility gate', async () => {
+  const read = (path: string) =>
+    readFile(resolve(process.cwd(), 'src/services', path), 'utf8');
+
+  const [
+    status,
+    list,
+    projection,
+    filters,
+    pharmacyCatalog,
+    options,
+    cart,
+    stock,
+  ] = await Promise.all([
+    read('pharmacies/pharmacy-public-status.ts'),
+    read('catalog/product-shared.ts'),
+    read('catalog/product-projections.ts'),
+    read('catalog/product-public.service.ts'),
+    read('pharmacies/pharmacy-public-catalog.service.ts'),
+    read('pharmacies/pharmacy-search-options.service.ts'),
+    read('cart/cart.service.ts'),
+    read('inventory/stock.service.ts'),
+  ]);
+
+  assert.match(
+    status,
+    /role: USER_ROLES\.PHARMACY,\s*status: USER_STATUSES\.ACTIVE/
+  );
+
+  assert.match(list, /getPublicPharmacyIds\(query\.pharmacyId\)/);
+  assert.match(list, /getPublicPharmacyIds\(\)/);
+  assert.match(filters, /getPublicPharmacyIds\(query\.pharmacyId\)/);
+
+  assert.match(
+    projection,
+    /'pharmacy\.ownerId': \{ \$in: await getActivePharmacyOwnerIds\(\) \}/
+  );
+
+  assert.match(
+    pharmacyCatalog,
+    /ownerId: \{ \$in: await getActivePharmacyOwnerIds\(\) \}/
+  );
+
+  assert.match(options, /ownerId: \{ \$in: activeOwnerIds \}/);
+  assert.match(cart, /getPublicPharmacyIds\(pharmacyId, session\)/);
+  assert.match(cart, /ownerActive: Boolean/);
+
+  const reserve =
+    stock
+      .split('export async function reserveOfferStock')[1]
+      ?.split('export async function releaseOfferStock')[0] ?? '';
+
+  assert.match(reserve, /User\.updateOne[\s\S]*?status: USER_STATUSES\.ACTIVE/);
+
+  assert.match(
+    reserve,
+    /Pharmacy\.updateOne[\s\S]*?\$inc: \{ salesRevision: 1 \}/
+  );
+
+  assert.match(reserve, /price: \{ \$gt: 0 \}/);
+});

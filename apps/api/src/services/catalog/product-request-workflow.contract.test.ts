@@ -589,10 +589,8 @@ test('Product lifecycle shares a transaction write lock with every stock-increas
   assert.match(status, /await lockProductSource/);
   assert.match(status, /await approveProductSource/);
 
-  assert.match(
-    status,
-    /await ensureCatalogProductOffer\([\s\S]*?quantity: 0,[\s\S]*?session\s*\)/
-  );
+  // Status transitions must never create offers after the owner catalog cutover.
+  assert.doesNotMatch(status, /ensureCatalogProductOffer|restoreMissingOffers/);
 
   assert.match(lock, /session\.inTransaction\(\)/);
   assert.match(lock, /inventoryRevision:\s*1/);
@@ -605,19 +603,30 @@ test('Product lifecycle shares a transaction write lock with every stock-increas
   assert.match(stock, /restoreCommittedStock[\s\S]*?await lockActiveProduct/);
   assert.match(stock, /if \(stockDelta > 0\) await lockActiveProduct/);
 
+  const inherit = owner
+    .split('export async function inheritOwnerCatalogForNewPharmacy')[1]!
+    .split('export async function addOwnerCatalogProduct')[0]!;
+
+  const add = owner.split('export async function addOwnerCatalogProduct')[1]!;
+
   assert.match(
-    owner,
-    /await lockPublishedProduct\(product\._id, session, product\.status\)[\s\S]*?ensureCatalogProductOffer/
+    inherit,
+    /await lockPublishedProduct\(product\._id, session, product\.status\)[\s\S]*?await ensureCatalogProductOffer\(\s*\{[^}]*quantity:\s*0,[^}]*\},\s*session\s*\)/
   );
 
   assert.match(
-    owner,
-    /await lockActiveProduct\(product\._id, session\)[\s\S]*?OwnerProductSelection\.updateOne/
+    add,
+    /await withProductInventoryTransaction\(undefined, async \(session\) => \{[\s\S]*?await lockActiveProduct\(product\._id, session\)[\s\S]*?OwnerProductSelection\.updateOne[\s\S]*?await ensureCatalogProductOffer\(\s*\{[^}]*quantity,[^}]*\},\s*session\s*\)/
   );
 
   assert.match(
     management,
-    /await lockActiveProduct\(product\._id, session\)[\s\S]*?ensureCatalogProductOffer/
+    /await addOwnerCatalogProduct\(productId, ownerId\)/
+  );
+
+  assert.doesNotMatch(
+    management,
+    /ensureCatalogProductOffer|recordInitialStockArrival/
   );
 
   assert.match(

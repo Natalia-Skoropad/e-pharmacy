@@ -16,20 +16,22 @@ import type {
 import type { ProductFilterOptionsResponseDto } from '../../types/catalog/product';
 import type { ProductCategoryReferenceDto } from '../../types/catalog/product-category';
 
+import { httpError } from '../../utils/http/httpError';
+
+import { getPublicPharmacyIds } from '../pharmacies/pharmacy-public-status';
+
+import {
+  getOfferSummaryByProductIds,
+  serializeProductCardSummary,
+} from './product-projections';
+
 import {
   getProductCategoryReferenceMap,
   getProductCategoryReferenceOrThrow,
   serializeProductCategoryReference,
 } from './product-category.service';
 
-import { httpError } from '../../utils/http/httpError';
-
 import { getProductsByScope, getProductDetailsByScope } from './product-shared';
-
-import {
-  getOfferSummaryByProductIds,
-  serializeProductCardSummary,
-} from './product-projections';
 
 //===============================================================
 
@@ -46,25 +48,41 @@ async function getAvailableFilterCategories(
       .select('categoryId')
       .lean<{ categoryId: Types.ObjectId } | null>();
 
-    const hasOffer =
-      !query.pharmacyId ||
-      Boolean(
-        product &&
-        (await ProductOffer.exists({
-          productId: query.productId,
-          pharmacyId: query.pharmacyId,
-        }))
-      );
+    let matches = Boolean(product);
 
-    categoryIds = product && hasOffer ? [product.categoryId] : [];
+    if (product && (query.pharmacyId || typeof query.inStock === 'boolean')) {
+      const offerFilter = {
+        productId: query.productId,
+        pharmacyId: { $in: await getPublicPharmacyIds(query.pharmacyId) },
+        price: { $gt: 0 },
+
+        ...(query.inStock === true ||
+        (!query.pharmacyId && query.inStock === false)
+          ? { availableQuantity: { $gt: 0 } }
+          : query.inStock === false
+            ? { availableQuantity: 0 }
+            : {}),
+      };
+      const hasOffer = Boolean(await ProductOffer.exists(offerFilter));
+
+      matches =
+        !query.pharmacyId && query.inStock === false ? !hasOffer : hasOffer;
+    }
+
+    categoryIds = product && matches ? [product.categoryId] : [];
   } else if (query.pharmacyId || typeof query.inStock === 'boolean') {
     const offerFilter: Record<string, unknown> = {};
 
-    if (query.pharmacyId) offerFilter.pharmacyId = query.pharmacyId;
+    offerFilter.pharmacyId = {
+      $in: await getPublicPharmacyIds(query.pharmacyId),
+    };
+
+    offerFilter.price = { $gt: 0 };
 
     if (query.inStock === false && !query.pharmacyId) {
       const availableProductIds = await ProductOffer.distinct('productId', {
         availableQuantity: { $gt: 0 },
+        ...offerFilter,
       });
 
       categoryIds = await Product.distinct('categoryId', {

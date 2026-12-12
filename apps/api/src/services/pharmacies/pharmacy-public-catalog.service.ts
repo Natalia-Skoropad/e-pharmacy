@@ -18,22 +18,23 @@ import type {
 
 import { httpError } from '../../utils/http/httpError';
 import { logger } from '../../utils/logging/logger';
+import { requireISODateTime } from '../../utils/dates/date-contract';
+import { buildPublicEntitySlugId } from '../../utils/catalog/public-slug-id';
 
 import {
   createCanonicalLocationRegExp,
   createFlexibleSearchRegExp,
 } from '../../utils/validation/regexp';
 
-import { requireISODateTime } from '../../utils/dates/date-contract';
-import { buildPublicEntitySlugId } from '../../utils/catalog/public-slug-id';
-
 import { clonePharmacyLocation } from './pharmacy-location';
 import { hasCompleteBankDetails } from './bank-details';
-
 import type { PharmacyDocument } from './pharmacy-profile.shared';
-
-import { PUBLIC_PHARMACY_STATUS_FILTER } from './pharmacy-public-status';
 import { PUBLIC_PHARMACY_IMAGE_PROJECTION } from './pharmacy-public-image';
+
+import {
+  PUBLIC_PHARMACY_STATUS_FILTER,
+  getActivePharmacyOwnerIds,
+} from './pharmacy-public-status';
 
 //===============================================================
 
@@ -74,6 +75,7 @@ async function getAvailableProductsCountMap(pharmacyIds: Types.ObjectId[]) {
       $match: {
         pharmacyId: { $in: pharmacyIds },
         availableQuantity: { $gt: 0 },
+        price: { $gt: 0 },
       },
     },
 
@@ -245,6 +247,7 @@ const PHARMACY_CARD_PROJECTION = {
 export async function getPharmacyFiltersService(): Promise<PharmacyFilterOptionsResponseDto> {
   const pharmacies = await Pharmacy.find({
     status: PHARMACY_STATUSES.ACTIVE,
+    ownerId: { $in: await getActivePharmacyOwnerIds() },
     'location.settlement': { $type: 'string', $ne: '' },
   })
     .select('location.settlement location.region')
@@ -308,7 +311,12 @@ export async function getPharmacyFiltersService(): Promise<PharmacyFilterOptions
 
 export async function getPharmacyOptionsService() {
   const pharmacies = await Pharmacy.aggregate<PharmacyDocument>([
-    { $match: { status: PUBLIC_PHARMACY_STATUS_FILTER } },
+    {
+      $match: {
+        status: PUBLIC_PHARMACY_STATUS_FILTER,
+        ownerId: { $in: await getActivePharmacyOwnerIds() },
+      },
+    },
     { $sort: { name: 1, _id: 1 } },
     {
       $project: {
@@ -366,6 +374,7 @@ export async function getFavoritePharmaciesService(
   const filter = {
     _id: { $in: favoriteIdsArray },
     status: PUBLIC_PHARMACY_STATUS_FILTER,
+    ownerId: { $in: await getActivePharmacyOwnerIds() },
   };
 
   const sort: Record<string, 1 | -1> =
@@ -413,6 +422,7 @@ export async function getPharmaciesService(
 ) {
   const filter: Record<string, unknown> = {
     status: PUBLIC_PHARMACY_STATUS_FILTER,
+    ownerId: { $in: await getActivePharmacyOwnerIds() },
   };
 
   if (query.pharmacyId) {
@@ -565,6 +575,7 @@ export async function getPharmacyDetailsService(
       $match: {
         _id: new Types.ObjectId(pharmacyId),
         status: PUBLIC_PHARMACY_STATUS_FILTER,
+        ownerId: { $in: await getActivePharmacyOwnerIds() },
       },
     },
     { $limit: 1 },
@@ -625,6 +636,7 @@ export async function getPharmacyCheckoutDetailsService(pharmacyId: string) {
   const pharmacy = await Pharmacy.findOne({
     _id: pharmacyId,
     status: PUBLIC_PHARMACY_STATUS_FILTER,
+    ownerId: { $in: await getActivePharmacyOwnerIds() },
   })
     .select('name location phone email workingHours bankDetails')
     .lean<Pick<
@@ -674,6 +686,7 @@ export async function setFavoritePharmacyService(
   const exists = await Pharmacy.exists({
     _id: pharmacyId,
     status: PUBLIC_PHARMACY_STATUS_FILTER,
+    ownerId: { $in: await getActivePharmacyOwnerIds() },
   });
 
   if (!exists)

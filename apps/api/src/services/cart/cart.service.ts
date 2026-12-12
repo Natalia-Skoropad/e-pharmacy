@@ -16,6 +16,10 @@ import { Cart } from '../../models/cart/cart.model';
 import { Product } from '../../models/catalog/product.model';
 import { ProductOffer } from '../../models/inventory/productOffer.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
+import {
+  getActivePharmacyOwnerIds,
+  getPublicPharmacyIds,
+} from '../pharmacies/pharmacy-public-status';
 
 import { httpError } from '../../utils/http/httpError';
 
@@ -132,6 +136,14 @@ async function findOfferOrThrow(
     );
   }
 
+  if (
+    !(await getPublicPharmacyIds(pharmacyId, session)).length ||
+    !Number.isFinite(offer.price) ||
+    offer.price <= 0
+  ) {
+    throw httpError(HTTP_STATUS.CONFLICT, 'Product offer is unavailable');
+  }
+
   if (offer.availableQuantity <= 0) {
     throw httpError(
       HTTP_STATUS.CONFLICT,
@@ -215,7 +227,7 @@ async function serializeCartWithCleanup(
   const productIds = offers.map((offer) => offer.productId);
   const pharmacyIds = offers.map((offer) => offer.pharmacyId);
 
-  const [products, pharmacies] = await Promise.all([
+  const [products, pharmacies, activeOwnerIds] = await Promise.all([
     Product.find({
       _id: { $in: productIds },
       status: { $in: ['active', 'blocked'] },
@@ -226,7 +238,10 @@ async function serializeCartWithCleanup(
     Pharmacy.find({ _id: { $in: pharmacyIds } })
       .session(session)
       .lean(),
+    getActivePharmacyOwnerIds(session),
   ]);
+
+  const activeOwners = new Set(activeOwnerIds.map(String));
 
   const productMap = new Map(
     products.map((product) => [String(product._id), product])
@@ -254,6 +269,10 @@ async function serializeCartWithCleanup(
       offerExists: Boolean(offer),
       productStatus: product?.status,
       pharmacyStatus: pharmacy?.status,
+      ownerActive: Boolean(
+        pharmacy && activeOwners.has(String(pharmacy.ownerId))
+      ),
+      offerPrice: offer?.price,
     });
 
     if (!reason) return true;
@@ -569,6 +588,16 @@ export async function updateCartItemService(
         throw httpError(
           HTTP_STATUS.BAD_REQUEST,
           `Cart item quantity must be an integer from 1 to ${CART_ITEM_MAX_QUANTITY}.`
+        );
+      }
+
+      // Increases must not revive a stale or non-operational cart line.
+      // Reductions remain possible when the available stock has dropped.
+      if (nextQuantity > currentItem.quantity) {
+        await findOfferOrThrow(
+          String(offer.productId),
+          String(offer.pharmacyId),
+          session
         );
       }
 

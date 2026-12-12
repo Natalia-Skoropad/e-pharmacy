@@ -55,7 +55,7 @@ function OwnProductsTable({
     () => [
       {
         key: 'addedAt',
-        width: '60px',
+        width: '50px',
         title: <TableHeaderTitle parts={['Added', 'date']} />,
 
         render: (product) =>
@@ -63,7 +63,7 @@ function OwnProductsTable({
       },
       {
         key: 'productPhoto',
-        width: '80px',
+        width: '60px',
         title: <TableHeaderTitle parts={['Product', 'photo']} />,
 
         render: (product) => (
@@ -90,7 +90,7 @@ function OwnProductsTable({
       },
       {
         key: 'article',
-        width: '120px',
+        width: '90px',
         title: <TableHeaderTitle parts={['Product', 'article']} />,
 
         render: (product) => (
@@ -101,7 +101,7 @@ function OwnProductsTable({
       },
       {
         key: 'name',
-        width: '140px',
+        width: '180px',
         title: <TableHeaderTitle parts={['Product', 'name']} />,
 
         render: (product) => (

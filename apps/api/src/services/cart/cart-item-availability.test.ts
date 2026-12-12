@@ -13,12 +13,46 @@ const available = {
   offerExists: true,
   productStatus: 'active',
   pharmacyStatus: 'active',
+  ownerActive: true,
+  offerPrice: 100,
 } as const;
 
 //===============================================================
 
 test('classifies stale cart references without silently dropping them', () => {
   assert.equal(getCartItemUnavailableReason(available), null);
+
+  assert.equal(
+    getCartItemUnavailableReason({
+      ...available,
+      pharmacyStatus: 'on_moderation',
+    }),
+    null
+  );
+
+  for (const pharmacyStatus of [
+    'new',
+    'on_verification',
+    'on_reactivation',
+    'blocked',
+  ]) {
+    assert.equal(
+      getCartItemUnavailableReason({ ...available, pharmacyStatus }),
+      'pharmacy_unavailable'
+    );
+  }
+
+  assert.equal(
+    getCartItemUnavailableReason({ ...available, ownerActive: false }),
+    'pharmacy_unavailable'
+  );
+
+  for (const offerPrice of [0, -1, NaN, Infinity, undefined]) {
+    assert.equal(
+      getCartItemUnavailableReason({ ...available, offerPrice }),
+      'offer_unavailable'
+    );
+  }
 
   assert.equal(
     getCartItemUnavailableReason({ ...available, isExpired: true }),

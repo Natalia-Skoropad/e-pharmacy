@@ -7,6 +7,8 @@ type CartItemAvailabilityInput = Readonly<{
   offerExists: boolean;
   productStatus?: string;
   pharmacyStatus?: string;
+  ownerActive: boolean;
+  offerPrice?: number;
 }>;
 
 //===============================================================
@@ -16,13 +18,26 @@ export function getCartItemUnavailableReason({
   offerExists,
   productStatus,
   pharmacyStatus,
+  ownerActive,
+  offerPrice,
 }: CartItemAvailabilityInput): CartIssueReason | null {
   if (isExpired) return 'expired';
   if (!offerExists) return 'offer_unavailable';
   if (productStatus !== 'active') return 'product_unavailable';
 
-  if (pharmacyStatus !== 'active' && pharmacyStatus !== 'on_moderation') {
+  if (
+    !ownerActive ||
+    (pharmacyStatus !== 'active' && pharmacyStatus !== 'on_moderation')
+  ) {
     return 'pharmacy_unavailable';
+  }
+
+  if (
+    typeof offerPrice !== 'number' ||
+    !Number.isFinite(offerPrice) ||
+    offerPrice <= 0
+  ) {
+    return 'offer_unavailable';
   }
 
   return null;

@@ -60,7 +60,7 @@ export function AdminProductsTable({
       {
         key: 'id',
         title: <TableHeaderTitle parts={['Product', 'ID']} />,
-        width: '80px',
+        width: '85px',
 
         render: (row) => (
           <TextActionButton
@@ -91,7 +91,7 @@ export function AdminProductsTable({
       {
         key: 'name',
         title: <TableHeaderTitle parts={['Product', 'name']} />,
-        width: '130px',
+        width: '160px',
 
         render: (row) => (
           <TextActionButton
@@ -105,7 +105,7 @@ export function AdminProductsTable({
       {
         key: 'category',
         title: <TableHeaderTitle parts={['Product', 'category']} />,
-        width: '130px',
+        width: '170px',
 
         render: (row) => (
           <ProductRequestCategoryLabel
@@ -181,7 +181,7 @@ export function AdminProductsTable({
       {
         key: 'status',
         title: <TableHeaderTitle parts={['Product', 'status']} />,
-        width: '140px',
+        width: '130px',
 
         render: (row) => (
           <ProductStatusBadges

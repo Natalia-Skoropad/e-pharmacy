@@ -463,6 +463,7 @@ function ClientDetailsPageContentState({
                 description="Review the client profile and purchasing history."
                 icon={<UserRound size={21} />}
               />
+
               {clientStatus === 'loading' || clientStatus === 'idle' ? (
                 <ProfileResourceState
                   variant="loading"
@@ -493,6 +494,7 @@ function ClientDetailsPageContentState({
                 description="Review successful client sales for all your pharmacies or one selected pharmacy."
                 icon={<ChartNoAxesCombined size={21} />}
               />
+
               {clientStatus === 'error' ? (
                 <ProfileResourceState
                   variant="error"
@@ -520,6 +522,7 @@ function ClientDetailsPageContentState({
           {activeTab === 'orders' && clientStatus !== 'error' ? (
             <OrdersPageContent embeddedClientId={clientId} />
           ) : null}
+
           {activeTab === 'orders' && clientStatus === 'error' ? (
             <ProfileResourceState
               variant="error"

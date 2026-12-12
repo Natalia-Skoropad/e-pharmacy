@@ -4,7 +4,6 @@ import { USER_ROLES } from '../../constants/auth/auth';
 import { STOCK_CHANGED_ERROR_CODE } from '../../constants/inventory/stock';
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 import { isPharmacyOperationalStatus } from '../../constants/pharmacies/pharmacy-status';
-import { requirePharmacyCapability } from '../pharmacies/pharmacy-membership.service';
 
 import {
   MANAGER_ORDER_REQUEST_REUSED_ERROR_CODE,
@@ -19,20 +18,25 @@ import { User } from '../../models/accounts/user.model';
 
 import { httpError } from '../../utils/http/httpError';
 import { isMongoDuplicateKeyError } from '../../utils/database/mongoError';
-import { reserveOfferStock } from '../inventory/stock.service';
-import { createManagerOrderRequestFingerprint } from './manager-order-request-fingerprint';
+
+import type { CreateManagerOrderInput } from '../../schemas/orders/order.schema';
+
+import type { OrderResponseDto } from '../../types/orders/order';
+import type { UserRole } from '../../types/accounts/user';
 
 import {
   getProductCategoryReferenceMap,
   getProductCategoryReferenceOrThrow,
 } from '../catalog/product-category.service';
 
-import type { CreateManagerOrderInput } from '../../schemas/orders/order.schema';
-import type { OrderResponseDto } from '../../types/orders/order';
-import type { UserRole } from '../../types/accounts/user';
 import { hasCompleteBankDetails } from '../pharmacies/bank-details';
+import { getPublicPharmacyIds } from '../pharmacies/pharmacy-public-status';
+import { requirePharmacyCapability } from '../pharmacies/pharmacy-membership.service';
+
+import { reserveOfferStock } from '../inventory/stock.service';
 
 import { appendOrderAudit, snapshotOrder } from './order-audit';
+import { createManagerOrderRequestFingerprint } from './manager-order-request-fingerprint';
 
 import type {
   ProductDocument,
@@ -144,7 +148,10 @@ export async function createManagerOrderService(
         return { kind: 'replay' as const, replay };
       }
 
-      if (!isPharmacyOperationalStatus(pharmacy.status)) {
+      if (
+        !isPharmacyOperationalStatus(pharmacy.status) ||
+        !(await getPublicPharmacyIds(String(pharmacy._id), session)).length
+      ) {
         throw httpError(
           HTTP_STATUS.CONFLICT,
           'An active pharmacy is required to create orders.'
@@ -245,7 +252,12 @@ export async function createManagerOrderService(
         const product = productMap.get(String(offer.productId));
         const quantity = requested.get(String(offer._id)) ?? 0;
 
-        if (!product || quantity < 1) {
+        if (
+          !product ||
+          quantity < 1 ||
+          !Number.isFinite(offer.price) ||
+          offer.price <= 0
+        ) {
           throw httpError(
             HTTP_STATUS.BAD_REQUEST,
             'One or more products are unavailable.'

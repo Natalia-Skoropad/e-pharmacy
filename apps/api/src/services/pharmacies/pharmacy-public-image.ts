@@ -5,7 +5,11 @@ import { API_MESSAGES } from '../../constants/shared/messages';
 
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { httpError } from '../../utils/http/httpError';
-import { PUBLIC_PHARMACY_STATUS_FILTER } from './pharmacy-public-status';
+
+import {
+  PUBLIC_PHARMACY_STATUS_FILTER,
+  getActivePharmacyOwnerIds,
+} from './pharmacy-public-status';
 
 //===================================================================
 
@@ -41,6 +45,7 @@ export async function getPublicPharmacyPhotoSource(pharmacyId: string) {
   const pharmacy = await Pharmacy.findOne({
     _id: new Types.ObjectId(pharmacyId),
     status: PUBLIC_PHARMACY_STATUS_FILTER,
+    ownerId: { $in: await getActivePharmacyOwnerIds() },
   })
     .select('_id imageUrl')
     .lean();

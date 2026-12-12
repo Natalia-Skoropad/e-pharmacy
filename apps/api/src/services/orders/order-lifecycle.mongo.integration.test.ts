@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-
 import mongoose, { Types } from 'mongoose';
-
-import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
 
 import {
   CHECKOUT_CART_CHANGED_ERROR_CODE,
@@ -14,14 +11,34 @@ import { Cart } from '../../models/cart/cart.model';
 import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 import { Order } from '../../models/orders/order.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
-import { ProductCategory } from '../../models/catalog/productCategory.model';
-import { Product } from '../../models/catalog/product.model';
 import { ProductOffer } from '../../models/inventory/productOffer.model';
 import { User } from '../../models/accounts/user.model';
 
-import { createCheckoutGroupFingerprint } from './checkout-group-fingerprint';
+import { ProductCategory } from '../../models/catalog/productCategory.model';
+import { Product } from '../../models/catalog/product.model';
+
+import {
+  commitReservedStock,
+  releaseOfferStock,
+  reserveOfferStock,
+} from '../inventory/stock.service';
+
+import {
+  getProductsService,
+  getProductDetailsService,
+  getProductFiltersService,
+} from '../catalog/product-public.service';
+
 import { getTestProductCategoryId } from '../catalog/__tests__/product-category-test.helper';
+
+import {
+  getPharmaciesService,
+  getPharmacyCheckoutDetailsService,
+} from '../pharmacies/pharmacy-public-catalog.service';
+
 import { getAdminAuditLogService } from '../admin/audit/admin-audit-read.service';
+import { getCartService, addCartItemService } from '../cart/cart.service';
+import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
 
 import { checkoutOrderService } from './order-checkout.service';
 import { createManagerOrderService } from './order-manager-orders.service';
@@ -33,11 +50,7 @@ import {
   updateOrderStatusService,
 } from './order-mutations.service';
 
-import {
-  commitReservedStock,
-  releaseOfferStock,
-  reserveOfferStock,
-} from '../inventory/stock.service';
+import { createCheckoutGroupFingerprint } from './checkout-group-fingerprint';
 
 //===============================================================
 
@@ -332,6 +345,166 @@ test(
         historical.order.bankDetails?.receiptEmail,
         BANK_DETAILS_A.receiptEmail
       );
+    } finally {
+      await removeFixture(fixture);
+      await mongoose.disconnect();
+    }
+  }
+);
+
+//===============================================================
+
+test(
+  'public stock, checkout and new reservations exclude non-operational owners, pharmacies and prices',
+  { skip: shouldSkip },
+  async () => {
+    await mongoose.connect(getTestMongoUri());
+
+    const fixture = await createCheckoutFixture({ stock: 5 });
+    const productId = String(fixture.productId);
+    const pharmacyId = String(fixture.pharmacyId);
+    const clientId = String(fixture.clientUserId);
+    const query = { page: 1, perPage: 20, productId };
+
+    const addItem = () =>
+      addCartItemService(clientId, { productId, pharmacyId, quantity: 1 });
+
+    try {
+      const available = await getProductsService({ ...query, inStock: true });
+
+      assert.equal(available.total, 1);
+      assert.equal(available.items[0]?.inStock, true);
+
+      // An operational pharmacy must never bypass a non-active owner.
+      await User.updateOne(
+        { _id: fixture.pharmacyOwnerId },
+        { $set: { status: 'blocked' } }
+      );
+
+      assert.equal(
+        (await getProductsService({ ...query, inStock: true })).total,
+        0
+      );
+
+      assert.equal(
+        (await getProductsService({ ...query, inStock: false })).total,
+        1
+      );
+
+      assert.equal(
+        (await getProductsService({ ...query, pharmacyId })).total,
+        0
+      );
+
+      assert.equal(
+        (await getProductDetailsService(productId)).product.offers.length,
+        0
+      );
+
+      assert.equal(
+        (await getProductFiltersService({ productId, pharmacyId })).categories
+          .length,
+        1
+      );
+
+      assert.equal(
+        (await getPharmaciesService({ page: 1, perPage: 24, pharmacyId }))
+          .total,
+        0
+      );
+
+      await assert.rejects(getPharmacyCheckoutDetailsService(pharmacyId));
+      await assert.rejects(addItem());
+      await assert.rejects(checkoutFixture(fixture));
+      await assert.rejects(reserveOfferStock(fixture.offerId, 1));
+
+      const staleCart = await getCartService(clientId);
+
+      assert.equal(staleCart.cart.items.length, 0);
+      assert.equal(staleCart.cart.issues[0]?.reason, 'pharmacy_unavailable');
+
+      await User.updateOne(
+        { _id: fixture.pharmacyOwnerId },
+        { $set: { status: 'active' } }
+      );
+
+      for (const status of [
+        'new',
+        'on_verification',
+        'blocked',
+        'on_reactivation',
+      ] as const) {
+        await Pharmacy.updateOne(
+          { _id: fixture.pharmacyId },
+          { $set: { status } }
+        );
+
+        assert.equal(
+          (await getProductsService({ ...query, inStock: true })).total,
+          0
+        );
+
+        await assert.rejects(addItem());
+        await assert.rejects(reserveOfferStock(fixture.offerId, 1));
+      }
+
+      await Pharmacy.updateOne(
+        { _id: fixture.pharmacyId },
+        { $set: { status: 'on_moderation' } }
+      );
+
+      assert.equal(
+        (await getProductsService({ ...query, inStock: true })).total,
+        1
+      );
+
+      await ProductOffer.updateOne(
+        { _id: fixture.offerId },
+        { $set: { price: 0 } }
+      );
+
+      assert.equal(
+        (await getProductsService({ ...query, inStock: true })).total,
+        0
+      );
+
+      assert.equal(
+        (await getProductDetailsService(productId)).product.offers.length,
+        0
+      );
+
+      await assert.rejects(addItem());
+      await assert.rejects(reserveOfferStock(fixture.offerId, 1));
+
+      const unchanged = await ProductOffer.findById(fixture.offerId).lean();
+
+      assert.equal(unchanged?.availableQuantity, 5);
+      assert.equal(unchanged?.reservedQuantity, 0);
+
+      assert.equal(
+        await Order.countDocuments({ userId: fixture.clientUserId }),
+        0
+      );
+
+      // An operational pharmacy with a valid price can still reserve stock.
+      await ProductOffer.updateOne(
+        { _id: fixture.offerId },
+        { $set: { price: CHECKOUT_OFFER_PRICE } }
+      );
+
+      await reserveOfferStock(fixture.offerId, 1);
+
+      await Pharmacy.updateOne(
+        { _id: fixture.pharmacyId },
+        { $set: { status: 'blocked' } }
+      );
+
+      await releaseOfferStock(fixture.offerId, 1);
+
+      const released = await ProductOffer.findById(fixture.offerId).lean();
+
+      assert.equal(released?.availableQuantity, 5);
+      assert.equal(released?.reservedQuantity, 0);
     } finally {
       await removeFixture(fixture);
       await mongoose.disconnect();

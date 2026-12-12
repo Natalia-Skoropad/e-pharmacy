@@ -45,7 +45,7 @@ function getActionLabel(product: ProductDetails, isAddedToOwner: boolean) {
   if (product.status !== 'active' || product.isAddedToOwner !== false)
     return 'Unavailable';
 
-  return 'Add to own products';
+  return 'Add to own prods.';
 }
 
 //===================================================================
@@ -93,6 +93,7 @@ function AllProductsTable({
       {
         key: 'productPhoto',
         title: <TableHeaderTitle parts={['Product', 'photo']} />,
+        width: '60px',
 
         render: (product) => (
           <TableImagePreview
@@ -119,6 +120,7 @@ function AllProductsTable({
       {
         key: 'article',
         title: <TableHeaderTitle parts={['Product', 'article']} />,
+        width: '80px',
 
         render: (product) => (
           <TextActionButton href={getPharmacyAllProductPath(product.id)}>
@@ -129,6 +131,7 @@ function AllProductsTable({
       {
         key: 'name',
         title: <TableHeaderTitle parts={['Product', 'name']} />,
+        width: '180px',
 
         render: (product) => (
           <TextActionButton
@@ -148,6 +151,7 @@ function AllProductsTable({
       {
         key: 'status',
         title: <TableHeaderTitle parts={['Product', 'status']} />,
+        width: '115px',
 
         render: (product) => (
           <ProductStatusBadges
@@ -159,7 +163,8 @@ function AllProductsTable({
       },
       {
         key: 'addedToMyPharmacy',
-        title: <TableHeaderTitle parts={['Added to', 'own products']} />,
+        title: <TableHeaderTitle parts={['Added to', 'own prods.']} />,
+        width: '70px',
 
         render: (product) =>
           product.isAddedToOwner === true
@@ -171,6 +176,7 @@ function AllProductsTable({
       {
         key: 'action',
         title: 'Action',
+        width: '180px',
 
         render: (product) => {
           const isAddedToOwner = product.isAddedToOwner === true;
@@ -212,7 +218,7 @@ function AllProductsTable({
       items={products}
       getItemKey={(product) => String(product.id)}
       isLoading={isLoading}
-      minWidth={960}
+      minWidth={1000}
       labels={{
         loading: 'Loading products...',
         empty: emptyMessage,

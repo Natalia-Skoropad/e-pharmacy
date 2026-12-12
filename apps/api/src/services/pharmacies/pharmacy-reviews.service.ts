@@ -1,6 +1,7 @@
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 import { API_MESSAGES } from '../../constants/shared/messages';
 import { REVIEW_ERROR_CODES } from '../../constants/reviews/reviews';
+
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { PharmacyReview } from '../../models/reviews/pharmacyReview.model';
 
@@ -11,7 +12,11 @@ import type {
 
 import { httpError } from '../../utils/http/httpError';
 import { isDuplicatePharmacyReviewError } from '../../utils/database/mongoError';
-import { PUBLIC_PHARMACY_STATUS_FILTER } from './pharmacy-public-status';
+
+import {
+  PUBLIC_PHARMACY_STATUS_FILTER,
+  getActivePharmacyOwnerIds,
+} from './pharmacy-public-status';
 
 //===============================================================
 
@@ -43,6 +48,7 @@ export async function getPharmacyReviewsService(pharmacyId: string) {
   const exists = await Pharmacy.exists({
     _id: pharmacyId,
     status: PUBLIC_PHARMACY_STATUS_FILTER,
+    ownerId: { $in: await getActivePharmacyOwnerIds() },
   });
 
   if (!exists)
@@ -72,6 +78,7 @@ export async function createPharmacyReviewService(
   const exists = await Pharmacy.exists({
     _id: pharmacyId,
     status: PUBLIC_PHARMACY_STATUS_FILTER,
+    ownerId: { $in: await getActivePharmacyOwnerIds() },
   });
 
   if (!exists)

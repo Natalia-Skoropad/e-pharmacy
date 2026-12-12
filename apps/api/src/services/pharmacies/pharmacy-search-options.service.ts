@@ -2,9 +2,10 @@ import { Types } from 'mongoose';
 
 import { PHARMACY_STATUSES } from '../../constants/auth/auth';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
+import { ProductOffer } from '../../models/inventory/productOffer.model';
+
 import { Product } from '../../models/catalog/product.model';
 import { ProductCategory } from '../../models/catalog/productCategory.model';
-import { ProductOffer } from '../../models/inventory/productOffer.model';
 
 import {
   createCanonicalLocationRegExp,
@@ -13,12 +14,17 @@ import {
 
 import { logger } from '../../utils/logging/logger';
 
+import type { PharmacySearchOptionsQuery } from '../../schemas/pharmacies/pharmacy-search-options.schema';
+
 import { clonePharmacyLocation } from './pharmacy-location';
-import { PUBLIC_PHARMACY_STATUS_FILTER } from './pharmacy-public-status';
+
+import {
+  PUBLIC_PHARMACY_STATUS_FILTER,
+  getActivePharmacyOwnerIds,
+} from './pharmacy-public-status';
+
 import { PUBLIC_PHARMACY_IMAGE_PROJECTION } from './pharmacy-public-image';
 import type { PharmacyDocument } from './pharmacy-profile.shared';
-
-import type { PharmacySearchOptionsQuery } from '../../schemas/pharmacies/pharmacy-search-options.schema';
 
 //===============================================================
 
@@ -38,10 +44,12 @@ export async function getPharmacySearchOptionsService({
 }: PharmacySearchOptionsQuery) {
   const skip = (page - 1) * perPage;
   const search = query?.trim();
+  const activeOwnerIds = await getActivePharmacyOwnerIds();
 
   if (kind === 'pharmacy') {
     const filter: Record<string, unknown> = {
       status: PUBLIC_PHARMACY_STATUS_FILTER,
+      ownerId: { $in: activeOwnerIds },
     };
 
     if (settlement) {
@@ -92,6 +100,7 @@ export async function getPharmacySearchOptionsService({
         ? await ProductOffer.distinct('pharmacyId', {
             productId: { $in: productIds },
             availableQuantity: { $gt: 0 },
+            price: { $gt: 0 },
           })
         : [];
 
@@ -206,6 +215,7 @@ export async function getPharmacySearchOptionsService({
             $match: {
               _id: { $in: pageIds },
               status: PUBLIC_PHARMACY_STATUS_FILTER,
+              ownerId: { $in: activeOwnerIds },
             },
           },
           {
@@ -288,6 +298,7 @@ export async function getPharmacySearchOptionsService({
     ? await Pharmacy.findOne({
         _id: pharmacyId,
         status: PUBLIC_PHARMACY_STATUS_FILTER,
+        ownerId: { $in: activeOwnerIds },
       })
         .select('location.settlement location.region')
         .lean()
@@ -295,6 +306,7 @@ export async function getPharmacySearchOptionsService({
 
   const filter: Record<string, unknown> = {
     status: PHARMACY_STATUSES.ACTIVE,
+    ownerId: { $in: activeOwnerIds },
     'location.settlement': { $type: 'string', $ne: '' },
   };
 
@@ -321,6 +333,7 @@ export async function getPharmacySearchOptionsService({
       ? await ProductOffer.distinct('pharmacyId', {
           productId: activeProduct._id,
           availableQuantity: { $gt: 0 },
+          price: { $gt: 0 },
         })
       : [];
 

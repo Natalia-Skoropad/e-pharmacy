@@ -535,6 +535,8 @@ const pharmacySchema = new Schema<PharmacyEntity>(
       required: true,
     },
 
+    salesRevision: { type: Number, default: 0, select: false },
+
     // A unique owner + request UUID guarantees concurrency-safe draft creation.
     creationRequestId: {
       type: String,

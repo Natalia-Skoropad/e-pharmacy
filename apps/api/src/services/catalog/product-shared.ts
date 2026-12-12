@@ -24,6 +24,8 @@ import {
   createSafeRegExp,
 } from '../../utils/validation/regexp';
 
+import { getPublicPharmacyIds } from '../pharmacies/pharmacy-public-status';
+
 import { activeProductHasUnpublishedChanges } from './product-publication';
 import type { ProductOfferVisibility } from './product-projections';
 
@@ -418,6 +420,20 @@ export async function getProductsByScope(
     offerFilter.totalQuantity = 0;
   }
 
+  if (
+    scope === 'public' &&
+    (query.pharmacyId || query.inStock === true || offerFilter.price)
+  ) {
+    offerFilter.pharmacyId = {
+      $in: await getPublicPharmacyIds(query.pharmacyId),
+    };
+
+    offerFilter.price = {
+      ...(offerFilter.price as Record<string, unknown> | undefined),
+      $gt: 0,
+    };
+  }
+
   if (!query.stock && query.inStock === true) {
     offerFilter.availableQuantity = { $gt: 0 };
   }
@@ -425,6 +441,13 @@ export async function getProductsByScope(
   if (!query.stock && query.inStock === false && !query.pharmacyId) {
     const availableProductIds = await ProductOffer.distinct('productId', {
       availableQuantity: { $gt: 0 },
+
+      ...(scope === 'public'
+        ? {
+            pharmacyId: { $in: await getPublicPharmacyIds() },
+            price: { $gt: 0 },
+          }
+        : {}),
     });
 
     applyProductIdExcludeFilter(filter, availableProductIds);
