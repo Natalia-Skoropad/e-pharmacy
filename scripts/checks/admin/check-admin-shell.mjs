@@ -281,8 +281,15 @@ for (const suffix of [['page.tsx'], ['[...filters]', 'page.tsx']]) {
   assert.match(productsPage, /AdminProductsList/);
 }
 
+// Final Stage 15 acceptance explicitly permits an empty Dashboard route.
+// Its shared header and lack of data loading are checked by check-admin-app-shell.
+assert.equal(
+  await exists('apps', 'admin', 'src', 'app', 'admin', 'dashboard', 'page.tsx'),
+  true,
+  'Admin Dashboard route must exist'
+);
+
 for (const futurePage of [
-  ['dashboard', 'page.tsx'],
   ['clients', 'page.tsx'],
   ['orders', 'page.tsx'],
   ['reviews', 'pharmacies', 'page.tsx'],
