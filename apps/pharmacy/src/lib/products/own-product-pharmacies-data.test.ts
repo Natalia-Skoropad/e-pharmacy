@@ -229,3 +229,48 @@ test('inherited offers remain visible in every pharmacy status, but selling requ
     )
   );
 });
+
+//===================================================================
+
+test('date filters use inclusive Kyiv calendar dates and exclude invalid dates only when a range is selected', () => {
+  const product = {
+    status: 'active',
+    offers: [
+      offer(a, 9, '2026-07-01T21:30:00Z'),
+      offer(b, 9, '2026-07-03T12:00:00Z'),
+      offer(foreign, 9, '2026-07-01T12:00:00Z'),
+    ],
+  } as unknown as ProductDetails;
+
+  const rows = getProductPharmacyRows(
+    product,
+    [pharmacy(a, 'active'), pharmacy(b, 'active'), pharmacy(foreign, 'active')],
+    true
+  );
+
+  // Deliberately simulate a malformed legacy timestamp at the filtering boundary.
+  const invalidRows = rows.map((row) =>
+    row.pharmacy.id === foreign
+      ? {
+          ...row,
+          offer: {
+            ...row.offer,
+            createdAt: 'invalid' as ProductOffer['createdAt'],
+          },
+        }
+      : row
+  );
+
+  const filter = (from: string, to: string) =>
+    filterProductPharmacyRows(invalidRows, {
+      ...DEFAULT_OWN_PRODUCT_PHARMACIES_ROUTE,
+      date: { from, to },
+    }).map((row) => row.pharmacy.id);
+
+  assert.deepEqual(filter('', ''), [b, a, foreign]);
+  assert.deepEqual(filter('', '2026-07-02'), [a]);
+  assert.deepEqual(filter('2026-07-02', ''), [b, a]);
+  assert.deepEqual(filter('2026-07-02', '2026-07-02'), [a]);
+  assert.deepEqual(filter('', '2026-07-01'), []);
+  assert.deepEqual(filter('2026-07-04', ''), []);
+});

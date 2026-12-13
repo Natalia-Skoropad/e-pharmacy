@@ -134,9 +134,11 @@ export function filterProductPharmacyRows(
 
     const added = getBusinessCalendarDate(new Date(offer.createdAt));
 
-    if (!added && (state.date.from || state.date.to)) return false;
-    if (state.date.from && added && added < state.date.from) return false;
-    if (state.date.to && added > state.date.to) return false;
+    if (state.date.from || state.date.to) {
+      if (!added) return false;
+      if (state.date.from && added < state.date.from) return false;
+      if (state.date.to && added > state.date.to) return false;
+    }
 
     return true;
   });
