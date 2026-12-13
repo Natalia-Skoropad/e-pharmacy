@@ -9,44 +9,55 @@ const source = (path: string) => readFile(resolve(process.cwd(), path), 'utf8');
 
 //===================================================================
 
-test('owner product table has no Color column and resolves categories from the Admin directory', async () => {
-  const [table, page] = await Promise.all([
-    source('src/components/all-products/AllProductsTable/AllProductsTable.tsx'),
+test('public category DTO and Admin categories use one canonical icon fallback', async () => {
+  const [constants, publicService, adminProjection] = await Promise.all([
+    source('../api/src/constants/catalog/product-category.ts'),
+    source('../api/src/services/catalog/product-category.service.ts'),
 
     source(
-      'src/components/all-products/AllProductsPageContent/AllProductsPageContent.tsx'
+      '../api/src/services/admin/settings/admin-settings-category-projection.ts'
     ),
   ]);
 
+  assert.match(constants, /export function resolveProductCategoryIcon\(/);
+  assert.match(constants, /PRODUCT_CATEGORY_SEED_DEFINITIONS\.find\(/);
+  assert.match(publicService, /icon: resolveProductCategoryIcon\(category\)/);
+  assert.match(adminProjection, /icon: resolveProductCategoryIcon\(category\)/);
+});
+
+//===================================================================
+
+test('both All products category views consume the canonical API directory', async () => {
+  const [page, table, drawer, categoryRoute] = await Promise.all([
+    source(
+      'src/components/all-products/AllProductsPageContent/AllProductsPageContent.tsx'
+    ),
+
+    source('src/components/all-products/AllProductsTable/AllProductsTable.tsx'),
+
+    source(
+      'src/components/all-products/AllProductsFiltersDrawer/AllProductsFiltersDrawer.tsx'
+    ),
+
+    source('src/app/api/product-categories/route.ts'),
+  ]);
+
   assert.doesNotMatch(table, /key: 'categoryColor'/);
+  assert.match(page, /getProductCategories/);
+  assert.match(page, /categoryDirectory\.map\(\(category\)/);
+  assert.match(page, /icon: category\.icon/);
+  assert.match(page, /setCategoryDirectory\(options\)/);
+  assert.match(page, /categoryDirectory=\{categoryDirectory\}/);
+  assert.match(page, /categoryOptions=\{categoryOptions\}/);
 
   assert.match(
     table,
     /resolveOwnerCatalogCategory\(\s*product\.category,\s*categoryDirectory\s*\)/
   );
 
-  assert.match(page, /getProductCategories/);
-  assert.match(page, /setCategoryDirectory\(options\)/);
-  assert.match(page, /categoryDirectory=\{categoryDirectory\}/);
-});
-
-//===================================================================
-
-test('category select options and product table share the same Admin directory', async () => {
-  const [page, drawer] = await Promise.all([
-    source(
-      'src/components/all-products/AllProductsPageContent/AllProductsPageContent.tsx'
-    ),
-
-    source(
-      'src/components/all-products/AllProductsFiltersDrawer/AllProductsFiltersDrawer.tsx'
-    ),
-  ]);
-
-  assert.match(page, /categoryDirectory\.map\(\(category\)/);
-  assert.match(page, /icon: category\.icon/);
-  assert.match(page, /categoryOptions=\{categoryOptions\}/);
   assert.match(drawer, /CategoryIcon name=\{option\.icon\}/);
+  assert.match(categoryRoute, /revalidate: 0/);
+  assert.match(categoryRoute, /staleWhileRevalidate: 0/);
 });
 
 //===================================================================
