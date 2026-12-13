@@ -6,7 +6,8 @@ import { usePathname } from 'next/navigation';
 import { useAuth } from '@e-pharmacy/auth/react';
 
 import { getPharmacyOrders } from '@/lib/api/browser/orders.api';
-import { getPharmacyProductRequestStatistics } from '@/lib/product-requests/product-request-statistics';
+import { usePharmacyProductRequestStatistics } from '@/providers/PharmacyProductRequestStatisticsProvider';
+
 import { subscribeToOrderCounterRefresh } from '@/lib/orders/order-counter-refresh';
 import { parseOrdersSegments } from '@/lib/orders/order-paths';
 
@@ -19,7 +20,6 @@ import {
 } from '@/lib/orders/order-counter-state';
 
 import { isOwnerOrdersListPath } from '@/lib/pharmacies/selected-pharmacy-scope';
-import { subscribeToProductRequestCounterRefresh } from '@/lib/product-requests/product-request-counter-refresh';
 
 //===================================================================
 
@@ -136,75 +136,7 @@ export type ProductRequestNavigationCounts = Readonly<{
 export function useProductRequestNavigationCounts(
   enabled = true
 ): ProductRequestNavigationCounts | null {
-  const { user } = useAuth();
-  const ownerId = user?.id ?? null;
+  const { data: stats } = usePharmacyProductRequestStatistics(enabled);
 
-  const [snapshot, setSnapshot] = useState<{
-    ownerId: string;
-    counts: ProductRequestNavigationCounts | null;
-  } | null>(null);
-
-  useEffect(() => {
-    if (!enabled || !ownerId) return;
-
-    let version = 0;
-    let controller: AbortController | null = null;
-
-    const refresh = async () => {
-      const currentVersion = ++version;
-
-      controller?.abort();
-
-      const active = new AbortController();
-
-      controller = active;
-
-      try {
-        const stats = await getPharmacyProductRequestStatistics({
-          signal: active.signal,
-        });
-
-        if (active.signal.aborted || currentVersion !== version) return;
-
-        setSnapshot({
-          ownerId,
-
-          counts: {
-            new: stats.new,
-            onModeration: stats.on_moderation,
-          },
-        });
-      } catch {
-        // Unavailable data must never be displayed as zero status counts.
-        if (!active.signal.aborted && currentVersion === version) {
-          setSnapshot({ ownerId, counts: null });
-        }
-      } finally {
-        if (controller === active) controller = null;
-      }
-    };
-
-    const onFocus = () => {
-      if (!controller) void refresh();
-    };
-
-    void refresh();
-
-    const unsubscribe = subscribeToProductRequestCounterRefresh(() => {
-      void refresh();
-    });
-
-    window.addEventListener('focus', onFocus);
-
-    return () => {
-      version += 1;
-      controller?.abort();
-      unsubscribe();
-      window.removeEventListener('focus', onFocus);
-    };
-  }, [enabled, ownerId]);
-
-  return enabled && ownerId && snapshot?.ownerId === ownerId
-    ? snapshot.counts
-    : null;
+  return stats ? { new: stats.new, onModeration: stats.on_moderation } : null;
 }

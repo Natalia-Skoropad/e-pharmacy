@@ -15,7 +15,6 @@ import {
 
 import { getOwnerOwnProducts } from '@/lib/api/browser/owner-own-products.api';
 import { getOwnerCatalogStatistics } from '@/lib/api/browser/owner-all-products.api';
-import { getPharmacyProductRequestStatistics } from '@/lib/product-requests/product-request-statistics';
 
 //===================================================================
 
@@ -154,15 +153,4 @@ export async function loadAllProducts(
   signal: AbortSignal
 ) {
   return getOwnerCatalogStatistics({ signal });
-}
-
-//===================================================================
-
-export async function loadRequests(
-  _pharmacyId: string,
-  _year: string,
-  _month: SalesPeriodMonth,
-  signal: AbortSignal
-) {
-  return getPharmacyProductRequestStatistics({ signal });
 }

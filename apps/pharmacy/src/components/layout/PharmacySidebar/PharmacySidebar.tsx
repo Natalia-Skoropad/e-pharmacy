@@ -2,19 +2,19 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { CabinetSidebar } from '@e-pharmacy/ui/cabinet';
-
-import { PHARMACY_ROUTES } from '@/lib/routes';
-import { getOwnedPharmacyStatistics } from '@/lib/api/browser/owned-pharmacy-registry.api';
-import { subscribeToPharmacyCounterRefresh } from '@/lib/pharmacies/pharmacy-counter-refresh';
-import { PHARMACY_NAVIGATION } from '@/lib/layout/navigation';
 
 import {
   useOrderNavigationCounts,
   useProductRequestNavigationCounts,
 } from '@/hooks/usePharmacyNavigationCounters';
+
+import { PHARMACY_ROUTES } from '@/lib/routes';
+import { getOwnedPharmacyStatistics } from '@/lib/api/browser/owned-pharmacy-registry.api';
+import { subscribeToPharmacyCounterRefresh } from '@/lib/pharmacies/pharmacy-counter-refresh';
+import { PHARMACY_NAVIGATION } from '@/lib/layout/navigation';
 
 import {
   formatVisibleOrderCount,
@@ -24,6 +24,32 @@ import {
 } from './order-counter-presentation';
 
 import css from './PharmacySidebar.module.css';
+
+//===================================================================
+
+const DESKTOP_MEDIA_QUERY = '(min-width: 1440px)';
+
+//===================================================================
+
+function subscribeToSidebarVisibility(onChange: () => void) {
+  const media = window.matchMedia(DESKTOP_MEDIA_QUERY);
+
+  media.addEventListener('change', onChange);
+
+  return () => media.removeEventListener('change', onChange);
+}
+
+//===================================================================
+
+function getSidebarVisibility() {
+  return window.matchMedia(DESKTOP_MEDIA_QUERY).matches;
+}
+
+//===================================================================
+
+function getServerSidebarVisibility() {
+  return false;
+}
 
 //===================================================================
 
@@ -39,8 +65,15 @@ export function PharmacySidebar({
   onToggleCollapsed,
 }: PharmacySidebarProps) {
   const pathname = usePathname();
-  const orderCounts = useOrderNavigationCounts();
-  const productRequestCounts = useProductRequestNavigationCounts();
+
+  const isDesktop = useSyncExternalStore(
+    subscribeToSidebarVisibility,
+    getSidebarVisibility,
+    getServerSidebarVisibility
+  );
+
+  const orderCounts = useOrderNavigationCounts(isDesktop);
+  const productRequestCounts = useProductRequestNavigationCounts(isDesktop);
 
   const [pharmacyCounts, setPharmacyCounts] = useState<null | {
     new: number;
@@ -50,6 +83,8 @@ export function PharmacySidebar({
   }>(null);
 
   useEffect(() => {
+    if (!isDesktop) return;
+
     let generation = 0;
     let activeController: AbortController | null = null;
 
@@ -102,7 +137,7 @@ export function PharmacySidebar({
       unsubscribe();
       window.removeEventListener('focus', onFocus);
     };
-  }, []);
+  }, [isDesktop]);
 
   return (
     <CabinetSidebar
@@ -130,6 +165,7 @@ export function PharmacySidebar({
           item.href === PHARMACY_ROUTES.PRODUCT_REQUESTS;
 
         const showPharmacyCounters = Boolean(
+          isDesktop &&
           isPharmaciesLink &&
           pharmacyCounts &&
           (pharmacyCounts.new ||

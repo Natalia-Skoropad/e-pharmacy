@@ -7,15 +7,16 @@ import clsx from 'clsx';
 import { Container } from '@e-pharmacy/ui/layout';
 import { PageLoader } from '@e-pharmacy/ui/status-pages';
 
-import { getPharmacyBreadcrumbsByPathname } from '@/lib/layout/breadcrumbs';
-import { subscribeToPharmacyBreadcrumbLabels } from '@/lib/layout/breadcrumb-label-event';
-
+import { PharmacyProductRequestStatisticsProvider } from '@/providers/PharmacyProductRequestStatisticsProvider';
 import { PharmacyProfileProvider } from '@/providers/PharmacyProfileProvider';
 
 import {
   PharmacySelectionProvider,
   usePharmacySelection,
 } from '@/providers/PharmacySelectionProvider';
+
+import { getPharmacyBreadcrumbsByPathname } from '@/lib/layout/breadcrumbs';
+import { subscribeToPharmacyBreadcrumbLabels } from '@/lib/layout/breadcrumb-label-event';
 
 import { PharmacyProtectedRoute } from '@/components/auth/PharmacyProtectedRoute';
 import { PharmacyHeader } from '@/components/layout/PharmacyHeader';
@@ -97,37 +98,40 @@ function PharmacyShellWorkspace({ children }: PharmacyShellProps) {
 
   return (
     <PharmacyProtectedRoute>
-      <PharmacyProfileProvider
-        key={selectedId ?? 'unselected'}
-        enabled={Boolean(selectedId)}
-      >
-        <div className={css.shell}>
-          <Container className={css.container}>
-            <div
-              className={clsx(
-                css.layout,
-                isSidebarCollapsed && css.layoutCollapsed
-              )}
-            >
-              <PharmacySidebar
-                isCollapsed={isSidebarCollapsed}
-                onToggleCollapsed={toggleSidebar}
-              />
+      <PharmacyProductRequestStatisticsProvider>
+        <PharmacyProfileProvider
+          key={selectedId ?? 'unselected'}
+          enabled={Boolean(selectedId)}
+        >
+          <div className={css.shell}>
+            <Container className={css.container}>
+              <div
+                className={clsx(
+                  css.layout,
+                  isSidebarCollapsed && css.layoutCollapsed
+                )}
+              >
+                <PharmacySidebar
+                  isCollapsed={isSidebarCollapsed}
+                  onToggleCollapsed={toggleSidebar}
+                />
 
-              <div className={css.workspace}>
-                <PharmacyHeader breadcrumbs={breadcrumbs} />
-                <div className={css.content}>
-                  <ExplicitOrderPharmacyScope>
-                    <PharmacyCabinetBoundary>
-                      {children}
-                    </PharmacyCabinetBoundary>
-                  </ExplicitOrderPharmacyScope>
+                <div className={css.workspace}>
+                  <PharmacyHeader breadcrumbs={breadcrumbs} />
+
+                  <div className={css.content}>
+                    <ExplicitOrderPharmacyScope>
+                      <PharmacyCabinetBoundary>
+                        {children}
+                      </PharmacyCabinetBoundary>
+                    </ExplicitOrderPharmacyScope>
+                  </div>
                 </div>
               </div>
-            </div>
-          </Container>
-        </div>
-      </PharmacyProfileProvider>
+            </Container>
+          </div>
+        </PharmacyProfileProvider>
+      </PharmacyProductRequestStatisticsProvider>
     </PharmacyProtectedRoute>
   );
 }

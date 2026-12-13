@@ -12,17 +12,11 @@ import {
   type SalesPeriodMonth,
 } from '@e-pharmacy/ui/charts';
 
-import {
-  AllProductStatistics,
-  ClientStatistics,
-  OrderStatistics,
-  OwnProductStatistics,
-  ProductRequestStatistics,
-} from '@/components/statistics';
+import { usePharmacyProductRequestStatistics } from '@/providers/PharmacyProductRequestStatisticsProvider';
 
 import { PHARMACY_ROUTES } from '@/lib/routes';
-import { buildOrdersPath } from '@/lib/orders/order-paths';
 
+import { buildOrdersPath } from '@/lib/orders/order-paths';
 import { DEFAULT_ORDERS_FILTERS } from '@/lib/orders/orders-filters';
 
 import {
@@ -34,6 +28,7 @@ import { buildOwnProductsPath } from '@/lib/products/own-product-paths';
 import { DEFAULT_OWN_PRODUCTS_FILTERS } from '@/lib/products/own-products-filters';
 import { buildAllProductsPath } from '@/lib/products/all-product-paths';
 import { DEFAULT_ALL_PRODUCTS_FILTERS } from '@/lib/products/all-products-filters';
+
 import { buildProductRequestsPath } from '@/lib/product-requests/product-request-paths';
 import { DEFAULT_PRODUCT_REQUESTS_FILTERS } from '@/lib/product-requests/product-requests';
 
@@ -41,12 +36,19 @@ import { OwnedPharmacySearch } from '@/components/pharmacies/OwnedPharmacySearch
 import { SalesChartFilterToolbar } from '@/components/statistics/SalesChartFilterToolbar';
 
 import {
+  AllProductStatistics,
+  ClientStatistics,
+  OrderStatistics,
+  OwnProductStatistics,
+  ProductRequestStatistics,
+} from '@/components/statistics';
+
+import {
   CURRENT_YEAR,
   loadOrders,
   loadClients,
   loadOwnProducts,
   loadAllProducts,
-  loadRequests,
   useDashboardResource,
 } from './dashboard-resources';
 
@@ -63,7 +65,7 @@ import css from './PharmacyDashboardPageContent.module.css';
 
 function GlobalCatalogStatistics() {
   const allProducts = useDashboardResource(loadAllProducts, '');
-  const requests = useDashboardResource(loadRequests, '');
+  const requests = usePharmacyProductRequestStatistics();
 
   return (
     <>

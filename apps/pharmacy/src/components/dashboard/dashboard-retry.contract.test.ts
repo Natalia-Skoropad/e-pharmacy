@@ -43,6 +43,17 @@ test('dashboard uses owner-wide data, narrows by explicit pharmacy and hides own
   ]);
 
   assert.match(page, /<OwnedPharmacySearch/);
+
+  assert.match(
+    page,
+    /const requests = usePharmacyProductRequestStatistics\(\)/
+  );
+
+  assert.doesNotMatch(
+    resources,
+    /loadRequests|getPharmacyProductRequestStatistics/
+  );
+
   assert.match(page, /statisticsContext="dashboard"/);
   assert.match(page, /!pharmacyId \? <GlobalCatalogStatistics/);
   assert.match(page, /SalesChartFilterToolbar/);
@@ -97,6 +108,11 @@ test('dashboard outer fallbacks preserve cabinet geometry without mounting priva
 
   for (const source of [shell, guard, root])
     assert.match(source, /<DashboardShellSkeleton/);
+
+  assert.match(
+    shell,
+    /<PharmacyProtectedRoute>\s*<PharmacyProductRequestStatisticsProvider>/
+  );
 
   assert.match(skeleton, /<Container/);
   assert.match(skeleton, /<CabinetSidebar/);

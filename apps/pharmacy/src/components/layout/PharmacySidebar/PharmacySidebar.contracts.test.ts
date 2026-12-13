@@ -96,7 +96,7 @@ test('collapsed order notifications remain visible and expanded badges expose se
 //===================================================================
 
 test('product request navigation counters use owner-wide statistics and refresh after mutations', async () => {
-  const [hook, api, sidebar] = await Promise.all([
+  const [hook, api, sidebar, provider] = await Promise.all([
     readFile(
       new URL(
         '../../../hooks/usePharmacyNavigationCounters.ts',
@@ -114,14 +114,26 @@ test('product request navigation counters use owner-wide statistics and refresh 
     ),
 
     readFile(new URL('./PharmacySidebar.tsx', import.meta.url), 'utf8'),
+
+    readFile(
+      new URL(
+        '../../../providers/PharmacyProductRequestStatisticsProvider.tsx',
+        import.meta.url
+      ),
+      'utf8'
+    ),
   ]);
 
-  assert.match(hook, /getPharmacyProductRequestStatistics/);
+  assert.match(hook, /usePharmacyProductRequestStatistics\(enabled\)/);
+  assert.match(provider, /getPharmacyProductRequestStatistics/);
   assert.match(hook, /new: stats\.new/);
   assert.match(hook, /onModeration: stats\.on_moderation/);
   assert.doesNotMatch(hook, /draft: stats\.draft/);
-  assert.match(hook, /subscribeToProductRequestCounterRefresh/);
-  assert.match(hook, /active\.signal\.aborted/);
+  assert.match(provider, /subscribeToProductRequestCounterRefresh/);
+  assert.match(provider, /controller\.signal\.aborted/);
+  assert.match(provider, /active\?\.abort\(\)/);
+  assert.match(provider, /demand\.count > 0/);
+  assert.match(provider, /key=\{ownerId \?\? 'unavailable'\}/);
   assert.match(api, /dispatchProductRequestCounterRefresh/);
   assert.match(sidebar, /useProductRequestNavigationCounts/);
   assert.match(sidebar, /css\.collapsedProductRequestCounters/);

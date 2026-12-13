@@ -124,7 +124,7 @@ const navigationCounters = await readFile(
 
 assert.match(
   sidebar,
-  /useOrderNavigationCounts\(\)/,
+  /useOrderNavigationCounts\(isDesktop\)/,
   'PharmacySidebar must use the shared order navigation counter hook'
 );
 

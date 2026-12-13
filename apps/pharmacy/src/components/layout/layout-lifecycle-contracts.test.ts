@@ -96,7 +96,16 @@ test('sidebar hides counters after a current-generation request failure', async 
   );
 
   assert.match(hook, /return getVisibleOrderCounts\(/);
-  assert.match(sidebar, /const orderCounts = useOrderNavigationCounts\(\)/);
+  assert.match(sidebar, /useSyncExternalStore\(/);
+  assert.match(sidebar, /useProductRequestNavigationCounts\(isDesktop\)/);
+  assert.match(sidebar, /useEffect\(\(\) => \{\s*if \(!isDesktop\) return;/);
+  assert.match(sidebar, /\}, \[isDesktop\]\);/);
+  assert.match(sidebar, /media\.removeEventListener\('change', onChange\)/);
+
+  assert.match(
+    sidebar,
+    /const orderCounts = useOrderNavigationCounts\(isDesktop\)/
+  );
 });
 
 //===================================================================
