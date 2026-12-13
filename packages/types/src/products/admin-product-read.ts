@@ -215,6 +215,7 @@ export type AdminProductPharmacyRow = Readonly<{
   blockSource: 'owner_deactivated' | 'admin_blocked' | null;
   addedAt: ISODateTimeString;
   lastPriceUpdate: ISODateTimeString | null;
+  lastPriceUpdateReconstructed?: boolean;
   price: number;
   stock: number;
   reserved: number;

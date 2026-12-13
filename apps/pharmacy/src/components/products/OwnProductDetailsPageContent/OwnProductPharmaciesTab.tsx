@@ -382,10 +382,10 @@ export function OwnProductPharmaciesTab({
           onChange={navigate}
           onReset={() =>
             router.push(
-              buildOwnProductPharmaciesPath(
-                productId,
-                DEFAULT_OWN_PRODUCT_PHARMACIES_ROUTE
-              ),
+              buildOwnProductPharmaciesPath(productId, {
+                ...DEFAULT_OWN_PRODUCT_PHARMACIES_ROUTE,
+                perPage: route.perPage,
+              }),
               { scroll: false }
             )
           }

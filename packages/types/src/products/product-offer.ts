@@ -21,6 +21,8 @@ export type ProductOffer = Readonly<{
   inStock: boolean;
   hasRelatedOrders?: boolean;
   hasOperationalHistory?: boolean;
+  lastPriceUpdate?: ISODateTimeString | null;
+  lastPriceUpdateReconstructed?: boolean;
   createdAt: ISODateTimeString;
   updatedAt: ISODateTimeString;
 }>;

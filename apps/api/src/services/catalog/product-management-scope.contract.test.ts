@@ -75,6 +75,20 @@ test('pharmacy management offer projection exposes operational fields only for t
     /canSeeOperationalFields[\s\S]*?totalQuantity: offer\.totalQuantity[\s\S]*?reservedQuantity: offer\.reservedQuantity[\s\S]*?hasRelatedOrders:/
   );
 
+  assert.match(service, /includePriceHistory && operationalOfferIds.length/);
+
+  assert.match(
+    service,
+    /lastPriceUpdateStages\(StockMovement.collection.name, '_id'\)/
+  );
+
+  assert.match(
+    service,
+    /canSeeOperationalFields[\s\S]*?lastPriceUpdate: matchingHistory/
+  );
+
+  assert.match(service, /history\?\.price === offer.price/);
+
   assert.match(
     service,
     /pharmacyFilter\.\$or = \[[\s\S]*?PUBLIC_PRODUCT_OFFER_PHARMACY_STATUSES[\s\S]*?new Types\.ObjectId\(visibility\.pharmacyId\)/

@@ -3757,9 +3757,14 @@ test(
         reservedQuantity: 2,
         price: 100,
         createdAt: new Date(),
+        updatedAt: new Date(),
       });
 
-      await selections.insertOne({ productId: activeId, ownerId });
+      await selections.insertOne({
+        productId: activeId,
+        ownerId,
+        createdAt: new Date(),
+      });
 
       await requests.insertOne({
         _id: sourceId,
@@ -4174,6 +4179,7 @@ test(
             productId: activeId,
             pharmacyId: secondPharmacy,
             createdAt: new Date(),
+            updatedAt: new Date(),
             price: 200,
             totalQuantity: 4,
             reservedQuantity: 1,
@@ -4183,6 +4189,7 @@ test(
             productId: activeId,
             pharmacyId: thirdPharmacy,
             createdAt: new Date(),
+            updatedAt: new Date(),
             price: 300,
             totalQuantity: 6,
             reservedQuantity: 0,
@@ -4465,6 +4472,107 @@ test(
               pricedInventory.items[0].lastPriceUpdate,
               arrivalDate.toISOString()
             );
+
+            assert.equal(
+              pricedInventory.items[0].lastPriceUpdateReconstructed,
+              false
+            );
+
+            const ownerOffer = async () => {
+              const { product } = await getManagedProductDetailsService(
+                String(activeId),
+                { userId: String(ownerId), role: 'pharmacy' },
+                true
+              );
+
+              const offer = product.offers.find(
+                (row) => row.pharmacyId === String(secondPharmacy)
+              );
+
+              assert.ok(offer);
+
+              return offer;
+            };
+
+            assert.equal(
+              (await ownerOffer()).lastPriceUpdate,
+              arrivalDate.toISOString()
+            );
+
+            await stockMovements.updateOne(
+              { _id: movementIds[0] },
+              {
+                $set: {
+                  unitPrice: 0,
+                  comment:
+                    'Initial stock added from the owner-wide product catalog.',
+                  reservedDelta: 0,
+                  reservedAfter: 0,
+                  stockAfter: 4,
+                  availableDelta: 4,
+                  availableAfter: 4,
+                },
+              }
+            );
+
+            const legacyInventory = await inventory({
+              ownerId: String(ownerId),
+              pharmacyId: String(secondPharmacy),
+            });
+
+            assert.equal(
+              legacyInventory.items[0].lastPriceUpdate,
+              arrivalDate.toISOString()
+            );
+
+            assert.equal(
+              legacyInventory.items[0].lastPriceUpdateReconstructed,
+              true
+            );
+
+            const legacyOffer = await ownerOffer();
+
+            assert.equal(
+              legacyOffer.lastPriceUpdate,
+              arrivalDate.toISOString()
+            );
+
+            assert.equal(legacyOffer.lastPriceUpdateReconstructed, true);
+
+            const publicDetails = await getProductDetailsService(
+              String(activeId)
+            );
+
+            assert.ok(
+              publicDetails.product.offers.some(
+                (row) => row.pharmacyId === String(secondPharmacy)
+              )
+            );
+
+            assert.ok(
+              publicDetails.product.offers.every(
+                (row) =>
+                  row.lastPriceUpdate === undefined &&
+                  row.lastPriceUpdateReconstructed === undefined
+              )
+            );
+
+            await stockMovements.updateOne(
+              { _id: movementIds[0] },
+              { $set: { comment: 'Unknown zero-price arrival' } }
+            );
+
+            assert.equal(
+              (
+                await inventory({
+                  ownerId: String(ownerId),
+                  pharmacyId: String(secondPharmacy),
+                })
+              ).items[0].lastPriceUpdate,
+              null
+            );
+
+            assert.equal((await ownerOffer()).lastPriceUpdate, null);
           } finally {
             await stockMovements.deleteMany({ _id: { $in: movementIds } });
           }

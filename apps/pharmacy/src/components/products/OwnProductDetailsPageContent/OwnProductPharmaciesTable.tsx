@@ -82,9 +82,23 @@ export function OwnProductPharmaciesTable({
       render: ({ offer }) => formatAmount(offer.price) ?? '—',
     },
     {
-      key: 'updated',
-      title: <TableHeaderTitle parts={['Last', 'updated']} />,
-      render: ({ offer }) => <TableDateTime value={offer.updatedAt} />,
+      key: 'lastPriceUpdate',
+      title: <TableHeaderTitle parts={['Last price', 'update']} />,
+
+      render: ({ offer }) =>
+        offer.lastPriceUpdate ? (
+          <span
+            title={
+              offer.lastPriceUpdateReconstructed
+                ? 'Reconstructed from the original demo stock arrival. The exact price correction time is unavailable.'
+                : undefined
+            }
+          >
+            <TableDateTime value={offer.lastPriceUpdate} />
+          </span>
+        ) : (
+          '—'
+        ),
     },
     {
       key: 'inStock',
@@ -108,6 +122,7 @@ export function OwnProductPharmaciesTable({
       render: ({ pharmacy }) => (
         <span className={css.pharmacyStatusBadges}>
           <StatusBadge {...PHARMACY_STATUS_PRESENTATION[pharmacy.status]} />
+
           <PharmacyBlockSourceBadge
             status={pharmacy.status}
             blockSource={pharmacy.blockSource}

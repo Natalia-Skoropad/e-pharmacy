@@ -837,7 +837,8 @@ export async function getProductDetailsByScope(
   const offerMap = await getOffersByProductIds(
     [product._id],
     favorites.pharmacies,
-    offerVisibility
+    offerVisibility,
+    scope === 'management'
   );
 
   const categoryMap = await getProductCategoryReferenceMap([

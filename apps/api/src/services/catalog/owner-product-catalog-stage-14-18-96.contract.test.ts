@@ -10,6 +10,8 @@ import {
   isUntouchedInitialArrival,
 } from '../../utils/catalog/demo-offer-price';
 
+import { lastPriceUpdateStages } from '../inventory/offer-price-history';
+
 //===================================================================
 
 const source = (path: string) => readFile(resolve(process.cwd(), path), 'utf8');
@@ -296,6 +298,43 @@ test('existing demo price repair is opt-in, product-scoped and excludes used off
   assert.doesNotMatch(
     migration,
     /movements\.(?:updateOne|updateMany|deleteOne|deleteMany)|orders\.(?:updateOne|updateMany|deleteOne|deleteMany)/
+  );
+
+  const stages = lastPriceUpdateStages('stockmovements', 'offerId');
+  const lookup = stages[0];
+
+  assert.ok('$lookup' in lookup);
+  assert.equal(lookup.$lookup.localField, 'offerId');
+
+  assert.deepEqual(lookup.$lookup.pipeline?.[0], {
+    $match: {
+      eventType: 'arrival',
+      source: 'pharmacy_stock',
+      stockDelta: { $gt: 0 },
+    },
+  });
+
+  assert.deepEqual(lookup.$lookup.pipeline?.[1], {
+    $sort: { occurredAt: -1, _id: -1 },
+  });
+
+  const serialized = JSON.stringify(stages);
+
+  assert.match(
+    serialized,
+    /Initial stock added from the owner-wide product catalog/
+  );
+
+  assert.match(serialized, /lastPriceUpdateReconstructed/);
+  assert.doesNotMatch(serialized, /updatedAt/);
+
+  const admin = await source(
+    'src/services/admin/catalog/admin-product-pharmacies.service.ts'
+  );
+
+  assert.match(
+    admin,
+    /lastPriceUpdateStages\(StockMovement.collection.name, 'offerId'\)/
   );
 });
 
@@ -927,7 +966,7 @@ test('empty offer repair is opt-in and preserves genuine movements and order his
 
   assert.match(
     script,
-    /totalQuantity: 0, reservedQuantity: 0, availableQuantity: 0/
+    /totalQuantity: 0,\s*reservedQuantity: 0,\s*availableQuantity: 0/
   );
 
   assert.match(script, /rows\.length !== fabricated\.length/);

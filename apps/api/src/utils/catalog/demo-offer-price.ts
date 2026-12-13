@@ -25,10 +25,14 @@ export function initialDemoOfferPrice(
 //===================================================================
 
 // Only the two known synthetic arrival paths may qualify for a manual repair.
-const INITIAL_COMMENTS = new Set([
+export const DEMO_INITIAL_ARRIVAL_COMMENTS = [
   'Initial stock added from the owner-wide product catalog.',
   'Initial stock quantity added when the product was added to the pharmacy.',
-]);
+] as const;
+
+//===================================================================
+
+const INITIAL_COMMENTS = new Set<string>(DEMO_INITIAL_ARRIVAL_COMMENTS);
 
 //===================================================================
 

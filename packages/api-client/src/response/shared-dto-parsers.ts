@@ -562,6 +562,7 @@ function parseProductOffer(
       reservedQuantity: 'number',
       hasRelatedOrders: 'boolean',
       hasOperationalHistory: 'boolean',
+      lastPriceUpdateReconstructed: 'boolean',
     },
     context
   );
@@ -645,6 +646,15 @@ function parseProductOffer(
         context
       );
     }
+  }
+
+  if (record.lastPriceUpdate !== undefined && record.lastPriceUpdate !== null) {
+    requireCanonicalIsoDateTime(
+      record,
+      'lastPriceUpdate',
+      'product offer',
+      context
+    );
   }
 
   const expectedInStock = availableQuantity > 0;

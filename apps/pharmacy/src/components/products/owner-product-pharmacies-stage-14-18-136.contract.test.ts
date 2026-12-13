@@ -44,6 +44,17 @@ import test from 'node:test';
     assert.doesNotMatch(table, /key: 'availability'/);
     assert.doesNotMatch(table, /key: 'actions'/);
     assert.match(drawer, /availableDates=\{dates\}/);
+    assert.match(drawer, /const active =\s*Boolean\(state\.pharmacyId\) \|\|/);
+
+    assert.match(
+      tab,
+      /onReset=\{\(\) =>[\s\S]*?DEFAULT_OWN_PRODUCT_PHARMACIES_ROUTE,\s*perPage: route.perPage/
+    );
+
+    assert.doesNotMatch(drawer, /Physical stock and sale|filterNote/);
+    assert.match(table, /parts=\{\['Last price', 'update'\]\}/);
+    assert.match(table, /value=\{offer.lastPriceUpdate\}/);
+    assert.doesNotMatch(table, /value=\{offer.updatedAt\}/);
   });
 
   test('canonical product pharmacies routes are wired to all supported route locations', async () => {
@@ -118,7 +129,7 @@ import test from 'node:test';
       'id',
       'name',
       'price',
-      'updated',
+      'lastPriceUpdate',
       'inStock',
       'reserved',
       'available',

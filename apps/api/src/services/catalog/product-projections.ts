@@ -22,6 +22,7 @@ import { requireISODateTime } from '../../utils/dates/date-contract';
 import { buildPublicEntitySlugId } from '../../utils/catalog/public-slug-id';
 
 import { getActivePharmacyOwnerIds } from '../pharmacies/pharmacy-public-status';
+import { lastPriceUpdateStages } from '../inventory/offer-price-history';
 
 //===============================================================
 
@@ -67,7 +68,8 @@ export async function getClientFavorites(userId?: string) {
 export async function getOffersByProductIds(
   productIds: Types.ObjectId[],
   favoritePharmacyIds = new Set<string>(),
-  visibility: ProductOfferVisibility = { mode: 'public' }
+  visibility: ProductOfferVisibility = { mode: 'public' },
+  includePriceHistory = false
 ) {
   const offers = await ProductOffer.find({
     productId: { $in: productIds },
@@ -109,6 +111,30 @@ export async function getOffersByProductIds(
         })
       : []
     ).map(String)
+  );
+
+  const priceHistory = new Map(
+    (includePriceHistory && operationalOfferIds.length
+      ? await ProductOffer.aggregate<{
+          _id: Types.ObjectId;
+          price: number;
+          lastPriceUpdate: Date | null;
+          lastPriceUpdateReconstructed: boolean;
+        }>([
+          { $match: { _id: { $in: operationalOfferIds } } },
+
+          ...lastPriceUpdateStages(StockMovement.collection.name, '_id'),
+
+          {
+            $project: {
+              price: 1,
+              lastPriceUpdate: 1,
+              lastPriceUpdateReconstructed: 1,
+            },
+          },
+        ])
+      : []
+    ).map((row) => [String(row._id), row])
   );
 
   const pharmacyIds = [
@@ -156,6 +182,11 @@ export async function getOffersByProductIds(
       (visibility.mode === 'pharmacy-management' &&
         String(offer.pharmacyId) === visibility.pharmacyId);
 
+    const history = priceHistory.get(String(offer._id));
+
+    const matchingHistory =
+      history?.price === offer.price ? history : undefined;
+
     const item: ProductOfferResponseDto = {
       id: String(offer._id),
       pharmacyId: String(pharmacy._id),
@@ -200,6 +231,21 @@ export async function getOffersByProductIds(
             reservedQuantity: offer.reservedQuantity,
             hasRelatedOrders: relatedOfferIds.has(String(offer._id)),
             hasOperationalHistory: movementOfferIds.has(String(offer._id)),
+
+            ...(includePriceHistory
+              ? {
+                  lastPriceUpdate: matchingHistory?.lastPriceUpdate
+                    ? requireISODateTime(
+                        matchingHistory.lastPriceUpdate,
+                        'productOffer.lastPriceUpdate'
+                      )
+                    : null,
+
+                  lastPriceUpdateReconstructed: Boolean(
+                    matchingHistory?.lastPriceUpdateReconstructed
+                  ),
+                }
+              : {}),
           }
         : {}),
 

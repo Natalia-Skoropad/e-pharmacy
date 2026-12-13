@@ -156,7 +156,19 @@ const columns: DataTableColumn<AdminProductPharmacyRow>[] = [
     width: '80px',
 
     render: (row) =>
-      row.lastPriceUpdate ? <TableDateTime value={row.lastPriceUpdate} /> : '—',
+      row.lastPriceUpdate ? (
+        <span
+          title={
+            row.lastPriceUpdateReconstructed
+              ? 'Reconstructed from the original demo stock arrival. The exact price correction time is unavailable.'
+              : undefined
+          }
+        >
+          <TableDateTime value={row.lastPriceUpdate} />
+        </span>
+      ) : (
+        '—'
+      ),
   },
   {
     key: 'stock',

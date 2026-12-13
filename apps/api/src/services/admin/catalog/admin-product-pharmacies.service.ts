@@ -18,6 +18,8 @@ import { httpError } from '../../../utils/http/httpError';
 
 import type { AdminProductPharmaciesQuery } from '../../../schemas/catalog/admin-product-read.schema';
 
+import { lastPriceUpdateStages } from '../../inventory/offer-price-history';
+
 import { validBalance as adminProductValidBalance } from './admin-product-read-pipeline';
 
 //===================================================================
@@ -269,6 +271,7 @@ export async function getAdminProductPharmaciesService(
     blockSource: string | null;
     addedAt: Date;
     lastPriceUpdate: Date | null;
+    lastPriceUpdateReconstructed: boolean;
     price: number;
     stock: number;
     reserved: number;
@@ -299,51 +302,12 @@ export async function getAdminProductPharmaciesService(
             { $sort: { addedAt: -1, id: -1 } },
             { $skip: (page - 1) * query.perPage },
             { $limit: query.perPage },
-            // Only positive stock arrivals can establish the current price.
-            // Reserve/release/write-off events and metadata edits do not.
-            {
-              $lookup: {
-                from: StockMovement.collection.name,
-                localField: 'offerId',
-                foreignField: 'productOfferId',
-                as: 'lastArrival',
 
-                pipeline: [
-                  {
-                    $match: {
-                      eventType: 'arrival',
-                      source: 'pharmacy_stock',
-                      stockDelta: { $gt: 0 },
-                      unitPrice: { $gt: 0 },
-                    },
-                  },
-                  { $sort: { occurredAt: -1, _id: -1 } },
-                  { $limit: 1 },
-                  { $project: { _id: 0, occurredAt: 1, unitPrice: 1 } },
-                ],
-              },
-            },
-            { $set: { lastArrival: { $first: '$lastArrival' } } },
-            {
-              $set: {
-                lastPriceUpdate: {
-                  $cond: [
-                    {
-                      $and: [
-                        { $gt: ['$price', 0] },
-                        { $eq: ['$lastArrival.unitPrice', '$price'] },
-                      ],
-                    },
-                    { $ifNull: ['$lastArrival.occurredAt', null] },
-                    null,
-                  ],
-                },
-              },
-            },
+            ...lastPriceUpdateStages(StockMovement.collection.name, 'offerId'),
+
             {
               $unset: [
                 'offerId',
-                'lastArrival',
                 'offerCount',
                 'region',
                 'settlement',

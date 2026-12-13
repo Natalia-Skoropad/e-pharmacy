@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 
 import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
 import { formatAmount } from '@e-pharmacy/utils/money';
+import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data';
 
 import {
   DataTable,
@@ -14,8 +15,6 @@ import { TableImagePreview } from '@e-pharmacy/ui/media';
 import { TextActionButton } from '@e-pharmacy/ui/primitives';
 import { ProductStatusBadges } from '@e-pharmacy/ui/statistics';
 import { CategoryIcon } from '@e-pharmacy/ui/forms';
-
-import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data';
 
 import { type PharmacyProductRow } from '@/lib/products/products';
 import { getProductImageSrc } from '@/lib/products/product-images';
@@ -57,7 +56,7 @@ function OwnProductsTable({
       },
       {
         key: 'productPhoto',
-        width: '60px',
+        width: '50px',
         title: <TableHeaderTitle parts={['Product', 'photo']} />,
 
         render: (product) => (
@@ -84,7 +83,7 @@ function OwnProductsTable({
       },
       {
         key: 'article',
-        width: '50px',
+        width: '80px',
         title: <TableHeaderTitle parts={['Product', 'article']} />,
 
         render: (product) => (
@@ -148,7 +147,7 @@ function OwnProductsTable({
       },
       {
         key: 'currentPrice',
-        width: isAllPharmacies ? '80px' : '50px',
+        width: isAllPharmacies ? '70px' : '50px',
 
         title: isAllPharmacies ? (
           <TableHeaderTitle parts={['Average', 'price, ₴']} />
@@ -163,7 +162,7 @@ function OwnProductsTable({
       },
       {
         key: 'status',
-        width: '120px',
+        width: '105px',
         title: <TableHeaderTitle parts={['Product', 'status']} />,
 
         render: (product) => (

@@ -93,19 +93,6 @@
   gap: 9px;
 }
 
-.filterNote {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  color: var(--color-text-secondary);
-  font-size: var(--fz-13);
-  line-height: var(--lh-base);
-}
-
-.filterNote svg {
-  flex: 0 0 auto;
-}
-
 .countLabel {
   justify-self: center;
   width: 100%;

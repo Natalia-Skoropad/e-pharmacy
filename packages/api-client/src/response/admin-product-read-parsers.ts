@@ -512,6 +512,15 @@ export function parseAdminProductPharmacies(
           blockSource,
           addedAt: date(row.addedAt),
           lastPriceUpdate: nullable(row.lastPriceUpdate, date),
+
+          ...(row.lastPriceUpdateReconstructed !== undefined
+            ? {
+                lastPriceUpdateReconstructed: bool(
+                  row.lastPriceUpdateReconstructed
+                ),
+              }
+            : {}),
+
           price: amount(row.price),
           stock: count(row.stock),
           reserved: count(row.reserved),

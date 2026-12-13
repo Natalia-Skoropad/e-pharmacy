@@ -396,6 +396,49 @@ test('requires backend-provided typed public slug IDs', () => {
   }).offers[0];
 
   assert.equal(parsedOffer?.availableQuantity, 8);
+
+  const priceDate = '2026-07-31T00:00:00.000Z';
+
+  for (const reconstructed of [true, false]) {
+    const priced = parseProductDetails({
+      ...product,
+
+      offers: [
+        {
+          ...validOffer,
+          lastPriceUpdate: priceDate,
+          lastPriceUpdateReconstructed: reconstructed,
+        },
+      ],
+    }).offers[0];
+
+    assert.equal(priced?.lastPriceUpdate, priceDate);
+    assert.equal(priced?.lastPriceUpdateReconstructed, reconstructed);
+  }
+
+  assert.equal(
+    parseProductDetails({
+      ...product,
+      offers: [{ ...validOffer, lastPriceUpdate: null }],
+    }).offers[0]?.lastPriceUpdate,
+    null
+  );
+
+  for (const invalid of [
+    { lastPriceUpdate: 'yesterday' },
+    { lastPriceUpdate: 123 },
+    { lastPriceUpdateReconstructed: 'true' },
+  ]) {
+    assert.throws(
+      () =>
+        parseProductDetails({
+          ...product,
+          offers: [{ ...validOffer, ...invalid }],
+        }),
+      ApiError
+    );
+  }
+
   assert.deepEqual(parsedOffer?.pharmacyLocation, validOffer.pharmacyLocation);
 
   for (const legacyLocationField of [
@@ -1691,6 +1734,20 @@ test('Product Pharmacies validates pagination, filter metadata and inventory wit
   };
 
   assert.deepEqual(parseAdminProductPharmacies(arrived), arrived);
+
+  const reconstructed = {
+    ...arrived,
+    items: [{ ...arrived.items[0], lastPriceUpdateReconstructed: true }],
+  };
+
+  assert.deepEqual(parseAdminProductPharmacies(reconstructed), reconstructed);
+
+  assert.throws(() =>
+    parseAdminProductPharmacies({
+      ...arrived,
+      items: [{ ...arrived.items[0], lastPriceUpdateReconstructed: 'true' }],
+    })
+  );
 
   assert.throws(() =>
     parseAdminProductPharmacies({
