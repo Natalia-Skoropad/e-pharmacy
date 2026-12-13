@@ -10,6 +10,10 @@ const root = process.cwd();
 //===================================================================
 
 const removedCandidates = [
+  'sanitizeCatalogArticleSearch',
+  'normalizeCatalogSearchValue',
+  'CATALOG_SEARCH_UPDATE_DELAY',
+  'isResourceUnavailable',
   'getApiHealth',
   'logoutAllUserSessions',
   'getCartOrdersCount',

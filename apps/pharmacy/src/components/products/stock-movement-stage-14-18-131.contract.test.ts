@@ -84,6 +84,11 @@ test('rejected stock movement rows reuse the shared cancellation source badge', 
   );
 
   assert.match(helpers, /rejectedByType: movement\.rejectedByType/);
+
+  assert.doesNotMatch(
+    helpers,
+    /getRelatedOrderRows|DEFAULT_RELATED_ORDERS_FILTERS|RelatedOrderRow|RelatedOrdersFilters|ORDER_CREATED_BY_OPTIONS/
+  );
 });
 
 //===================================================================

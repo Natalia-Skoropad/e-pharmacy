@@ -1,5 +1,4 @@
 import type { OrderCreatedByType, OrderStatus } from '@e-pharmacy/types/orders';
-import type { EntityId } from '@e-pharmacy/types/primitives';
 
 import type {
   ProductStockMovement,
@@ -13,16 +12,10 @@ import type {
   RowsPerPageValue,
 } from '@e-pharmacy/ui/forms';
 
-import {
-  ORDER_STATUS_PRESENTATION,
-  ORDER_CREATED_BY_LABELS,
-} from '@e-pharmacy/config/presentation';
+import { ORDER_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
 
-import { ORDER_CREATED_BY_TYPES } from '@e-pharmacy/config/orders';
 import { formatShortDate } from '@e-pharmacy/utils/date';
 import { formatAmount } from '@e-pharmacy/utils/money';
-
-import type { PharmacyOrderRow } from '@/lib/orders/orders';
 
 //===================================================================
 
@@ -35,12 +28,6 @@ export type StockMovementFilters = Readonly<{
   eventType: 'all' | StockMovementEventType;
   source: 'all' | StockMovementSource;
   orderStatus: 'all' | OrderStatus;
-}>;
-
-export type RelatedOrdersFilters = Readonly<{
-  date: DateFilterValue;
-  orderStatus: 'all' | OrderStatus;
-  createdByType: 'all' | OrderCreatedByType;
 }>;
 
 //===================================================================
@@ -66,38 +53,11 @@ export type StockMovementRow = Readonly<{
 
 //===================================================================
 
-export type RelatedOrderRow = Readonly<{
-  id: string;
-  orderId: string;
-  orderNumber: string;
-  orderDate: string;
-  orderDateValue: string;
-  client: string;
-  clientId: EntityId | null;
-  clientPhotoUrl: string | null;
-  quantity: string;
-  quantityValue: number;
-  fixedUnitPrice: string;
-  unitPriceValue: number;
-  amount: string;
-  amountValue: number;
-  status: OrderStatus;
-  createdByType: OrderCreatedByType;
-}>;
-
-//===================================================================
-
 export const DEFAULT_STOCK_MOVEMENT_FILTERS: StockMovementFilters = {
   date: { from: '', to: '' },
   eventType: 'all',
   source: 'all',
   orderStatus: 'all',
-};
-
-export const DEFAULT_RELATED_ORDERS_FILTERS: RelatedOrdersFilters = {
-  date: { from: '', to: '' },
-  orderStatus: 'all',
-  createdByType: 'all',
 };
 
 //===================================================================
@@ -108,19 +68,6 @@ export const ORDER_STATUS_OPTIONS: Array<SelectOption<'all' | OrderStatus>> = [
   { value: 'in_progress', label: ORDER_STATUS_PRESENTATION.in_progress.label },
   { value: 'successful', label: ORDER_STATUS_PRESENTATION.successful.label },
   { value: 'rejected', label: ORDER_STATUS_PRESENTATION.rejected.label },
-];
-
-//===================================================================
-
-export const ORDER_CREATED_BY_OPTIONS: Array<
-  SelectOption<'all' | OrderCreatedByType>
-> = [
-  { value: 'all', label: 'All' },
-
-  ...ORDER_CREATED_BY_TYPES.map((value) => ({
-    value,
-    label: ORDER_CREATED_BY_LABELS[value],
-  })),
 ];
 
 //===================================================================
@@ -210,42 +157,6 @@ export function getStockMovementRows(
       (a, b) =>
         new Date(b.dateValue).getTime() - new Date(a.dateValue).getTime()
     );
-}
-
-//===================================================================
-
-export function getRelatedOrderRows(
-  productId: EntityId,
-  orders: PharmacyOrderRow[]
-): RelatedOrderRow[] {
-  return orders.flatMap((order) => {
-    const item = order.items.find(
-      (entry) => String(entry.productId) === String(productId)
-    );
-
-    if (!item) return [];
-
-    return [
-      {
-        id: `${order.id}-${item.id}`,
-        orderId: order.id,
-        orderNumber: order.orderNumber,
-        orderDate: formatShortDate(order.orderDate) ?? '—',
-        orderDateValue: order.orderDate,
-        client: order.client,
-        clientId: order.clientId,
-        clientPhotoUrl: order.clientPhotoUrl,
-        quantity: String(item.quantity),
-        quantityValue: item.quantity,
-        fixedUnitPrice: formatAmount(item.unitPrice) ?? '—',
-        unitPriceValue: item.unitPrice,
-        amount: formatAmount(item.totalPrice) ?? '—',
-        amountValue: item.totalPrice,
-        status: order.status,
-        createdByType: order.createdByType,
-      },
-    ];
-  });
 }
 
 //===================================================================

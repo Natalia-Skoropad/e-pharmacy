@@ -37,18 +37,13 @@ export function toResourceState<TData>(
     : {
         status: 'unavailable',
         reason: state.reason,
+
         ...(state.requestId ? { requestId: state.requestId } : {}),
+
         ...(state.httpStatus !== undefined
           ? { httpStatus: state.httpStatus }
           : {}),
+
         ...(state.backendCode ? { backendCode: state.backendCode } : {}),
       };
-}
-
-//===================================================================
-
-export function isResourceUnavailable(
-  state: ResourceState
-): state is Readonly<{ status: 'unavailable' }> & ServerDataErrorContext {
-  return state.status === 'unavailable';
 }
