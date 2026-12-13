@@ -105,6 +105,21 @@ for (const placeholder of ['facebook.com/', 'instagram.com/', 'youtube.com/']) {
     violations.push(`Footer contains placeholder social URL: ${placeholder}`);
 }
 
+// Browsers may request /favicon.ico independently of the SVG metadata icon.
+// Require a real root App Router ICO asset rather than a dynamic HTML route.
+const favicon = await readFile(
+  resolve(ROOT, 'apps/client/src/app/favicon.ico')
+);
+
+if (
+  favicon.length < 22 ||
+  favicon.readUInt16LE(0) !== 0 ||
+  favicon.readUInt16LE(2) !== 1 ||
+  favicon.readUInt16LE(4) < 1
+) {
+  violations.push('Client favicon.ico must be a valid ICO asset.');
+}
+
 if (violations.length) {
   console.error(violations.join('\n'));
   process.exit(1);
