@@ -49,7 +49,6 @@ test('client details keep the primary request independent and lazily activate pr
   assert.doesNotMatch(loadClientSource, /getPharmacyOrders/);
   assert.doesNotMatch(loadClientSource, /getPharmacyClientProducts/);
   assert.doesNotMatch(loadClientSource, /getPharmacyNotes/);
-
   assert.equal((source.match(/getPharmacyOrders\(/g) ?? []).length, 0);
   assert.match(source, /<OrdersPageContent embeddedClientId=\{clientId\}/);
   assert.match(source, /shouldLoadClientProducts\(/);
@@ -95,7 +94,11 @@ test('deleted purchased products are rendered as history without a broken Produc
   assert.match(source, /'Unavailable'/);
   assert.match(source, /item\.firstOrderDate/);
   assert.match(source, /item\.ordersCount/);
-  assert.match(source, /First order/);
+
+  assert.match(
+    source,
+    /key: 'firstOrderDate',\s*title: <TableHeaderTitle parts=\{\['First', 'addition'\]\}/
+  );
 });
 
 //===================================================================
@@ -328,8 +331,9 @@ test('registry count labels remain visible during loading and client names wrap'
   );
 
   assert.match(pharmacies, /shown=\{data\?\.items\.length \?\? 0\}/);
+  assert.match(products, /minWidth=\{980\}/);
 
-  for (const source of [products, pharmacies, table])
+  for (const source of [pharmacies, table])
     assert.match(source, /minWidth=\{960\}/);
 
   assert.match(

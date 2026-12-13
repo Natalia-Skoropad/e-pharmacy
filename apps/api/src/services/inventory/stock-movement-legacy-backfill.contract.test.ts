@@ -21,7 +21,12 @@ test('legacy stock backfill preserves the current balance when old orders cannot
   const backfillSource = source.slice(backfillStart);
 
   assert.match(backfillSource, /let canReconstructHistory = stockQuantity > 0/);
-  assert.match(backfillSource, /!orders.length && offer.totalQuantity === 0[\s\S]*?offer.availableQuantity === 0\) return offer/);
+
+  assert.match(
+    backfillSource,
+    /if\s*\(\s*!orders\.length\s*&&\s*offer\.totalQuantity === 0\s*&&\s*offer\.reservedQuantity === 0\s*&&\s*offer\.availableQuantity === 0\s*\)\s*return offer;/
+  );
+
   assert.match(backfillSource, /canReconstructHistory = false/);
 
   assert.match(

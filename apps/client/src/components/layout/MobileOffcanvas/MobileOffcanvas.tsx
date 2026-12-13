@@ -26,6 +26,8 @@ import css from './MobileOffcanvas.module.css';
 
 type PublicHeaderController = ReturnType<typeof usePublicHeaderController>;
 
+//===================================================================
+
 export type MobileOffcanvasProps = Readonly<{
   id: string;
   isOpen: boolean;
@@ -149,17 +151,13 @@ function MobileOffcanvas({
           />
         ) : null}
 
-        {controller.isPharmacyMode && controller.pharmacyDashboardUrl ? (
+        {authState.mode === 'authenticated-pharmacy' &&
+        controller.pharmacyDashboardUrl ? (
           <UserBadge
             className={css.cabinetBadge}
             href={controller.pharmacyDashboardUrl}
-            name={controller.pharmacySummary?.name ?? 'Pharmacy'}
-            pictureUrl={controller.pharmacySummary?.imageUrl}
-            pictureAlt={
-              controller.pharmacySummary
-                ? `${controller.pharmacySummary.name} photo`
-                : ''
-            }
+            name={authState.user.name}
+            pictureUrl={authState.user.pictureUrl}
             meta="Pharmacy cabinet"
             fallbackLabel="Pharmacy"
             variant="dark"

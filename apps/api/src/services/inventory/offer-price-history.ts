@@ -12,7 +12,7 @@ import { DEMO_INITIAL_ARRIVAL_COMMENTS } from '../../utils/catalog/demo-offer-pr
 export function lastPriceUpdateStages(
   collection: string,
   localField: string
-): PipelineStage[] {
+): PipelineStage.FacetPipelineStage[] {
   return [
     {
       $lookup: {

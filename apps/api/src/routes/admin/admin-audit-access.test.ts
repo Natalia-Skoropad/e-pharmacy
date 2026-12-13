@@ -355,12 +355,33 @@ test('Product Pharmacies uses the exact related-resource permissions and read-on
     /settlement: createCanonicalLocationRegExp\(query.settlement\)/
   );
 
-  assert.match(service, /from: StockMovement\.collection\.name/);
+  const priceHistory = await readFile(
+    path.join(ROOT_DIR, 'services/inventory/offer-price-history.ts'),
+    'utf8'
+  );
 
   assert.match(
     service,
-    /eventType: 'arrival', source: 'pharmacy_stock', stockDelta: \{ \$gt: 0 \}/
+    /import \{ lastPriceUpdateStages \} from '\.\.\/\.\.\/inventory\/offer-price-history'/
   );
 
+  assert.match(
+    service,
+    /\$limit: query\.perPage \},\s*\.\.\.lastPriceUpdateStages\(StockMovement\.collection\.name, 'offerId'\)/
+  );
+
+  assert.match(
+    priceHistory,
+    /from: collection,\s*localField,\s*foreignField: 'productOfferId'/
+  );
+
+  assert.match(
+    priceHistory,
+    /eventType: 'arrival',\s*source: 'pharmacy_stock',\s*stockDelta: \{ \$gt: 0 \}/
+  );
+
+  assert.match(priceHistory, /\$sort: \{ occurredAt: -1, _id: -1 \}/);
+  assert.match(priceHistory, /\$limit: 1/);
   assert.doesNotMatch(service, /offer\.updatedAt/);
+  assert.doesNotMatch(priceHistory.replace(/^\s*\*.*$/gm, ''), /updatedAt/);
 });

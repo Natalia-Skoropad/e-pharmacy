@@ -184,3 +184,17 @@ assert.equal(
 console.log(
   'Client admin-header compatibility contracts passed through Stage 10.4.'
 );
+
+//===================================================================
+
+// The public cabinet badge represents the authenticated account, not a selected pharmacy.
+assert.doesNotMatch(controller, /getCurrentPharmacySummary|pharmacySummary/);
+
+for (const view of [header, mobile]) {
+  assert.doesNotMatch(view, /pharmacySummary/);
+
+  assert.match(
+    view,
+    /authState\.mode === 'authenticated-pharmacy'[\s\S]*?name=\{authState\.user\.name\}[\s\S]*?pictureUrl=\{authState\.user\.pictureUrl\}/
+  );
+}

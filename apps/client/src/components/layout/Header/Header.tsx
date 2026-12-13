@@ -34,8 +34,8 @@ function Header() {
   const authState = controller.authState;
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { cart } = useCart();
-
   const visibleCartItemsCount = controller.isClientMode ? cart.totalItems : 0;
+
   const cartCountLabel =
     formatCountLabel(visibleCartItemsCount, 'item') ?? 'items unavailable';
 
@@ -123,17 +123,13 @@ function Header() {
             />
           ) : null}
 
-          {controller.isPharmacyMode && controller.pharmacyDashboardUrl ? (
+          {authState.mode === 'authenticated-pharmacy' &&
+          controller.pharmacyDashboardUrl ? (
             <UserBadge
               className={css.cabinetBadge}
               href={controller.pharmacyDashboardUrl}
-              name={controller.pharmacySummary?.name ?? 'Pharmacy'}
-              pictureUrl={controller.pharmacySummary?.imageUrl}
-              pictureAlt={
-                controller.pharmacySummary
-                  ? `${controller.pharmacySummary.name} photo`
-                  : ''
-              }
+              name={authState.user.name}
+              pictureUrl={authState.user.pictureUrl}
               meta="Pharmacy cabinet"
               fallbackLabel="Pharmacy"
               renderLink={({ href, className, children, onClick }) => (

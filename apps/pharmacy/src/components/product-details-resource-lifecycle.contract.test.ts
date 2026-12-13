@@ -30,6 +30,7 @@ test('initial product loading fetches only owner catalog details; ancillary requ
 
   for (const root of [own, global]) {
     assert.match(root, /getOwnerCatalogProductDetails\(productId/);
+
     assert.doesNotMatch(
       root,
       /getPharmacyOrders\(|getPharmacyClients\(|getProductStockMovements\(|getPharmacyOrderSalesStatistics\(/
@@ -137,6 +138,21 @@ test('global addition and owner removal preserve safe server error handling and 
   assert.match(own, /removeOwnerOwnProduct\(product\.id\)/);
   assert.match(own, /shouldReconcileRemove\(removeError\)/);
   assert.match(own, /getOwnerCatalogProductDetails\(product\.id\)/);
+
+  assert.match(
+    own,
+    /await removeOwnerOwnProduct\(product\.id\);[\s\S]*?router\.push\('\/pharmacy\/products'\)/
+  );
+
+  assert.match(
+    own,
+    /latest\.product\.isAddedToOwner === false[\s\S]*?router\.push\('\/pharmacy\/products'\)/
+  );
+
+  assert.doesNotMatch(
+    own,
+    /applyRemovedOwnProductStatistics|removeProductFromMyPharmacy/
+  );
 
   for (const source of [global, own])
     assert.match(source, /getSafeApiErrorMessage/);

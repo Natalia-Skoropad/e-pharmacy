@@ -146,7 +146,16 @@ test('product lists clamp pagination after mutations and server total changes', 
   assert.match(ownProducts, /router\.replace\([\s\S]*?page: normalizedPage/);
   assert.match(ownProducts, /nextPage = 1/);
   assert.match(ownProducts, /navigate\(filters, 1, perPage\)/);
-  assert.match(ownProducts, /await removeOwnerOwnProduct[\s\S]*?refresh\(\)/);
+
+  assert.doesNotMatch(
+    ownProducts,
+    /removeOwnerOwnProduct|RemoveOwnProductConfirmation/
+  );
+
+  assert.match(
+    ownProducts,
+    /const refresh = \(\) => \{\s*setRefreshVersion\(\(value\) => value \+ 1\)/
+  );
 });
 
 //===================================================================
@@ -199,10 +208,8 @@ test('product management list failures expose explicit retry generations', async
   assert.match(allProducts, /onRetry=\{reloadStatistics\}/);
   assert.match(allProducts, /retryLabel="Try again"/);
   assert.match(allProducts, /setRefreshVersion/);
-
   assert.match(ownProducts, /retryLabel="Try again"/);
   assert.match(ownProducts, /setRefreshVersion/);
-
   assert.match(productRequests, /const \[retryVersion, setRetryVersion\]/);
   assert.match(productRequests, /onRetry=\{reloadStatistics\}/);
   assert.match(productRequests, /StatsLoadingSkeleton/);
@@ -241,7 +248,7 @@ test('product listing errors use the shared resource-state component in both liv
 
 //===================================================================
 
-test('successful additions update rows and owner-wide removals reload server-authoritative inventory', async () => {
+test('successful additions update rows and the own-products registry reads server-authoritative inventory', async () => {
   const [allProducts, ownProducts] = await Promise.all([
     read(
       'src/components/all-products/AllProductsPageContent/AllProductsPageContent.tsx'
@@ -256,23 +263,23 @@ test('successful additions update rows and owner-wide removals reload server-aut
     /const handleConfirmAddProduct = async \(\) => \{([\s\S]*?)\n  \};/
   )?.[1];
 
-  const ownProductsMutation = ownProducts.match(
-    /const removeProduct = async \(\) => \{([\s\S]*?)\n  \};/
-  )?.[1];
-
   assert.ok(allProductsMutation);
-  assert.ok(ownProductsMutation);
-
   assert.match(allProductsMutation, /response\.product/);
   assert.match(allProductsMutation, /setProducts/);
   assert.match(allProductsMutation, /reloadStatistics\(\)/);
   assert.doesNotMatch(allProductsMutation, /getOwnerCatalogProducts\(/);
-  assert.match(ownProductsMutation, /await removeOwnerOwnProduct/);
-  assert.match(ownProductsMutation, /refresh\(\)/);
+
+  assert.match(
+    allProductsMutation,
+    /leavesCurrentResultSet[\s\S]*?currentProducts\.filter/
+  );
+
+  assert.match(ownProducts, /getOwnerOwnProducts\(queryParams/);
+  assert.match(ownProducts, /setProducts\(\[\.\.\.response\.items\]\)/);
 
   assert.doesNotMatch(
-    ownProductsMutation,
-    /applyRemovedOwnProductStatistics|removeProductFromMyPharmacy/
+    ownProducts,
+    /removeOwnerOwnProduct|applyRemovedOwnProductStatistics|removeProductFromMyPharmacy/
   );
 
   assert.match(allProducts, /retryLabel="Try again"/);

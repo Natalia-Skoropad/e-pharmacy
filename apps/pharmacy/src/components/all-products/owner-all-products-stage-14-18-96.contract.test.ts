@@ -51,7 +51,9 @@ test('Add button uses Active owner status, independently of pharmacy statuses', 
   assert.match(table, /product\.isAddedToOwner === true/);
   assert.match(table, /product\.isAddedToOwner === false/);
   assert.doesNotMatch(table, /currentPharmacyId|product\.offers/);
-  assert.match(table, /Add to own products/);
+  assert.match(table, /return 'Add to own prods\.'/);
+  assert.match(table, /disabled=\{!canAddProduct\}/);
+  assert.match(table, /onClick=\{\(\) => onAddProduct\?\.\(product\)\}/);
 });
 
 //===================================================================
