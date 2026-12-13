@@ -234,7 +234,8 @@ export function planOwnerCatalogMigration(
 
     if (!Number.isFinite(offer.price) || offer.price < 0)
       issue('invalid_offer_price', offer.id);
-    else if (offer.price === 0) issue('existing_zero_price', offer.id, true);
+    else if (offer.price === 0 && offer.totalQuantity > 0)
+      issue('existing_zero_price', offer.id, true);
 
     if (
       products.get(offer.productId)?.status === 'blocked' &&

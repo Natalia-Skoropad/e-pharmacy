@@ -14,9 +14,11 @@ import { ProductRequestDocumentFile } from '../../models/catalog/productRequestD
 import { ProductDocumentFile } from '../../models/catalog/productDocumentFile.model';
 import { OwnerProductSelection } from '../../models/catalog/ownerProductSelection.model';
 
+import { ProductOffer } from '../../models/inventory/productOffer.model';
+import { StockMovement } from '../../models/inventory/stockMovement.model';
+
 import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 import { Order } from '../../models/orders/order.model';
-import { ProductOffer } from '../../models/inventory/productOffer.model';
 import { User } from '../../models/accounts/user.model';
 
 import { ProductAdminComment } from '../../models/admin/comments/productAdminComment.model';
@@ -4140,6 +4142,7 @@ test(
           name: `${search} Second`,
           ownerId,
           status: 'active',
+          location: { region: 'Cherkasy region', settlement: 'Cherkasy' },
         },
         {
           _id: thirdPharmacy,
@@ -4345,6 +4348,10 @@ test(
               pharmacyId?: string;
               page?: number;
               perPage?: number;
+              status?: 'active' | 'blocked';
+              stock?: 'available' | 'unavailable';
+              region?: string;
+              settlement?: string;
             } = {}
           ) =>
             getAdminProductPharmaciesService(String(activeId), {
@@ -4357,26 +4364,17 @@ test(
 
           assert.equal(allInventory.items.length, 1);
           assert.equal(allInventory.total, 3);
-
-          assert.deepEqual(allInventory.statistics, {
-            pharmacies: 3,
-            averagePrice: 200,
-            stock: 15,
-            reserved: 3,
-            available: 12,
-            stockValue: 3100,
-          });
+          assert.ok(!Object.hasOwn(allInventory, 'statistics'));
+          assert.ok(allInventory.filterOptions.dates.length > 0);
 
           const ownerInventory = await inventory({ ownerId: String(ownerId) });
 
-          assert.deepEqual(ownerInventory.statistics, {
-            pharmacies: 2,
-            averagePrice: 150,
-            stock: 9,
-            reserved: 3,
-            available: 6,
-            stockValue: 1300,
-          });
+          assert.equal(ownerInventory.total, 2);
+
+          assert.equal(
+            ownerInventory.items.reduce((sum, row) => sum + row.stock, 0),
+            9
+          );
 
           const pharmacyInventory = await inventory({
             ownerId: String(ownerId),
@@ -4384,10 +4382,117 @@ test(
           });
 
           assert.equal(pharmacyInventory.total, 1);
-          assert.equal(pharmacyInventory.items[0].ordersCount, 1);
-          assert.equal(pharmacyInventory.items[0].soldQuantity, 3);
-          assert.equal(pharmacyInventory.items[0].salesAmount, 130);
+          assert.equal(pharmacyInventory.items[0].stock, 4);
+          assert.equal(pharmacyInventory.items[0].price, 200);
+          assert.equal(pharmacyInventory.items[0].lastPriceUpdate, null);
+
+          const locationInventory = await inventory({
+            region: 'cherkasy-region',
+            settlement: 'cherkasy',
+          });
+
+          assert.deepEqual(
+            locationInventory.items.map((row) => row.id),
+            [String(secondPharmacy)]
+          );
+
+          assert.equal(
+            (await inventory({ region: 'cherkasy-region', settlement: 'lviv' }))
+              .total,
+            0
+          );
+
+          const pricedOffer = await offers.findOne({
+            productId: activeId,
+            pharmacyId: secondPharmacy,
+          });
+
+          assert.ok(pricedOffer);
+
+          const stockMovements = mongoose.connection.collection(
+            StockMovement.collection.name
+          );
+
+          const arrivalDate = new Date('2026-01-01T10:00:00.000Z');
+
+          const movementIds = [
+            new Types.ObjectId(),
+            new Types.ObjectId(),
+            new Types.ObjectId(),
+          ];
+
+          const movementBase = {
+            productOfferId: pricedOffer._id,
+            productId: activeId,
+            pharmacyId: secondPharmacy,
+            unitPrice: 200,
+          };
+
+          await stockMovements.insertMany([
+            {
+              ...movementBase,
+              _id: movementIds[0],
+              eventType: 'arrival',
+              source: 'pharmacy_stock',
+              stockDelta: 4,
+              occurredAt: arrivalDate,
+            },
+            {
+              ...movementBase,
+              _id: movementIds[1],
+              eventType: 'reserve',
+              source: 'client_order',
+              stockDelta: 0,
+              occurredAt: new Date('2026-01-02T10:00:00.000Z'),
+            },
+            {
+              ...movementBase,
+              _id: movementIds[2],
+              eventType: 'arrival',
+              source: 'pharmacy_stock',
+              stockDelta: 0,
+              occurredAt: new Date('2026-01-03T10:00:00.000Z'),
+            },
+          ]);
+
+          try {
+            const pricedInventory = await inventory({
+              ownerId: String(ownerId),
+              pharmacyId: String(secondPharmacy),
+            });
+
+            assert.equal(
+              pricedInventory.items[0].lastPriceUpdate,
+              arrivalDate.toISOString()
+            );
+          } finally {
+            await stockMovements.deleteMany({ _id: { $in: movementIds } });
+          }
+
+          assert.ok(!Object.hasOwn(pharmacyInventory.items[0], 'ordersCount'));
           assert.equal(pharmacyInventory.items[0].sellable, true);
+
+          assert.equal(
+            (
+              await inventory({
+                ownerId: String(ownerId),
+                pharmacyId: String(secondPharmacy),
+                status: 'blocked',
+              })
+            ).total,
+            0
+          );
+
+          assert.equal(
+            (
+              await inventory({
+                ownerId: String(ownerId),
+                pharmacyId: String(secondPharmacy),
+                stock: 'available',
+              })
+            ).total,
+            1
+          );
 
           // Owner status alone must make a pharmacy's stock unsellable,
           // without changing membership, inventory, or historical sales.
@@ -4402,8 +4507,8 @@ test(
             });
 
             assert.deepEqual(
-              blockedOwnerInventory.statistics,
-              ownerInventory.statistics
+              blockedOwnerInventory.items.map((row) => row.stock),
+              ownerInventory.items.map((row) => row.stock)
             );
 
             assert.ok(
@@ -4441,7 +4546,11 @@ test(
 
             assert.equal(scoped.total, 1);
             assert.equal(scoped.items[0].sellable, status === 'on_moderation');
-            assert.deepEqual(scoped.statistics, pharmacyInventory.statistics);
+
+            assert.equal(
+              scoped.items[0].stock,
+              pharmacyInventory.items[0].stock
+            );
           }
 
           await pharmacyCollection.updateOne(
@@ -4572,8 +4681,8 @@ test(
           assert.ok(blockedInventory.items.every((row) => !row.sellable));
 
           assert.deepEqual(
-            blockedInventory.statistics,
-            allInventory.statistics
+            blockedInventory.filterOptions,
+            allInventory.filterOptions
           );
 
           assert.deepEqual(

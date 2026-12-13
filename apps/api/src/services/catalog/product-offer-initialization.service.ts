@@ -56,11 +56,14 @@ export async function ensureCatalogProductOffer(
     { productId, pharmacyId },
     {
       $setOnInsert: {
-        price: initialDemoOfferPrice(
-          String(productId),
-          String(pharmacyId),
-          legacyPrice
-        ),
+        price:
+          quantity > 0
+            ? initialDemoOfferPrice(
+                String(productId),
+                String(pharmacyId),
+                legacyPrice
+              )
+            : 0,
 
         totalQuantity: quantity,
         availableQuantity: quantity,

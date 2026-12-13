@@ -1,6 +1,6 @@
 /** Temporary test-data fallback. Replace with external inventory integration later.
  * Existing positive legacy prices are preserved; pharmacy prices are persisted
- * only when a new offer is inserted, never recalculated on a read.
+ * only when initial stock is received, never recalculated on a read.
  */
 export function initialDemoOfferPrice(
   productId: string,

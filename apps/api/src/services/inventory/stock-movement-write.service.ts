@@ -76,6 +76,13 @@ export async function recordInitialStockArrival(
   comment = 'Initial stock quantity added to the pharmacy warehouse.',
   session?: mongoose.ClientSession
 ): Promise<void> {
+  if (
+    offer.totalQuantity <= 0 ||
+    !Number.isFinite(offer.price) ||
+    offer.price <= 0
+  )
+    throw new Error('Stock arrival requires positive quantity and price.');
+
   await recordStockMovement({
     offer,
     eventType: 'arrival',

@@ -344,6 +344,8 @@ export function projectOwnerProduct(
     projectPharmacyProduct({ ...product, offers: [offer] }, offer.pharmacyId)
   );
 
+  const pricedRows = rows.filter((row) => row.currentPrice > 0);
+
   return {
     ...rows[0]!,
     addedAt: product.ownerAddedAt,
@@ -359,9 +361,11 @@ export function projectOwnerProduct(
       0
     ),
 
-    // Arithmetic mean across pharmacies which list this product.
-    currentPrice:
-      rows.reduce((total, row) => total + row.currentPrice, 0) / rows.length,
+    // Ignore unpriced inherited offers; prices of previously received stock remain.
+    currentPrice: pricedRows.length
+      ? pricedRows.reduce((total, row) => total + row.currentPrice, 0) /
+        pricedRows.length
+      : 0,
 
     hasRelatedOrders: rows.some((row) => row.hasRelatedOrders),
     hasOperationalHistory: rows.some((row) => row.hasOperationalHistory),

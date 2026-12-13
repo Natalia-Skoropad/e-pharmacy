@@ -192,6 +192,12 @@ export type AdminProductSales = Readonly<{
 export type AdminProductPharmaciesQuery = Readonly<{
   ownerId?: EntityId;
   pharmacyId?: EntityId;
+  status?: PharmacyStatus;
+  stock?: 'available' | 'reserved' | 'out-of-stock' | 'unavailable';
+  region?: string;
+  settlement?: string;
+  dateFrom?: string;
+  dateTo?: string;
   page?: number;
   perPage?: number;
 }>;
@@ -204,22 +210,16 @@ export type AdminProductPharmacyRow = Readonly<{
   ownerName: string | null;
   name: string;
   imageUrl: string | null;
-  region: string;
-  settlement: string;
-  address: string;
   status: PharmacyStatus;
   reviewState: 'pending' | 'changes_requested' | null;
   blockSource: 'owner_deactivated' | 'admin_blocked' | null;
   addedAt: ISODateTimeString;
+  lastPriceUpdate: ISODateTimeString | null;
   price: number;
   stock: number;
   reserved: number;
   available: number;
   sellable: boolean;
-  ordersCount: number;
-  soldQuantity: number;
-  salesAmount: number;
-  lastOrderAt: ISODateTimeString | null;
 }>;
 
 //===================================================================
@@ -227,12 +227,8 @@ export type AdminProductPharmacyRow = Readonly<{
 export type AdminProductPharmacies =
   ApiPaginationResponse<AdminProductPharmacyRow> &
     Readonly<{
-      statistics: Readonly<{
-        pharmacies: number;
-        averagePrice: number | null;
-        stock: number;
-        reserved: number;
-        available: number;
-        stockValue: number;
+      filterOptions: Readonly<{
+        dates: readonly string[];
+        locations: readonly Readonly<{ region: string; settlement: string }>[];
       }>;
     }>;

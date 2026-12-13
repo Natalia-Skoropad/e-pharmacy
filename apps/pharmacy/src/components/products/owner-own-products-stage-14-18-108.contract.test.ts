@@ -93,12 +93,18 @@ test('table uses individual category icons and owner average price for all pharm
   assert.match(page, /getProductCategories/);
   assert.match(table, /CategoryIcon name=\{category.icon\}/);
   assert.match(table, /TableHeaderTitle parts=\{\['Average', 'price, ₴'\]\}/);
-  assert.match(table, /\.\.\.\(onRemoveProduct\s*\?/);
+  assert.doesNotMatch(table, /onRemoveProduct|key: 'action'/);
+
+  assert.doesNotMatch(
+    page,
+    /removeOwnerOwnProduct|RemoveOwnProductConfirmation/
+  );
+
   assert.match(parser, /projectOwnerProduct/);
 
   assert.match(
     parser,
-    /rows\.reduce\(\(total, row\) => total \+ row\.currentPrice/
+    /pricedRows\.reduce\(\(total, row\) => total \+ row\.currentPrice/
   );
 });
 
@@ -163,9 +169,9 @@ test('pharmacy detail shares the canonical owner registry in read-only embedded 
   assert.match(ownerRegistry, /productId: filters\.productId/);
   assert.match(ownerRegistry, /buildEmbeddedOwnProductsPath/);
 
-  assert.match(
+  assert.doesNotMatch(
     ownerRegistry,
-    /canManageCatalog && !filters\.pharmacyId && !embeddedPharmacyId/
+    /removeOwnerOwnProduct|onRemoveProduct|RemoveOwnProductConfirmation/
   );
 
   assert.match(

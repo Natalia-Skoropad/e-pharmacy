@@ -1,6 +1,8 @@
 import type { OwnedPharmacyListItem } from '@e-pharmacy/types/pharmacies';
 import type { ProductDetails, ProductOffer } from '@e-pharmacy/types/products';
 
+import { getBusinessCalendarDate } from '@e-pharmacy/utils/date';
+
 import type {
   OwnProductPharmaciesRouteState,
   ProductPharmacyStockFilter,
@@ -57,13 +59,14 @@ export function getProductPharmacyRows(
       const maySell =
         ownerActive &&
         product.status === 'active' &&
-        Number.isFinite(offer.price) &&
-        offer.price > 0 &&
         (pharmacy.status === 'active' || pharmacy.status === 'on_moderation');
 
       let availability: ProductPharmacyRow['availability'];
 
       if (!maySell) availability = 'unavailable';
+      else if (offer.totalQuantity === 0) availability = 'out-of-stock';
+      else if (!Number.isFinite(offer.price) || offer.price <= 0)
+        availability = 'unavailable';
       else if (offer.availableQuantity > 0 && offer.inStock)
         availability = 'available';
       else if ((offer.reservedQuantity ?? 0) > 0) availability = 'reserved';
@@ -129,9 +132,10 @@ export function filterProductPharmacyRows(
     )
       return false;
 
-    const added = offer.createdAt.slice(0, 10);
+    const added = getBusinessCalendarDate(new Date(offer.createdAt));
 
-    if (state.date.from && added < state.date.from) return false;
+    if (!added && (state.date.from || state.date.to)) return false;
+    if (state.date.from && added && added < state.date.from) return false;
     if (state.date.to && added > state.date.to) return false;
 
     return true;
@@ -144,6 +148,11 @@ export function productPharmacyAddedDates(
   rows: readonly ProductPharmacyRow[]
 ): string[] {
   return [
-    ...new Set(rows.map(({ offer }) => offer.createdAt.slice(0, 10))),
+    ...new Set(
+      rows.flatMap(({ offer }) => {
+        const date = getBusinessCalendarDate(new Date(offer.createdAt));
+        return date ? [date] : [];
+      })
+    ),
   ].sort();
 }

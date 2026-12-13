@@ -6,19 +6,16 @@ import { Archive, Boxes, ShoppingBag } from 'lucide-react';
 
 import { countTrueConditions } from '@e-pharmacy/utils/collections';
 import { isCalendarDateString } from '@e-pharmacy/validation/dates';
-import { useAuth } from '@e-pharmacy/auth/react';
 
 import { CountLabel } from '@e-pharmacy/ui/data-display';
 import { FiltersButton } from '@e-pharmacy/ui/primitives';
 import { RowsPerPageSelect, type RowsPerPageValue } from '@e-pharmacy/ui/forms';
 import { PaginationView } from '@e-pharmacy/ui/navigation';
 import { InfoTooltip } from '@e-pharmacy/ui/overlays';
-import { useToast } from '@e-pharmacy/ui/feedback';
 import { PageHeader } from '@e-pharmacy/ui/layout';
 import { ProfileResourceState } from '@e-pharmacy/ui/profile';
 import { StatsLoadingSkeleton } from '@e-pharmacy/ui/statistics';
 
-import type { EntityId } from '@e-pharmacy/types/primitives';
 import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data';
 
 import type {
@@ -31,7 +28,6 @@ import { getProductCategories } from '@/lib/api/browser';
 import {
   getOwnerOwnProducts,
   getOwnerOwnProductSuggestions,
-  removeOwnerOwnProduct,
 } from '@/lib/api/browser/owner-own-products.api';
 
 import { getSafeApiErrorMessage } from '@/lib/errors/get-safe-api-error-message';
@@ -59,7 +55,6 @@ import { OwnedPharmacySearch } from '@/components/pharmacies/OwnedPharmacySearch
 import { OwnProductStatistics } from '@/components/statistics/OwnProductStatistics/OwnProductStatistics';
 import { OwnProductsFiltersDrawer } from '@/components/products/OwnProductsFiltersDrawer';
 import { OwnProductsTable } from '@/components/products/OwnProductsTable';
-import { RemoveOwnProductConfirmation } from '@/components/products/RemoveOwnProductConfirmation/RemoveOwnProductConfirmation';
 
 import css from './OwnProductsPageContent.module.css';
 
@@ -84,9 +79,6 @@ function OwnerOwnProductsPageContent({
 }: OwnerOwnProductsPageContentProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const toast = useToast();
-  const { user } = useAuth();
-  const canManageCatalog = user?.status === 'active';
 
   // Derive the registry state from the current route. Next.js can preserve
   // this component between filter routes, including reset and Back/Forward.
@@ -161,13 +153,6 @@ function OwnerOwnProductsPageContent({
   const [categoryReference, setCategoryReference] = useState<
     readonly ProductCategoryReference[]
   >([]);
-
-  const [productToRemove, setProductToRemove] =
-    useState<PharmacyProductRow | null>(null);
-
-  const [removingProductId, setRemovingProductId] = useState<EntityId | null>(
-    null
-  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -360,37 +345,6 @@ function OwnerOwnProductsPageContent({
     setRefreshVersion((value) => value + 1);
   };
 
-  const removeProduct = async () => {
-    if (
-      !canManageCatalog ||
-      !productToRemove ||
-      removingProductId ||
-      filters.pharmacyId ||
-      embeddedPharmacyId
-    )
-      return;
-
-    setRemovingProductId(productToRemove.id);
-
-    try {
-      await removeOwnerOwnProduct(productToRemove.id);
-
-      setProductToRemove(null);
-
-      toast.success(
-        'Product removed from your own catalog and all your pharmacies.'
-      );
-
-      refresh();
-    } catch (error) {
-      toast.error(
-        getSafeApiErrorMessage(error, 'Could not remove the product.')
-      );
-    } finally {
-      setRemovingProductId(null);
-    }
-  };
-
   return (
     <section
       className={`${css.page} ${embeddedPharmacyId ? css.embeddedPage : ''}`}
@@ -502,6 +456,7 @@ function OwnerOwnProductsPageContent({
               changeFilters({ ...filters, productId, name: '', article: '' })
             }
           />
+
           <div className={css.searchAction}>
             <FiltersButton
               activeCount={activeFiltersCount}
@@ -528,6 +483,7 @@ function OwnerOwnProductsPageContent({
               }
             />
           </div>
+
           {isLoading || !loadError ? (
             <CountLabel
               className={css.countLabel}
@@ -565,13 +521,8 @@ function OwnerOwnProductsPageContent({
           }
           isAllPharmacies={!filters.pharmacyId}
           categoryReference={categoryMap}
-          removingProductId={removingProductId}
-          onRemoveProduct={
-            canManageCatalog && !filters.pharmacyId && !embeddedPharmacyId
-              ? setProductToRemove
-              : undefined
-          }
         />
+
         <PaginationView
           currentPage={page}
           totalPages={totalPages}
@@ -579,15 +530,6 @@ function OwnerOwnProductsPageContent({
           onPageChange={(nextPage) => navigate(filters, nextPage)}
         />
       </section>
-
-      <RemoveOwnProductConfirmation
-        productName={productToRemove?.name ?? null}
-        isLoading={Boolean(removingProductId)}
-        onConfirm={() => void removeProduct()}
-        onCancel={() => {
-          if (!removingProductId) setProductToRemove(null);
-        }}
-      />
 
       {filtersOpen && (
         <OwnProductsFiltersDrawer

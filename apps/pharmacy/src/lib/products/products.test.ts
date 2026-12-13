@@ -268,3 +268,45 @@ test('owner-wide inventory never derives the catalog membership date from an off
     validProduct().offers[0]?.createdAt
   );
 });
+
+//===================================================================
+
+test('unpriced inherited offers do not dilute the owner average price', () => {
+  const product = validProduct();
+
+  const emptyOffer = {
+    ...product.offers[0],
+    id: '507f1f77bcf86cd799439015',
+    pharmacyId: '507f1f77bcf86cd799439016',
+    price: 0,
+    totalQuantity: 0,
+    reservedQuantity: 0,
+    availableQuantity: 0,
+    inStock: false,
+    hasRelatedOrders: false,
+  };
+
+  const payload = {
+    ...validResponse(),
+
+    items: [
+      {
+        ...product,
+        ownerAddedAt: '2026-08-01T10:00:00.000Z',
+        offers: [...product.offers, emptyOffer],
+      },
+    ],
+  };
+
+  assert.equal(
+    normalizePharmacyProductsResponse(payload, undefined, true).items[0]
+      ?.currentPrice,
+    100
+  );
+
+  assert.equal(
+    normalizePharmacyProductsResponse(payload, emptyOffer.pharmacyId).items[0]
+      ?.currentPrice,
+    0
+  );
+});

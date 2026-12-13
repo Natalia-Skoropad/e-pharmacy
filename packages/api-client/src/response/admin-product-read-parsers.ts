@@ -507,43 +507,50 @@ export function parseAdminProductPharmacies(
           ownerName: nullable(row.ownerName, nonempty),
           name: nonempty(row.name),
           imageUrl: nullable(row.imageUrl, nonempty),
-          region: text(row.region),
-          settlement: text(row.settlement),
-          address: text(row.address),
           status,
           reviewState,
           blockSource,
           addedAt: date(row.addedAt),
+          lastPriceUpdate: nullable(row.lastPriceUpdate, date),
           price: amount(row.price),
           stock: count(row.stock),
           reserved: count(row.reserved),
           available: count(row.available),
           sellable: bool(row.sellable),
-          ordersCount: count(row.ordersCount),
-          soldQuantity: count(row.soldQuantity),
-          salesAmount: amount(row.salesAmount),
-          lastOrderAt: nullable(row.lastOrderAt, date),
         };
       },
     })
   );
 
-  const stats = record(raw.statistics);
+  const options = record(raw.filterOptions);
 
-  const statistics = {
-    pharmacies: count(stats.pharmacies),
-    averagePrice: nullable(stats.averagePrice, amount),
-    stock: count(stats.stock),
-    reserved: count(stats.reserved),
-    available: count(stats.available),
-    stockValue: amount(stats.stockValue),
-  };
-
-  if (
-    statistics.pharmacies !== result.total ||
-    (statistics.pharmacies === 0) !== (statistics.averagePrice === null)
-  )
+  if (!Array.isArray(options.dates) || !Array.isArray(options.locations))
     return invalid();
 
-  return { ...result, statistics };
+  const dates = options.dates.map((value) => {
+    const day = text(value);
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return invalid();
+
+    const parsed = new Date(`${day}T00:00:00.000Z`);
+
+    if (
+      !Number.isFinite(parsed.getTime()) ||
+      parsed.toISOString().slice(0, 10) !== day
+    )
+      return invalid();
+
+    return day;
+  });
+
+  const locations = options.locations.map((value) => {
+    const location = record(value);
+
+    return {
+      region: nonempty(location.region),
+      settlement: text(location.settlement),
+    };
+  });
+
+  return { ...result, filterOptions: { dates, locations } };
 }

@@ -18,6 +18,8 @@ import {
   MessageSquareText,
   Save,
   Trash2,
+  Users,
+  Star,
   X,
 } from 'lucide-react';
 
@@ -206,6 +208,21 @@ function productEditorTabs(
       : []),
 
     {
+      value: 'clients',
+      label: 'Clients',
+      icon: <Users size={17} aria-hidden="true" />,
+    },
+    {
+      value: 'related-orders',
+      label: 'Related orders',
+      icon: <ClipboardList size={17} aria-hidden="true" />,
+    },
+    {
+      value: 'reviews',
+      label: 'Reviews',
+      icon: <Star size={17} aria-hidden="true" />,
+    },
+    {
       value: 'comments',
       label: 'Comments',
       icon: <MessageSquareText size={17} aria-hidden="true" />,
@@ -281,6 +298,33 @@ const productSections = {
     icon: Building2,
     loadingTitle: 'Loading product pharmacies',
     loadingDescription: 'The product pharmacies are being loaded.',
+  },
+
+  clients: {
+    title: 'Clients',
+    description:
+      'Product clients will be available after the Clients section is implemented.',
+    icon: Users,
+    loadingTitle: 'Loading product',
+    loadingDescription: 'The product is being loaded.',
+  },
+
+  'related-orders': {
+    title: 'Related orders',
+    description:
+      'Related orders will be available after the Orders section is implemented.',
+    icon: ClipboardList,
+    loadingTitle: 'Loading product',
+    loadingDescription: 'The product is being loaded.',
+  },
+
+  reviews: {
+    title: 'Reviews',
+    description:
+      'Product reviews will be available after the Reviews section is implemented.',
+    icon: Star,
+    loadingTitle: 'Loading product',
+    loadingDescription: 'The product is being loaded.',
   },
 
   comments: {
@@ -548,6 +592,7 @@ function ProductSourceResource({ requestId }: Readonly<{ requestId: string }>) {
                 ? 'A related product already exists for this request.'
                 : 'A catalog product already uses the source article. No product will be created or linked automatically.'}
             </p>
+
             <LinkButton
               href={buildAdminProductDetailPath(source.existingProduct.id)}
             >
@@ -1047,6 +1092,7 @@ export function AdminProductEditor({
           id: uploaded.documentId,
           file: file.file,
         });
+
         setDocuments([...completed]);
       }
     } catch {
@@ -1548,6 +1594,33 @@ export function AdminProductEditor({
             }}
             onRetry={onReload}
           />
+        ) : detail &&
+          (tab === 'clients' ||
+            tab === 'related-orders' ||
+            tab === 'reviews') ? (
+          <TabPanel idBase="admin-product-editor" value={tab} activeValue={tab}>
+            <ProductEditorSection titleId="product-deferred-title">
+              <ProfileSectionHeader
+                title={productSections[tab].title}
+                titleId="product-deferred-title"
+                icon={
+                  tab === 'clients' ? (
+                    <Users size={21} />
+                  ) : tab === 'reviews' ? (
+                    <Star size={21} />
+                  ) : (
+                    <ClipboardList size={21} />
+                  )
+                }
+              />
+
+              <ProfileResourceState
+                variant="empty"
+                title="Coming soon"
+                description={productSections[tab].description}
+              />
+            </ProductEditorSection>
+          </TabPanel>
         ) : tab === 'details' && detail ? (
           <TabPanel idBase="admin-product-editor" value={tab} activeValue={tab}>
             <AdminProductOverview detail={detail} />
@@ -1625,7 +1698,10 @@ export function AdminProductEditor({
                   tab === 'activity' ||
                   tab === 'comments' ||
                   tab === 'statistics' ||
-                  tab === 'pharmacies'
+                  tab === 'pharmacies' ||
+                  tab === 'clients' ||
+                  tab === 'related-orders' ||
+                  tab === 'reviews'
                     ? 'product-data'
                     : tab
                 }

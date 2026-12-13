@@ -36,7 +36,6 @@ import { Client } from '../../models/clients/client.model';
 import { Cart } from '../../models/cart/cart.model';
 import { User } from '../../models/accounts/user.model';
 
-import { initialDemoOfferPrice } from '../../utils/catalog/demo-offer-price';
 import { planOwnerCatalogMigration } from '../../utils/catalog/owner-catalog-migration-plan';
 import { hashPassword } from '../../utils/auth/password';
 
@@ -400,7 +399,7 @@ function createOffer(
     pharmacyImageUrl: pharmacy.imageUrl,
     pharmacyRating: pharmacy.rating,
     pharmacyReviewsCount: 18 + (price % 17),
-    price,
+    price: totalQuantity > 0 ? price : 0,
     totalQuantity,
     availableQuantity,
     reservedQuantity,
@@ -4405,10 +4404,7 @@ async function seedOwnerCatalogRelations(): Promise<void> {
 
   try {
     await session.withTransaction(async () => {
-      const { snapshot, products } = await readOwnerCatalogSnapshot(
-        db,
-        session
-      );
+      const { snapshot } = await readOwnerCatalogSnapshot(db, session);
 
       const plan = planOwnerCatalogMigration(snapshot, {
         includeMissingSelections: true,
@@ -4431,13 +4427,6 @@ async function seedOwnerCatalogRelations(): Promise<void> {
       const selections = plan.missingSelectionRows ?? [];
       const offers = plan.missingOfferRows ?? [];
 
-      const priceById = new Map<string, number | undefined>(
-        products.map((product) => [
-          String(product._id),
-          typeof product.price === 'number' ? product.price : undefined,
-        ])
-      );
-
       if (selections.length)
         await db.collection(OwnerProductSelection.collection.name).insertMany(
           selections.map((row) => ({
@@ -4455,13 +4444,7 @@ async function seedOwnerCatalogRelations(): Promise<void> {
           offers.map((row) => ({
             pharmacyId: new Types.ObjectId(row.pharmacyId),
             productId: new Types.ObjectId(row.productId),
-
-            price: initialDemoOfferPrice(
-              row.productId,
-              row.pharmacyId,
-              priceById.get(row.productId)
-            ),
-
+            price: 0,
             totalQuantity: 0,
             reservedQuantity: 0,
             availableQuantity: 0,

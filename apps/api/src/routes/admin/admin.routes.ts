@@ -349,7 +349,6 @@ adminRoutes.get(
   '/products/:productId/pharmacies',
   requireAdminProductOperation('canViewOwners'),
   requireAdminProductOperation('canViewPharmacies'),
-  requireAdminProductOperation('canViewOrders'),
 
   validate({
     params: adminProductParamsSchema,

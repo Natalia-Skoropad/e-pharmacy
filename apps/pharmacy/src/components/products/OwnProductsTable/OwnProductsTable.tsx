@@ -1,5 +1,4 @@
 import { useMemo } from 'react';
-import { Trash2 } from 'lucide-react';
 
 import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
 import { formatAmount } from '@e-pharmacy/utils/money';
@@ -12,12 +11,11 @@ import {
 } from '@e-pharmacy/ui/data-display';
 
 import { TableImagePreview } from '@e-pharmacy/ui/media';
-import { Button, TextActionButton } from '@e-pharmacy/ui/primitives';
+import { TextActionButton } from '@e-pharmacy/ui/primitives';
 import { ProductStatusBadges } from '@e-pharmacy/ui/statistics';
 import { CategoryIcon } from '@e-pharmacy/ui/forms';
 
 import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data';
-import type { EntityId } from '@e-pharmacy/types/primitives';
 
 import { type PharmacyProductRow } from '@/lib/products/products';
 import { getProductImageSrc } from '@/lib/products/product-images';
@@ -32,8 +30,6 @@ type OwnProductsTableProps = Readonly<{
   products: PharmacyProductRow[];
   emptyMessage: string;
   isLoading?: boolean;
-  removingProductId?: EntityId | null;
-  onRemoveProduct?: (product: PharmacyProductRow) => void;
   isAllPharmacies?: boolean;
   minWidth?: number;
   categoryReference?: ReadonlyMap<string, ProductCategoryReference>;
@@ -45,8 +41,6 @@ function OwnProductsTable({
   products,
   emptyMessage,
   isLoading = false,
-  removingProductId = null,
-  onRemoveProduct,
   isAllPharmacies = false,
   minWidth = 1100,
   categoryReference,
@@ -76,7 +70,7 @@ function OwnProductsTable({
       },
       {
         key: 'productId',
-        width: '100px',
+        width: '80px',
         title: <TableHeaderTitle parts={['Product', 'ID']} />,
 
         render: (product) => (
@@ -90,7 +84,7 @@ function OwnProductsTable({
       },
       {
         key: 'article',
-        width: '90px',
+        width: '50px',
         title: <TableHeaderTitle parts={['Product', 'article']} />,
 
         render: (product) => (
@@ -101,7 +95,7 @@ function OwnProductsTable({
       },
       {
         key: 'name',
-        width: '180px',
+        width: '140px',
         title: <TableHeaderTitle parts={['Product', 'name']} />,
 
         render: (product) => (
@@ -154,7 +148,7 @@ function OwnProductsTable({
       },
       {
         key: 'currentPrice',
-        width: isAllPharmacies ? '100px' : '50px',
+        width: isAllPharmacies ? '80px' : '50px',
 
         title: isAllPharmacies ? (
           <TableHeaderTitle parts={['Average', 'price, ₴']} />
@@ -163,13 +157,13 @@ function OwnProductsTable({
         ),
 
         render: (product) =>
-          product.currentPrice > 0
+          !isAllPharmacies || product.currentPrice > 0
             ? (formatAmount(product.currentPrice) ?? '—')
             : '—',
       },
       {
         key: 'status',
-        width: '100px',
+        width: '120px',
         title: <TableHeaderTitle parts={['Product', 'status']} />,
 
         render: (product) => (
@@ -180,41 +174,8 @@ function OwnProductsTable({
           />
         ),
       },
-
-      ...(onRemoveProduct
-        ? [
-            {
-              key: 'action',
-              width: '110px',
-              title: 'Action',
-
-              render: (product) => (
-                <Button
-                  className={css.removeButton}
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={
-                    product.stockQuantity !== 0 ||
-                    product.reservedQuantity !== 0 ||
-                    product.availableQuantity !== 0 ||
-                    product.hasRelatedOrders ||
-                    product.hasOperationalHistory ||
-                    removingProductId === product.id
-                  }
-                  isLoading={removingProductId === product.id}
-                  loadingLabel="Removing..."
-                  iconLeft={<Trash2 size={16} aria-hidden="true" />}
-                  onClick={() => onRemoveProduct?.(product)}
-                >
-                  Remove
-                </Button>
-              ),
-            } satisfies DataTableColumn<PharmacyProductRow>,
-          ]
-        : []),
     ],
-    [onRemoveProduct, removingProductId, isAllPharmacies, categoryReference]
+    [isAllPharmacies, categoryReference]
   );
 
   return (

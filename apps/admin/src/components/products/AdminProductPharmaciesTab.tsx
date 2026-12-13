@@ -1,16 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-
-import {
-  Building2,
-  Boxes,
-  PackageCheck,
-  Package,
-  Wallet,
-  ChartNoAxesCombined,
-} from 'lucide-react';
+import { Building2 } from 'lucide-react';
 
 import type {
   AdminProductPharmacies,
@@ -33,7 +25,7 @@ import { RowsPerPageSelect } from '@e-pharmacy/ui/forms';
 import { PaginationView } from '@e-pharmacy/ui/navigation';
 import { ProductEditorSection } from '@e-pharmacy/ui/product-editor';
 import { TableImagePreview } from '@e-pharmacy/ui/media';
-import { TextActionButton, Button } from '@e-pharmacy/ui/primitives';
+import { TextActionButton, FiltersButton } from '@e-pharmacy/ui/primitives';
 
 import {
   ProfileResourceState,
@@ -41,9 +33,6 @@ import {
 } from '@e-pharmacy/ui/profile';
 
 import {
-  StatsGrid,
-  StatsCard,
-  StatsLoadingSkeleton,
   StatusBadge,
   PharmacyBlockSourceBadge,
 } from '@e-pharmacy/ui/statistics';
@@ -57,8 +46,11 @@ import {
   buildAdminProductDetailPath,
   buildAdminProductPharmaciesPath,
   parseAdminProductPharmaciesPath,
+  DEFAULT_ADMIN_PRODUCT_PHARMACIES_ROUTE,
+  countAdminProductPharmacyFilters,
 } from '@/lib/products/admin-products-paths';
 
+import { normalizePharmacyLocationSlug } from '@/lib/pharmacies/pharmacy-location-filter-options';
 import { buildAdminPharmacyDetailUrl } from '@/lib/pharmacies/admin-pharmacy-url';
 import { buildAdminPharmacyOwnerDetailUrl } from '@/lib/pharmacy-owners/admin-pharmacy-owner-url';
 
@@ -69,6 +61,8 @@ import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
 
 import { PharmacyOwnerSearch } from '@/components/pharmacy-owners/PharmacyOwnerSearch/PharmacyOwnerSearch';
 import { PharmacySearch } from '@/components/pharmacies/PharmacySearch/PharmacySearch';
+
+import { AdminProductPharmaciesFiltersDrawer } from './AdminProductPharmaciesFiltersDrawer';
 
 import registry from '../product-requests/AdminProductRequestsList.module.css';
 import css from './AdminProductsList.module.css';
@@ -82,7 +76,6 @@ export function canViewAdminProductPharmacies(
     ADMIN_PERMISSIONS.products.view,
     ADMIN_PERMISSIONS.pharmacyOwners.view,
     ADMIN_PERMISSIONS.pharmacies.view,
-    ADMIN_PERMISSIONS.orders.view,
   ].every((permission) => canAdmin(access, permission));
 }
 
@@ -92,11 +85,13 @@ const columns: DataTableColumn<AdminProductPharmacyRow>[] = [
   {
     key: 'addedAt',
     title: <TableHeaderTitle parts={['Date', 'added']} />,
+    width: '50px',
     render: (row) => <TableDateTime value={row.addedAt} />,
   },
   {
     key: 'owner',
-    title: <TableHeaderTitle parts={['Pharmacy', 'owner']} />,
+    title: <TableHeaderTitle parts={['Pharm', 'owner']} />,
+    width: '110px',
 
     render: (row) => (
       <TextActionButton
@@ -109,7 +104,8 @@ const columns: DataTableColumn<AdminProductPharmacyRow>[] = [
   },
   {
     key: 'photo',
-    title: <TableHeaderTitle parts={['Pharmacy', 'photo']} />,
+    title: <TableHeaderTitle parts={['Pharm', 'photo']} />,
+    width: '50px',
 
     render: (row) => (
       <TableImagePreview
@@ -122,8 +118,8 @@ const columns: DataTableColumn<AdminProductPharmacyRow>[] = [
   },
   {
     key: 'id',
-    title: <TableHeaderTitle parts={['Pharmacy', 'ID']} />,
-    width: '110px',
+    title: <TableHeaderTitle parts={['Pharm', 'ID']} />,
+    width: '80px',
 
     render: (row) => (
       <TextActionButton
@@ -137,6 +133,7 @@ const columns: DataTableColumn<AdminProductPharmacyRow>[] = [
   {
     key: 'name',
     title: <TableHeaderTitle parts={['Pharmacy', 'name']} />,
+    width: '120px',
 
     render: (row) => (
       <TextActionButton
@@ -147,9 +144,38 @@ const columns: DataTableColumn<AdminProductPharmacyRow>[] = [
       </TextActionButton>
     ),
   },
-  { key: 'region', title: 'Region', render: (row) => row.region || '—' },
-  { key: 'settlement', title: 'City', render: (row) => row.settlement || '—' },
-  { key: 'address', title: 'Address', render: (row) => row.address || '—' },
+  {
+    key: 'price',
+    title: <TableHeaderTitle parts={['Current', 'price, ₴']} />,
+    width: '60px',
+    render: (row) => formatAmount(row.price) ?? '—',
+  },
+  {
+    key: 'lastPriceUpdate',
+    title: <TableHeaderTitle parts={['Last price', 'update']} />,
+    width: '80px',
+
+    render: (row) =>
+      row.lastPriceUpdate ? <TableDateTime value={row.lastPriceUpdate} /> : '—',
+  },
+  {
+    key: 'stock',
+    title: <TableHeaderTitle parts={['In', 'stock']} />,
+    width: '80px',
+    render: (row) => row.stock,
+  },
+  {
+    key: 'reserved',
+    title: 'Reserved',
+    width: '80px',
+    render: (row) => row.reserved,
+  },
+  {
+    key: 'available',
+    title: 'Available',
+    width: '80px',
+    render: (row) => row.available,
+  },
   {
     key: 'status',
     title: <TableHeaderTitle parts={['Pharmacy', 'status']} />,
@@ -172,110 +198,7 @@ const columns: DataTableColumn<AdminProductPharmacyRow>[] = [
       </div>
     ),
   },
-  {
-    key: 'availability',
-    title: <TableHeaderTitle parts={['Product', 'availability']} />,
-
-    render: (row) => (
-      <StatusBadge
-        label={row.sellable ? 'Available' : 'Unavailable'}
-        tone={row.sellable ? 'success' : 'neutral'}
-      />
-    ),
-  },
-  {
-    key: 'price',
-    title: <TableHeaderTitle parts={['Current', 'price, ₴']} />,
-    render: (row) => formatAmount(row.price) ?? '—',
-  },
-  { key: 'stock', title: 'In stock', render: (row) => row.stock },
-  { key: 'reserved', title: 'Reserved', render: (row) => row.reserved },
-  { key: 'available', title: 'Available', render: (row) => row.available },
-  {
-    key: 'orders',
-    title: <TableHeaderTitle parts={['Successful', 'orders']} />,
-    render: (row) => row.ordersCount,
-  },
-  {
-    key: 'sold',
-    title: <TableHeaderTitle parts={['Products', 'sold']} />,
-    render: (row) => row.soldQuantity,
-  },
-  {
-    key: 'sales',
-    title: <TableHeaderTitle parts={['Sales', 'amount, ₴']} />,
-    render: (row) => formatAmount(row.salesAmount) ?? '—',
-  },
-  {
-    key: 'lastOrder',
-    title: <TableHeaderTitle parts={['Last successful', 'order date']} />,
-
-    render: (row) =>
-      row.lastOrderAt ? <TableDateTime value={row.lastOrderAt} /> : '—',
-  },
 ];
-
-//===============================================================
-
-function InventoryStatistics({
-  data,
-}: {
-  data: AdminProductPharmacies['statistics'];
-}) {
-  return (
-    <StatsGrid
-      columns={3}
-      tabletColumns={3}
-      ariaLabel="Product inventory statistics"
-    >
-      <StatsCard
-        title="Pharmacies"
-        value={data.pharmacies}
-        tone="blue"
-        icon={<Building2 size={26} aria-hidden="true" />}
-      />
-
-      <StatsCard
-        title="Average price"
-        value={
-          data.averagePrice === null
-            ? '—'
-            : `${formatAmount(data.averagePrice) ?? '0.00'} ₴`
-        }
-        tone="mustard"
-        icon={<Wallet size={26} aria-hidden="true" />}
-      />
-
-      <StatsCard
-        title="Stock quantity"
-        value={data.stock}
-        tone="purple"
-        icon={<Boxes size={26} aria-hidden="true" />}
-      />
-
-      <StatsCard
-        title="Reserved quantity"
-        value={data.reserved}
-        tone="orange"
-        icon={<PackageCheck size={26} aria-hidden="true" />}
-      />
-
-      <StatsCard
-        title="Available quantity"
-        value={data.available}
-        tone="green"
-        icon={<Package size={26} aria-hidden="true" />}
-      />
-
-      <StatsCard
-        title="Stock value"
-        value={`${formatAmount(data.stockValue) ?? '0.00'} ₴`}
-        tone="blue"
-        icon={<ChartNoAxesCombined size={26} aria-hidden="true" />}
-      />
-    </StatsGrid>
-  );
-}
 
 //===============================================================
 
@@ -288,21 +211,26 @@ export function AdminProductPharmaciesTab({
   const allowed = canViewAdminProductPharmacies(access);
   const base = buildAdminProductDetailPath(productId, 'pharmacies');
 
-  const state = parseAdminProductPharmaciesPath(
-    pathname.startsWith(`${base}/`)
-      ? pathname.slice(base.length + 1).split('/')
-      : []
+  const state = useMemo(
+    () =>
+      parseAdminProductPharmaciesPath(
+        pathname.startsWith(`${base}/`)
+          ? pathname.slice(base.length + 1).split('/')
+          : []
+      ),
+    [pathname, base]
   );
 
   const { ownerId, pharmacyId, page, perPage } = state;
   const [retry, setRetry] = useState(0);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const [snapshot, setSnapshot] = useState<{
     key: string;
     data: AdminProductPharmacies | null;
   } | null>(null);
 
-  const key = `${productId}:${ownerId}:${pharmacyId}:${page}:${perPage}:${retry}:${allowed}`;
+  const key = `${productId}:${pathname}:${retry}:${allowed}`;
   const current = allowed && snapshot?.key === key ? snapshot : null;
   const data = current?.data;
 
@@ -341,6 +269,12 @@ export function AdminProductPharmaciesTab({
       {
         ownerId: ownerId || undefined,
         pharmacyId: pharmacyId || undefined,
+        status: state.status === 'all' ? undefined : state.status,
+        stock: state.stock === 'all' ? undefined : state.stock,
+        region: state.region || undefined,
+        settlement: state.settlement || undefined,
+        dateFrom: state.date.from || undefined,
+        dateTo: state.date.to || undefined,
         page,
         perPage,
       },
@@ -352,10 +286,8 @@ export function AdminProductPharmaciesTab({
         if (data.page !== page) {
           router.replace(
             buildAdminProductPharmaciesPath(productId, {
-              ownerId,
-              pharmacyId,
+              ...state,
               page: data.page,
-              perPage,
             }),
             { scroll: false }
           );
@@ -368,14 +300,24 @@ export function AdminProductPharmaciesTab({
       });
 
     return () => controller.abort();
-  }, [allowed, productId, ownerId, pharmacyId, page, perPage, key, router]);
+  }, [
+    allowed,
+    productId,
+    ownerId,
+    pharmacyId,
+    page,
+    perPage,
+    key,
+    router,
+    state,
+  ]);
 
   return (
     <ProductEditorSection titleId="product-pharmacies-title">
       <ProfileSectionHeader
         title="Product pharmacies"
         titleId="product-pharmacies-title"
-        description="Review inherited inventory in all pharmacies of the owners who selected this product, regardless of pharmacy status. Sales use historical order prices."
+        description="Review the price, stock and sale availability of this product across pharmacies."
         icon={<Building2 size={23} aria-hidden="true" />}
       />
 
@@ -383,7 +325,7 @@ export function AdminProductPharmaciesTab({
         <ProfileResourceState
           variant="error"
           title="Permission required"
-          description="You need access to products, pharmacies, pharmacy owners and orders."
+          description="You need access to products, pharmacies and pharmacy owners."
         />
       ) : (
         <div className={css.scopedProducts}>
@@ -391,12 +333,18 @@ export function AdminProductPharmaciesTab({
             className={css.scopedSectionCard}
             aria-label="Product pharmacy filters"
           >
-            <div className={css.scopeGrid}>
+            <div
+              className={`${css.scopeGrid} ${css.productPharmacyFilterGrid}`}
+            >
               <PharmacyOwnerSearch
                 requireOwnerForPharmacy
                 value={ownerId}
                 onChange={(value) =>
-                  navigate({ ownerId: value, pharmacyId: '' })
+                  navigate({
+                    ...DEFAULT_ADMIN_PRODUCT_PHARMACIES_ROUTE,
+                    ownerId: value,
+                    perPage,
+                  })
                 }
               />
 
@@ -411,29 +359,51 @@ export function AdminProductPharmaciesTab({
                   if (ownerId) navigate({ pharmacyId: value });
                 }}
               />
-            </div>
 
-            {ownerId ? (
-              <div>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => navigate({ ownerId: '', pharmacyId: '' })}
-                >
-                  Reset filters
-                </Button>
+              <div className={registry.searchAction}>
+                <FiltersButton
+                  controlsId="admin-product-pharmacies-filters-panel"
+                  isExpanded={filtersOpen}
+                  onClick={() => setFiltersOpen(true)}
+                  className={registry.filterButton}
+                  activeCount={countAdminProductPharmacyFilters(state)}
+                />
               </div>
-            ) : null}
+            </div>
           </section>
 
-          {data ? (
-            <InventoryStatistics data={data.statistics} />
-          ) : !current ? (
-            <StatsLoadingSkeleton
-              count={6}
-              columns={3}
-              tabletColumns={3}
-              label="Loading inventory statistics"
+          {filtersOpen ? (
+            <AdminProductPharmaciesFiltersDrawer
+              state={state}
+              dates={data?.filterOptions.dates ?? []}
+              locationOptions={{
+                regions: [
+                  ...new Set(
+                    data?.filterOptions.locations.map((row) => row.region) ?? []
+                  ),
+                ].sort(),
+
+                settlements: [
+                  ...new Set(
+                    data?.filterOptions.locations
+                      .filter(
+                        (row) =>
+                          normalizePharmacyLocationSlug(row.region) ===
+                            state.region && row.settlement
+                      )
+                      .map((row) => row.settlement) ?? []
+                  ),
+                ].sort(),
+              }}
+              locationsLoading={!current}
+              onChange={navigate}
+              onReset={() =>
+                navigate({
+                  ...DEFAULT_ADMIN_PRODUCT_PHARMACIES_ROUTE,
+                  perPage,
+                })
+              }
+              onClose={() => setFiltersOpen(false)}
             />
           ) : null}
 
@@ -474,14 +444,15 @@ export function AdminProductPharmaciesTab({
                 items={data?.items ?? []}
                 isLoading={!current}
                 getItemKey={(row) => row.id}
-                minWidth={1800}
+                minWidth={980}
                 ariaLabel="Pharmacies carrying this product"
                 labels={{
                   loading: 'Loading product pharmacies...',
 
-                  empty: ownerId
-                    ? 'No pharmacies match the selected filters.'
-                    : 'No pharmacies have inherited this product yet.',
+                  empty:
+                    countAdminProductPharmacyFilters(state) > 0
+                      ? 'No pharmacies match the selected filters.'
+                      : 'No pharmacies have inherited this product yet.',
                 }}
               />
             )}

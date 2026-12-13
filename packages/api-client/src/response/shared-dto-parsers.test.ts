@@ -1612,22 +1612,14 @@ test('Admin product sales parser validates ordered period points and excludes re
 
 //===================================================================
 
-test('Product Pharmacies validates full-filter totals separately from the current page', () => {
+test('Product Pharmacies validates pagination, filter metadata and inventory without obsolete sales or summary fields', () => {
   const data = {
     items: [],
     page: 1,
     perPage: 20,
     total: 0,
     totalPages: 0,
-
-    statistics: {
-      pharmacies: 0,
-      averagePrice: null,
-      stock: 0,
-      reserved: 0,
-      available: 0,
-      stockValue: 0,
-    },
+    filterOptions: { dates: [], locations: [] },
   };
 
   assert.deepEqual(parseAdminProductPharmacies(data), data);
@@ -1638,22 +1630,16 @@ test('Product Pharmacies validates full-filter totals separately from the curren
     ownerName: 'Owner',
     name: 'Pharmacy',
     imageUrl: null,
-    region: '',
-    settlement: '',
-    address: '',
     status: 'active',
     reviewState: null,
     blockSource: null,
     addedAt: '2026-01-01T00:00:00.000Z',
-    price: 100,
-    stock: 5,
-    reserved: 1,
-    available: 4,
-    sellable: true,
-    ordersCount: 1,
-    soldQuantity: 2,
-    salesAmount: 140,
-    lastOrderAt: '2026-01-01T00:00:00.000Z',
+    lastPriceUpdate: null,
+    price: 0,
+    stock: 0,
+    reserved: 0,
+    available: 0,
+    sellable: false,
   };
 
   const page = {
@@ -1662,18 +1648,22 @@ test('Product Pharmacies validates full-filter totals separately from the curren
     perPage: 1,
     total: 2,
     totalPages: 2,
-
-    statistics: {
-      pharmacies: 2,
-      averagePrice: 150,
-      stock: 10,
-      reserved: 2,
-      available: 8,
-      stockValue: 1500,
+    filterOptions: {
+      dates: ['2026-01-01'],
+      locations: [{ region: 'Odesa Region', settlement: 'Odesa' }],
     },
   };
 
   assert.deepEqual(parseAdminProductPharmacies(page), page);
+
+  assert.deepEqual(
+    parseAdminProductPharmacies({
+      ...page,
+      statistics: {},
+      items: [{ ...row, ordersCount: 1 }],
+    }),
+    page
+  );
 
   assert.throws(() =>
     parseAdminProductPharmacies({
@@ -1688,15 +1678,24 @@ test('Product Pharmacies validates full-filter totals separately from the curren
 
   assert.throws(() =>
     parseAdminProductPharmacies({
-      ...data,
-      statistics: { ...data.statistics, pharmacies: 1 },
+      ...page,
+      items: [{ ...row, lastPriceUpdate: 'yesterday' }],
     })
   );
+
+  const arrived = {
+    ...page,
+    items: [
+      { ...row, lastPriceUpdate: '2026-01-02T00:00:00.000Z', price: 100 },
+    ],
+  };
+
+  assert.deepEqual(parseAdminProductPharmacies(arrived), arrived);
 
   assert.throws(() =>
     parseAdminProductPharmacies({
       ...data,
-      statistics: { ...data.statistics, averagePrice: 0 },
+      filterOptions: { dates: ['2026-02-30'], locations: [] },
     })
   );
 });

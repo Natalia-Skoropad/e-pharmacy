@@ -2,23 +2,27 @@ import { Types, type PipelineStage } from 'mongoose';
 
 import { Product } from '../../../models/catalog/product.model';
 import { OwnerProductSelection } from '../../../models/catalog/ownerProductSelection.model';
+
 import { ProductOffer } from '../../../models/inventory/productOffer.model';
+import { StockMovement } from '../../../models/inventory/stockMovement.model';
+
 import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
 import { User } from '../../../models/accounts/user.model';
-import { Order } from '../../../models/orders/order.model';
 
 import { USER_ROLES, USER_STATUSES } from '../../../constants/auth/auth';
 import { PHARMACY_OPERATIONAL_STATUSES } from '../../../constants/pharmacies/pharmacy-status';
 import { HTTP_STATUS } from '../../../constants/http/httpStatus';
 
+import { createCanonicalLocationRegExp } from '../../../utils/validation/regexp';
 import { httpError } from '../../../utils/http/httpError';
+
 import type { AdminProductPharmaciesQuery } from '../../../schemas/catalog/admin-product-read.schema';
 
 import { validBalance as adminProductValidBalance } from './admin-product-read-pipeline';
 
 //===================================================================
 
-// Inventory totals apply to the entire filtered relation, not the visible page.
+// Paginated canonical pharmacy inventory, without sales or inventory summary metrics.
 export async function getAdminProductPharmaciesService(
   productId: string,
   query: AdminProductPharmaciesQuery
@@ -101,6 +105,7 @@ export async function getAdminProductPharmaciesService(
     {
       $set: {
         createdAt: '$offer.createdAt',
+        offerId: '$offer._id',
         price: '$offer.price',
         totalQuantity: '$offer.totalQuantity',
         reservedQuantity: '$offer.reservedQuantity',
@@ -110,63 +115,7 @@ export async function getAdminProductPharmaciesService(
     { $unset: ['offers', 'offer'] },
   ];
 
-  const orderMetrics: PipelineStage.FacetPipelineStage[] = [
-    {
-      $lookup: {
-        from: Order.collection.name,
-        localField: 'pharmacyId',
-        foreignField: 'pharmacyId',
-        as: 'sales',
-
-        pipeline: [
-          { $match: { status: 'successful', 'items.productId': id } },
-          {
-            $project: {
-              lines: {
-                $filter: {
-                  input: '$items',
-                  as: 'line',
-                  cond: { $eq: ['$$line.productId', id] },
-                },
-              },
-
-              saleDate: {
-                $ifNull: [
-                  '$successfulAt',
-                  {
-                    $arrayElemAt: [
-                      {
-                        $map: {
-                          input: {
-                            $filter: {
-                              input: { $ifNull: ['$statusHistory', []] },
-                              as: 'history',
-                              cond: { $eq: ['$$history.status', 'successful'] },
-                            },
-                          },
-                          as: 'history',
-                          in: '$$history.changedAt',
-                        },
-                      },
-                      -1,
-                    ],
-                  },
-                ],
-              },
-            },
-          },
-          {
-            $group: {
-              _id: null,
-              ordersCount: { $sum: 1 },
-              soldQuantity: { $sum: { $sum: '$lines.quantity' } },
-              salesAmount: { $sum: { $sum: '$lines.totalPrice' } },
-              lastOrderAt: { $max: '$saleDate' },
-            },
-          },
-        ],
-      },
-    },
+  const rowFields: PipelineStage[] = [
     {
       $lookup: {
         from: User.collection.name,
@@ -176,10 +125,11 @@ export async function getAdminProductPharmaciesService(
         pipeline: [{ $project: { name: 1, role: 1, status: 1 } }],
       },
     },
-    { $set: { sales: { $first: '$sales' }, owner: { $first: '$owner' } } },
+    { $set: { owner: { $first: '$owner' } } },
     {
       $project: {
         _id: 0,
+        offerCount: 1,
         id: { $toString: '$pharmacyId' },
         ownerId: { $toString: '$pharmacy.ownerId' },
         ownerName: { $ifNull: ['$owner.name', null] },
@@ -206,17 +156,26 @@ export async function getAdminProductPharmaciesService(
 
         region: { $ifNull: ['$pharmacy.location.region', ''] },
         settlement: { $ifNull: ['$pharmacy.location.settlement', ''] },
-        address: { $ifNull: ['$pharmacy.location.address', ''] },
         status: '$pharmacy.status',
         reviewState: { $ifNull: ['$pharmacy.reviewState', null] },
         blockSource: { $ifNull: ['$pharmacy.blockSource', null] },
         addedAt: '$createdAt',
+        offerId: 1,
+
+        addedDate: {
+          $dateToString: {
+            date: '$createdAt',
+            format: '%Y-%m-%d',
+            timezone: 'Europe/Kyiv',
+          },
+        },
+
         price: 1,
         stock: '$totalQuantity',
         reserved: '$reservedQuantity',
         available: '$availableQuantity',
 
-        sellable: {
+        maySell: {
           $and: [
             { $literal: product.status === 'active' },
             { $eq: ['$owner.role', USER_ROLES.PHARMACY] },
@@ -224,29 +183,69 @@ export async function getAdminProductPharmaciesService(
 
             adminProductValidBalance,
 
-            { $isNumber: '$price' },
             { $in: ['$pharmacy.status', PHARMACY_OPERATIONAL_STATUSES] },
-            { $gt: ['$availableQuantity', 0] },
-            { $gt: ['$price', 0] },
-            { $lte: ['$price', Number.MAX_VALUE] },
           ],
         },
-
-        ordersCount: { $ifNull: ['$sales.ordersCount', 0] },
-        soldQuantity: { $ifNull: ['$sales.soldQuantity', 0] },
-        salesAmount: { $ifNull: ['$sales.salesAmount', 0] },
-        lastOrderAt: { $ifNull: ['$sales.lastOrderAt', null] },
       },
     },
+    {
+      $set: {
+        availability: {
+          $switch: {
+            branches: [
+              { case: { $not: ['$maySell'] }, then: 'unavailable' },
+              { case: { $eq: ['$stock', 0] }, then: 'out-of-stock' },
+              {
+                case: {
+                  $not: [
+                    {
+                      $and: [
+                        { $isNumber: '$price' },
+                        { $gt: ['$price', 0] },
+                        { $lte: ['$price', Number.MAX_VALUE] },
+                      ],
+                    },
+                  ],
+                },
+                then: 'unavailable',
+              },
+              { case: { $gt: ['$available', 0] }, then: 'available' },
+              { case: { $gt: ['$reserved', 0] }, then: 'reserved' },
+            ],
+            default: 'out-of-stock',
+          },
+        },
+      },
+    },
+    { $set: { sellable: { $eq: ['$availability', 'available'] } } },
   ];
 
-  const emptyStatistics = {
-    pharmacies: 0,
-    averagePrice: null,
-    stock: 0,
-    reserved: 0,
-    available: 0,
-    stockValue: 0,
+  const match = {
+    ...(query.status ? { status: query.status } : {}),
+
+    ...(query.region
+      ? { region: createCanonicalLocationRegExp(query.region) }
+      : {}),
+
+    ...(query.settlement
+      ? { settlement: createCanonicalLocationRegExp(query.settlement) }
+      : {}),
+
+    ...(query.dateFrom || query.dateTo
+      ? {
+          addedDate: {
+            ...(query.dateFrom ? { $gte: query.dateFrom } : {}),
+            ...(query.dateTo ? { $lte: query.dateTo } : {}),
+          },
+        }
+      : {}),
+
+    ...(query.stock ? { availability: query.stock } : {}),
+  };
+
+  const emptyOptions = {
+    dates: [] as string[],
+    locations: [] as { region: string; settlement: string }[],
   };
 
   if (product.status === 'new')
@@ -256,12 +255,8 @@ export async function getAdminProductPharmaciesService(
       perPage: query.perPage,
       total: 0,
       totalPages: 0,
-      statistics: emptyStatistics,
+      filterOptions: emptyOptions,
     };
-
-  type Summary = Omit<typeof emptyStatistics, 'averagePrice'> & {
-    averagePrice: number | null;
-  };
 
   type Row = {
     id: string;
@@ -269,63 +264,112 @@ export async function getAdminProductPharmaciesService(
     ownerName: string | null;
     name: string;
     imageUrl: string | null;
-    region: string;
-    settlement: string;
-    address: string;
     status: string;
     reviewState: string | null;
     blockSource: string | null;
     addedAt: Date;
+    lastPriceUpdate: Date | null;
     price: number;
     stock: number;
     reserved: number;
     available: number;
     sellable: boolean;
-    ordersCount: number;
-    soldQuantity: number;
-    salesAmount: number;
-    lastOrderAt: Date | null;
   };
 
   const readPage = async (page: number) => {
     const [result] = await OwnerProductSelection.aggregate<{
       items: Row[];
-      statistics: Summary[];
+      totals: { count: number }[];
       integrity: { count: number }[];
+      dates: { _id: string }[];
+      locations: { _id: { region: string; settlement: string } }[];
     }>([
       ...scope,
+      ...rowFields,
 
       {
         $facet: {
-          items: [
-            { $match: { offerCount: 1 } },
-            { $sort: { createdAt: -1, pharmacyId: -1 } },
-            { $skip: (page - 1) * query.perPage },
-            { $limit: query.perPage },
-            ...orderMetrics,
-          ],
-
           integrity: [
             { $match: { offerCount: { $ne: 1 } } },
             { $count: 'count' },
           ],
 
-          statistics: [
+          items: [
+            { $match: { offerCount: 1, ...match } },
+            { $sort: { addedAt: -1, id: -1 } },
+            { $skip: (page - 1) * query.perPage },
+            { $limit: query.perPage },
+            // Only positive stock arrivals can establish the current price.
+            // Reserve/release/write-off events and metadata edits do not.
             {
-              $group: {
-                _id: null,
-                pharmacies: { $sum: 1 },
-                averagePrice: { $avg: '$price' },
-                stock: { $sum: '$totalQuantity' },
-                reserved: { $sum: '$reservedQuantity' },
-                available: { $sum: '$availableQuantity' },
+              $lookup: {
+                from: StockMovement.collection.name,
+                localField: 'offerId',
+                foreignField: 'productOfferId',
+                as: 'lastArrival',
 
-                stockValue: {
-                  $sum: { $multiply: ['$price', '$totalQuantity'] },
+                pipeline: [
+                  {
+                    $match: {
+                      eventType: 'arrival',
+                      source: 'pharmacy_stock',
+                      stockDelta: { $gt: 0 },
+                      unitPrice: { $gt: 0 },
+                    },
+                  },
+                  { $sort: { occurredAt: -1, _id: -1 } },
+                  { $limit: 1 },
+                  { $project: { _id: 0, occurredAt: 1, unitPrice: 1 } },
+                ],
+              },
+            },
+            { $set: { lastArrival: { $first: '$lastArrival' } } },
+            {
+              $set: {
+                lastPriceUpdate: {
+                  $cond: [
+                    {
+                      $and: [
+                        { $gt: ['$price', 0] },
+                        { $eq: ['$lastArrival.unitPrice', '$price'] },
+                      ],
+                    },
+                    { $ifNull: ['$lastArrival.occurredAt', null] },
+                    null,
+                  ],
                 },
               },
             },
-            { $project: { _id: 0 } },
+            {
+              $unset: [
+                'offerId',
+                'lastArrival',
+                'offerCount',
+                'region',
+                'settlement',
+                'addedDate',
+                'availability',
+                'maySell',
+              ],
+            },
+          ],
+
+          totals: [
+            { $match: { offerCount: 1, ...match } },
+            { $count: 'count' },
+          ],
+
+          dates: [
+            { $match: { offerCount: 1, addedDate: { $type: 'string' } } },
+            { $group: { _id: '$addedDate' } },
+            { $sort: { _id: 1 } },
+          ],
+
+          locations: [
+            { $match: { offerCount: 1, region: { $ne: '' } } },
+            {
+              $group: { _id: { region: '$region', settlement: '$settlement' } },
+            },
           ],
         },
       },
@@ -339,7 +383,12 @@ export async function getAdminProductPharmaciesService(
 
     return {
       items: result?.items ?? [],
-      statistics: result?.statistics[0] ?? emptyStatistics,
+      total: result?.totals[0]?.count ?? 0,
+
+      filterOptions: {
+        dates: result?.dates.map((row) => row._id) ?? [],
+        locations: result?.locations.map((row) => row._id) ?? [],
+      },
     };
   };
 
@@ -348,7 +397,7 @@ export async function getAdminProductPharmaciesService(
 
   const safePage = Math.min(
     page,
-    Math.max(1, Math.ceil(result.statistics.pharmacies / query.perPage))
+    Math.max(1, Math.ceil(result.total / query.perPage))
   );
 
   if (safePage !== page) {
@@ -356,19 +405,17 @@ export async function getAdminProductPharmaciesService(
     result = await readPage(page);
   }
 
-  const total = result.statistics.pharmacies;
-
   return {
+    ...result,
+
     items: result.items.map((row) => ({
       ...row,
       addedAt: row.addedAt.toISOString(),
-      lastOrderAt: row.lastOrderAt?.toISOString() ?? null,
+      lastPriceUpdate: row.lastPriceUpdate?.toISOString() ?? null,
     })),
 
     page,
     perPage: query.perPage,
-    total,
-    totalPages: Math.ceil(total / query.perPage),
-    statistics: result.statistics,
+    totalPages: Math.ceil(result.total / query.perPage),
   };
 }

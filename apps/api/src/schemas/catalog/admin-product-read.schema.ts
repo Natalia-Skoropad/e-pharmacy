@@ -128,6 +128,26 @@ export const adminProductPharmaciesQuerySchema = z.preprocess(
     .strictObject({
       ownerId: mongoIdSchema.optional(),
       pharmacyId: mongoIdSchema.optional(),
+
+      status: z
+        .enum([
+          'new',
+          'on_verification',
+          'active',
+          'on_moderation',
+          'on_reactivation',
+          'blocked',
+        ])
+        .optional(),
+
+      stock: z
+        .enum(['available', 'reserved', 'out-of-stock', 'unavailable'])
+        .optional(),
+
+      region: z.string().trim().min(1).max(120).optional(),
+      settlement: z.string().trim().min(1).max(120).optional(),
+      dateFrom: dateQuerySchema,
+      dateTo: dateQuerySchema,
       page: z.coerce.number().int().min(1).max(1000000).default(1),
       perPage: createPerPageSchema({ defaultValue: 20, max: 100 }),
     })
@@ -135,6 +155,13 @@ export const adminProductPharmaciesQuerySchema = z.preprocess(
     .refine(
       ({ ownerId, pharmacyId }) => !pharmacyId || Boolean(ownerId),
       'Select an owner before filtering by pharmacy.'
+    )
+
+    .refine(
+      (q) =>
+        (!q.settlement || Boolean(q.region)) &&
+        isDateRangeOrdered(q.dateFrom, q.dateTo),
+      'Invalid pharmacy filter range.'
     )
 );
 

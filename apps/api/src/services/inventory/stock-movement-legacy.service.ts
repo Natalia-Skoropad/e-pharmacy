@@ -1,7 +1,5 @@
 import mongoose, { Types } from 'mongoose';
 
-import { HTTP_STATUS } from '../../constants/http/httpStatus';
-
 import { Order } from '../../models/orders/order.model';
 import { ProductOffer } from '../../models/inventory/productOffer.model';
 
@@ -11,10 +9,10 @@ import {
 } from '../../models/inventory/stockMovement.model';
 
 import type { OrderStatus } from '../../types/orders/order';
-
 import { httpError } from '../../utils/http/httpError';
-import { isValidStockBalance } from './stock-movement-balance';
+import { HTTP_STATUS } from '../../constants/http/httpStatus';
 
+import { isValidStockBalance } from './stock-movement-balance';
 import type { StockOfferSnapshot } from './stock-movement-types';
 
 //===============================================================
@@ -188,6 +186,15 @@ export async function backfillLegacyStockHistory(
     .session(session)
     .lean<LegacyOrder[]>();
 
+  // An inherited empty offer is not a stock receipt. Do not invent history on read.
+  if (
+    !orders.length &&
+    offer.totalQuantity === 0 &&
+    offer.reservedQuantity === 0 &&
+    offer.availableQuantity === 0
+  )
+    return offer;
+
   let stockQuantity = offer.totalQuantity;
   let reservedQuantity = 0;
   let availableQuantity = stockQuantity;
@@ -198,7 +205,7 @@ export async function backfillLegacyStockHistory(
     ? new Date(firstOrderDate.getTime() - 1)
     : new Date();
 
-  let canReconstructHistory = true;
+  let canReconstructHistory = stockQuantity > 0;
 
   const documents: Array<Record<string, unknown>> = [
     {

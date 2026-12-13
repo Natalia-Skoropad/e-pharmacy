@@ -191,7 +191,7 @@ test('adding to the owner catalog and creating a pharmacy share one insertion-on
 
   assert.match(
     initialization,
-    /\$setOnInsert:\s*\{\s*price: initialDemoOfferPrice\(/
+    /\$setOnInsert:\s*\{\s*price:\s*quantity > 0\s*\? initialDemoOfferPrice\([\s\S]*?: 0,/
   );
 
   assert.doesNotMatch(initialization, /\$set:\s*\{/);
@@ -610,7 +610,7 @@ test('migration preview is clean after all owner and pharmacy relations exist, i
   assert.equal(result.missingSelections, 0);
   assert.equal(result.missingOffers, 0);
   assert.equal(result.ownersNeedingBackfill, 0);
-  assert.equal(result.warnings.existing_zero_price, 11);
+  assert.deepEqual(result.warnings, {});
   assert.deepEqual(result.blockingIssues, {});
 });
 
@@ -848,7 +848,7 @@ test('offer backfill plans every missing pair beyond the sample limit and never 
       pharmacyId: row.pharmacyId,
       productId: row.productId,
       createdAt: migrationDate,
-      price: initialDemoOfferPrice(row.productId, row.pharmacyId),
+      price: 0,
       totalQuantity: 0,
       reservedQuantity: 0,
       availableQuantity: 0,
@@ -891,7 +891,8 @@ test('offer-only migration refuses incomplete selection backfill and missing off
   assert.match(script, /session\.withTransaction/);
   assert.match(script, /db\.collection\(ProductOffer\.collection\.name\)/);
   assert.match(script, /collection\.insertMany/);
-  assert.match(script, /initialDemoOfferPrice\(/);
+  assert.match(script, /price: 0,/);
+  assert.doesNotMatch(script, /initialDemoOfferPrice\(/);
 
   assert.match(
     script,
@@ -911,4 +912,27 @@ test('offer-only migration refuses incomplete selection backfill and missing off
   );
 
   assert.doesNotMatch(script, /recordInitialStockArrival/);
+});
+
+//===================================================================
+
+test('empty offer repair is opt-in and preserves genuine movements and order history', async () => {
+  const script = await source(
+    'src/scripts/migrations/catalog/repair-empty-offer-prices.ts'
+  );
+
+  assert.match(script, /read-only-preview/);
+  assert.match(script, /--expected-count=/);
+  assert.match(script, /session\.withTransaction/);
+
+  assert.match(
+    script,
+    /totalQuantity: 0, reservedQuantity: 0, availableQuantity: 0/
+  );
+
+  assert.match(script, /rows\.length !== fabricated\.length/);
+  assert.match(script, /activityHistory\.productOfferId/);
+  assert.match(script, /stockDelta: 0/);
+  assert.match(script, /preActivationWithStock !== 0/);
+  assert.match(script, /\$set: \{ price: 0 \}/);
 });

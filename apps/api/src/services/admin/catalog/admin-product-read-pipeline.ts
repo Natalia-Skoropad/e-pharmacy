@@ -449,7 +449,12 @@ export function adminProductScopeInventoryStages(
                 $avg: {
                   $cond: [
                     {
-                      $and: [{ $isNumber: '$price' }, { $gte: ['$price', 0] }],
+                      $and: [
+                        { $isNumber: '$price' },
+                        scope.pharmacyId
+                          ? { $gte: ['$price', 0] }
+                          : { $gt: ['$price', 0] },
+                      ],
                     },
                     '$price',
                     null,

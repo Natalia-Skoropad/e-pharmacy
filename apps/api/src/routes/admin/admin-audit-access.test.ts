@@ -315,16 +315,13 @@ test('Product Pharmacies uses the exact related-resource permissions and read-on
 
   const definition = source.slice(index, source.indexOf(');', index));
 
-  for (const operation of [
-    'canViewOwners',
-    'canViewPharmacies',
-    'canViewOrders',
-  ])
+  for (const operation of ['canViewOwners', 'canViewPharmacies'])
     assert.ok(
       definition.includes(`requireAdminProductOperation('${operation}')`)
     );
 
   assert.match(definition, /adminProductPharmaciesQuerySchema/);
+  assert.doesNotMatch(definition, /canViewOrders/);
 
   const service = await readFile(
     path.join(
@@ -343,8 +340,27 @@ test('Product Pharmacies uses the exact related-resource permissions and read-on
   assert.match(service, /\$eq: \['\$owner.role', USER_ROLES.PHARMACY\]/);
   assert.match(service, /adminProductValidBalance/);
   assert.match(service, /\$isNumber: '\$price'/);
-  assert.match(service, /statistics:\s*\[\s*\{\s*\$group:/);
+  assert.match(service, /totals:\s*\[/);
   assert.match(service, /'pharmacy.ownerId'/);
-  assert.match(service, /status:\s*'successful',\s*'items\.productId':\s*id/);
-  assert.match(service, /\$sum: '\$lines.totalPrice'/);
+  assert.doesNotMatch(service, /Order\.collection|statistics:/);
+  assert.match(service, /availability: query.stock/);
+
+  assert.match(
+    service,
+    /region: createCanonicalLocationRegExp\(query.region\)/
+  );
+
+  assert.match(
+    service,
+    /settlement: createCanonicalLocationRegExp\(query.settlement\)/
+  );
+
+  assert.match(service, /from: StockMovement\.collection\.name/);
+
+  assert.match(
+    service,
+    /eventType: 'arrival', source: 'pharmacy_stock', stockDelta: \{ \$gt: 0 \}/
+  );
+
+  assert.doesNotMatch(service, /offer\.updatedAt/);
 });

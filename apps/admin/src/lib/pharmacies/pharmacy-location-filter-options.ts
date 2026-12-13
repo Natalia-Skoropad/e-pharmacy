@@ -10,6 +10,12 @@ type Row = Readonly<{ location?: PharmacyLocationOption }>;
 
 //===================================================================
 
+export function normalizePharmacyLocationSlug(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, '-');
+}
+
+//===================================================================
+
 const normalize = (value?: string) => value?.trim() ?? '';
 
 //===================================================================

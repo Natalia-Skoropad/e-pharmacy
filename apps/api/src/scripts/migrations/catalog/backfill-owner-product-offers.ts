@@ -4,10 +4,9 @@ import mongoose, { Types, type ClientSession } from 'mongoose';
 import { ProductOffer } from '../../../models/inventory/productOffer.model';
 import { StockMovement } from '../../../models/inventory/stockMovement.model';
 
-import { initialDemoOfferPrice } from '../../../utils/catalog/demo-offer-price';
-import { planOwnerCatalogMigration } from '../../../utils/catalog/owner-catalog-migration-plan';
-
 import { Order } from '../../../models/orders/order.model';
+
+import { planOwnerCatalogMigration } from '../../../utils/catalog/owner-catalog-migration-plan';
 
 import {
   readOwnerCatalogSnapshot,
@@ -172,7 +171,7 @@ async function main(): Promise<void> {
       missingOffersByPharmacyStatus: plan.missingOffersByPharmacyStatus,
       missingOffersByProductStatus: plan.missingOffersByProductStatus,
       initialQuantity: 0,
-      initialPricePolicy: 'existing-demo-offer-price',
+      initialPricePolicy: 'zero-until-stock-arrival',
       blockingIssues,
       warnings: plan.warnings,
       missingOfferSamples: plan.missingOfferSamples,
@@ -243,13 +242,7 @@ async function main(): Promise<void> {
               _id: new Types.ObjectId(),
               productId: new Types.ObjectId(row.productId),
               pharmacyId: new Types.ObjectId(row.pharmacyId),
-
-              price: initialDemoOfferPrice(
-                row.productId,
-                row.pharmacyId,
-                typeof product.price === 'number' ? product.price : undefined
-              ),
-
+              price: 0,
               totalQuantity: 0,
               reservedQuantity: 0,
               availableQuantity: 0,
@@ -276,7 +269,7 @@ async function main(): Promise<void> {
                 totalQuantity: 0,
                 reservedQuantity: 0,
                 availableQuantity: 0,
-                price: { $gt: 0 },
+                price: 0,
               },
               { session }
             );

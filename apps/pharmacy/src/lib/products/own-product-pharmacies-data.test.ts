@@ -202,6 +202,22 @@ test('inherited offers remain visible in every pharmacy status, but selling requ
     6
   );
 
+  const empty = {
+    ...product,
+    offers: [{ ...offer(a, 0, '2026-07-01T12:00:00Z'), price: 0 }],
+  };
+
+  assert.equal(
+    getProductPharmacyRows(empty, [pharmacy(a, 'active')], true)[0]
+      ?.availability,
+    'out-of-stock'
+  );
+
+  assert.equal(
+    getProductPharmacyRows(empty, [pharmacy(a, 'new')], true)[0]?.availability,
+    'unavailable'
+  );
+
   const invalidPrice = {
     ...product,
     offers: product.offers.map((item) => ({ ...item, price: 0 })),

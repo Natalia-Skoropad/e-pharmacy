@@ -18,6 +18,8 @@ import {
   type AdminPharmacyStatus,
 } from './admin-pharmacy';
 
+import { normalizePharmacyLocationSlug } from './pharmacy-location-filter-options';
+
 //===================================================================
 
 export type AdminPharmacyListUrlState = Readonly<{
@@ -154,7 +156,7 @@ function locationText(value: unknown): string {
 //===================================================================
 
 function locationSegment(value: string): string {
-  return encodeURIComponent(value.trim().toLowerCase().replace(/\s+/g, '-'));
+  return encodeURIComponent(normalizePharmacyLocationSlug(value));
 }
 
 //===================================================================

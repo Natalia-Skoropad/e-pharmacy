@@ -47,6 +47,8 @@ import {
   buildAdminProductSalesPath,
   buildAdminProductPharmaciesPath,
   parseAdminProductPharmaciesPath,
+  DEFAULT_ADMIN_PRODUCT_PHARMACIES_ROUTE,
+  countAdminProductPharmacyFilters,
   parseAdminProductSalesPath,
   isAdminProductInternalPath,
   isAdminProductSameTabPath,
@@ -735,7 +737,7 @@ test('Create Product page uses the protected shared draft editor and a real post
 
 //===============================================================
 
-test('Product detail URLs distinguish all nine tabs from filters and creation', () => {
+test('Product detail URLs distinguish all twelve tabs from filters and creation', () => {
   for (const tab of [
     'details',
     'product-data',
@@ -744,6 +746,9 @@ test('Product detail URLs distinguish all nine tabs from filters and creation', 
     'documents',
     'statistics',
     'pharmacies',
+    'clients',
+    'related-orders',
+    'reviews',
     'comments',
     'activity',
   ] as const) {
@@ -1994,6 +1999,7 @@ test('Product Pharmacies has one owner-first canonical table route', () => {
   const base = `${root}/${productId}/pharmacies`;
 
   const state = {
+    ...DEFAULT_ADMIN_PRODUCT_PHARMACIES_ROUTE,
     ownerId: categoryId,
     pharmacyId,
     page: 2,
@@ -2033,6 +2039,69 @@ test('Product Pharmacies has one owner-first canonical table route', () => {
   );
 
   assert.equal(isAdminProductSameTabPath(productId, 'pharmacies', path), true);
+
+  const filtered = {
+    ...state,
+    status: 'on_verification' as const,
+    stock: 'unavailable' as const,
+    region: 'Odesa Region',
+    settlement: 'Odesa',
+    date: { from: '2026-01-01', to: '2026-12-31' },
+  };
+
+  const filteredPath = buildAdminProductPharmaciesPath(productId, filtered);
+
+  assert.match(filteredPath, /settlement-odesa\/region-odesa-region/);
+
+  assert.deepEqual(
+    parseAdminProductPharmaciesPath(segments(filteredPath).slice(2)),
+    {
+      ...filtered,
+      region: 'odesa-region',
+      settlement: 'odesa',
+    }
+  );
+
+  assert.equal(
+    buildAdminProductPharmaciesPath(
+      productId,
+      parseAdminProductPharmaciesPath(['region-Lviv%20region'])
+    ),
+    `${base}/region-lviv-region`
+  );
+
+  assert.equal(
+    buildAdminProductPharmaciesPath(
+      productId,
+      parseAdminProductPharmaciesPath([
+        'region-Cherkasy region',
+        'settlement-Cherkasy',
+      ])
+    ),
+    `${base}/settlement-cherkasy/region-cherkasy-region`
+  );
+
+  assert.equal(
+    countAdminProductPharmacyFilters(DEFAULT_ADMIN_PRODUCT_PHARMACIES_ROUTE),
+    0
+  );
+
+  assert.equal(countAdminProductPharmacyFilters(state), 2);
+  assert.equal(countAdminProductPharmacyFilters(filtered), 7);
+
+  assert.equal(
+    buildAdminProductPharmaciesPath(productId, {
+      ...DEFAULT_ADMIN_PRODUCT_PHARMACIES_ROUTE,
+      perPage: state.perPage,
+    }),
+    `${base}/per-page-50`
+  );
+
+  assert.equal(
+    resolveAdminProductDetailRoute([productId, 'product-requests']),
+    null
+  );
+  assert.throws(() => parseAdminProductPharmaciesPath(['settlement-Odesa']));
 });
 
 //===================================================================
@@ -2049,14 +2118,57 @@ test('Product Pharmacies uses one read-only table and server totals independent 
   assert.equal((source.match(/<DataTable\b/g) ?? []).length, 1);
   assert.match(source, /<PharmacyOwnerSearch\s+requireOwnerForPharmacy/);
   assert.match(source, /disabled=\{!ownerId\}/);
-  assert.match(source, /navigate\(\{ ownerId: value, pharmacyId: '' \}\)/);
+
+  assert.match(
+    source,
+    /navigate\(\{[\s\S]*?DEFAULT_ADMIN_PRODUCT_PHARMACIES_ROUTE[\s\S]*?ownerId: value/
+  );
 
   assert.match(
     source,
     /getAdminProductPharmacyOptions\(\s*\{ productId, ownerId/
   );
 
-  assert.match(source, /<InventoryStatistics data=\{data.statistics\}/);
+  assert.doesNotMatch(
+    source,
+    /InventoryStatistics|StatsLoadingSkeleton|data\.statistics/
+  );
+
+  assert.match(source, /<AdminProductPharmaciesFiltersDrawer/);
+  assert.match(source, /key: 'lastPriceUpdate'/);
+  assert.match(source, /parts=\{\['Last price', 'update'\]\}/);
+  assert.match(source, /className=\{registry\.filterButton\}/);
+
+  assert.match(
+    source,
+    /activeCount=\{countAdminProductPharmacyFilters\(state\)\}/
+  );
+
+  assert.match(
+    source,
+    /onReset=\{\(\) =>\s*navigate\(\{\s*\.\.\.DEFAULT_ADMIN_PRODUCT_PHARMACIES_ROUTE,\s*perPage,\s*\}\)/
+  );
+
+  const drawer = await readFile(
+    new URL(
+      '../../components/products/AdminProductPharmaciesFiltersDrawer.tsx',
+      import.meta.url
+    ),
+    'utf8'
+  );
+
+  assert.match(
+    drawer,
+    /const active = countAdminProductPharmacyFilters\(state\) > 0/
+  );
+
+  assert.doesNotMatch(drawer, /Physical stock and sale/);
+
+  assert.doesNotMatch(
+    source,
+    /key: '(?:region|settlement|address|availability|orders|sold|sales|lastOrder)'/
+  );
+
   assert.match(source, /controller\.abort\(\)/);
   assert.match(source, /<RowsPerPageSelect/);
   assert.match(source, /<PaginationView/);

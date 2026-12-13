@@ -1172,6 +1172,11 @@ test('Product Pharmacies requires owner before pharmacy and bounded pagination',
     { page: 0 },
     { perPage: 101 },
     { productId: id },
+    { status: 'bad' },
+    { stock: 'bad' },
+    { settlement: 'Odesa' },
+    { dateFrom: '2026-02-30' },
+    { dateFrom: '2026-02-01', dateTo: '2026-01-01' },
   ])
     assert.equal(
       adminProductPharmaciesQuerySchema.safeParse(query).success,

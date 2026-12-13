@@ -3,6 +3,8 @@ import type {
   ProductStatus,
 } from '@e-pharmacy/types/products';
 
+import type { PharmacyStatus } from '@e-pharmacy/types/pharmacies';
+
 import {
   isDateParam,
   isDateRangeValid,
@@ -17,6 +19,8 @@ import {
 } from '@/lib/pharmacies/admin-pharmacy';
 
 import { ADMIN_ROUTES } from '@/lib/routes';
+
+import { normalizePharmacyLocationSlug } from '../pharmacies/pharmacy-location-filter-options';
 
 import {
   buildSalesChartPath,
@@ -362,6 +366,9 @@ export const PRODUCT_DETAIL_TAB_LABELS = {
   documents: 'Documents',
   statistics: 'Statistics',
   pharmacies: 'Pharmacies',
+  clients: 'Clients',
+  'related-orders': 'Related orders',
+  reviews: 'Reviews',
   comments: 'Comments',
   activity: 'Activity history',
 } as const;
@@ -399,12 +406,29 @@ export function resolveAdminProductDetailRoute(segments: readonly string[]) {
     !segments
       .slice(2)
       .every((segment) =>
-        ['owner-id-', 'pharmacy-id-', 'page-', 'per-page-'].some((prefix) =>
-          segment.startsWith(prefix)
-        )
+        [
+          'owner-id-',
+          'pharmacy-id-',
+          'page-',
+          'per-page-',
+          'status-',
+          'stock-',
+          'region-',
+          'settlement-',
+          'date-from-',
+          'date-to-',
+        ].some((prefix) => segment.startsWith(prefix))
       )
   )
     return null;
+
+  if (rawTab === 'pharmacies') {
+    try {
+      parseAdminProductPharmaciesPath(segments.slice(2));
+    } catch {
+      return null;
+    }
+  }
 
   return { id: id.toLowerCase(), tab: rawTab as ProductDetailTab };
 }
@@ -497,34 +521,186 @@ export function buildAdminProductSalesPath(
 
 //===============================================================
 
-// Product pharmacies has one fixed product identity and two dependent filters.
-export function parseAdminProductPharmaciesPath(segments: readonly string[]) {
-  const { filters, pagination } = parseAdminProductsPath(segments);
+// Product pharmacies has one fixed product identity and dependent filters.
+export type ProductPharmacyStockFilter =
+  | 'all'
+  | 'available'
+  | 'reserved'
+  | 'out-of-stock'
+  | 'unavailable';
 
-  return {
+//===============================================================
+
+export type AdminProductPharmaciesRouteState = ProductPagination &
+  Readonly<{
+    ownerId: string;
+    pharmacyId: string;
+    status: 'all' | PharmacyStatus;
+    stock: ProductPharmacyStockFilter;
+    region: string;
+    settlement: string;
+    date: ProductDateRange;
+  }>;
+
+//===============================================================
+
+export const DEFAULT_ADMIN_PRODUCT_PHARMACIES_ROUTE: AdminProductPharmaciesRouteState =
+  {
+    ...DEFAULT_PRODUCT_PAGINATION,
+    ownerId: '',
+    pharmacyId: '',
+    status: 'all',
+    stock: 'all',
+    region: '',
+    settlement: '',
+    date: { from: '', to: '' },
+  };
+
+//===============================================================
+
+export function countAdminProductPharmacyFilters(
+  state: AdminProductPharmaciesRouteState
+): number {
+  return (
+    Number(Boolean(state.ownerId)) +
+    Number(Boolean(state.pharmacyId)) +
+    Number(state.status !== 'all') +
+    Number(state.stock !== 'all') +
+    Number(Boolean(state.region)) +
+    Number(Boolean(state.settlement)) +
+    Number(Boolean(state.date.from || state.date.to))
+  );
+}
+
+//===============================================================
+
+const pharmacyStatuses = [
+  'new',
+  'on_verification',
+  'active',
+  'on_moderation',
+  'on_reactivation',
+  'blocked',
+] as const;
+
+//===============================================================
+
+const stockFilters = [
+  'available',
+  'reserved',
+  'out-of-stock',
+  'unavailable',
+] as const;
+
+//===============================================================
+
+export function parseAdminProductPharmaciesPath(
+  segments: readonly string[]
+): AdminProductPharmaciesRouteState {
+  const { filters, pagination } = parseAdminProductsPath(
+    segments.filter((segment) =>
+      /^(owner-id|pharmacy-id|page|per-page)-/.test(segment)
+    )
+  );
+
+  const result = {
+    ...DEFAULT_ADMIN_PRODUCT_PHARMACIES_ROUTE,
     ownerId: filters.ownerId,
     pharmacyId: filters.pharmacyId,
     ...pagination,
+    date: { from: '', to: '' },
   };
+
+  const seen = new Set<string>();
+
+  for (const segment of segments) {
+    const match =
+      /^(owner-id|pharmacy-id|page|per-page|status|stock|region|settlement|date-from|date-to)-(.+)$/.exec(
+        segment
+      );
+
+    if (!match || seen.has(match[1]!))
+      throw new TypeError('Invalid pharmacy filter');
+
+    const field = match[1]!;
+    const raw = match[2]!;
+
+    seen.add(field);
+
+    if (field === 'status') {
+      const status = pharmacyStatuses.find(
+        (value) => value === raw.replaceAll('-', '_')
+      );
+
+      if (!status) throw new TypeError('Invalid pharmacy status');
+
+      result.status = status;
+    } else if (field === 'stock') {
+      const stock = stockFilters.find((value) => value === raw);
+
+      if (!stock) throw new TypeError('Invalid stock filter');
+
+      result.stock = stock;
+    } else if (field === 'region' || field === 'settlement') {
+      // Both decoded Next route segments and encoded pathnames are accepted.
+      const value = decodeURIComponent(raw);
+
+      if (
+        !value.trim() ||
+        value.length > 120 ||
+        /[\/\\\u0000-\u001f\u007f]/.test(value)
+      )
+        throw new TypeError('Invalid location filter');
+
+      result[field] = normalizePharmacyLocationSlug(value);
+    } else if (field === 'date-from' || field === 'date-to') {
+      if (!isDateParam(raw)) throw new TypeError('Invalid pharmacy date');
+
+      result.date[field === 'date-from' ? 'from' : 'to'] = raw;
+    }
+  }
+
+  if ((result.settlement && !result.region) || !isDateRangeValid(result.date))
+    throw new TypeError('Invalid pharmacy filters');
+
+  return result;
 }
 
 //===============================================================
 
 export function buildAdminProductPharmaciesPath(
   productId: string,
-  state: ReturnType<typeof parseAdminProductPharmaciesPath>
+  state: AdminProductPharmaciesRouteState
 ) {
   const base = buildAdminProductDetailPath(productId, 'pharmacies');
+  const segments: string[] = [];
 
-  return (
-    base +
-    buildAdminProductsPath(
-      {
-        ...DEFAULT_PRODUCT_FILTERS,
-        ownerId: state.ownerId,
-        pharmacyId: state.pharmacyId,
-      },
-      { page: state.page, perPage: state.perPage }
-    ).slice(ADMIN_ROUTES.PRODUCTS.length)
-  );
+  if (state.ownerId) segments.push(`owner-id-${state.ownerId}`);
+
+  if (state.pharmacyId && state.ownerId)
+    segments.push(`pharmacy-id-${state.pharmacyId}`);
+
+  if (state.status !== 'all')
+    segments.push(`status-${state.status.replaceAll('_', '-')}`);
+
+  if (state.stock !== 'all') segments.push(`stock-${state.stock}`);
+
+  if (state.settlement && state.region)
+    segments.push(
+      `settlement-${encodeURIComponent(normalizePharmacyLocationSlug(state.settlement))}`
+    );
+
+  if (state.region)
+    segments.push(
+      `region-${encodeURIComponent(normalizePharmacyLocationSlug(state.region))}`
+    );
+
+  if (state.date.from) segments.push(`date-from-${state.date.from}`);
+  if (state.date.to) segments.push(`date-to-${state.date.to}`);
+  if (state.page !== 1) segments.push(`page-${state.page}`);
+  if (state.perPage !== 20) segments.push(`per-page-${state.perPage}`);
+
+  parseAdminProductPharmaciesPath(segments);
+
+  return segments.length ? `${base}/${segments.join('/')}` : base;
 }
