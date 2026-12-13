@@ -8,6 +8,7 @@ import {
   createBootstrappingAuthState,
   createUnauthenticatedAuthState,
   createUnavailableAuthState,
+  shouldRevalidateAuthOnFocus,
 } from './auth-state-transitions';
 
 //===================================================================
@@ -61,4 +62,31 @@ test('password changes and resets always produce unauthenticated state', () => {
     error: null,
     reason: 'password_reset',
   });
+});
+
+//===================================================================
+
+test('passive focus checks skip hintless guests without skipping real sessions', () => {
+  let hasHint = false;
+  let reads = 0;
+
+  const storage = {
+    hasHint: () => {
+      reads += 1;
+      return hasHint;
+    },
+  };
+
+  assert.equal(shouldRevalidateAuthOnFocus('unauthenticated', storage), false);
+  hasHint = true;
+  assert.equal(shouldRevalidateAuthOnFocus('unauthenticated', storage), true);
+  hasHint = false;
+  assert.equal(shouldRevalidateAuthOnFocus('authenticated', storage), true);
+  assert.equal(shouldRevalidateAuthOnFocus('bootstrapping', storage), false);
+  assert.equal(shouldRevalidateAuthOnFocus('unavailable', storage), false);
+  assert.equal(reads, 2);
+  assert.equal(shouldRevalidateAuthOnFocus('unauthenticated', null), true);
+  assert.equal(shouldRevalidateAuthOnFocus('authenticated', null), true);
+  assert.equal(shouldRevalidateAuthOnFocus('bootstrapping', null), false);
+  assert.equal(shouldRevalidateAuthOnFocus('unavailable', null), false);
 });

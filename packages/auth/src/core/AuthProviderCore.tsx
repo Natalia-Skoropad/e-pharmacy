@@ -33,6 +33,7 @@ import {
   createBootstrappingAuthState,
   createUnauthenticatedAuthState,
   createUnavailableAuthState,
+  shouldRevalidateAuthOnFocus,
 } from './auth-state-transitions';
 
 import { AuthRequestManager } from './auth-request-manager';
@@ -182,7 +183,6 @@ export function AuthProviderCore(props: AuthProviderCoreProps) {
       : null;
 
   const initialState = createBootstrappingAuthState();
-
   const [state, setState] = useState<AuthState>(initialState);
   const stateRef = useRef<AuthState>(initialState);
   const mountedRef = useRef(true);
@@ -516,15 +516,16 @@ export function AuthProviderCore(props: AuthProviderCoreProps) {
     const handleFocusRevalidation = () => {
       if (
         document.visibilityState !== 'visible' ||
-        (stateRef.current.status !== 'authenticated' &&
-          stateRef.current.status !== 'unauthenticated')
+        !shouldRevalidateAuthOnFocus(
+          stateRef.current.status,
+          sessionHintStorage
+        )
       ) {
         return;
       }
 
-      // BroadcastChannel is same-origin only. Revalidate both authenticated
-      // and unauthenticated memory state so client and pharmacy applications
-      // can observe login/logout changes after focus or visibility returns.
+      // A session hint is not proof of authentication. Verify actual sessions
+      // with the server, including a newly appeared hint after focus returns.
       const hadAuthenticatedUser = Boolean(stateRef.current.user);
 
       void executeCurrentUserAttempt('reload').then((nextUser) => {
@@ -557,6 +558,7 @@ export function AuthProviderCore(props: AuthProviderCoreProps) {
     executeCurrentUserAttempt,
     publishSessionEvent,
     revalidateOnFocus,
+    sessionHintStorage,
     transition,
   ]);
 

@@ -33,7 +33,7 @@ type AuthProviderProps = Readonly<{
 
 function AuthProvider({ children }: AuthProviderProps) {
   return (
-    <AuthProviderCore {...adminAuthServices} bootstrapMode="always">
+    <AuthProviderCore {...adminAuthServices} bootstrapMode="session-hint">
       {children}
     </AuthProviderCore>
   );

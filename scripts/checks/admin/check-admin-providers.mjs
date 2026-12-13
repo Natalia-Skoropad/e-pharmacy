@@ -50,7 +50,7 @@ assert.doesNotMatch(
 
 assert.match(authProvider, /^\s*['"]use client['"];?/);
 assert.match(authProvider, /AuthProviderCore/);
-assert.match(authProvider, /bootstrapMode=['"]always['"]/);
+assert.match(authProvider, /bootstrapMode=['"]session-hint['"]/);
 assert.match(authProvider, /getCurrentUser/);
 assert.match(authProvider, /login:\s*loginUser/);
 assert.match(authProvider, /logout:\s*logoutUser/);
@@ -64,5 +64,5 @@ assert.doesNotMatch(
 //===================================================================
 
 console.log(
-  'Admin providers check passed (shared Toast/Auth providers, always-bootstrap session boundary).'
+  'Admin providers check passed (shared Toast/Auth providers, session-hint bootstrap boundary).'
 );

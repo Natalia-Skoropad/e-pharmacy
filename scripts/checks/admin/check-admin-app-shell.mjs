@@ -180,4 +180,20 @@ assert.ok(
 
 //===================================================================
 
+// Keep the protected Dashboard route available before implementing its data.
+const dashboard = admin('src/app/admin/dashboard/page.tsx');
+
+assert.match(dashboard, /title="Dashboard"/);
+assert.match(dashboard, /LayoutDashboard/);
+assert.doesNotMatch(dashboard, /redirect\(|\bfetch\s*\(|useEffect|useQuery/);
+
+assert.doesNotMatch(
+  admin('next.config.ts'),
+  /source:\s*['"]\/admin\/dashboard['"]/
+);
+
+assert.match(admin('src/app/admin/layout.tsx'), /<AdminProtectedRoute>/);
+
+//===================================================================
+
 console.log('Admin app shell check passed.');

@@ -241,7 +241,6 @@ assert.match(guestRoute, /GuestOnlyRoute/);
 assert.match(guestRoute, /resolveAdminLoginDestination/);
 assert.match(guestRoute, /allowGuestContentWhenUnavailable/);
 assert.match(guestRoute, /Checking admin session/);
-
 assert.match(loginDestination, /getSafeApplicationRedirectPath/);
 
 assert.match(
@@ -273,9 +272,8 @@ assert.match(authProvider, /AuthProviderCore/);
 assert.match(authProvider, /getCurrentUser/);
 assert.match(authProvider, /login:\s*loginUser/);
 assert.match(authProvider, /logout:\s*logoutUser/);
-assert.match(authProvider, /bootstrapMode=['"]always['"]/);
+assert.match(authProvider, /bootstrapMode=['"]session-hint['"]/);
 assert.doesNotMatch(authProvider, /\bregister\s*:/);
-
 assert.match(adminProviders, /<ToastProvider>/);
 assert.match(adminProviders, /<AuthProvider>\{children\}<\/AuthProvider>/);
 
@@ -307,24 +305,19 @@ assert.match(browserAuthApi, /parseApiResponseData/);
 assert.match(browserAuthApi, /parseApiEmptyResponse/);
 assert.doesNotMatch(browserAuthApi, /API_BASE_URL|NEXT_PUBLIC_API_URL/);
 assert.doesNotMatch(browserAuthApi, /accessToken|refreshToken|Authorization/);
-
 assert.match(meRoute, /createPrivateProxyRoute/);
 assert.match(meRoute, /backendPath:\s*authRoutes\.current/);
 assert.match(meRoute, /method:\s*['"]GET['"]/);
 assert.doesNotMatch(meRoute, /export const PATCH/);
-
 assert.match(logoutRoute, /createAuthProxyRoute/);
 assert.match(logoutRoute, /backendPath:\s*authRoutes\.logout/);
 assert.match(logoutRoute, /cookieCleanup:\s*['"]always['"]/);
 assert.match(logoutRoute, /authCookieMode:\s*['"]refresh-only['"]/);
-
 assert.match(loginRoute, /createAuthProxyRoute/);
 assert.match(loginRoute, /backendPath:\s*authRoutes\.login/);
 assert.match(loginRoute, /markerAction:\s*['"]set['"]/);
-
 assert.match(recoveryRoute, /createAuthProxyRoute/);
 assert.match(recoveryRoute, /backendPath:\s*authRoutes\.passwordResetRequest/);
-
 assert.match(resetRoute, /createAuthProxyRoute/);
 assert.match(resetRoute, /backendPath:\s*authRoutes\.passwordResetConfirm/);
 assert.match(resetRoute, /cookieCleanup:\s*['"]on-success['"]/);
@@ -344,7 +337,6 @@ assert.match(loginForm, /application:\s*['"]admin['"]/);
 assert.match(loginForm, /resolveAdminLoginDestination/);
 assert.match(loginForm, /ADMIN_ROUTES\.PASSWORD_RECOVERY/);
 assert.doesNotMatch(loginForm, /RadioOption|REGISTER|\/register/);
-
 assert.match(recoveryForm, /application:\s*['"]admin['"]/);
 
 assert.match(
@@ -353,7 +345,6 @@ assert.match(
 );
 
 assert.doesNotMatch(recoveryForm, /RadioOption|REGISTER|\/register/);
-
 assert.match(resetForm, /captureResetPasswordToken/);
 assert.match(resetForm, /clearResetPasswordTokenFromHistoryState/);
 

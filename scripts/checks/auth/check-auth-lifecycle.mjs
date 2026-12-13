@@ -195,6 +195,24 @@ assert.deepEqual(
 
 //===================================================================
 
+// Only session-hint guests without a marker skip passive focus requests.
+const focusHandler = provider.slice(
+  provider.indexOf('const handleFocusRevalidation ='),
+  provider.indexOf('if (revalidateOnFocus) {')
+);
+
+assert.match(
+  focusHandler,
+  /!shouldRevalidateAuthOnFocus\(\s*stateRef\.current\.status,\s*sessionHintStorage\s*\)\s*\)\s*\{\s*return;/
+);
+
+assert.match(focusHandler, /executeCurrentUserAttempt\('reload'\)/);
+
+assert.match(
+  provider,
+  /revalidateOnFocus,\s*sessionHintStorage,\s*transition,/
+);
+
 console.log(
   `Auth lifecycle check passed (${appFiles.length} application source files scanned).`
 );

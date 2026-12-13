@@ -18,8 +18,16 @@ test('auth bootstrap allows the full private BFF timeout instead of aborting at 
   const auth = read('packages/auth/src/core/AuthProviderCore.tsx');
 
   assert.match(auth, /DEFAULT_AUTH_BOOTSTRAP_TIMEOUT_MS = 14_000/);
-  assert.match(auth, /stateRef\.current\.status !== 'authenticated'/);
-  assert.match(auth, /stateRef\.current\.status !== 'unauthenticated'/);
+
+  const transitions = read('packages/auth/src/core/auth-state-transitions.ts');
+
+  assert.match(
+    auth,
+    /shouldRevalidateAuthOnFocus\(\s*stateRef\.current\.status,\s*sessionHintStorage/
+  );
+
+  assert.match(transitions, /if \(status === 'authenticated'\) return true/);
+  assert.match(transitions, /if \(status !== 'unauthenticated'\) return false/);
   assert.doesNotMatch(auth, /DEFAULT_AUTH_BOOTSTRAP_TIMEOUT_MS = 4_000/);
 });
 
