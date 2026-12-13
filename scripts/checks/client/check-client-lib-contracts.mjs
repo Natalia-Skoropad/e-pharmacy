@@ -121,6 +121,15 @@ const cartApi = await read('apps/client/src/lib/api/browser/cart.api.ts');
 
 assert.match(cartApi, /export function removeCartPharmacy/);
 
+const sitemapRoute = await read('apps/client/src/app/sitemap.ts');
+
+assert.match(sitemapRoute, /import \{ connection \} from 'next\/server'/);
+
+assert.match(
+  sitemapRoute,
+  /await connection\(\);[\s\S]*await buildClientSitemap\(/
+);
+
 const sitemapData = await read(
   'apps/client/src/lib/seo/server/sitemap-data.ts'
 );

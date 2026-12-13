@@ -3,6 +3,8 @@ import { formatAmount } from '@e-pharmacy/utils/money';
 
 import { TextActionButton } from '@e-pharmacy/ui/primitives';
 import { CategoryIcon } from '@e-pharmacy/ui/forms';
+import { TableImagePreview } from '@e-pharmacy/ui/media';
+import { ProductStatusBadges } from '@e-pharmacy/ui/statistics';
 
 import {
   formatInitials,
@@ -10,9 +12,6 @@ import {
   TableHeaderTitle,
   type DataTableColumn,
 } from '@e-pharmacy/ui/data-display';
-
-import { TableImagePreview } from '@e-pharmacy/ui/media';
-import { ProductStatusBadges } from '@e-pharmacy/ui/statistics';
 
 import { getPharmacyProductPath } from '@/lib/routes';
 import { getProductImageSrc } from '@/lib/products/product-images';
@@ -31,14 +30,14 @@ export const PRODUCT_COLUMNS: Array<
 > = [
   {
     key: 'firstOrderDate',
-    title: <TableHeaderTitle parts={['First', 'addition']} />,
-    width: '80x',
+    title: <TableHeaderTitle parts={['First', 'order']} />,
+    width: '80px',
     render: (item) => <TableDateTime value={item.firstOrderDate} />,
   },
   {
     key: 'photo',
     title: <TableHeaderTitle parts={['Product', 'photo']} />,
-    width: '80x',
+    width: '80px',
 
     render: (item) => (
       <TableImagePreview

@@ -40,7 +40,18 @@ export function logTransportRequest(entry: TransportLogEntry): void {
     source: entry.source,
   };
 
-  if ((entry.status ?? 0) >= 500 || entry.transportErrorCode) {
+  // A caller cancellation is expected during navigation and effect cleanup.
+  // Preserve the structured event, but do not classify it as an outage.
+  const isCancellation =
+    (entry.status ?? 0) < 500 &&
+    (entry.transportErrorCode === 'ABORTED' ||
+      entry.transportErrorCode === 'CLIENT_CLOSED_REQUEST' ||
+      (entry.status === 499 && !entry.transportErrorCode));
+
+  if (
+    !isCancellation &&
+    ((entry.status ?? 0) >= 500 || entry.transportErrorCode)
+  ) {
     console.error(JSON.stringify(payload));
     return;
   }

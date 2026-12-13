@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { redactRequestPath } from './redaction.ts';
+import { logTransportRequest, type TransportLogEntry } from './logger';
 
 //===================================================================
 
@@ -84,4 +85,50 @@ test('does not redact ordinary comment queries outside private orders', () => {
 
   assert.match(result, /comment=aspirin/);
   assert.match(result, /page=2/);
+});
+
+//===================================================================
+
+test('transport logging retains cancellations at info level and real failures at error level', (t) => {
+  const info = t.mock.method(console, 'info', () => undefined);
+  const error = t.mock.method(console, 'error', () => undefined);
+
+  const base: TransportLogEntry = {
+    requestId: 'request-1',
+    method: 'GET',
+    path: '/products?access_token=secret',
+    destination: 'backend',
+    durationMs: 10,
+    authMode: 'public',
+    source: 'test',
+  };
+
+  for (const cancellation of [
+    { transportErrorCode: 'ABORTED' },
+    { status: 499, transportErrorCode: 'CLIENT_CLOSED_REQUEST' },
+    { status: 499 },
+  ]) {
+    logTransportRequest({ ...base, ...cancellation });
+  }
+
+  for (const failure of [
+    { transportErrorCode: 'TIMEOUT' },
+    { status: 504, transportErrorCode: 'GATEWAY_TIMEOUT' },
+    { status: 503 },
+    { status: 500, transportErrorCode: 'ABORTED' },
+    { transportErrorCode: 'NETWORK_ERROR' },
+  ]) {
+    logTransportRequest({ ...base, ...failure });
+  }
+
+  assert.equal(info.mock.callCount(), 3);
+  assert.equal(error.mock.callCount(), 5);
+
+  for (const call of [...info.mock.calls, ...error.mock.calls]) {
+    const payload = JSON.parse(String(call.arguments[0]));
+
+    assert.equal(payload.requestId, base.requestId);
+    assert.match(payload.path, /access_token=%5BREDACTED%5D/);
+    assert.doesNotMatch(payload.path, /secret/);
+  }
 });
