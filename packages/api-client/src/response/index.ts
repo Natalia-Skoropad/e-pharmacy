@@ -109,3 +109,11 @@ export {
   parseAdminProductDetail,
   parseAdminProductStatusResponse,
 } from './admin-product-read-parsers';
+
+export {
+  parseAdminClientRegistryResponse,
+  parseAdminClientOptionsResponse,
+  parseAdminClientDetailResponse,
+} from './admin-client-read-parsers';
+
+export { parseClientOrderStatistics } from './client-order-statistics-parser';

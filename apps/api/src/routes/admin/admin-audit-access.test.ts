@@ -385,3 +385,40 @@ test('Product Pharmacies uses the exact related-resource permissions and read-on
   assert.doesNotMatch(service, /offer\.updatedAt/);
   assert.doesNotMatch(priceHistory.replace(/^\s*\*.*$/gm, ''), /updatedAt/);
 });
+
+//===============================================================
+
+test('Admin Clients read foundation is private, permissioned, strictly validated and read-only', async () => {
+  const source = await readFile(
+    path.join(ROOT_DIR, 'routes', 'admin/admin.routes.ts'),
+    'utf8'
+  );
+
+  for (const [route, schema] of [
+    ['/clients', 'adminClientListQuerySchema'],
+    ['/clients/options', 'adminClientOptionsQuerySchema'],
+    ['/clients/:clientId', 'adminClientParamsSchema'],
+    ['/clients/:clientId/order-statistics', 'adminClientParamsSchema'],
+  ]) {
+    const index = source.indexOf(`'${route}'`);
+
+    assert.ok(index > source.indexOf('adminRoutes.use('));
+
+    const definition = source.slice(index, source.indexOf(');', index));
+
+    assert.match(
+      definition,
+      /requireAdminPermission\(ADMIN_PERMISSIONS\.clients\.view\)/
+    );
+
+    assert.ok(definition.includes(schema));
+
+    if (route.includes(':clientId'))
+      assert.match(definition, /query: emptyQuerySchema/);
+  }
+
+  assert.doesNotMatch(
+    source,
+    /\.(?:post|patch|put|delete)\(\s*['"]\/clients(?:\/|['"])/
+  );
+});

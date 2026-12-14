@@ -316,7 +316,11 @@ test('registry count labels remain visible during loading and client names wrap'
     read('ClientsPageContent/ClientsPageContent.tsx'),
     read('ClientDetailsPageContent/ClientProductsTab.tsx'),
     read('ClientPharmaciesTab/ClientPharmaciesTab.tsx'),
-    read('ClientsTable/ClientsTable.tsx'),
+
+    read(
+      '../../../../../packages/ui/src/cabinet/ClientRegistryTable/ClientRegistryTable.tsx'
+    ),
+
     read('ClientDetailsPageContent/ClientDetailsPageContent.tsx'),
   ]);
 

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-
 import mongoose, { Types } from 'mongoose';
 
 import { Order } from '../../models/orders/order.model';
@@ -8,9 +7,24 @@ import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { User } from '../../models/accounts/user.model';
 
 import type { HttpError } from '../../types/http/errors';
+import { ADMIN_PERMISSIONS } from '../../constants/admin/access/admin-permissions';
+
+import {
+  adminClientListQuerySchema,
+  adminClientOptionsQuerySchema,
+} from '../../schemas/clients/admin-client-read.schema';
+
 import { clientsQuerySchema } from '../../schemas/clients/client.schema';
+
 import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
 import { getTestProductCategoryId } from '../catalog/__tests__/product-category-test.helper';
+
+import {
+  listAdminClientsService,
+  listAdminClientOptionsService,
+  getAdminClientDetailService,
+  getAdminClientOrderStatisticsService,
+} from '../admin/clients/admin-client-read.service';
 
 import {
   getClientsService,
@@ -49,7 +63,9 @@ test(
     const foreignClient = new Types.ObjectId();
     const defaultA = new Types.ObjectId();
     const defaultB = new Types.ObjectId();
-    const ids = [a, b, foreign];
+    const removedPharmacy = new Types.ObjectId();
+    const withoutOrders = new Types.ObjectId();
+    const ids = [a, b, foreign, removedPharmacy];
 
     const users = [
       ownerId,
@@ -58,6 +74,7 @@ test(
       foreignClient,
       defaultA,
       defaultB,
+      withoutOrders,
     ];
 
     const suffix = ownerId.toHexString().slice(-8);
@@ -337,14 +354,17 @@ test(
         getClientSalesStatisticsService(
           ownerId.toString(),
           sharedClient.toString(),
+
           { ...salesQuery, pharmacyId: foreign.toString() }
         ),
+
         (error: unknown) => (error as HttpError).status === 403
       );
 
       const walkInOtherSales = await getClientSalesStatisticsService(
         ownerId.toString(),
         defaultA.toString(),
+
         { ...salesQuery, pharmacyId: b.toString() }
       );
 
@@ -368,6 +388,159 @@ test(
       const noRows = await getClientsService(foreignOwnerId.toString(), query);
 
       assert.equal(noRows.total, 1);
+
+      // Stage 16.3: global read contracts use the same fixture only AFTER
+      // existing owner assertions so no historical coverage is weakened.
+      await User.create({
+        _id: withoutOrders,
+        name: 'No Orders Client',
+        email: `no-orders-${suffix}@example.com`,
+        password: 'test-hash',
+        phone: phoneFrom(withoutOrders),
+        role: 'client',
+        status: 'blocked',
+      });
+
+      await Order.insertMany([
+        placeOrder(foreign, sharedClient, 500, 'F2'),
+        placeOrder(removedPharmacy, sharedClient, 600, 'REMOVED'),
+
+        {
+          ...placeOrder(a, sharedClient, 80, 'REJECTED'),
+
+          status: 'rejected',
+          successfulAt: undefined,
+        },
+      ]);
+
+      const auth = {
+        userId: 'admin-test',
+        status: 'active' as const,
+        isPlatformOwner: false,
+
+        permissions: [
+          ADMIN_PERMISSIONS.clients.view,
+          ADMIN_PERMISSIONS.clients.edit,
+        ],
+      };
+
+      const global = await listAdminClientsService(
+        adminClientListQuerySchema.parse({ clientId: sharedClient.toString() })
+      );
+
+      assert.equal(global.total, 1);
+      assert.equal(global.items[0]?.successfulOrdersCount, 5);
+      assert.equal(global.items[0]?.successfulOrdersAmount, 1800);
+      assert.ok(global.statistics.total >= 5);
+
+      assert.equal(
+        global.statistics.total,
+        global.statistics.active + global.statistics.blocked
+      );
+
+      const scoped = await listAdminClientsService(
+        adminClientListQuerySchema.parse({
+          ownerId: ownerId.toString(),
+          clientId: sharedClient.toString(),
+          status: 'active',
+        })
+      );
+
+      assert.equal(scoped.statistics.total, 3);
+      assert.equal(scoped.total, 1);
+      assert.equal(scoped.items[0]?.successfulOrdersCount, 3);
+      assert.equal(scoped.items[0]?.successfulOrdersAmount, 700);
+
+      const filteredOut = await listAdminClientsService(
+        adminClientListQuerySchema.parse({
+          ownerId: ownerId.toString(),
+          status: 'blocked',
+          page: 99,
+        })
+      );
+
+      assert.equal(filteredOut.total, 0);
+      assert.equal(filteredOut.page, 1);
+      assert.equal(filteredOut.statistics.total, 3);
+
+      const emptyAccount = await getAdminClientDetailService(
+        withoutOrders.toString(),
+        auth
+      );
+
+      assert.equal(emptyAccount.client.firstOrderAt, null);
+      assert.equal(emptyAccount.client.address, '');
+      assert.equal(emptyAccount.client.successfulOrdersCount, 0);
+      assert.equal(emptyAccount.client.status, 'blocked');
+
+      const emptyRegistry = await listAdminClientsService(
+        adminClientListQuerySchema.parse({
+          clientId: withoutOrders.toString(),
+          successfulOrders: 'other',
+          page: 99,
+        })
+      );
+
+      assert.equal(emptyRegistry.total, 1);
+      assert.equal(emptyRegistry.page, 1);
+
+      const walkIn = await getAdminClientDetailService(
+        defaultA.toString(),
+        auth
+      );
+
+      assert.equal(walkIn.client.isDefault, true);
+      assert.equal(walkIn.client.firstOrderAt, null);
+      assert.equal(walkIn.client.email, '');
+      assert.equal(walkIn.client.phone, '');
+      assert.equal(walkIn.client.address, '');
+      assert.equal(walkIn.access.canChangeStatus, false);
+
+      const options = await listAdminClientOptionsService(
+        adminClientOptionsQuerySchema.parse({
+          ownerId: ownerId.toString(),
+          pharmacyId: a.toString(),
+          clientId: defaultA.toString(),
+        })
+      );
+
+      assert.equal(options.total, 1);
+      assert.equal(options.items[0]?.id, defaultA.toString());
+      assert.ok(!Object.hasOwn(options.items[0]!, 'email'));
+
+      await assert.rejects(
+        listAdminClientsService(
+          adminClientListQuerySchema.parse({
+            ownerId: ownerId.toString(),
+            pharmacyId: foreign.toString(),
+          })
+        ),
+
+        (error: unknown) => (error as HttpError).status === 400
+      );
+
+      await assert.rejects(
+        getAdminClientDetailService(ownerId.toString(), auth),
+        (error: unknown) => (error as HttpError).status === 404
+      );
+
+      const totals = await getAdminClientOrderStatisticsService(
+        sharedClient.toString()
+      );
+
+      assert.deepEqual(totals.successful, { count: 5, amount: 1800 });
+      assert.deepEqual(totals.rejected, { count: 1, amount: 80 });
+      assert.deepEqual(totals.new, { count: 0, amount: 0 });
+
+      assert.deepEqual(
+        await getAdminClientOrderStatisticsService(withoutOrders.toString()),
+        {
+          new: { count: 0, amount: 0 },
+          in_progress: { count: 0, amount: 0 },
+          successful: { count: 0, amount: 0 },
+          rejected: { count: 0, amount: 0 },
+        }
+      );
     } finally {
       await Order.deleteMany({ pharmacyId: { $in: ids } });
       await User.deleteMany({ _id: { $in: users } });
@@ -436,6 +609,7 @@ test(
 
       const filtered = await getClientsService(ownerId.toString(), {
         ...query,
+
         firstOrderFrom: result.earliestCreatedAt!,
         firstOrderTo: result.earliestCreatedAt!,
       });

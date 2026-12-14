@@ -18,7 +18,10 @@ test('product clients are loaded independently with owner/product/pharmacy scope
     read(own + 'OwnProductClientsTab.tsx'),
     read(own + 'OwnProductDetailsPageContent.tsx'),
     read('src/components/clients/OwnerClientSearch/OwnerClientSearch.tsx'),
-    read('src/components/clients/ClientsTable/ClientsTable.tsx'),
+
+    read(
+      '../../packages/ui/src/cabinet/ClientRegistryTable/ClientRegistryTable.tsx'
+    ),
   ]);
 
   assert.match(

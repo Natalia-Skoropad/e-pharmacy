@@ -3,12 +3,15 @@ import test from 'node:test';
 
 import { ADMIN_ACCESS_STATUSES } from '../../../constants/admin/access/admin-access';
 import { ADMIN_PERMISSIONS } from '../../../constants/admin/access/admin-permissions';
+
 import type { AdminAuthorization } from '../../../types/admin/access/admin-access';
 
 import {
   assertAdminProductOperation,
   getAdminProductAccess,
 } from '../catalog/admin-product-access';
+
+import { getAdminClientAccess } from '../clients/admin-client-access';
 
 import {
   assertCanManageAdminPermissions,
@@ -268,4 +271,61 @@ test('Admin Products uses exact combined rights and fails closed', () => {
   );
 
   assert.equal(getAdminProductAccess(linkedEditor).canCreateFromRequest, false);
+});
+
+//===============================================================
+
+test('Admin Clients capabilities require view plus exact permissions without implicit grants', () => {
+  const { clients, audit, pharmacyOwners, pharmacies, products } =
+    ADMIN_PERMISSIONS;
+
+  const viewer = getAdminClientAccess(access('viewer', [clients.view]));
+
+  assert.deepEqual(viewer, {
+    canView: true,
+    canEdit: false,
+    canViewActivity: false,
+    canViewOwners: false,
+    canViewPharmacies: false,
+    canViewProducts: false,
+  });
+
+  const editOnly = getAdminClientAccess(
+    access('edit-only', [clients.edit, audit.view])
+  );
+
+  assert.equal(editOnly.canView, false);
+  assert.equal(editOnly.canEdit, false);
+  assert.equal(editOnly.canViewActivity, false);
+
+  const editor = getAdminClientAccess(
+    access('editor', [
+      clients.view,
+      clients.edit,
+      audit.view,
+      pharmacyOwners.view,
+    ])
+  );
+
+  assert.equal(editor.canEdit, true);
+  assert.equal(editor.canViewActivity, true);
+  assert.equal(editor.canViewOwners, true);
+  assert.equal(editor.canViewPharmacies, false);
+  assert.equal(editor.canViewProducts, false);
+
+  const linked = getAdminClientAccess(
+    access('linked', [clients.view, pharmacies.view, products.view])
+  );
+
+  assert.equal(linked.canViewPharmacies, true);
+  assert.equal(linked.canViewProducts, true);
+  assert.equal(linked.canEdit, false);
+
+  assert.ok(
+    Object.values(getAdminClientAccess(access('owner', [], true))).every(
+      Boolean
+    )
+  );
+
+  assert.ok(Object.values(getAdminClientAccess(null)).every((value) => !value));
 });

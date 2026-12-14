@@ -60,7 +60,11 @@ test('owner Clients uses pharmacy scope and preserves the original columns witho
     'components/clients/ClientsFiltersDrawer/ClientsFiltersDrawer.tsx'
   );
 
-  const table = read('components/clients/ClientsTable/ClientsTable.tsx');
+  const adapter = read('components/clients/ClientsTable/ClientsTable.tsx');
+
+  const table = read(
+    '../../../packages/ui/src/cabinet/ClientRegistryTable/ClientRegistryTable.tsx'
+  );
 
   assert.match(page, /<OwnedPharmacySearch/);
   assert.match(page, /statisticsContext="clients"/);
@@ -88,7 +92,14 @@ test('owner Clients uses pharmacy scope and preserves the original columns witho
   }
 
   assert.doesNotMatch(table, /key: 'pharmacy'/);
-  assert.match(table, /getPharmacyClientPath\(client\.id\)/);
+  assert.match(adapter, /getPharmacyClientPath\(client\.id\)/);
+
+  assert.match(
+    adapter,
+    /getAddedDate = \(client: PharmacyClientRow\) => client\.firstOrderAt/
+  );
+
+  assert.match(table, /getAddedDate\(client\)/);
 });
 
 //===================================================================

@@ -330,6 +330,7 @@ for (const permission of [
   'products.delete',
   'productRequests.moderate',
   'clients.view',
+  'clients.edit',
   'orders.view',
   'productReviews.moderate',
   'pharmacyReviews.moderate',
@@ -353,17 +354,14 @@ assert.match(accessModel, /isPlatformOwner/);
 assert.match(accessModel, /ADMIN_ACCESS_STATUSES/);
 assert.match(accessModel, /normalizeAdminPermissions/);
 assert.doesNotMatch(accessModel, /position(?:Id)?/i);
-
 assert.match(permissionMiddleware, /resolveAdminAuthorization/);
 assert.match(permissionMiddleware, /requireAdminPermission/);
 assert.match(permissionMiddleware, /hasAdminPermission/);
-
 assert.match(apiAdminRoutes, /resolveAdminAuthorization/);
 assert.match(apiAdminRoutes, /['"]\/access\/me['"]/);
 assert.match(apiAdminRoutes, /ADMIN_PERMISSIONS\.pharmacies\.view/);
 assert.match(apiAdminRoutes, /ADMIN_PERMISSIONS\.pharmacies\.moderate/);
 assert.match(apiAdminRoutes, /ADMIN_PERMISSIONS\.productRequests\.moderate/);
-
 assert.match(apiAdminRoutes, /ADMIN_PERMISSIONS\.categories\.view/);
 assert.match(apiAdminRoutes, /ADMIN_PERMISSIONS\.categories\.create/);
 assert.match(apiAdminRoutes, /ADMIN_PERMISSIONS\.categories\.edit/);
@@ -373,7 +371,6 @@ assert.match(apiAdminRoutes, /ADMIN_PERMISSIONS\.positions\.create/);
 assert.match(apiAdminRoutes, /ADMIN_PERMISSIONS\.positions\.edit/);
 assert.match(apiAdminRoutes, /ADMIN_PERMISSIONS\.positions\.delete/);
 assert.match(adminController, /Cache-Control['"],\s*['"]no-store/);
-
 assert.doesNotMatch(jwt, /permissions|isPlatformOwner/);
 assert.match(jwt, /userId:\s*string/);
 assert.match(jwt, /role:\s*UserRole/);
@@ -384,14 +381,12 @@ assert.match(policy, /SELF_ACCESS_CHANGE_NOT_ALLOWED/);
 assert.match(policy, /OWNER_ACCESS_PROTECTED/);
 assert.match(policy, /PERMISSION_DELEGATION_DENIED/);
 assert.match(policy, /actor\.permissions\.includes/);
-
 assert.match(ownerService, /withTransaction/);
 assert.match(ownerService, /AdminAuthorizationState\.findOneAndUpdate/);
 assert.match(ownerService, /ownerRevision/);
 assert.match(ownerService, /countDocuments/);
 assert.match(ownerService, /LAST_PLATFORM_OWNER/);
 assert.match(ownerService, /PLATFORM_OWNER_REQUIRED/);
-
 assert.match(seedOwner, /AdminAccess/);
 assert.match(seedOwner, /isPlatformOwner:\s*true/);
 assert.match(seedOwner, /ADMIN_OWNER_/);
@@ -402,17 +397,14 @@ assert.doesNotMatch(seedOwner, /admin@example|first admin becomes owner/i);
 assert.match(adminLayout, /AdminProtectedRoute/);
 assert.match(adminLayout, /AdminAuthorizationProvider/);
 assert.match(adminLayout, /<AdminAuthorizationProvider>[\s\S]*<AdminShell>/);
-
 assert.match(provider, /getCurrentAdminAccess/);
 assert.match(provider, /Checking admin permissions/);
 assert.match(provider, /ACCESS_REVOKED/);
 assert.match(provider, /Admin access has been revoked/);
 assert.match(provider, /Admin access is unavailable/);
 assert.doesNotMatch(provider, /localStorage|sessionStorage/);
-
 assert.match(gate, /canAdmin\(access, permission\)/);
 assert.doesNotMatch(gate, /user\.role|position/i);
-
 assert.match(browserApi, /localApiRequest/);
 assert.match(browserApi, /parseAdminAccessResponse/);
 assert.match(bffRoute, /createPrivateProxyRoute/);

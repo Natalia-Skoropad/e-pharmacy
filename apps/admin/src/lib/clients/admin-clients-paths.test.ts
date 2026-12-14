@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {
+  buildAdminClientsPath,
+  buildAdminClientDetailPath,
+  resolveAdminClientsPath,
+} from './admin-clients-paths';
+
+//===================================================================
+
+const ownerId = 'a'.repeat(24);
+const pharmacyId = 'b'.repeat(24);
+const clientId = 'c'.repeat(24);
+
+//===================================================================
+
+const base = '/admin/clients';
+
+//===================================================================
+
+test('Admin Clients list round-trips owner-first exact identity, status, successful order, date and paging segments', () => {
+  assert.equal(buildAdminClientsPath(), base);
+
+  const path = buildAdminClientsPath({
+    ownerId: ownerId.toUpperCase(),
+    pharmacyId,
+    clientId,
+    status: 'active',
+    successfulOrders: 'other',
+    createdFrom: '2026-01-01',
+    createdTo: '2026-02-01',
+    perPage: 50,
+    page: 2,
+  });
+
+  assert.equal(
+    path,
+    `${base}/owner-id-${ownerId}/pharmacy-id-${pharmacyId}/client-id-${clientId}/status-active/successful-orders-other/date-from-2026-01-01/date-to-2026-02-01/per-page-50/page-2`
+  );
+
+  const parsed = resolveAdminClientsPath(
+    path.slice(base.length + 1).split('/')
+  );
+
+  assert.equal(parsed.kind, 'registry');
+
+  if (parsed.kind !== 'registry') return;
+
+  assert.equal(parsed.canonicalPath, path);
+  assert.equal(buildAdminClientsPath(parsed.filters), path);
+  assert.equal(parsed.filters.createdFrom, '2026-01-01');
+  assert.equal(parsed.filters.successfulOrders, 'other');
+  assert.equal(parsed.filters.page, 2);
+});
+
+//===================================================================
+
+test('Admin Clients detail route cannot be mistaken for selected-client filter or unknown tab', () => {
+  assert.deepEqual(resolveAdminClientsPath([clientId]), {
+    kind: 'detail',
+    clientId,
+    tab: null,
+    filters: [],
+  });
+
+  assert.equal(
+    resolveAdminClientsPath([`client-id-${clientId}`]).kind,
+    'registry'
+  );
+
+  for (const tab of [
+    'statistics',
+    'orders',
+    'pharmacies',
+    'products',
+    'comments',
+    'activity',
+  ] as const) {
+    assert.equal(
+      buildAdminClientDetailPath(clientId, tab),
+      `${base}/${clientId}/${tab}`
+    );
+
+    assert.deepEqual(resolveAdminClientsPath([clientId, tab]), {
+      kind: 'detail',
+      clientId,
+      tab,
+      filters: [],
+    });
+  }
+
+  assert.equal(resolveAdminClientsPath([clientId, 'unknown']).kind, 'invalid');
+
+  assert.equal(
+    resolveAdminClientsPath([clientId, 'orders', 'extra']).kind,
+    'invalid'
+  );
+});
+
+//===================================================================
+
+test('Admin Clients canonical paths reject ambiguous, PII and invalid dependent scope segments', () => {
+  for (const segments of [
+    ['email-client@example.com'],
+    ['unknown'],
+    ['status-active', 'status-blocked'],
+    [`pharmacy-id-${pharmacyId}`],
+    ['owner-id-bad'],
+    ['client-id-invalid'],
+    ['owner-id-'],
+    ['client-id-'],
+    [`owner-id-${ownerId}`, 'pharmacy-id-'],
+  ])
+    assert.equal(resolveAdminClientsPath(segments).kind, 'invalid');
+
+  assert.throws(() => buildAdminClientsPath({ pharmacyId }));
+  assert.throws(() => buildAdminClientDetailPath('invalid'));
+
+  const normalized = resolveAdminClientsPath([
+    'page-1',
+    'per-page-20',
+    'date-from-2026-02-02',
+    'date-to-2026-02-01',
+  ]);
+
+  assert.equal(normalized.kind, 'registry');
+
+  if (normalized.kind === 'registry')
+    assert.equal(normalized.canonicalPath, base);
+});

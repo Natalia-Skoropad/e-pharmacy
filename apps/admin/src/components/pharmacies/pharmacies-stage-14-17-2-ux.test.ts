@@ -82,7 +82,7 @@ test('14.17.2: order columns share their canonical info tooltip and put currency
   const registry = read('./PharmaciesPageContent/PharmaciesPageContent.tsx');
 
   const clients = read(
-    '../../../../pharmacy/src/components/clients/ClientsTable/ClientsTable.tsx'
+    '../../../../../packages/ui/src/cabinet/ClientRegistryTable/ClientRegistryTable.tsx'
   );
 
   const tooltip = read(

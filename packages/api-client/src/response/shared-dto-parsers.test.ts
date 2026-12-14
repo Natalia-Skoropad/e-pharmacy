@@ -7,6 +7,14 @@ import { parseApiEmptyResponse, parseApiResponseData } from './api-response';
 import { parseAdminProductAccess } from './admin-product-access-parser';
 
 import {
+  parseAdminClientRegistryResponse,
+  parseAdminClientOptionsResponse,
+  parseAdminClientDetailResponse,
+} from './admin-client-read-parsers';
+
+import { parseClientOrderStatistics } from './client-order-statistics-parser';
+
+import {
   parseAdminProductOptionsResponse,
   parseAdminProductListResponse,
   parseAdminProductDetail,
@@ -1755,4 +1763,140 @@ test('Product Pharmacies validates pagination, filter metadata and inventory wit
       filterOptions: { dates: ['2026-02-30'], locations: [] },
     })
   );
+});
+
+//===================================================================
+
+test('Admin Clients parse zero-order accounts, scoped independent statistics and minimal options', () => {
+  const row = {
+    id: 'a'.repeat(24),
+    name: 'Client',
+    photoUrl: null,
+    isDefault: false,
+    pharmacyName: null,
+    createdAt: '2026-12-01T12:00:00.000Z',
+    firstOrderAt: null,
+    email: 'client@example.com',
+    phone: '+380000000000',
+    address: '',
+    status: 'active',
+    pharmacyId: null,
+    successfulOrdersCount: 0,
+    successfulOrdersAmount: 0,
+  };
+
+  const registry = {
+    items: [row],
+    page: 1,
+    perPage: 20,
+    total: 1,
+    totalPages: 1,
+    statistics: { total: 3, active: 2, blocked: 1 },
+    earliestCreatedAt: '2026-12-01',
+    availableClientAddedDates: ['2026-12-01'],
+  };
+
+  assert.deepEqual(parseAdminClientRegistryResponse(registry), registry);
+
+  const option = {
+    id: row.id,
+    name: row.name,
+    photoUrl: null,
+    isDefault: false,
+    pharmacyName: null,
+  };
+
+  assert.deepEqual(
+    parseAdminClientOptionsResponse({
+      ...registry,
+      items: [{ ...option, email: row.email }],
+    }).items,
+    [option]
+  );
+
+  for (const invalid of [
+    { ...registry, statistics: { total: 1, active: 1, blocked: 1 } },
+    { ...registry, availableClientAddedDates: ['2026-02-30'] },
+    { ...registry, items: [{ ...row, status: 'new' }] },
+    { ...registry, items: [{ ...row, isDefault: true }] },
+    { ...registry, items: [{ ...row, successfulOrdersCount: -1 }] },
+    { ...registry, items: [{ ...row, firstOrderAt: 'invalid' }] },
+  ])
+    assert.throws(() => parseAdminClientRegistryResponse(invalid));
+
+  const access = {
+    canView: true,
+    canEdit: true,
+    canChangeStatus: false,
+    canViewActivity: false,
+    canViewOwners: false,
+    canViewPharmacies: false,
+    canViewProducts: false,
+  };
+
+  const walkIn = {
+    ...row,
+    isDefault: true,
+    email: '',
+    phone: '',
+    address: '',
+    pharmacyId: 'b'.repeat(24),
+    pharmacyName: 'Pharmacy',
+    statusReason: null,
+    revision: row.createdAt,
+  };
+
+  assert.deepEqual(parseAdminClientDetailResponse({ client: walkIn, access }), {
+    client: walkIn,
+    access,
+  });
+
+  assert.throws(() =>
+    parseAdminClientDetailResponse({
+      client: walkIn,
+      access: { ...access, canChangeStatus: true },
+    })
+  );
+
+  assert.throws(() =>
+    parseAdminClientDetailResponse({
+      client: { ...walkIn, statusReason: 'not allowed' },
+      access,
+    })
+  );
+  const ordinary = { ...row, revision: row.createdAt, statusReason: null };
+
+  assert.throws(() =>
+    parseAdminClientDetailResponse({ client: ordinary, access })
+  );
+
+  assert.equal(
+    parseAdminClientDetailResponse({
+      client: ordinary,
+      access: { ...access, canChangeStatus: true },
+    }).access.canChangeStatus,
+    true
+  );
+});
+
+//===================================================================
+
+test('shared client order statistics require all four valid buckets', () => {
+  const value = {
+    new: { count: 0, amount: 0 },
+    in_progress: { count: 1, amount: 2.5 },
+    successful: { count: 2, amount: 30 },
+    rejected: { count: 0, amount: 0 },
+  };
+
+  assert.deepEqual(parseClientOrderStatistics(value), value);
+
+  for (const invalid of [
+    null,
+    { ...value, new: undefined },
+    { ...value, rejected: { count: -1, amount: 0 } },
+    { ...value, successful: { count: 1.5, amount: 0 } },
+    { ...value, in_progress: { count: 1, amount: Infinity } },
+  ])
+    assert.throws(() => parseClientOrderStatistics(invalid));
 });

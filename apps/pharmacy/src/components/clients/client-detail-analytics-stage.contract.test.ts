@@ -37,8 +37,14 @@ test('client status cards have independent error, loading, zero-data and retry s
   assert.match(card, /<ProfileResourceState/);
   assert.match(card, /<OrderStatistics counts=\{current\.data\}/);
   assert.match(card, /onRetry=/);
-  assert.match(browser, /Number\.isSafeInteger\(item\.count\)/);
-  assert.match(browser, /item\.count < 0/);
+  assert.match(browser, /parseClientOrderStatistics/);
+
+  const parser = read(
+    '../../../packages/api-client/src/response/client-order-statistics-parser.ts'
+  );
+
+  assert.match(parser, /Number\.isSafeInteger\(item\.count\)/);
+  assert.match(parser, /item\.count < 0/);
 });
 
 //===================================================================

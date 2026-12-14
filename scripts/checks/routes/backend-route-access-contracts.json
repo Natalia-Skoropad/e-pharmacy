@@ -682,5 +682,29 @@
     "methods": {
       "GET": "private"
     }
+  },
+  {
+    "backend": "/admin/clients",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/clients/options",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/clients/:clientId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/clients/:clientId/order-statistics",
+    "methods": {
+      "GET": "private"
+    }
   }
 ]

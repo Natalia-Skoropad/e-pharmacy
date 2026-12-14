@@ -1,6 +1,13 @@
 import { Router } from 'express';
 
 import {
+  listAdminClients,
+  listAdminClientOptions,
+  getAdminClientDetail,
+  getAdminClientOrderStatistics,
+} from '../../controllers/admin/admin-client-read.controller';
+
+import {
   createProduct,
   getProductSource,
   updateProduct,
@@ -150,6 +157,7 @@ import {
 
 import { authorizeRoles } from '../../middlewares/auth/role.middleware';
 import { authenticate } from '../../middlewares/auth/auth.middleware';
+
 import { validate } from '../../middlewares/http/validate.middleware';
 
 import {
@@ -249,6 +257,12 @@ import {
   adminProductParamsSchema,
 } from '../../schemas/catalog/admin-product-read.schema';
 
+import {
+  adminClientListQuerySchema,
+  adminClientOptionsQuerySchema,
+  adminClientParamsSchema,
+} from '../../schemas/clients/admin-client-read.schema';
+
 import { emptyQuerySchema } from '../../schemas/shared/index';
 
 import { ctrlWrapper } from '../../utils/http/ctrlWrapper';
@@ -268,6 +282,43 @@ adminRoutes.use(
 //=================================================================================
 
 adminRoutes.get('/access/me', ctrlWrapper(getCurrentAdminAccess));
+
+//=================================================================================
+
+// Stage 16.3: private, read-only global client foundation.
+adminRoutes.get(
+  '/clients',
+  requireAdminPermission(ADMIN_PERMISSIONS.clients.view),
+  validate({ query: adminClientListQuerySchema }),
+  ctrlWrapper(listAdminClients)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/clients/options',
+  requireAdminPermission(ADMIN_PERMISSIONS.clients.view),
+  validate({ query: adminClientOptionsQuerySchema }),
+  ctrlWrapper(listAdminClientOptions)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/clients/:clientId/order-statistics',
+  requireAdminPermission(ADMIN_PERMISSIONS.clients.view),
+  validate({ params: adminClientParamsSchema, query: emptyQuerySchema }),
+  ctrlWrapper(getAdminClientOrderStatistics)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/clients/:clientId',
+  requireAdminPermission(ADMIN_PERMISSIONS.clients.view),
+  validate({ params: adminClientParamsSchema, query: emptyQuerySchema }),
+  ctrlWrapper(getAdminClientDetail)
+);
 
 //=================================================================================
 

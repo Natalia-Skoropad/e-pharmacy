@@ -20,6 +20,15 @@ export const backendRoutes = {
   },
 
   admin: {
+    clients: {
+      list: '/admin/clients',
+      options: '/admin/clients/options',
+      details: (id: EntityId) => `/admin/clients/${segment(id)}`,
+
+      orderStatistics: (id: EntityId) =>
+        `/admin/clients/${segment(id)}/order-statistics`,
+    },
+
     products: {
       access: '/admin/products/access',
       categories: '/admin/products/categories',

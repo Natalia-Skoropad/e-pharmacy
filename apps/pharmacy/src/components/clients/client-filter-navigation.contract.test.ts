@@ -89,10 +89,16 @@ test('Walk-in client pharmacy label is used in both search and table from existi
     'components/clients/OwnerClientSearch/OwnerClientSearch.tsx'
   );
 
-  const table = read('components/clients/ClientsTable/ClientsTable.tsx');
+  const adapter = read('components/clients/ClientsTable/ClientsTable.tsx');
+
+  const table = read(
+    '../../../packages/ui/src/cabinet/ClientRegistryTable/ClientRegistryTable.tsx'
+  );
+
   const label = read('lib/clients/client-display-name.ts');
 
   assert.match(search, /label: getClientDisplayName\(client\)/);
+  assert.match(adapter, /getClientDisplayName=\{getClientDisplayName\}/);
   assert.match(table, /\{getClientDisplayName\(client\)\}/);
   assert.match(label, /client\.isDefault && client\.pharmacyName/);
   assert.match(label, /\$\{client\.name\} \(\$\{client\.pharmacyName\}\)/);

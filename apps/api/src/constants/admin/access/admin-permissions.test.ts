@@ -19,6 +19,7 @@ test('admin permission registry uses stable resource.action values', () => {
 
   assert.equal(ADMIN_PERMISSIONS.positions.create, 'positions.create');
   assert.equal(ADMIN_PERMISSIONS.audit.view, 'audit.view');
+  assert.equal(ADMIN_PERMISSIONS.clients.edit, 'clients.edit');
 });
 
 //===============================================================
@@ -26,6 +27,8 @@ test('admin permission registry uses stable resource.action values', () => {
 test('admin permissions fail closed for unknown values', () => {
   assert.equal(isAdminPermission('products.edit'), true);
   assert.equal(isAdminPermission('products.destroyEverything'), false);
+  assert.equal(isAdminPermission('clients.create'), false);
+  assert.equal(isAdminPermission('clients.delete'), false);
 
   assert.throws(
     () => normalizeAdminPermissions(['products.view', 'unknown.permission']),

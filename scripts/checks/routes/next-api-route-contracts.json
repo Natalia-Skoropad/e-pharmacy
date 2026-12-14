@@ -1734,5 +1734,37 @@
     "methods": {
       "GET": "private"
     }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/clients",
+    "backend": "/admin/clients",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/clients/options",
+    "backend": "/admin/clients/options",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/clients/[clientId]",
+    "backend": "/admin/clients/:clientId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/clients/[clientId]/order-statistics",
+    "backend": "/admin/clients/:clientId/order-statistics",
+    "methods": {
+      "GET": "private"
+    }
   }
 ]

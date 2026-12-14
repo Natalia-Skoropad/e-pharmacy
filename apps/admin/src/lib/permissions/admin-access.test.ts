@@ -92,3 +92,32 @@ test('authorization error codes stay stable for access state classification', ()
     'ADMIN_PERMISSION_DENIED'
   );
 });
+
+//===================================================================
+
+test('client edit is a recognized exact permission, never create or delete', () => {
+  const parsed = parseAdminAccessResponse({
+    access: {
+      status: 'active',
+      isPlatformOwner: false,
+      permissions: ['clients.edit'],
+    },
+  });
+
+  assert.equal(canAdmin(parsed.access, ADMIN_PERMISSIONS.clients.edit), true);
+  assert.equal(canAdmin(parsed.access, ADMIN_PERMISSIONS.clients.view), false);
+
+  for (const permission of ['clients.create', 'clients.delete']) {
+    assert.throws(
+      () =>
+        parseAdminAccessResponse({
+          access: {
+            status: 'active',
+            isPlatformOwner: false,
+            permissions: [permission],
+          },
+        }),
+      /unknown permission/i
+    );
+  }
+});

@@ -18,8 +18,22 @@ test('client analytics are owner-authorized and never derived from header select
   assert.match(source, /client\.isDefault\s*\? ownedIds\.filter/);
   assert.match(source, /String\(id\) === client\.pharmacyId/);
   assert.match(source, /: ownedIds/);
-  assert.match(source, /userId: clientObjectId/);
-  assert.match(source, /pharmacyId: \{ \$in: pharmacyIds \}/);
+
+  assert.match(
+    source,
+    /loadClientOrderStatistics\(clientObjectId, \{\s*kind: 'pharmacies',\s*pharmacyIds,/
+  );
+
+  const shared = read('services/clients/client-order-statistics.ts');
+
+  assert.match(shared, /userId: clientObjectId/);
+  assert.match(shared, /pharmacyId: \{ \$in: scope\.pharmacyIds \}/);
+
+  assert.match(
+    shared,
+    /scope\.kind === 'pharmacies' && !scope\.pharmacyIds\.length/
+  );
+
   assert.doesNotMatch(source, /getCurrentPharmacyId/);
 });
 
@@ -28,9 +42,10 @@ test('client analytics are owner-authorized and never derived from header select
 test('client order statistics initialize four statuses to zero and chart filters orders by client', () => {
   const source = read('services/clients/client-analytics.service.ts');
   const sales = read('services/orders/order-sales-statistics.service.ts');
+  const shared = read('services/clients/client-order-statistics.ts');
 
   for (const status of ['new', 'in_progress', 'successful', 'rejected']) {
-    assert.match(source, new RegExp(`${status}: \\{ count: 0, amount: 0 \\}`));
+    assert.match(shared, new RegExp(`${status}: \\{ count: 0, amount: 0 \\}`));
   }
 
   assert.match(
@@ -71,4 +86,37 @@ test('client sales enforces selected pharmacy ownership and default-client scope
     source,
     /getClientAnalyticsScope\(\s*userId,\s*clientId,\s*query\.pharmacyId\s*\)/
   );
+});
+
+//===================================================================
+
+test('global Clients use User-root reads, profile address only and retain global historical order totals', () => {
+  const source = read('services/admin/clients/admin-client-read.service.ts');
+
+  assert.match(source, /User\.aggregate<RegistryFacet>/);
+  assert.match(source, /role: USER_ROLES\.CLIENT/);
+  assert.match(source, /localField: '_id',\s*foreignField: 'userId'/);
+  assert.match(source, /scope\.kind === 'pharmacies'/);
+
+  assert.match(
+    source,
+    /defaultClientPharmacyId: \{ \$in: scope\.pharmacyIds \}/
+  );
+
+  assert.match(
+    source,
+    /address: \{ \$cond: \['\$isDefault', '', \{ \$ifNull: \['\$address', ''\] \}\] \}/
+  );
+
+  assert.doesNotMatch(
+    source,
+    /delivery\.details|getCurrentPharmacyId|\$unionWith/
+  );
+
+  assert.match(
+    source,
+    /loadClientOrderStatistics\(clientObjectId, \{ kind: 'global' \}\)/
+  );
+
+  assert.match(source, /canChangeStatus: access\.canEdit && !row\.isDefault/);
 });

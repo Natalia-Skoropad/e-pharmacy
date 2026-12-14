@@ -3,7 +3,7 @@ export const ADMIN_PERMISSION_MATRIX = {
   pharmacies: ['view', 'edit', 'moderate'],
   products: ['view', 'create', 'edit', 'delete'],
   productRequests: ['view', 'edit', 'moderate'],
-  clients: ['view'],
+  clients: ['view', 'edit'],
   orders: ['view'],
   productReviews: ['view', 'moderate'],
   pharmacyReviews: ['view', 'moderate'],
@@ -18,7 +18,11 @@ export const ADMIN_PERMISSION_MATRIX = {
 
 type AdminPermissionMatrix = typeof ADMIN_PERMISSION_MATRIX;
 
+//===================================================================
+
 export type AdminPermissionResource = keyof AdminPermissionMatrix;
+
+//===================================================================
 
 export type AdminPermission = {
   [Resource in AdminPermissionResource]: `${Resource}.${AdminPermissionMatrix[Resource][number]}`;
@@ -60,7 +64,11 @@ export const ADMIN_PERMISSIONS = {
     moderate: permission('productRequests', 'moderate'),
   },
 
-  clients: { view: permission('clients', 'view') },
+  clients: {
+    view: permission('clients', 'view'),
+    edit: permission('clients', 'edit'),
+  },
+
   orders: { view: permission('orders', 'view') },
 
   productReviews: {
@@ -111,6 +119,8 @@ export const ADMIN_PERMISSION_VALUES = Object.freeze(
     Object.values(actions)
   ) as AdminPermission[]
 );
+
+//===================================================================
 
 const ADMIN_PERMISSION_SET = new Set<string>(ADMIN_PERMISSION_VALUES);
 
