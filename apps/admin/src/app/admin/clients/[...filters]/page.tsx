@@ -2,6 +2,12 @@ import { notFound, redirect } from 'next/navigation';
 
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
 import { ADMIN_ROUTES } from '@/lib/routes';
+
+import {
+  buildSalesChartPath,
+  parseSalesChartSegments,
+} from '@/lib/pharmacy-owners/owner-sales-chart-paths';
+
 import { resolveAdminClientsPath } from '@/lib/clients/admin-clients-paths';
 
 import { AdminPermissionGate } from '@/components/auth/AdminPermissionGate';
@@ -19,6 +25,19 @@ export default async function FilteredAdminClientsPage({
   if (resolved.kind === 'invalid') notFound();
 
   if (resolved.kind === 'detail') {
+    if (resolved.tab === 'statistics') {
+      const options = { allowOwner: true, allowPharmacy: true };
+
+      const canonical = buildSalesChartPath(
+        `${ADMIN_ROUTES.CLIENTS}/${resolved.clientId}/statistics`,
+        parseSalesChartSegments(resolved.filters, options),
+        options
+      );
+
+      if (canonical !== `${ADMIN_ROUTES.CLIENTS}/${segments.join('/')}`)
+        redirect(canonical);
+    }
+
     return (
       <AdminPermissionGate permission={ADMIN_PERMISSIONS.clients.view}>
         <AdminClientDetails

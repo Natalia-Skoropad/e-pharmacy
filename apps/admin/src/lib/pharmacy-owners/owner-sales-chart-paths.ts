@@ -9,7 +9,10 @@ export type SalesChartRouteState = Readonly<{
   year: string;
   month: SalesPeriodMonth;
   pharmacyId?: string;
+  ownerId?: string;
 }>;
+
+//===================================================================
 
 export const DEFAULT_SALES_CHART_ROUTE: SalesChartRouteState = {
   year: '',
@@ -31,8 +34,9 @@ export function getSalesChartYear(state: SalesChartRouteState): string {
 
 export function parseSalesChartSegments(
   segments: readonly string[],
-  options: { allowPharmacy?: boolean } = {}
+  options: { allowPharmacy?: boolean; allowOwner?: boolean } = {}
 ): SalesChartRouteState {
+  let ownerId = '';
   let pharmacyId = '';
   let year = '';
   let month: SalesPeriodMonth = 'all';
@@ -40,7 +44,14 @@ export function parseSalesChartSegments(
   const seen = new Set<string>();
 
   for (const segment of segments) {
-    if (segment.startsWith('pharmacy-id-')) {
+    if (segment.startsWith('owner-id-')) {
+      const id = segment.slice('owner-id-'.length);
+
+      if (!options.allowOwner || ownerId || !isValidObjectId(id))
+        throw new TypeError('Invalid owner filter');
+
+      ownerId = id.toLowerCase();
+    } else if (segment.startsWith('pharmacy-id-')) {
       const id = segment.slice('pharmacy-id-'.length);
 
       if (!options.allowPharmacy || pharmacyId || !isValidObjectId(id))
@@ -74,7 +85,16 @@ export function parseSalesChartSegments(
     }
   }
 
-  return { year, month, ...(pharmacyId ? { pharmacyId } : {}) };
+  if (options.allowOwner && pharmacyId && !ownerId)
+    throw new TypeError('Select an owner before filtering by pharmacy');
+
+  return {
+    year,
+    month,
+
+    ...(ownerId ? { ownerId } : {}),
+    ...(pharmacyId ? { pharmacyId } : {}),
+  };
 }
 
 //===================================================================
@@ -82,11 +102,21 @@ export function parseSalesChartSegments(
 export function buildSalesChartPath(
   base: string,
   state: SalesChartRouteState,
-  options: { allowPharmacy?: boolean } = {}
+  options: { allowPharmacy?: boolean; allowOwner?: boolean } = {}
 ): string {
   const segments: string[] = [];
 
+  if (state.ownerId) {
+    if (!options.allowOwner || !isValidObjectId(state.ownerId))
+      throw new TypeError('Invalid owner filter');
+
+    segments.push(`owner-id-${state.ownerId.toLowerCase()}`);
+  }
+
   if (state.pharmacyId) {
+    if (options.allowOwner && !state.ownerId)
+      throw new TypeError('Select an owner before filtering by pharmacy');
+
     if (!options.allowPharmacy || !isValidObjectId(state.pharmacyId))
       throw new TypeError('Invalid pharmacy filter');
 

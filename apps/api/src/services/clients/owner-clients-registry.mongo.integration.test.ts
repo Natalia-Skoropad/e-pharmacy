@@ -24,6 +24,7 @@ import {
   listAdminClientOptionsService,
   getAdminClientDetailService,
   getAdminClientOrderStatisticsService,
+  getAdminClientSalesStatisticsService,
 } from '../admin/clients/admin-client-read.service';
 
 import {
@@ -219,6 +220,24 @@ test(
       assert.equal(shared.length, 1);
       assert.equal(shared[0].successfulOrdersCount, 3);
       assert.equal(shared[0].successfulOrdersAmount, 700);
+
+      const selection = await getClientsService(ownerId.toString(), {
+        ...query,
+        orderPharmacyId: b.toString(),
+        status: 'active',
+      });
+
+      assert.deepEqual(
+        new Set(selection.items.map((row) => row.id)),
+        new Set([sharedClient.toString(), defaultB.toString()])
+      );
+
+      await assert.rejects(
+        getClientsService(ownerId.toString(), {
+          ...query,
+          orderPharmacyId: foreign.toString(),
+        })
+      );
 
       const clientDetail = await getClientByIdService(
         ownerId.toString(),
@@ -521,6 +540,59 @@ test(
 
       await assert.rejects(
         getAdminClientDetailService(ownerId.toString(), auth),
+        (error: unknown) => (error as HttpError).status === 404
+      );
+
+      const globalSales = await getAdminClientSalesStatisticsService(
+        sharedClient.toString(),
+        salesQuery
+      );
+
+      assert.equal(globalSales.points[0]?.values.medicine?.amount, 1800);
+
+      const adminOwnerSales = await getAdminClientSalesStatisticsService(
+        sharedClient.toString(),
+        { ...salesQuery, ownerId: ownerId.toString() }
+      );
+
+      assert.equal(adminOwnerSales.points[0]?.values.medicine?.amount, 700);
+
+      const adminPharmacySales = await getAdminClientSalesStatisticsService(
+        sharedClient.toString(),
+        { ...salesQuery, ownerId: ownerId.toString(), pharmacyId: b.toString() }
+      );
+
+      assert.equal(adminPharmacySales.points[0]?.values.medicine?.amount, 400);
+
+      const emptySales = await getAdminClientSalesStatisticsService(
+        sharedClient.toString(),
+        { ...salesQuery, ownerId: withoutOrders.toString() }
+      );
+
+      assert.equal(emptySales.categories.length, 0);
+
+      assert.equal(
+        (
+          await getAdminClientSalesStatisticsService(
+            withoutOrders.toString(),
+            salesQuery
+          )
+        ).categories.length,
+        0
+      );
+
+      await assert.rejects(
+        getAdminClientSalesStatisticsService(sharedClient.toString(), {
+          ...salesQuery,
+          ownerId: ownerId.toString(),
+          pharmacyId: foreign.toString(),
+        }),
+
+        (error: unknown) => (error as HttpError).status === 400
+      );
+
+      await assert.rejects(
+        getAdminClientSalesStatisticsService(ownerId.toString(), salesQuery),
         (error: unknown) => (error as HttpError).status === 404
       );
 

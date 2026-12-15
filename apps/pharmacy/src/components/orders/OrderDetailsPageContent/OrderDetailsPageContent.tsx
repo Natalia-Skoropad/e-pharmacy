@@ -57,6 +57,7 @@ import type {
 } from '@e-pharmacy/types/orders';
 
 import type { ProductDetails } from '@e-pharmacy/types/products';
+
 import { formatMoney } from '@e-pharmacy/utils/money';
 import { formatTableDateTimeParts } from '@e-pharmacy/utils/date';
 
@@ -86,6 +87,11 @@ import {
   type CreatePharmacyOrderPayload,
 } from '@/lib/api/browser';
 
+import { getPharmacyCheckoutDetails } from '@/lib/api/browser/pharmacy.api';
+import { getOrderProductDetails } from '@/lib/api/browser/products.api';
+import { getOwnedPharmacyDetail } from '@/lib/api/browser/owned-pharmacy-registry.api';
+import { getProductCategories } from '@/lib/api/browser/product-categories.api';
+
 import type { PharmacyClientRow } from '@/lib/clients/clients';
 
 import type {
@@ -93,13 +99,10 @@ import type {
   PharmacyOrderItem,
 } from '@/lib/orders/orders';
 
-import { getPharmacyCheckoutDetails } from '@/lib/api/browser/pharmacy.api';
-import { getOrderProductDetails } from '@/lib/api/browser/products.api';
-import { getOwnedPharmacyDetail } from '@/lib/api/browser/owned-pharmacy-registry.api';
-import { dispatchPharmacyBreadcrumbLabel } from '@/lib/layout/breadcrumbs';
 import { dispatchOrderCounterRefresh } from '@/lib/orders/order-counter-refresh';
+
+import { dispatchPharmacyBreadcrumbLabel } from '@/lib/layout/breadcrumbs';
 import { getProductImageSrc } from '@/lib/products/product-images';
-import { getProductCategories } from '@/lib/api/browser/product-categories.api';
 import { getSafeApiErrorMessage } from '@/lib/errors/get-safe-api-error-message';
 import { getLockedFeatureBannerStatus } from '@/lib/pharmacies/current-pharmacy-status';
 
@@ -603,7 +606,7 @@ function OrderDetailsPageContent({
                   perPage: 200,
                   status: 'active',
                   scope: 'owner',
-                  pharmacyId: targetPharmacyId,
+                  orderPharmacyId: targetPharmacyId,
                 },
 
                 requestOptions

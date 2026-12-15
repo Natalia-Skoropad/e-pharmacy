@@ -5,7 +5,6 @@ import { useId, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
 
 import { Button, CloseIconButton } from '../../primitives';
-
 import { CommentInput, RadioOption } from '../../forms';
 
 import { ModalBase } from '../ModalBase';
@@ -40,6 +39,7 @@ export type ReasonModalProps = Readonly<{
   requestError?: ReactNode;
   isLoading?: boolean;
   confirmDisabled?: boolean;
+  explanationOnlyForOther?: boolean;
   tone?: ReasonModalTone;
   onCancel: () => void;
   onConfirm: () => void;
@@ -97,6 +97,7 @@ function ReasonModal({
   requestError,
   isLoading = false,
   confirmDisabled = false,
+  explanationOnlyForOther = false,
   tone = 'danger',
   onValueChange,
   onCancel,
@@ -189,7 +190,10 @@ function ReasonModal({
         ) : null}
 
         {!withoutReason &&
-        (!reasonOptions || isOtherReason || Boolean(onReasonCodeChange)) ? (
+        (!reasonOptions ||
+          (onReasonCodeChange
+            ? !explanationOnlyForOther || selectedReasonCode === 'other'
+            : isOtherReason)) ? (
           <CommentInput
             id={fieldId}
             name={fieldName}

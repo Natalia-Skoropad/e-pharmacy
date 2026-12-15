@@ -429,6 +429,22 @@ export async function getClientRowsForPharmacies(
       },
     },
 
+    ...(query.orderPharmacyId
+      ? [
+          {
+            $match: {
+              status: 'active',
+              $or: [
+                { isDefault: false },
+                {
+                  isDefault: true,
+                  pharmacyId: query.orderPharmacyId.toLowerCase(),
+                },
+              ],
+            },
+          },
+        ]
+      : []),
     {
       $facet: {
         items: itemsFacet,

@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  buildSalesChartPath,
+  parseSalesChartSegments,
+} from '../pharmacy-owners/owner-sales-chart-paths';
+
+import {
   buildAdminClientsPath,
   buildAdminClientDetailPath,
   resolveAdminClientsPath,
@@ -96,6 +101,20 @@ test('Admin Clients detail route cannot be mistaken for selected-client filter o
     resolveAdminClientsPath([clientId, 'orders', 'extra']).kind,
     'invalid'
   );
+
+  // Orders is a reserved, unfiltered placeholder until Admin Orders.
+  for (const filter of [
+    'page-2',
+    'per-page-50',
+    'status-successful',
+    `owner-id-${ownerId}`,
+    `pharmacy-id-${pharmacyId}`,
+  ]) {
+    assert.equal(
+      resolveAdminClientsPath([clientId, 'orders', filter]).kind,
+      'invalid'
+    );
+  }
 });
 
 //===================================================================
@@ -128,4 +147,42 @@ test('Admin Clients canonical paths reject ambiguous, PII and invalid dependent 
 
   if (normalized.kind === 'registry')
     assert.equal(normalized.canonicalPath, base);
+});
+
+//===================================================================
+
+test('Admin client statistics accept owner-first canonical sales periods and reject invalid segments', () => {
+  const options = { allowOwner: true, allowPharmacy: true };
+
+  const filters = [
+    `owner-id-${ownerId}`,
+    `pharmacy-id-${pharmacyId}`,
+    'year-2025',
+    'month-01',
+  ];
+
+  const result = resolveAdminClientsPath([clientId, 'statistics', ...filters]);
+
+  assert.equal(result.kind, 'detail');
+
+  const period = parseSalesChartSegments(filters, options);
+
+  assert.equal(
+    buildSalesChartPath(`${base}/${clientId}/statistics`, period, options),
+    `${base}/${clientId}/statistics/${filters.join('/')}`
+  );
+
+  for (const bad of [
+    [`pharmacy-id-${pharmacyId}`],
+    ['year-2025', 'month-13'],
+    ['year-2025', 'year-2026'],
+    ['owner-id-invalid'],
+    ['page-2'],
+  ])
+    assert.equal(
+      resolveAdminClientsPath([clientId, 'statistics', ...bad]).kind,
+      'invalid'
+    );
+
+  assert.throws(() => parseSalesChartSegments([`owner-id-${ownerId}`]));
 });

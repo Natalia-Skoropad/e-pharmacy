@@ -1,6 +1,10 @@
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
+import { isPharmacyOperationalStatus } from '../../constants/pharmacies/pharmacy-status';
+
 import { httpError } from '../../utils/http/httpError';
 import type { ClientsQuery } from '../../schemas/clients/client.schema';
+
+import { requirePharmacyCapability } from '../pharmacies/pharmacy-membership.service';
 
 import { getCurrentPharmacyId } from './client-access';
 
@@ -16,8 +20,28 @@ import { getOwnedClientPharmacyIds } from './client-owner-scope';
 export async function getClientsService(userId: string, query: ClientsQuery) {
   // Only the owner-wide registry accepts scope=owner. A pharmacy-specific
   // detail/tab keeps its existing membership and selection requirements.
-  const ownedIds =
-    query.scope === 'owner' ? await getOwnedClientPharmacyIds(userId) : null;
+  const orderMembership = query.orderPharmacyId
+    ? await requirePharmacyCapability(userId, 'manage_orders', {
+        pharmacyId: query.orderPharmacyId,
+      })
+    : null;
+
+  if (
+    orderMembership &&
+    (query.pharmacyId ||
+      !isPharmacyOperationalStatus(orderMembership.pharmacy.status))
+  ) {
+    throw httpError(
+      HTTP_STATUS.BAD_REQUEST,
+      'Invalid order client selection scope.'
+    );
+  }
+
+  const ownedIds = orderMembership
+    ? await getOwnedClientPharmacyIds(String(orderMembership.pharmacy.ownerId))
+    : query.scope === 'owner'
+      ? await getOwnedClientPharmacyIds(userId)
+      : null;
 
   if (
     ownedIds &&
@@ -63,6 +87,8 @@ export async function getClientsService(userId: string, query: ClientsQuery) {
           params
         )
       : getClientRowsForPharmacy(pharmacyId!, params);
+
+  if (orderMembership) query = { ...query, status: 'active' };
 
   let result = await loadRows(query);
   let totalPages = Math.ceil(result.total / query.perPage);

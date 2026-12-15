@@ -20,7 +20,7 @@ import {
 
 import {
   ADMIN_CLIENT_BLOCK_REASONS,
-  ADMIN_ACCOUNT_REACTIVATION_REASONS,
+  ADMIN_CLIENT_REACTIVATION_REASONS,
 } from '@e-pharmacy/config/reasons';
 
 import { ReasonModal } from '@e-pharmacy/ui/overlays';
@@ -58,6 +58,7 @@ import { dispatchAdminBreadcrumbLabel } from '@/lib/layout/breadcrumb-label-even
 
 import { OwnerStatusActions } from '@/components/pharmacy-owners/PharmacyOwnerDetailsPageContent/OwnerStatusActions';
 
+import { AdminClientSalesChart } from './AdminClientSalesChart';
 import { ClientInformationTab } from './ClientInformationTab';
 
 import css from './AdminClientDetailsPlaceholder.module.css';
@@ -199,7 +200,8 @@ export function AdminClientDetails({
       !access?.canChangeStatus ||
       mutationLock.current ||
       !currentAction.reasonCode ||
-      !currentAction.explanation.trim()
+      (currentAction.reasonCode === 'other' &&
+        !currentAction.explanation.trim())
     )
       return;
 
@@ -375,7 +377,13 @@ export function AdminClientDetails({
                     ? 'Review the client profile and purchasing history.'
                     : undefined
                 }
-                icon={<UserRound size={21} />}
+                icon={
+                  activeTab === 'orders' ? (
+                    <ShoppingBag size={21} />
+                  ) : (
+                    <UserRound size={21} />
+                  )
+                }
               />
 
               <ProfileResourceState
@@ -410,6 +418,25 @@ export function AdminClientDetails({
 
                     <ClientInformationTab client={client} />
                   </>
+                ) : activeTab === 'statistics' ? (
+                  <>
+                    <ProfileSectionHeader
+                      title="Statistics"
+                      description="Review successful client sales across all pharmacies or a selected owner and pharmacy."
+                      icon={<ChartNoAxesCombined size={21} />}
+                    />
+
+                    <AdminClientSalesChart
+                      clientId={clientId}
+                      canViewOwners={Boolean(access?.canViewOwners)}
+                      canViewPharmacies={Boolean(access?.canViewPharmacies)}
+                    />
+                  </>
+                ) : activeTab === 'orders' ? (
+                  <ProfileSectionHeader
+                    title="Orders"
+                    icon={<ShoppingBag size={21} />}
+                  />
                 ) : activeTab === 'activity' && !access?.canViewActivity ? (
                   <ProfileResourceState
                     variant="error"
@@ -447,12 +474,15 @@ export function AdminClientDetails({
           reasonOptions={
             currentAction.status === 'blocked'
               ? ADMIN_CLIENT_BLOCK_REASONS
-              : ADMIN_ACCOUNT_REACTIVATION_REASONS
+              : ADMIN_CLIENT_REACTIVATION_REASONS
           }
+          explanationOnlyForOther
           selectedReasonCode={currentAction.reasonCode}
           onReasonCodeChange={(reasonCode) =>
             setAction((previous) =>
-              previous ? { ...previous, reasonCode, error: '' } : null
+              previous
+                ? { ...previous, reasonCode, explanation: '', error: '' }
+                : null
             )
           }
           value={currentAction.explanation}
@@ -466,7 +496,9 @@ export function AdminClientDetails({
           placeholder="Enter the reason for this decision..."
           maxLength={500}
           confirmDisabled={
-            !currentAction.reasonCode || !currentAction.explanation.trim()
+            !currentAction.reasonCode ||
+            (currentAction.reasonCode === 'other' &&
+              !currentAction.explanation.trim())
           }
           requestError={currentAction.error}
           isLoading={pending}

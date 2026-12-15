@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
 import {
+  USER_SEARCH_MAX_LENGTH,
+  VALIDATION_MESSAGES,
+} from '../../constants/shared/validation';
+
+import {
   createPerPageSchema,
   mongoIdSchema,
   normalizePaginationQuery,
@@ -14,12 +19,6 @@ import {
 } from '../shared/date.schema';
 
 import { productCategorySlugSchema } from '../catalog/product-category.schema';
-
-import {
-  USER_SEARCH_MAX_LENGTH,
-  VALIDATION_MESSAGES,
-} from '../../constants/shared/validation';
-
 import { sharedSearchSchema } from '../shared/shared-validation.schema';
 
 //===============================================================
@@ -62,6 +61,7 @@ export const clientsQuerySchema = z.preprocess(
       successfulOrders: z.enum(['repeat', 'successful', 'other']).optional(),
       scope: z.enum(['owner']).optional(),
       pharmacyId: mongoIdSchema.optional(),
+      orderPharmacyId: mongoIdSchema.optional(),
     })
 
     .strict()

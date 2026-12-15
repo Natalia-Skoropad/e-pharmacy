@@ -118,7 +118,7 @@ export type AdminClientOptionsQuery = z.infer<
 
 //===============================================================
 
-// Stage 16.6: reason selection and explanation are independent required fields.
+// Preset reasons suffice; Other reason requires a custom explanation.
 export const adminClientStatusSchema = z
   .strictObject({
     status: z.enum(['active', 'blocked']),
@@ -129,13 +129,16 @@ export const adminClientStatusSchema = z
       'security_concern',
       'fraud_risk',
       'customer_request',
+      'verification_required',
+      'security_restored',
+      'customer_request_resolved',
       'issue_resolved',
       'verification_completed',
       'restriction_reviewed',
       'other',
     ]),
 
-    explanation: z.string().trim().min(1).max(500),
+    explanation: z.string().trim().max(500).default(''),
   })
 
   .refine(
@@ -147,15 +150,48 @@ export const adminClientStatusSchema = z
             'security_concern',
             'fraud_risk',
             'customer_request',
+            'verification_required',
           ].includes(reasonCode)
         : [
             'issue_resolved',
             'verification_completed',
             'restriction_reviewed',
+            'security_restored',
+            'customer_request_resolved',
           ].includes(reasonCode)),
     'Invalid reason for the requested status.'
+  )
+
+  .refine(
+    ({ reasonCode, explanation }) =>
+      reasonCode !== 'other' || Boolean(explanation),
+    {
+      path: ['explanation'],
+      message: 'Explain the other reason.',
+    }
   );
 
 //===============================================================
 
 export type AdminClientStatusInput = z.infer<typeof adminClientStatusSchema>;
+
+//===================================================================
+
+export const adminClientSalesQuerySchema = z
+  .strictObject({
+    ...scopeFields,
+    dateFrom: dateQuerySchema,
+    dateTo: dateQuerySchema,
+    groupBy: z.enum(['day', 'month']).default('month'),
+  })
+
+  .refine(validScope, 'Select an owner before filtering by pharmacy.')
+
+  .refine(
+    (query) => isDateRangeOrdered(query.dateFrom, query.dateTo),
+    'Start date must be earlier than or equal to end date.'
+  );
+
+//===================================================================
+
+export type AdminClientSalesQuery = z.infer<typeof adminClientSalesQuerySchema>;

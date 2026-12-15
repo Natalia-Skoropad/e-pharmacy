@@ -174,6 +174,7 @@ export const ADMIN_CLIENT_BLOCK_REASONS: readonly ReasonOption[] = [
   { code: 'security_concern', label: 'Account security concern' },
   { code: 'fraud_risk', label: 'Suspected fraud or misuse' },
   { code: 'customer_request', label: 'Customer requested restriction' },
+  { code: 'verification_required', label: 'Account verification required' },
   { code: 'other', label: 'Other reason' },
 ];
 
@@ -183,5 +184,19 @@ export const ADMIN_ACCOUNT_REACTIVATION_REASONS: readonly ReasonOption[] = [
   { code: 'issue_resolved', label: 'Reported issue resolved' },
   { code: 'verification_completed', label: 'Account verification completed' },
   { code: 'restriction_reviewed', label: 'Previous restriction reviewed' },
+  { code: 'other', label: 'Other reason' },
+];
+
+//===================================================================
+
+export const ADMIN_CLIENT_REACTIVATION_REASONS: readonly ReasonOption[] = [
+  { code: 'issue_resolved', label: 'Reported issue resolved' },
+  { code: 'verification_completed', label: 'Account verification completed' },
+  { code: 'restriction_reviewed', label: 'Previous restriction reviewed' },
+  { code: 'security_restored', label: 'Account security restored' },
+  {
+    code: 'customer_request_resolved',
+    label: 'Customer requested access restoration',
+  },
   { code: 'other', label: 'Other reason' },
 ];

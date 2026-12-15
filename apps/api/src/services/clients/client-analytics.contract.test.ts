@@ -120,3 +120,20 @@ test('global Clients use User-root reads, profile address only and retain global
 
   assert.match(source, /canChangeStatus: access\.canEdit && !row\.isDefault/);
 });
+
+//===================================================================
+
+test('Admin client sales reuse historical aggregation without widening empty owner scopes', () => {
+  const source = read('services/admin/clients/admin-client-read.service.ts');
+  const sales = read('services/orders/order-sales-statistics.service.ts');
+
+  assert.match(
+    source,
+    /scope.kind === 'global' \? null : scope.pharmacyIds.map\(String\)/
+  );
+
+  assert.match(sales, /if \(pharmacyIds !== null && !pharmacyIds.length\)/);
+  assert.match(sales, /if \(pharmacyIds === null && !clientId\)/);
+  assert.match(sales, /status: 'successful'/);
+  assert.match(sales, /amount: \{ \$sum: '\$items.totalPrice' \}/);
+});

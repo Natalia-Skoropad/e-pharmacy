@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomInt } from 'node:crypto';
 import test from 'node:test';
-
 import mongoose, { Types } from 'mongoose';
 
 import { ADMIN_AUDIT_ACTIONS } from '../../constants/admin/audit/admin-audit';
@@ -12,14 +11,16 @@ import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 import { Client } from '../../models/clients/client.model';
 import { Order } from '../../models/orders/order.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
+
 import { Session } from '../../models/accounts/session.model';
 import { User } from '../../models/accounts/user.model';
 
 import { hashPassword } from '../../utils/auth/password';
 
 import { updatePharmacyStatusByAdminService } from '../admin/pharmacies/admin.service';
-import { loginUserService } from '../auth/auth-login.service';
 import { updateAdminClientStatusService } from '../admin/clients/admin-client-status.service';
+
+import { loginUserService } from '../auth/auth-login.service';
 
 import {
   assertActiveSessionService,
@@ -571,7 +572,7 @@ test(
         status: 'blocked' as const,
         expectedRevision: client.updatedAt.toISOString(),
         reasonCode: 'policy_violation' as const,
-        explanation: 'Account restriction review',
+        explanation: '',
       };
 
       const mutate = (
@@ -597,7 +598,7 @@ test(
       const blocked = await User.findById(client._id);
 
       assert.equal(blocked?.status, 'blocked');
-      assert.equal(blocked?.statusReason, block.explanation);
+      assert.equal(blocked?.statusReason, 'Violation of platform rules');
 
       assert.equal(
         await Session.countDocuments({
@@ -621,7 +622,7 @@ test(
         status: 'active',
         expectedRevision: blocked!.updatedAt.toISOString(),
         reasonCode: 'issue_resolved',
-        explanation: 'Review completed',
+        explanation: '',
       });
 
       assert.equal((await User.findById(client._id))?.status, 'active');

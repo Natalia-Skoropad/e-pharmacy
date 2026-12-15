@@ -13,6 +13,8 @@ import {
   parseAdminClientOptionsResponse,
   parseAdminClientDetailResponse,
   parseClientOrderStatistics,
+  normalizeOrderSalesStatistics,
+  type OrderSalesStatisticsQueryParams,
 } from '@e-pharmacy/api-client/response';
 
 import { localApiRequest } from '@e-pharmacy/next-api/browser';
@@ -119,5 +121,31 @@ export async function updateAdminClientStatus(
     parseAdminClientDetailResponse,
 
     { url: path, method: 'PATCH' }
+  );
+}
+
+//===================================================================
+
+export async function getAdminClientSalesStatistics(
+  clientId: string,
+
+  query: Pick<
+    OrderSalesStatisticsQueryParams,
+    'dateFrom' | 'dateTo' | 'groupBy' | 'pharmacyId'
+  > & { ownerId?: string },
+
+  options?: ReadOptions
+) {
+  const path = appendQueryParams(
+    adminApiRoutes.clients.salesStatistics(validatedId(clientId)),
+    query
+  );
+
+  return parseApiResponseData(
+    await localApiRequest(path, { signal: options?.signal }),
+
+    normalizeOrderSalesStatistics,
+
+    { url: path, method: 'GET' }
   );
 }

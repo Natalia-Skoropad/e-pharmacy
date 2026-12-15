@@ -15,6 +15,7 @@ import { Order } from '../../models/orders/order.model';
 import { Product } from '../../models/catalog/product.model';
 import { ProductOffer } from '../../models/inventory/productOffer.model';
 import { User } from '../../models/accounts/user.model';
+import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 
 import { httpError } from '../../utils/http/httpError';
 import { isMongoDuplicateKeyError } from '../../utils/database/mongoError';
@@ -190,25 +191,36 @@ export async function createManagerOrderService(
         );
       }
 
-      const isDefaultClient = Boolean(
-        client.isDefaultPharmacyClient &&
-        client.defaultClientPharmacyId?.equals(pharmacy._id)
+      const isWalkIn = Boolean(
+        client.isDefaultPharmacyClient || client.defaultClientPharmacyId
       );
 
-      if (!isDefaultClient) {
-        const belongsToPharmacy = await Order.exists({
-          pharmacyId: pharmacy._id,
-          userId: client._id,
-        }).session(session);
+      const ownerPharmacies = isWalkIn
+        ? []
+        : await Pharmacy.find({ ownerId: pharmacy.ownerId })
+            .select('_id')
+            .session(session)
+            .lean<Array<{ _id: Types.ObjectId }>>();
 
-        if (!belongsToPharmacy) {
-          throw httpError(
-            HTTP_STATUS.BAD_REQUEST,
-            'The selected client is not connected to this pharmacy.',
-            undefined,
-            'ORDER_CLIENT_NOT_CONNECTED'
+      const eligible = isWalkIn
+        ? Boolean(
+            client.isDefaultPharmacyClient &&
+            client.defaultClientPharmacyId?.equals(pharmacy._id)
+          )
+        : Boolean(
+            await Order.exists({
+              pharmacyId: { $in: ownerPharmacies.map((item) => item._id) },
+              userId: client._id,
+            }).session(session)
           );
-        }
+
+      if (!eligible) {
+        throw httpError(
+          HTTP_STATUS.BAD_REQUEST,
+          'The selected client is not connected to this pharmacy owner or belongs to another pharmacy as a walk-in client.',
+          undefined,
+          'ORDER_CLIENT_NOT_CONNECTED'
+        );
       }
 
       if (

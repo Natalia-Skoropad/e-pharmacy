@@ -62,6 +62,7 @@ export type PharmacyClientsQueryParams = Readonly<{
   perPage?: number;
   scope?: 'owner';
   pharmacyId?: string;
+  orderPharmacyId?: string;
   firstOrderFrom?: string;
   firstOrderTo?: string;
   name?: string;

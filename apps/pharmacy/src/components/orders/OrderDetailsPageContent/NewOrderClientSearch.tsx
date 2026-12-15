@@ -15,9 +15,10 @@ import { InfoTooltip } from '@e-pharmacy/ui/overlays';
 import { formatInitials } from '@e-pharmacy/ui/data-display';
 
 import type { PharmacyClientRow } from '@/lib/clients/clients';
-import { getPharmacyClients } from '@/lib/api/browser/clients.api';
 import { getClientDisplayName } from '@/lib/clients/client-display-name';
+
 import { getProductImageSrc } from '@/lib/products/product-images';
+import { getPharmacyClients } from '@/lib/api/browser/clients.api';
 
 //===================================================================
 
@@ -91,7 +92,7 @@ export function NewOrderClientSearch({
     void getPharmacyClients(
       {
         scope: 'owner',
-        pharmacyId,
+        orderPharmacyId: pharmacyId,
         status: 'active',
         search: debouncedQuery || undefined,
         page: 1,
@@ -156,7 +157,7 @@ export function NewOrderClientSearch({
 
     void getPharmacyClients({
       scope: 'owner',
-      pharmacyId,
+      orderPharmacyId: pharmacyId,
       status: 'active',
       search: debouncedQuery || undefined,
       page,
@@ -192,7 +193,7 @@ export function NewOrderClientSearch({
               title: 'Search fields',
               icon: <Search size={17} aria-hidden="true" />,
               description:
-                'Find an active client by name, ID, email, phone, or address. The list loads in pages of 50.',
+                'Find an active client of this pharmacy owner by name, ID, email, phone, or address. The list loads in pages of 50.',
             },
             {
               title: 'Walk-in client',

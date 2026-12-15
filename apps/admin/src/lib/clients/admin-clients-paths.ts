@@ -8,6 +8,8 @@ import {
 
 import { ADMIN_ROUTES } from '@/lib/routes';
 
+import { parseSalesChartSegments } from '../pharmacy-owners/owner-sales-chart-paths';
+
 //===================================================================
 
 const tabs = [
@@ -180,6 +182,20 @@ export function resolveAdminClientsPath(
       return { kind: 'detail', clientId, tab: null, filters: [] };
 
     const tab = tabs.find((value) => value === segments[1]);
+
+    if (tab === 'statistics') {
+      const filters = segments.slice(2);
+
+      try {
+        parseSalesChartSegments(filters, {
+          allowOwner: true,
+          allowPharmacy: true,
+        });
+        return { kind: 'detail', clientId, tab, filters };
+      } catch {
+        return { kind: 'invalid' };
+      }
+    }
 
     // Tab-specific filter parsers are added with each tab; never interpret
     // arbitrary child paths as valid until a parser exists.

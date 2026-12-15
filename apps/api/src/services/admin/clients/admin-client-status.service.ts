@@ -30,6 +30,25 @@ export async function updateAdminClientStatusService(
   requestId: string
 ) {
   const payload = adminClientStatusSchema.parse(input);
+
+  const reasonLabels = {
+    policy_violation: 'Violation of platform rules',
+    security_concern: 'Account security concern',
+    fraud_risk: 'Suspected fraud or misuse',
+    customer_request: 'Customer requested restriction',
+    verification_required: 'Account verification required',
+    issue_resolved: 'Reported issue resolved',
+    verification_completed: 'Account verification completed',
+    restriction_reviewed: 'Previous restriction reviewed',
+    security_restored: 'Account security restored',
+    customer_request_resolved: 'Customer requested access restoration',
+  };
+
+  const reason =
+    payload.reasonCode === 'other'
+      ? payload.explanation
+      : reasonLabels[payload.reasonCode];
+
   const session = await mongoose.startSession();
 
   try {
@@ -65,10 +84,7 @@ export async function updateAdminClientStatusService(
       }
 
       client.status = payload.status;
-
-      client.statusReason =
-        payload.status === 'blocked' ? payload.explanation : undefined;
-
+      client.statusReason = payload.status === 'blocked' ? reason : undefined;
       client.updatedBy = new Types.ObjectId(actorUserId);
 
       await client.save({ session });
@@ -90,7 +106,7 @@ export async function updateAdminClientStatusService(
         before: { status: previousStatus },
         after: { status: payload.status },
         changedFields: ['status'],
-        reason: `${payload.reasonCode}: ${payload.explanation}`,
+        reason: `${payload.reasonCode}: ${reason}`,
       });
     });
   } finally {

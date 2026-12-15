@@ -76,3 +76,32 @@ test('owner-wide client detail and pharmacies tab are owner-authorized and indep
   assert.match(pharmacies, /ownerId: new Types\.ObjectId\(userId\)/);
   assert.match(pharmacies, /Order\.aggregate/);
 });
+
+//===================================================================
+
+test('order client selection authorizes the target pharmacy but uses owner-wide ordinary clients', () => {
+  const registry = read('client-registry.service.ts');
+  const aggregation = read('client-registry-aggregation.ts');
+  const mutation = read('../orders/order-manager-orders.service.ts');
+
+  assert.match(registry, /requirePharmacyCapability\(userId, 'manage_orders'/);
+
+  assert.match(
+    registry,
+    /getOwnedClientPharmacyIds\(String\(orderMembership.pharmacy.ownerId\)\)/
+  );
+
+  assert.match(
+    aggregation,
+    /isDefault: true, pharmacyId: query.orderPharmacyId.toLowerCase\(\)/
+  );
+
+  assert.match(mutation, /Pharmacy.find\(\{ ownerId: pharmacy.ownerId \}\)/);
+
+  assert.match(
+    mutation,
+    /client.defaultClientPharmacyId\?\.equals\(pharmacy._id\)/
+  );
+
+  assert.match(mutation, /pharmacyId: \{ \$in: ownerPharmacies.map/);
+});

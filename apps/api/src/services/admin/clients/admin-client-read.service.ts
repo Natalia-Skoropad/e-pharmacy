@@ -8,6 +8,7 @@ import { Order } from '../../../models/orders/order.model';
 import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
 
 import type {
+  AdminClientSalesQuery,
   AdminClientListQuery,
   AdminClientOptionsQuery,
 } from '../../../schemas/clients/admin-client-read.schema';
@@ -24,6 +25,7 @@ import {
 import { httpError } from '../../../utils/http/httpError';
 import { createSafeRegExp } from '../../../utils/validation/regexp';
 
+import { getOrderSalesStatisticsForPharmaciesService } from '../../orders/order-sales-statistics.service';
 import { loadClientOrderStatistics } from '../../clients/client-order-statistics';
 
 import { getAdminClientAccess } from './admin-client-access';
@@ -86,7 +88,7 @@ type OptionsFacet = { items: ClientOption[]; total: { count: number }[] };
 
 //===================================================================
 
-const sort = { isDefault: -1, createdAt: -1, id: 1 } as const;
+const sort = { createdAt: -1, id: 1 } as const;
 
 //===================================================================
 
@@ -610,4 +612,30 @@ export async function getAdminClientOrderStatisticsService(clientId: string) {
   // No pharmacy lookup here: even removed pharmacy history belongs to the
   // account's global order statistics. Owner service keeps its own scope.
   return loadClientOrderStatistics(clientObjectId, { kind: 'global' });
+}
+
+//===================================================================
+
+export async function getAdminClientSalesStatisticsService(
+  clientId: string,
+  query: AdminClientSalesQuery
+) {
+  if (
+    !(await User.exists({
+      _id: new Types.ObjectId(clientId),
+      role: USER_ROLES.CLIENT,
+    }))
+  ) {
+    throw httpError(HTTP_STATUS.NOT_FOUND, 'Client was not found.');
+  }
+
+  const scope = await resolveScope(query);
+
+  // Global history includes orders from removed pharmacies. An explicit empty
+  // owner scope remains empty and never falls back to the global history.
+  return getOrderSalesStatisticsForPharmaciesService(
+    scope.kind === 'global' ? null : scope.pharmacyIds.map(String),
+    query,
+    clientId
+  );
 }

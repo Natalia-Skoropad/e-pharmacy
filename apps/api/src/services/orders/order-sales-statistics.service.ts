@@ -242,14 +242,14 @@ export async function getOrderSalesStatisticsForPharmacyService(
 //===============================================================
 
 export async function getOrderSalesStatisticsForPharmaciesService(
-  pharmacyIds: readonly string[],
+  pharmacyIds: readonly string[] | null,
   query: OrderSalesStatisticsQuery,
   clientId?: string
 ): Promise<OrderSalesStatisticsDto> {
   const { dateFrom, dateTo } = getDefaultSalesDateRange(query);
   const groupBy = query.groupBy;
 
-  if (!pharmacyIds.length) {
+  if (pharmacyIds !== null && !pharmacyIds.length) {
     return {
       currency: '₴',
       groupBy,
@@ -265,13 +265,22 @@ export async function getOrderSalesStatisticsForPharmaciesService(
     };
   }
 
+  if (pharmacyIds === null && !clientId) {
+    throw new TypeError('Global client sales require a client ID.');
+  }
+
   const successfulAtRange = {
     $gte: getStartOfDay(dateFrom),
     $lte: getEndOfDay(dateTo),
   };
 
   const matchFilter: Record<string, unknown> = {
-    pharmacyId: { $in: pharmacyIds.map((id) => new Types.ObjectId(id)) },
+    ...(pharmacyIds === null
+      ? {}
+      : {
+          pharmacyId: { $in: pharmacyIds.map((id) => new Types.ObjectId(id)) },
+        }),
+
     status: 'successful',
 
     ...(clientId ? { userId: new Types.ObjectId(clientId) } : {}),

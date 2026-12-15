@@ -6,6 +6,7 @@ import {
   listAdminClientOptions,
   getAdminClientDetail,
   getAdminClientOrderStatistics,
+  getAdminClientSalesStatistics,
 } from '../../controllers/admin/admin-client-read.controller';
 
 import {
@@ -263,6 +264,7 @@ import {
   adminClientListQuerySchema,
   adminClientOptionsQuerySchema,
   adminClientParamsSchema,
+  adminClientSalesQuerySchema,
 } from '../../schemas/clients/admin-client-read.schema';
 
 import { emptyQuerySchema } from '../../schemas/shared/index';
@@ -311,6 +313,20 @@ adminRoutes.get(
   requireAdminPermission(ADMIN_PERMISSIONS.clients.view),
   validate({ params: adminClientParamsSchema, query: emptyQuerySchema }),
   ctrlWrapper(getAdminClientOrderStatistics)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/clients/:clientId/sales-statistics',
+  requireAdminPermission(ADMIN_PERMISSIONS.clients.view),
+
+  validate({
+    params: adminClientParamsSchema,
+    query: adminClientSalesQuerySchema,
+  }),
+
+  ctrlWrapper(getAdminClientSalesStatistics)
 );
 
 //=================================================================================

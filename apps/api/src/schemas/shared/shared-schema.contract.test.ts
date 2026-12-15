@@ -7,6 +7,7 @@ import {
   adminClientOptionsQuerySchema,
   adminClientParamsSchema,
   adminClientStatusSchema,
+  adminClientSalesQuerySchema,
 } from '../clients/admin-client-read.schema';
 
 import { sharedTextEditorSchema } from './shared-validation.schema';
@@ -159,7 +160,7 @@ test('Admin client list accepts exact scoped filters, rejects malformed or unsup
 
 //===============================================================
 
-// Stage 16.6: the preset never replaces the required explanation.
+// Stage 16.6 correction: only Other requires free text.
 test('client status mutation requires matching reason, revision and trimmed explanation', () => {
   const payload = {
     status: 'blocked',
@@ -182,9 +183,45 @@ test('client status mutation requires matching reason, revision and trimmed expl
     true
   );
 
+  for (const status of ['active', 'blocked'] as const) {
+    const reasonCode =
+      status === 'active' ? 'security_restored' : 'verification_required';
+
+    assert.equal(
+      adminClientStatusSchema.safeParse({
+        ...payload,
+        status,
+        reasonCode,
+        explanation: '',
+      }).success,
+      true
+    );
+
+    assert.equal(
+      adminClientStatusSchema.safeParse({
+        ...payload,
+        status,
+        reasonCode,
+        explanation: undefined,
+      }).success,
+      true
+    );
+
+    assert.equal(
+      adminClientStatusSchema.safeParse({
+        ...payload,
+        status,
+        reasonCode: 'other',
+        explanation: 'Custom reason',
+      }).success,
+      true
+    );
+  }
+
   for (const invalid of [
     { ...payload, reasonCode: undefined },
-    { ...payload, explanation: ' ' },
+    { ...payload, reasonCode: 'other', explanation: ' ' },
+    { ...payload, reasonCode: 'other', explanation: undefined },
     { ...payload, explanation: 'x'.repeat(501) },
     { ...payload, status: 'active' },
     { ...payload, expectedRevision: 'invalid' },
@@ -192,4 +229,33 @@ test('client status mutation requires matching reason, revision and trimmed expl
     { ...payload, userId: 'a'.repeat(24) },
   ])
     assert.equal(adminClientStatusSchema.safeParse(invalid).success, false);
+});
+
+//===================================================================
+
+test('Admin client sales require valid owner-first scope and ordered calendar dates', () => {
+  const ownerId = 'a'.repeat(24);
+  const pharmacyId = 'b'.repeat(24);
+
+  const valid = {
+    ownerId,
+    pharmacyId,
+    dateFrom: '2026-02-01',
+    dateTo: '2026-02-28',
+    groupBy: 'day',
+  };
+
+  assert.deepEqual(adminClientSalesQuerySchema.parse(valid), valid);
+  assert.deepEqual(adminClientSalesQuerySchema.parse({}), { groupBy: 'month' });
+
+  for (const invalid of [
+    { pharmacyId },
+    { ownerId: 'invalid' },
+    { ...valid, dateTo: '2026-01-01' },
+    { ...valid, dateTo: '2026-02-30' },
+    { ...valid, groupBy: 'year' },
+    { ...valid, productId: ownerId },
+    { ...valid, scope: 'owner' },
+  ])
+    assert.equal(adminClientSalesQuerySchema.safeParse(invalid).success, false);
 });
