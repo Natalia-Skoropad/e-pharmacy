@@ -16,6 +16,11 @@ import {
   requestTabPath,
 } from '@/lib/product-requests/admin-product-request-detail';
 
+import {
+  resolveAdminClientsPath,
+  buildAdminClientDetailPath,
+} from '@/lib/clients/admin-clients-paths';
+
 import { ADMIN_ROUTES } from '@/lib/routes';
 
 //===================================================================
@@ -201,6 +206,38 @@ export function getAdminBreadcrumbsByPathname(
     }
 
     return [{ label: 'Pharmacies' }];
+  }
+
+  if (isPathWithinRoute(pathname, ADMIN_ROUTES.CLIENTS)) {
+    const route = resolveAdminClientsPath(
+      pathname.slice(ADMIN_ROUTES.CLIENTS.length).split('/').filter(Boolean)
+    );
+
+    if (route.kind === 'detail') {
+      const labels = {
+        statistics: 'Statistics',
+        orders: 'Orders',
+        pharmacies: 'Pharmacies',
+        products: 'Products',
+        comments: 'Comments',
+        activity: 'Activity history',
+      };
+
+      return [
+        { label: 'Clients', href: ADMIN_ROUTES.CLIENTS },
+        {
+          label: currentDetailLabel ?? `Client #${route.clientId}`,
+
+          ...(route.tab
+            ? { href: buildAdminClientDetailPath(route.clientId) }
+            : {}),
+        },
+
+        ...(route.tab ? [{ label: labels[route.tab] }] : []),
+      ];
+    }
+
+    return [{ label: 'Clients' }];
   }
 
   if (pathname === `${ADMIN_ROUTES.PRODUCTS}/new`) {

@@ -166,6 +166,7 @@ function ClientsPageContentState({
   );
 
   const activeFiltersCount = countTrueConditions(
+    ownerScope && Boolean(filters.pharmacyId),
     Boolean(filters.clientId.trim()),
     Boolean(filters.name.trim()),
     Boolean(filters.contact.trim()),
@@ -268,7 +269,7 @@ function ClientsPageContentState({
 
   const resetFilters = () => {
     const nextPath = buildClientsPath(
-      { ...DEFAULT_CLIENTS_FILTERS, pharmacyId: filters.pharmacyId },
+      DEFAULT_CLIENTS_FILTERS,
 
       basePath,
 
@@ -497,10 +498,10 @@ function ClientsPageContentState({
           onChange={handleFiltersChange}
           onClose={() => setIsFiltersOpen(false)}
           onReset={resetFilters}
-          resetHref={buildClientsPath(
-            { ...DEFAULT_CLIENTS_FILTERS, pharmacyId: filters.pharmacyId },
-            basePath
-          )}
+          resetHref={buildClientsPath(DEFAULT_CLIENTS_FILTERS, basePath, {
+            page: 1,
+            perPage: rowsPerPage,
+          })}
         />
       ) : null}
     </RootElement>

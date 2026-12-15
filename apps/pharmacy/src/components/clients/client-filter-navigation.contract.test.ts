@@ -74,7 +74,12 @@ test('owner Clients filter navigation creates history entries and preserves phar
 
   assert.match(
     reset,
-    /buildClientsPath\(\s*\{\s*\.\.\.DEFAULT_CLIENTS_FILTERS,\s*pharmacyId: filters\.pharmacyId\s*\},\s*basePath/
+    /buildClientsPath\(\s*DEFAULT_CLIENTS_FILTERS,\s*basePath/
+  );
+
+  assert.match(
+    page,
+    /activeFiltersCount = countTrueConditions\(\s*ownerScope && Boolean\(filters.pharmacyId\)/
   );
 
   assert.match(reset, /router.push\(nextPath, \{ scroll: false \}\)/);

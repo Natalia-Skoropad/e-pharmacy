@@ -104,7 +104,7 @@
 }
 
 .ownerStatisticsCard {
-  gap: 0;
+  gap: 12px;
 }
 
 @media only screen and (min-width: 768px) {
