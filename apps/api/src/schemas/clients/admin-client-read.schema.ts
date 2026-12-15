@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { PHARMACY_STATUSES } from '../../constants/auth/auth';
 import { USER_SEARCH_MAX_LENGTH } from '../../constants/shared/validation';
 
 import {
@@ -7,6 +8,9 @@ import {
   isDateRangeOrdered,
   mongoIdSchema,
   normalizePaginationQuery,
+  optionalSchema,
+  optionalTrimmedTextSchema,
+  DATE_RANGE_MESSAGE,
 } from '../shared/index';
 
 //===============================================================
@@ -94,7 +98,6 @@ export const adminClientListQuerySchema = z.preprocess(
 
 export const adminClientOptionsQuerySchema = z.preprocess(
   normalizePaginationQuery,
-
   z
     .strictObject(selectionFields)
     .refine(validScope, 'Select an owner before filtering by pharmacy.')
@@ -195,3 +198,57 @@ export const adminClientSalesQuerySchema = z
 //===================================================================
 
 export type AdminClientSalesQuery = z.infer<typeof adminClientSalesQuerySchema>;
+
+//===================================================================
+
+const pharmacySearch = optionalTrimmedTextSchema({
+  maxLength: 120,
+  maxMessage: 'Search must be at most 120 characters.',
+});
+
+//===================================================================
+
+export const adminClientPharmaciesQuerySchema = z.preprocess(
+  normalizePaginationQuery,
+
+  z
+    .strictObject({
+      ownerId: optionalSchema(mongoIdSchema),
+      pharmacyId: optionalSchema(mongoIdSchema),
+      ownerSearch: pharmacySearch,
+      pharmacySearch,
+      region: pharmacySearch,
+      settlement: pharmacySearch,
+
+      status: optionalSchema(
+        z.enum([
+          PHARMACY_STATUSES.NEW,
+          PHARMACY_STATUSES.ON_VERIFICATION,
+          PHARMACY_STATUSES.ACTIVE,
+          PHARMACY_STATUSES.ON_MODERATION,
+          PHARMACY_STATUSES.ON_REACTIVATION,
+          PHARMACY_STATUSES.BLOCKED,
+        ])
+      ),
+
+      createdFrom: dateQuerySchema,
+      createdTo: dateQuerySchema,
+      sort: z.enum(['created_desc', 'created_asc']).default('created_desc'),
+      page: selectionFields.page,
+      perPage: selectionFields.perPage,
+    })
+
+    .refine(validScope, 'Select an owner before filtering by pharmacy.')
+
+    .refine(
+      ({ createdFrom, createdTo }) =>
+        isDateRangeOrdered(createdFrom, createdTo),
+      { path: ['createdTo'], message: DATE_RANGE_MESSAGE }
+    )
+);
+
+//===================================================================
+
+export type AdminClientPharmaciesQuery = z.infer<
+  typeof adminClientPharmaciesQuerySchema
+>;

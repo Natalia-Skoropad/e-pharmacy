@@ -4,6 +4,7 @@ import { HTTP_STATUS } from '../../constants/http/httpStatus';
 
 import type {
   AdminClientSalesQuery,
+  AdminClientPharmaciesQuery,
   AdminClientStatusInput,
   AdminClientListQuery,
   AdminClientOptionsQuery,
@@ -22,6 +23,7 @@ import {
   getAdminClientSalesStatisticsService,
 } from '../../services/admin/clients/admin-client-read.service';
 
+import { getAdminClientPharmaciesService } from '../../services/admin/clients/admin-client-pharmacies.service';
 import { updateAdminClientStatusService } from '../../services/admin/clients/admin-client-status.service';
 
 //===============================================================
@@ -119,6 +121,24 @@ export async function getAdminClientSalesStatistics(
     params.clientId,
     query
   );
+
+  res.setHeader('Cache-Control', 'no-store');
+  sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
+}
+
+//===================================================================
+
+export async function getAdminClientPharmacies(
+  _req: Request,
+
+  res: ValidatedResponse<
+    unknown,
+    { clientId: string },
+    AdminClientPharmaciesQuery
+  >
+) {
+  const { params, query } = res.locals.validated;
+  const data = await getAdminClientPharmaciesService(params.clientId, query);
 
   res.setHeader('Cache-Control', 'no-store');
   sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });

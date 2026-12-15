@@ -25,7 +25,7 @@ import { PageHeader } from '@e-pharmacy/ui/layout';
 import { PaginationView } from '@e-pharmacy/ui/navigation';
 import { InfoTooltip } from '@e-pharmacy/ui/overlays';
 import { ProfileResourceState } from '@e-pharmacy/ui/profile';
-import { Button, FiltersButton } from '@e-pharmacy/ui/primitives';
+import { FiltersButton } from '@e-pharmacy/ui/primitives';
 
 import {
   StatsCard,
@@ -349,63 +349,57 @@ export function PharmacyOwnersPageContent({
           icon={<UserCog size={23} aria-hidden="true" />}
         />
 
-        {!hasFatalListError ? (
-          <div className={css.statisticsBlock}>
-            {statistics ? (
-              <StatsGrid
-                className={css.statistics}
-                columns={4}
-                tabletColumns={2}
-                ariaLabel="Pharmacy owner status statistics"
-              >
-                {analytics.map((item) => (
-                  <StatsCard
-                    key={item.key}
-                    title={item.title}
-                    value={item.value ?? 0}
-                    tone={item.tone}
-                    icon={item.icon}
-                    className={
-                      state.status === item.status ? css.activeCard : undefined
-                    }
-                    href={buildAdminPharmacyOwnersListUrl({
-                      ...state,
-                      status:
-                        state.status === item.status ? 'all' : item.status,
-                      page: 1,
-                    })}
-                    ariaLabel={
-                      state.status === item.status
-                        ? `Clear ${item.title.toLowerCase()} pharmacy owner filter`
-                        : `Filter pharmacy owners by ${item.title.toLowerCase()}`
-                    }
-                  />
-                ))}
-              </StatsGrid>
-            ) : statisticsError ? (
-              <div className={css.statisticsError} role="alert">
-                <p>{statisticsError}</p>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() =>
-                    setStatisticsReloadVersion((version) => version + 1)
+        <div className={css.statisticsBlock}>
+          {statistics ? (
+            <StatsGrid
+              className={css.statistics}
+              columns={4}
+              tabletColumns={2}
+              ariaLabel="Pharmacy owner status statistics"
+            >
+              {analytics.map((item) => (
+                <StatsCard
+                  key={item.key}
+                  title={item.title}
+                  value={item.value ?? 0}
+                  tone={item.tone}
+                  icon={item.icon}
+                  className={
+                    state.status === item.status ? css.activeCard : undefined
                   }
-                >
-                  Retry statistics
-                </Button>
-              </div>
-            ) : (
-              <StatsLoadingSkeleton
-                count={4}
-                columns={4}
-                tabletColumns={2}
-                label="Loading owner status statistics"
-              />
-            )}
-          </div>
-        ) : null}
+                  href={buildAdminPharmacyOwnersListUrl({
+                    ...state,
+                    status: state.status === item.status ? 'all' : item.status,
+                    page: 1,
+                  })}
+                  ariaLabel={
+                    state.status === item.status
+                      ? `Clear ${item.title.toLowerCase()} pharmacy owner filter`
+                      : `Filter pharmacy owners by ${item.title.toLowerCase()}`
+                  }
+                />
+              ))}
+            </StatsGrid>
+          ) : statisticsError ? (
+            <ProfileResourceState
+              variant="error"
+              title="Owner statistics could not be loaded"
+              description={statisticsError}
+              retryLabel="Try again"
+              sideActionOnDesktop
+              onRetry={() =>
+                setStatisticsReloadVersion((version) => version + 1)
+              }
+            />
+          ) : (
+            <StatsLoadingSkeleton
+              count={4}
+              columns={4}
+              tabletColumns={2}
+              label="Loading owner status statistics"
+            />
+          )}
+        </div>
       </section>
 
       {hasFatalListError ? (

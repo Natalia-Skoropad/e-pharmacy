@@ -12,6 +12,7 @@ import { ADMIN_PERMISSIONS } from '../../constants/admin/access/admin-permission
 import {
   adminClientListQuerySchema,
   adminClientOptionsQuerySchema,
+  adminClientPharmaciesQuerySchema,
 } from '../../schemas/clients/admin-client-read.schema';
 
 import { clientsQuerySchema } from '../../schemas/clients/client.schema';
@@ -26,6 +27,8 @@ import {
   getAdminClientOrderStatisticsService,
   getAdminClientSalesStatisticsService,
 } from '../admin/clients/admin-client-read.service';
+
+import { getAdminClientPharmaciesService } from '../admin/clients/admin-client-pharmacies.service';
 
 import {
   getClientsService,
@@ -455,6 +458,110 @@ test(
       assert.equal(
         global.statistics.total,
         global.statistics.active + global.statistics.blocked
+      );
+
+      const adminPharmacies = await getAdminClientPharmaciesService(
+        sharedClient.toString(),
+        adminClientPharmaciesQuerySchema.parse({ page: 99 })
+      );
+
+      assert.equal(adminPharmacies.page, 1);
+      assert.equal(adminPharmacies.total, 3);
+
+      assert.deepEqual(
+        new Set(adminPharmacies.items.map((row) => row.pharmacyId)),
+        new Set([a, b, foreign].map(String))
+      );
+
+      assert.equal(
+        adminPharmacies.items.reduce(
+          (sum, row) => sum + row.successfulOrdersAmount,
+          0
+        ),
+        1200
+      );
+
+      const alpha = adminPharmacies.items.find(
+        (row) => row.pharmacyId === String(a)
+      );
+
+      assert.equal(alpha?.owner?.id, String(ownerId));
+      assert.equal(alpha?.ordersCount, 3);
+      assert.equal(alpha?.successfulOrdersCount, 2);
+      assert.equal(alpha?.successfulOrdersAmount, 300);
+
+      const ownerPharmacies = await getAdminClientPharmaciesService(
+        sharedClient.toString(),
+        adminClientPharmaciesQuerySchema.parse({
+          ownerId: String(foreignOwnerId),
+        })
+      );
+
+      assert.deepEqual(
+        ownerPharmacies.items.map((row) => row.pharmacyId),
+        [String(foreign)]
+      );
+
+      assert.equal(ownerPharmacies.items[0]?.owner?.id, String(foreignOwnerId));
+
+      const selectedPharmacy = await getAdminClientPharmaciesService(
+        sharedClient.toString(),
+
+        adminClientPharmaciesQuerySchema.parse({
+          ownerId: String(ownerId),
+          pharmacyId: String(b),
+          pharmacySearch: 'Beta',
+          status: 'active',
+        })
+      );
+
+      assert.deepEqual(
+        selectedPharmacy.items.map((row) => row.pharmacyId),
+        [String(b)]
+      );
+
+      assert.equal(selectedPharmacy.items[0]?.successfulOrdersAmount, 400);
+
+      for (const query of [
+        { ownerId: String(ownerId), pharmacyId: String(foreign) },
+        { ownerId: String(ownerId), pharmacyId: String(removedPharmacy) },
+        { pharmacySearch: 'does-not-match' },
+        { createdTo: '2000-01-01' },
+      ]) {
+        const empty = await getAdminClientPharmaciesService(
+          sharedClient.toString(),
+          adminClientPharmaciesQuerySchema.parse(query)
+        );
+
+        assert.equal(empty.total, 0);
+        assert.equal(empty.items.length, 0);
+      }
+
+      const adminWalkIn = await getAdminClientPharmaciesService(
+        defaultA.toString(),
+        adminClientPharmaciesQuerySchema.parse({})
+      );
+
+      assert.equal(adminWalkIn.total, 1);
+      assert.equal(adminWalkIn.items[0]?.pharmacyId, String(a));
+      assert.equal(adminWalkIn.items[0]?.successfulOrdersCount, 0);
+      assert.equal(adminWalkIn.items[0]?.firstOrderAt, null);
+
+      const noPharmacies = await getAdminClientPharmaciesService(
+        withoutOrders.toString(),
+        adminClientPharmaciesQuerySchema.parse({})
+      );
+
+      assert.equal(noPharmacies.total, 0);
+      assert.equal(noPharmacies.earliestCreatedAt, null);
+
+      await assert.rejects(
+        getAdminClientPharmaciesService(
+          String(ownerId),
+          adminClientPharmaciesQuerySchema.parse({})
+        ),
+
+        (error: unknown) => (error as HttpError).status === 404
       );
 
       const scoped = await listAdminClientsService(

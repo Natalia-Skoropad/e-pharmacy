@@ -121,6 +121,7 @@ export function AdminClientSalesChart({
     <>
       <div className={css.salesScopeGrid}>
         <PharmacyOwnerSearch
+          requireOwnerForPharmacy
           disabled={!canViewOwners}
           value={period.ownerId ?? ''}
           onChange={(ownerId) =>
@@ -138,11 +139,13 @@ export function AdminClientSalesChart({
             )
           }
         />
+
         <PharmacySearch
+          key={period.ownerId || ''}
           id="admin-client-sales-pharmacy"
           label="Select pharmacy"
           ownerId={period.ownerId}
-          disabled={!period.ownerId || !canViewPharmacies}
+          disabled={!period.ownerId || !canViewOwners || !canViewPharmacies}
           statisticsScope
           value={period.pharmacyId ?? ''}
           onChange={(pharmacyId) =>
@@ -156,6 +159,7 @@ export function AdminClientSalesChart({
           }
         />
       </div>
+
       <SalesValueChart
         data={
           current?.data ?? {

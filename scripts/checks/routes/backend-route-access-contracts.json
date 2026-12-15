@@ -714,6 +714,12 @@
     }
   },
   {
+    "backend": "/admin/clients/:clientId/pharmacies",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
     "backend": "/admin/clients/:clientId/status",
     "methods": {
       "PATCH": "private"

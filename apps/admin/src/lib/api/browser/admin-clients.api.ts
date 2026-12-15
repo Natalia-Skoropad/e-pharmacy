@@ -9,6 +9,7 @@ import { appendQueryParams } from '@e-pharmacy/api-client/transport';
 
 import {
   parseApiResponseData,
+  parseAdminPharmacyListResponse,
   parseAdminClientRegistryResponse,
   parseAdminClientOptionsResponse,
   parseAdminClientDetailResponse,
@@ -145,6 +146,100 @@ export async function getAdminClientSalesStatistics(
     await localApiRequest(path, { signal: options?.signal }),
 
     normalizeOrderSalesStatistics,
+
+    { url: path, method: 'GET' }
+  );
+}
+
+//===================================================================
+
+// Client relationship metrics use the existing validated pharmacy table DTO.
+export async function getAdminClientPharmacies(
+  clientId: string,
+  query: Readonly<{
+    ownerId?: string;
+    pharmacyId?: string;
+    ownerSearch?: string;
+    pharmacySearch?: string;
+    region?: string;
+    settlement?: string;
+    status?: string;
+    createdFrom?: string;
+    createdTo?: string;
+    sort?: string;
+    page?: number;
+    perPage?: number;
+  }> = {},
+  options?: ReadOptions
+) {
+  const path = appendQueryParams(
+    adminApiRoutes.clients.pharmacies(validatedId(clientId)),
+    query
+  );
+
+  return parseApiResponseData(
+    await localApiRequest(path, { signal: options?.signal }),
+
+    (payload: unknown) => {
+      if (
+        !payload ||
+        typeof payload !== 'object' ||
+        !('items' in payload) ||
+        !Array.isArray(payload.items)
+      )
+        throw new TypeError('Invalid client pharmacies response.');
+
+      const dates =
+        'availableCreatedDates' in payload
+          ? payload.availableCreatedDates
+          : undefined;
+
+      if (
+        !Array.isArray(dates) ||
+        dates.some(
+          (date: unknown) =>
+            typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)
+        )
+      )
+        throw new TypeError('Invalid pharmacy association dates.');
+
+      const normalized = parseAdminPharmacyListResponse({
+        ...payload,
+
+        items: payload.items.map((row: unknown) => {
+          if (
+            !row ||
+            typeof row !== 'object' ||
+            !('pharmacyId' in row) ||
+            !('pharmacyName' in row) ||
+            !('successfulOrdersAmount' in row)
+          )
+            throw new TypeError('Invalid client pharmacy row.');
+
+          const fields = row as Record<string, unknown>;
+          const owner = fields.owner;
+
+          return {
+            ...row,
+            id: row.pharmacyId,
+            name: row.pharmacyName,
+            activeClientsCount: 0,
+            addedProductsCount: 0,
+            successfulRevenue: row.successfulOrdersAmount,
+            imageUrl: fields.imageUrl || undefined,
+            email: fields.email || undefined,
+            phone: fields.phone || undefined,
+
+            owner:
+              owner && typeof owner === 'object' && 'pictureUrl' in owner
+                ? { ...owner, pictureUrl: owner.pictureUrl || undefined }
+                : owner,
+          };
+        }),
+      });
+
+      return { ...normalized, availableCreatedDates: dates as string[] };
+    },
 
     { url: path, method: 'GET' }
   );

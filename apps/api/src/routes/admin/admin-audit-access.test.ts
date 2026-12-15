@@ -400,6 +400,7 @@ test('Admin Clients reads and sole status mutation are private, permissioned and
     ['/clients/:clientId', 'adminClientParamsSchema'],
     ['/clients/:clientId/order-statistics', 'adminClientParamsSchema'],
     ['/clients/:clientId/sales-statistics', 'adminClientParamsSchema'],
+    ['/clients/:clientId/pharmacies', 'adminClientParamsSchema'],
   ]) {
     const index = source.indexOf(`'${route}'`);
 
@@ -416,6 +417,8 @@ test('Admin Clients reads and sole status mutation are private, permissioned and
 
     if (route.endsWith('/sales-statistics'))
       assert.match(definition, /query: adminClientSalesQuerySchema/);
+    else if (route.endsWith('/pharmacies'))
+      assert.match(definition, /query: adminClientPharmaciesQuerySchema/);
     else if (route.includes(':clientId'))
       assert.match(definition, /query: emptyQuerySchema/);
   }

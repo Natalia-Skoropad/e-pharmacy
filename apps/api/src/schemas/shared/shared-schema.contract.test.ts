@@ -8,6 +8,7 @@ import {
   adminClientParamsSchema,
   adminClientStatusSchema,
   adminClientSalesQuerySchema,
+  adminClientPharmaciesQuerySchema,
 } from '../clients/admin-client-read.schema';
 
 import { sharedTextEditorSchema } from './shared-validation.schema';
@@ -90,6 +91,22 @@ test('Admin client list accepts exact scoped filters, rejects malformed or unsup
     page: 1,
     perPage: 20,
   });
+
+  assert.deepEqual(
+    adminClientListQuerySchema.parse({ page: '1', perPage: '20' }),
+    {
+      page: 1,
+      perPage: 20,
+    }
+  );
+
+  assert.deepEqual(
+    adminClientOptionsQuerySchema.parse({ page: '1', perPage: '20' }),
+    {
+      page: 1,
+      perPage: 20,
+    }
+  );
 
   const input = {
     ownerId: id,
@@ -258,4 +275,49 @@ test('Admin client sales require valid owner-first scope and ordered calendar da
     { ...valid, scope: 'owner' },
   ])
     assert.equal(adminClientSalesQuerySchema.safeParse(invalid).success, false);
+});
+
+//===================================================================
+
+test('Admin client pharmacies accept strict related-pharmacy filters and pagination', () => {
+  const ownerId = 'a'.repeat(24);
+  const pharmacyId = 'b'.repeat(24);
+
+  const query = adminClientPharmaciesQuerySchema.parse({
+    ownerId,
+    pharmacyId,
+    ownerSearch: 'Owner',
+    pharmacySearch: 'Pharmacy',
+    region: 'Odesa',
+    settlement: 'Odesa',
+    status: 'active',
+    createdFrom: '2026-01-01',
+    createdTo: '2026-12-31',
+    page: '2',
+    perPage: '50',
+  });
+
+  assert.equal(query.ownerId, ownerId);
+  assert.equal(query.pharmacyId, pharmacyId);
+  assert.equal(query.page, 2);
+  assert.equal(query.perPage, 50);
+  assert.equal(query.sort, 'created_desc');
+  assert.equal(adminClientPharmaciesQuerySchema.parse({}).perPage, 20);
+
+  for (const invalid of [
+    { ownerId: 'bad' },
+    { pharmacyId: 'bad' },
+    { pharmacyId },
+    { status: 'invalid' },
+    { rating: '4-5' },
+    { scope: 'owner' },
+    { perPage: '25' },
+    { page: '0' },
+    { createdFrom: '2026-02-02', createdTo: '2026-02-01' },
+    { createdTo: '2026-02-30' },
+  ])
+    assert.equal(
+      adminClientPharmaciesQuerySchema.safeParse(invalid).success,
+      false
+    );
 });

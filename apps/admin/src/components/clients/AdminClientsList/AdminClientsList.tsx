@@ -17,7 +17,7 @@ import { PageHeader } from '@e-pharmacy/ui/layout';
 import { PaginationView } from '@e-pharmacy/ui/navigation';
 import { InfoTooltip } from '@e-pharmacy/ui/overlays';
 import { ProfileResourceState } from '@e-pharmacy/ui/profile';
-import { Button, FiltersButton } from '@e-pharmacy/ui/primitives';
+import { FiltersButton } from '@e-pharmacy/ui/primitives';
 
 import {
   StatsCard,
@@ -301,6 +301,7 @@ export function AdminClientsList() {
 
         <div className={css.scopeGrid}>
           <PharmacyOwnerSearch
+            requireOwnerForPharmacy
             value={filters.ownerId ?? ''}
             onChange={(ownerId) =>
               navigate({
@@ -318,6 +319,7 @@ export function AdminClientsList() {
           />
 
           <PharmacySearch
+            key={filters.ownerId || ''}
             value={filters.pharmacyId ?? ''}
             ownerId={filters.ownerId}
             label="Select pharmacy"
@@ -335,95 +337,87 @@ export function AdminClientsList() {
         </div>
 
         <div className={css.statisticsBlock}>
-          {!hasFatalListError ? (
-            statistics ? (
-              <StatsGrid
-                className={css.statistics}
-                columns={3}
-                tabletColumns={2}
-                ariaLabel="Client status statistics"
-              >
-                <StatsCard
-                  title="Total clients"
-                  value={statistics.statistics.total}
-                  tone="purple"
-                  icon={<UsersRound size={26} aria-hidden="true" />}
-                  href={buildAdminClientsPath({
-                    ...filters,
-                    status: undefined,
-                    page: 1,
-                  })}
-                  ariaLabel={
-                    filters.status
-                      ? 'Show all clients'
-                      : 'All clients are currently shown'
-                  }
-                />
-
-                <StatsCard
-                  title="Active clients"
-                  value={statistics.statistics.active}
-                  tone="green"
-                  icon={<ShieldCheck size={26} aria-hidden="true" />}
-                  className={
-                    filters.status === 'active' ? css.activeCard : undefined
-                  }
-                  href={buildAdminClientsPath({
-                    ...filters,
-                    status: filters.status === 'active' ? undefined : 'active',
-                    page: 1,
-                  })}
-                  ariaLabel={
-                    filters.status === 'active'
-                      ? 'Clear active client filter'
-                      : 'Filter clients by active status'
-                  }
-                />
-
-                <StatsCard
-                  title="Blocked clients"
-                  value={statistics.statistics.blocked}
-                  tone="red"
-                  icon={<Ban size={26} aria-hidden="true" />}
-                  className={
-                    filters.status === 'blocked' ? css.activeCard : undefined
-                  }
-                  href={buildAdminClientsPath({
-                    ...filters,
-
-                    status:
-                      filters.status === 'blocked' ? undefined : 'blocked',
-
-                    page: 1,
-                  })}
-                  ariaLabel={
-                    filters.status === 'blocked'
-                      ? 'Clear blocked client filter'
-                      : 'Filter clients by blocked status'
-                  }
-                />
-              </StatsGrid>
-            ) : statisticsError ? (
-              <div className={css.statisticsError} role="alert">
-                <p>{statisticsError}</p>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setStatisticsRetry((version) => version + 1)}
-                >
-                  Retry statistics
-                </Button>
-              </div>
-            ) : (
-              <StatsLoadingSkeleton
-                count={3}
-                columns={3}
-                tabletColumns={2}
-                label="Loading client status statistics"
+          {statistics ? (
+            <StatsGrid
+              className={css.statistics}
+              columns={3}
+              tabletColumns={2}
+              ariaLabel="Client status statistics"
+            >
+              <StatsCard
+                title="Total clients"
+                value={statistics.statistics.total}
+                tone="purple"
+                icon={<UsersRound size={26} aria-hidden="true" />}
+                href={buildAdminClientsPath({
+                  ...filters,
+                  status: undefined,
+                  page: 1,
+                })}
+                ariaLabel={
+                  filters.status
+                    ? 'Show all clients'
+                    : 'All clients are currently shown'
+                }
               />
-            )
-          ) : null}
+
+              <StatsCard
+                title="Active clients"
+                value={statistics.statistics.active}
+                tone="green"
+                icon={<ShieldCheck size={26} aria-hidden="true" />}
+                className={
+                  filters.status === 'active' ? css.activeCard : undefined
+                }
+                href={buildAdminClientsPath({
+                  ...filters,
+                  status: filters.status === 'active' ? undefined : 'active',
+                  page: 1,
+                })}
+                ariaLabel={
+                  filters.status === 'active'
+                    ? 'Clear active client filter'
+                    : 'Filter clients by active status'
+                }
+              />
+
+              <StatsCard
+                title="Blocked clients"
+                value={statistics.statistics.blocked}
+                tone="red"
+                icon={<Ban size={26} aria-hidden="true" />}
+                className={
+                  filters.status === 'blocked' ? css.activeCard : undefined
+                }
+                href={buildAdminClientsPath({
+                  ...filters,
+                  status: filters.status === 'blocked' ? undefined : 'blocked',
+                  page: 1,
+                })}
+                ariaLabel={
+                  filters.status === 'blocked'
+                    ? 'Clear blocked client filter'
+                    : 'Filter clients by blocked status'
+                }
+              />
+            </StatsGrid>
+          ) : statisticsError ? (
+            <ProfileResourceState
+              variant="error"
+              title="Client statistics could not be loaded"
+              description={statisticsError}
+              retryLabel="Try again"
+              sideActionOnDesktop
+              onRetry={() => setStatisticsRetry((version) => version + 1)}
+            />
+          ) : (
+            <StatsLoadingSkeleton
+              count={3}
+              columns={3}
+              tabletColumns={2}
+              label="Loading client status statistics"
+            />
+          )}
         </div>
       </section>
 

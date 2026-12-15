@@ -11,6 +11,9 @@ export const adminApiRoutes = {
     status: (id: string) =>
       `/api/admin/clients/${encodeURIComponent(id)}/status`,
 
+    pharmacies: (id: string) =>
+      `/api/admin/clients/${encodeURIComponent(id)}/pharmacies`,
+
     salesStatistics: (id: string) =>
       `/api/admin/clients/${encodeURIComponent(id)}/sales-statistics`,
 

@@ -27,7 +27,9 @@ import css from './PharmaciesFiltersDrawer.module.css';
 
 type PharmaciesFiltersDrawerProps = Readonly<{
   state: AdminPharmacyListUrlState;
+  showRating?: boolean;
   minDate?: string;
+  availableDates?: readonly string[];
   locationsLoading?: boolean;
 
   locationOptions: Readonly<{
@@ -77,7 +79,9 @@ const RATING_OPTIONS: Array<SelectOption<AdminPharmacyRating | 'all'>> = [
 
 export function PharmaciesFiltersDrawer({
   state,
+  showRating = true,
   minDate,
+  availableDates,
   locationOptions,
   locationsLoading = false,
   hasActiveFilters,
@@ -102,7 +106,10 @@ export function PharmaciesFiltersDrawer({
         value={{ from: state.createdFrom, to: state.createdTo }}
         isActive={Boolean(state.createdFrom || state.createdTo)}
         minDate={minDate}
-        maxDate={getBusinessCalendarDate() ?? undefined}
+        maxDate={
+          availableDates?.at(-1) ?? getBusinessCalendarDate() ?? undefined
+        }
+        availableDates={availableDates}
         disabled={!minDate}
         applyOnSubmit
         applyLabel="Apply"
@@ -154,6 +161,7 @@ export function PharmaciesFiltersDrawer({
             ...locationOptions.regions.map((value) => ({
               value: value.toLocaleLowerCase(),
               label: value,
+
               content: (
                 <span className={css.locationOption}>
                   <span className={css.locationIcon}>
@@ -182,6 +190,7 @@ export function PharmaciesFiltersDrawer({
           ...locationOptions.settlements.map((value) => ({
             value: value.toLocaleLowerCase(),
             label: value,
+
             content: (
               <span className={css.locationOption}>
                 <span className={css.locationIcon}>
@@ -196,14 +205,16 @@ export function PharmaciesFiltersDrawer({
         onChange={(settlement) => onChange({ ...state, settlement, page: 1 })}
       />
 
-      <SelectField
-        id="pharmacies-filter-rating"
-        label="Rating"
-        value={state.rating}
-        options={RATING_OPTIONS}
-        isActive={state.rating !== 'all'}
-        onChange={(rating) => onChange({ ...state, rating, page: 1 })}
-      />
+      {showRating && (
+        <SelectField
+          id="pharmacies-filter-rating"
+          label="Rating"
+          value={state.rating}
+          options={RATING_OPTIONS}
+          isActive={state.rating !== 'all'}
+          onChange={(rating) => onChange({ ...state, rating, page: 1 })}
+        />
+      )}
     </FilterDrawer>
   );
 }

@@ -63,7 +63,11 @@ test('Stage 14.9 retains six shared clickable status cards without an All card',
   assert.doesNotMatch(content, /key: 'all' as StatusKey/);
   assert.match(content, /tone: 'mustard' as const/);
   assert.match(content, /shellCss\.card/);
-  assert.match(content, /shellCss\.statisticsError/);
+
+  assert.match(
+    content,
+    /<ProfileResourceState\s+variant="error"\s+title="Pharmacy statistics could not be loaded"/
+  );
 });
 
 //===================================================================
@@ -97,6 +101,11 @@ test('Stage 14.9 registry fetch and global statistics are independent', async ()
 
   assert.match(css, /\.activeCard/);
   assert.match(content, /shellCss\.statisticsBlock/);
-  assert.match(content, /shellCss\.statisticsError/);
+
+  assert.match(
+    content,
+    /<ProfileResourceState\s+variant="error"\s+title="Pharmacy statistics could not be loaded"/
+  );
+
   assert.doesNotMatch(css, /\.card\s*\{/);
 });

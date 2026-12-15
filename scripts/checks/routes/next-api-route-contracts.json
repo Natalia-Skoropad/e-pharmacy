@@ -1777,6 +1777,14 @@
   },
   {
     "app": "admin",
+    "route": "/admin/clients/[clientId]/pharmacies",
+    "backend": "/admin/clients/:clientId/pharmacies",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
     "route": "/admin/clients/[clientId]/status",
     "backend": "/admin/clients/:clientId/status",
     "methods": {

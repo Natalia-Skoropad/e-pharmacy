@@ -12,6 +12,11 @@ import {
   resolveAdminClientsPath,
 } from './admin-clients-paths';
 
+import {
+  buildAdminClientPharmaciesPath,
+  parseAdminClientPharmaciesSegments,
+} from './admin-client-pharmacies-path';
+
 //===================================================================
 
 const ownerId = 'a'.repeat(24);
@@ -185,4 +190,68 @@ test('Admin client statistics accept owner-first canonical sales periods and rej
     );
 
   assert.throws(() => parseSalesChartSegments([`owner-id-${ownerId}`]));
+});
+
+test('Client pharmacy filters require an owner before selecting a pharmacy', () => {
+  const filters = [
+    `owner-id-${ownerId}`,
+    `pharmacy-id-${pharmacyId}`,
+    'region-odesa%20region',
+    'status-active',
+    'per-page-50',
+    'page-2',
+  ];
+
+  const result = resolveAdminClientsPath([clientId, 'pharmacies', ...filters]);
+
+  assert.equal(result.kind, 'detail');
+
+  const parsed = parseAdminClientPharmaciesSegments(filters);
+
+  assert.equal(parsed.pharmacyId, pharmacyId);
+  assert.equal(parsed.region, 'odesa region');
+  assert.equal(parsed.page, 2);
+
+  assert.equal(
+    buildAdminClientPharmaciesPath(clientId, parsed),
+    `${base}/${clientId}/pharmacies/${filters.join('/')}`
+  );
+
+  assert.equal(
+    resolveAdminClientsPath([clientId, 'pharmacies', 'rating-4-5']).kind,
+    'invalid'
+  );
+
+  assert.equal(
+    resolveAdminClientsPath([clientId, 'pharmacies', 'pharmacy-id-invalid'])
+      .kind,
+    'invalid'
+  );
+
+  assert.equal(
+    resolveAdminClientsPath([clientId, 'pharmacies', 'page-2', 'page-3']).kind,
+    'invalid'
+  );
+
+  assert.equal(
+    resolveAdminClientsPath([`pharmacy-id-${pharmacyId}`]).kind,
+    'invalid'
+  );
+
+  assert.equal(
+    resolveAdminClientsPath([
+      clientId,
+      'pharmacies',
+      `pharmacy-id-${pharmacyId}`,
+    ]).kind,
+    'invalid'
+  );
+
+  assert.equal(
+    buildAdminClientPharmaciesPath(clientId, {
+      ...parsed,
+      ownerId: '',
+    }).includes('pharmacy-id-'),
+    false
+  );
 });

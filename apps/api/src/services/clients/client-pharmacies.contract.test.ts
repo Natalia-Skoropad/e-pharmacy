@@ -57,3 +57,35 @@ test('only successful client orders affect pharmacy row revenue and counts', () 
     /'\/:clientId\/pharmacies',[\s\S]*?query: ownedPharmacyRegistryListQuerySchema/
   );
 });
+
+//===============================================================
+
+test('Admin client pharmacies use global account membership and successful metrics without broadening owner API', () => {
+  const service = read(
+    'services/admin/clients/admin-client-pharmacies.service.ts'
+  );
+
+  assert.match(service, /role: USER_ROLES\.CLIENT/);
+
+  assert.match(
+    service,
+    /Order\.distinct\('pharmacyId', \{ userId: clientObjectId \}\)/
+  );
+
+  assert.match(service, /client\.defaultClientPharmacyId/);
+  assert.match(service, /Pharmacy\.aggregate/);
+  assert.match(service, /\$match: \{ userId: clientObjectId \}/);
+  assert.match(service, /\$eq: \['\$status', 'successful'\]/);
+  assert.match(service, /associationDate: direction, _id: direction/);
+  assert.match(service, /role: USER_ROLES\.PHARMACY/);
+
+  assert.match(
+    service,
+    /match\.ownerId = new Types\.ObjectId\(query\.ownerId\)/
+  );
+
+  assert.doesNotMatch(
+    service,
+    /getOwnedClientPharmacyIds|scope\.kind === 'global'/
+  );
+});
