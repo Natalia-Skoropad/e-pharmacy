@@ -1,5 +1,5 @@
 // S10.4: Canonical Auth sessions domain.
-import type { ClientSession } from 'mongoose';
+import mongoose, { type ClientSession } from 'mongoose';
 
 import { AUTH_ERROR_CODES, USER_STATUSES } from '../../constants/auth/auth';
 import { API_MESSAGES } from '../../constants/shared/messages';
@@ -58,7 +58,36 @@ async function createAuthSession(
 
   session.refreshTokenHash = hashRefreshToken(refreshToken);
 
-  await session.save();
+  if (user.role === 'client') {
+    await mongoose.connection.transaction(async (transaction) => {
+      // Do not issue a session from a pre-block (or pre-reactivation) login.
+      const lock = await User.updateOne(
+        {
+          _id: user._id,
+          role: 'client',
+          status: USER_STATUSES.ACTIVE,
+          updatedAt: user.updatedAt,
+          isDefaultPharmacyClient: { $ne: true },
+        },
+
+        { $inc: { clientAccessRevision: 1 } },
+        { session: transaction, timestamps: false }
+      );
+
+      if (lock.matchedCount !== 1) {
+        throw httpError(
+          HTTP_STATUS.FORBIDDEN,
+          API_MESSAGES.USER_BLOCKED,
+          undefined,
+          AUTH_ERROR_CODES.USER_BLOCKED
+        );
+      }
+
+      await session.save({ session: transaction });
+    });
+  } else {
+    await session.save();
+  }
 
   const accessToken = signToken({
     userId: String(user._id),

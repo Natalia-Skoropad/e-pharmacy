@@ -93,6 +93,9 @@ const userSchema = new Schema<UserEntity>(
     // Shared write fence for catalog and pharmacy membership mutations.
     catalogRevision: { type: Number, default: 0, select: false },
 
+    // Serializes new client orders and sessions against account status changes.
+    clientAccessRevision: { type: Number, default: 0, select: false },
+
     statusReason: {
       type: String,
       trim: true,

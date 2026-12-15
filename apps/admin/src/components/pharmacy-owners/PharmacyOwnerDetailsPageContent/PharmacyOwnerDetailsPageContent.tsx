@@ -28,7 +28,10 @@ import {
 import { isApiError } from '@e-pharmacy/api-client/transport';
 import { formatDateTime } from '@e-pharmacy/utils/date';
 
-import { ADMIN_OWNER_BLOCK_REASONS } from '@e-pharmacy/config/reasons';
+import {
+  ADMIN_OWNER_BLOCK_REASONS,
+  ADMIN_ACCOUNT_REACTIVATION_REASONS,
+} from '@e-pharmacy/config/reasons';
 
 import {
   PHARMACY_STATUS_PRESENTATION,
@@ -115,6 +118,7 @@ type DetailLoadError = 'not-found' | 'forbidden' | 'error' | null;
 
 type OwnerActionState = Readonly<{
   targetStatus: 'active' | 'blocked';
+  reasonCode?: string;
   reason: string;
   requestError: string;
 }> | null;
@@ -404,7 +408,11 @@ function PharmacyOwnerDetailsPageContent({
 
     const reasonError = buildReasonError(actionState.reason);
 
-    if (reasonError) return;
+    if (
+      reasonError ||
+      (actionState.targetStatus === 'active' && !actionState.reasonCode)
+    )
+      return;
 
     setIsMutating(true);
 
@@ -416,6 +424,10 @@ function PharmacyOwnerDetailsPageContent({
       await updateAdminPharmacyOwnerStatus(ownerId, {
         status: actionState.targetStatus,
         reason: actionState.reason.trim(),
+
+        ...(actionState.targetStatus === 'active'
+          ? { reasonCode: actionState.reasonCode }
+          : {}),
       });
 
       const refreshed = await loadDetail();
@@ -871,7 +883,26 @@ function PharmacyOwnerDetailsPageContent({
         <ReasonModal
           isOpen
           reasonOptions={
-            actionTarget === 'blocked' ? ADMIN_OWNER_BLOCK_REASONS : undefined
+            actionTarget === 'blocked'
+              ? ADMIN_OWNER_BLOCK_REASONS
+              : ADMIN_ACCOUNT_REACTIVATION_REASONS
+          }
+          selectedReasonCode={
+            actionTarget === 'active' ? actionState.reasonCode : undefined
+          }
+          onReasonCodeChange={
+            actionTarget === 'active'
+              ? (reasonCode) =>
+                  setActionState((current) =>
+                    current
+                      ? { ...current, reasonCode, requestError: '' }
+                      : current
+                  )
+              : undefined
+          }
+          confirmDisabled={
+            actionTarget === 'active' &&
+            (!actionState.reasonCode || !actionState.reason.trim())
           }
           eyebrow={
             actionTarget === 'blocked' ? 'Deactivate owner' : 'Activate owner'

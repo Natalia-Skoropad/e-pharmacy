@@ -1,13 +1,17 @@
 import type { Request } from 'express';
 
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
+
 import type {
+  AdminClientStatusInput,
   AdminClientListQuery,
   AdminClientOptionsQuery,
 } from '../../schemas/clients/admin-client-read.schema';
 
 import type { ValidatedResponse } from '../../types/http/validated-request';
+
 import { sendSuccessResponse } from '../../utils/http/apiResponse';
+import { httpError } from '../../utils/http/httpError';
 
 import {
   listAdminClientsService,
@@ -15,6 +19,8 @@ import {
   getAdminClientDetailService,
   getAdminClientOrderStatisticsService,
 } from '../../services/admin/clients/admin-client-read.service';
+
+import { updateAdminClientStatusService } from '../../services/admin/clients/admin-client-status.service';
 
 //===============================================================
 
@@ -63,6 +69,36 @@ export async function getAdminClientOrderStatistics(
 ) {
   const data = await getAdminClientOrderStatisticsService(
     res.locals.validated.params.clientId
+  );
+
+  res.setHeader('Cache-Control', 'no-store');
+  sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
+}
+
+//===============================================================
+
+export async function updateAdminClientStatus(
+  req: Request,
+  res: ValidatedResponse<AdminClientStatusInput, { clientId: string }>
+) {
+  if (!req.user?.id)
+    throw httpError(HTTP_STATUS.FORBIDDEN, 'Admin access is required.');
+
+  if (!res.locals.requestId)
+    throw new Error('Request id is required for client lifecycle audit.');
+
+  const { clientId } = res.locals.validated.params;
+
+  await updateAdminClientStatusService(
+    clientId,
+    res.locals.validated.body,
+    req.user.id,
+    res.locals.requestId
+  );
+
+  const data = await getAdminClientDetailService(
+    clientId,
+    req.adminAuthorization
   );
 
   res.setHeader('Cache-Control', 'no-store');

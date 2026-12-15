@@ -33,6 +33,7 @@ export type UserEntity = {
   status: UserStatus;
   statusReason?: string;
   catalogRevision?: number;
+  clientAccessRevision?: number;
   phone: string;
   address?: string;
   pictureUrl?: string;

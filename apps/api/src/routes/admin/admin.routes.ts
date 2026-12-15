@@ -1,6 +1,7 @@
 import { Router } from 'express';
 
 import {
+  updateAdminClientStatus,
   listAdminClients,
   listAdminClientOptions,
   getAdminClientDetail,
@@ -258,6 +259,7 @@ import {
 } from '../../schemas/catalog/admin-product-read.schema';
 
 import {
+  adminClientStatusSchema,
   adminClientListQuerySchema,
   adminClientOptionsQuerySchema,
   adminClientParamsSchema,
@@ -318,6 +320,22 @@ adminRoutes.get(
   requireAdminPermission(ADMIN_PERMISSIONS.clients.view),
   validate({ params: adminClientParamsSchema, query: emptyQuerySchema }),
   ctrlWrapper(getAdminClientDetail)
+);
+
+//=================================================================================
+
+adminRoutes.patch(
+  '/clients/:clientId/status',
+  requireAdminPermission(ADMIN_PERMISSIONS.clients.view),
+  requireAdminPermission(ADMIN_PERMISSIONS.clients.edit),
+
+  validate({
+    params: adminClientParamsSchema,
+    body: adminClientStatusSchema,
+    query: emptyQuerySchema,
+  }),
+
+  ctrlWrapper(updateAdminClientStatus)
 );
 
 //=================================================================================

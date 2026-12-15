@@ -26,6 +26,8 @@ export type AdminPharmacyOwnerListItem = Readonly<{
   nonWorkingPharmaciesCount: number;
 }>;
 
+//===================================================================
+
 export type AdminPharmacyOwnerListResponse = Readonly<
   ApiPaginationResponse<AdminPharmacyOwnerListItem> & {
     earliestCreatedAt: string | null;
@@ -41,6 +43,8 @@ export type AdminPharmacyOwnerOption = Readonly<{
   phone: string;
   pictureUrl?: string;
 }>;
+
+//===================================================================
 
 export type AdminPharmacyOwnerOptionsResponse = Readonly<{
   items: readonly AdminPharmacyOwnerOption[];
@@ -98,6 +102,8 @@ export type AdminPharmacyOwnerPharmacySummary = Readonly<{
   reviewsCount: number;
 }>;
 
+//===================================================================
+
 export type AdminPharmacyOwnerPharmaciesResponse = Readonly<
   ApiPaginationResponse<AdminPharmacyOwnerPharmacySummary>
 >;
@@ -107,13 +113,18 @@ export type AdminPharmacyOwnerPharmaciesResponse = Readonly<
 export type UpdateAdminPharmacyOwnerStatusPayload = Readonly<{
   status: Extract<PharmacyOwnerAccountStatus, 'active' | 'blocked'>;
   reason: string;
+  reasonCode?: string;
 }>;
+
+//===================================================================
 
 type AdminPharmacyOwnerStatusMutation = Readonly<{
   ownerId: EntityId;
   status: Extract<PharmacyOwnerAccountStatus, 'active' | 'blocked'>;
   blockedPharmacies: number;
 }>;
+
+//===================================================================
 
 export type AdminPharmacyOwnerStatusMutationResponse = Readonly<{
   owner: AdminPharmacyOwnerStatusMutation;

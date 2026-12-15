@@ -8,6 +8,9 @@ export const adminApiRoutes = {
     options: '/api/admin/clients/options',
     details: (id: string) => `/api/admin/clients/${encodeURIComponent(id)}`,
 
+    status: (id: string) =>
+      `/api/admin/clients/${encodeURIComponent(id)}/status`,
+
     orderStatistics: (id: string) =>
       `/api/admin/clients/${encodeURIComponent(id)}/order-statistics`,
   },

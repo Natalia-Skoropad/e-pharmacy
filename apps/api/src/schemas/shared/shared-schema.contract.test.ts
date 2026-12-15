@@ -2,8 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { z } from 'zod';
 
+import {
+  adminClientListQuerySchema,
+  adminClientOptionsQuerySchema,
+  adminClientParamsSchema,
+  adminClientStatusSchema,
+} from '../clients/admin-client-read.schema';
+
 import { sharedTextEditorSchema } from './shared-validation.schema';
-import { adminClientListQuerySchema, adminClientOptionsQuerySchema, adminClientParamsSchema } from '../clients/admin-client-read.schema';
 
 import {
   booleanQuerySchema,
@@ -74,20 +80,116 @@ test('shared pharmacy text editor schema accepts Markdown tables and escaped sep
   );
 });
 
+//===============================================================
+
 test('Admin client list accepts exact scoped filters, rejects malformed or unsupported queries', () => {
   const id = 'a'.repeat(24);
-  assert.deepEqual(adminClientListQuerySchema.parse({}), { page: 1, perPage: 20 });
-  const input = { ownerId: id, pharmacyId: 'b'.repeat(24), clientId: 'c'.repeat(24), page: '2', perPage: '50', createdFrom: '2026-02-01', createdTo: '2026-02-28', status: 'blocked', successfulOrders: 'other', search: 'hello+@' };
-  assert.deepEqual(adminClientListQuerySchema.parse(input), { ...input, page: 2, perPage: 50 });
+
+  assert.deepEqual(adminClientListQuerySchema.parse({}), {
+    page: 1,
+    perPage: 20,
+  });
+
+  const input = {
+    ownerId: id,
+    pharmacyId: 'b'.repeat(24),
+    clientId: 'c'.repeat(24),
+    page: '2',
+    perPage: '50',
+    createdFrom: '2026-02-01',
+    createdTo: '2026-02-28',
+    status: 'blocked',
+    successfulOrders: 'other',
+    search: 'hello+@',
+  };
+
+  assert.deepEqual(adminClientListQuerySchema.parse(input), {
+    ...input,
+    page: 2,
+    perPage: 50,
+  });
+
   for (const invalid of [
-    { pharmacyId: id }, { ownerId: 'invalid' }, { clientId: 'invalid' },
-    { status: 'new' }, { successfulOrders: 'invalid' }, { perPage: 30 },
-    { page: 0 }, { page: 1000001 }, { page: ['1'] }, { perPage: ['20'] },
-    { createdFrom: '2026-02-30' }, { createdFrom: '2026-02-02', createdTo: '2026-02-01' },
-    { scope: 'owner' }, { search: 'x'.repeat(81) }, { firstOrderFrom: '2026-01-01' },
-  ]) assert.equal(adminClientListQuerySchema.safeParse(invalid).success, false, JSON.stringify(invalid));
-  assert.equal(adminClientOptionsQuerySchema.safeParse({ ownerId: id, search: 'walk-in', perPage: '50' }).success, true);
-  assert.equal(adminClientOptionsQuerySchema.safeParse({ status: 'active' }).success, false);
-  assert.equal(adminClientParamsSchema.safeParse({ clientId: id }).success, true);
-  assert.equal(adminClientParamsSchema.safeParse({ clientId: 'bad' }).success, false);
+    { pharmacyId: id },
+    { ownerId: 'invalid' },
+    { clientId: 'invalid' },
+    { status: 'new' },
+    { successfulOrders: 'invalid' },
+    { perPage: 30 },
+    { page: 0 },
+    { page: 1000001 },
+    { page: ['1'] },
+    { perPage: ['20'] },
+    { createdFrom: '2026-02-30' },
+    { createdFrom: '2026-02-02', createdTo: '2026-02-01' },
+    { scope: 'owner' },
+    { search: 'x'.repeat(81) },
+    { firstOrderFrom: '2026-01-01' },
+  ])
+    assert.equal(
+      adminClientListQuerySchema.safeParse(invalid).success,
+      false,
+      JSON.stringify(invalid)
+    );
+
+  assert.equal(
+    adminClientOptionsQuerySchema.safeParse({
+      ownerId: id,
+      search: 'walk-in',
+      perPage: '50',
+    }).success,
+    true
+  );
+
+  assert.equal(
+    adminClientOptionsQuerySchema.safeParse({ status: 'active' }).success,
+    false
+  );
+
+  assert.equal(
+    adminClientParamsSchema.safeParse({ clientId: id }).success,
+    true
+  );
+
+  assert.equal(
+    adminClientParamsSchema.safeParse({ clientId: 'bad' }).success,
+    false
+  );
+});
+
+//===============================================================
+
+// Stage 16.6: the preset never replaces the required explanation.
+test('client status mutation requires matching reason, revision and trimmed explanation', () => {
+  const payload = {
+    status: 'blocked',
+    expectedRevision: '2026-12-15T09:00:00.000Z',
+    reasonCode: 'policy_violation',
+    explanation: '  Account review  ',
+  };
+
+  assert.equal(
+    adminClientStatusSchema.parse(payload).explanation,
+    'Account review'
+  );
+
+  assert.equal(
+    adminClientStatusSchema.safeParse({
+      ...payload,
+      status: 'active',
+      reasonCode: 'issue_resolved',
+    }).success,
+    true
+  );
+
+  for (const invalid of [
+    { ...payload, reasonCode: undefined },
+    { ...payload, explanation: ' ' },
+    { ...payload, explanation: 'x'.repeat(501) },
+    { ...payload, status: 'active' },
+    { ...payload, expectedRevision: 'invalid' },
+    { ...payload, status: 'new' },
+    { ...payload, userId: 'a'.repeat(24) },
+  ])
+    assert.equal(adminClientStatusSchema.safeParse(invalid).success, false);
 });

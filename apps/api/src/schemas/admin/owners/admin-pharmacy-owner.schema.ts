@@ -162,10 +162,26 @@ export const adminPharmacyOwnerParamsSchema = z.object({
 
 //===============================================================
 
-export const updateAdminPharmacyOwnerStatusSchema = z.object({
-  status: z.enum([USER_STATUSES.ACTIVE, USER_STATUSES.BLOCKED]),
-  reason: z.string().trim().min(1, 'Reason is required.').max(500),
-});
+export const updateAdminPharmacyOwnerStatusSchema = z
+  .object({
+    status: z.enum([USER_STATUSES.ACTIVE, USER_STATUSES.BLOCKED]),
+    reason: z.string().trim().min(1, 'Reason is required.').max(500),
+
+    reasonCode: z
+      .enum([
+        'issue_resolved',
+        'verification_completed',
+        'restriction_reviewed',
+        'other',
+      ])
+      .optional(),
+  })
+
+  .refine(
+    (input) =>
+      input.status !== USER_STATUSES.ACTIVE || Boolean(input.reasonCode),
+    'Select a reactivation reason.'
+  );
 
 //===============================================================
 

@@ -19,6 +19,9 @@ export function buildAdminAuditVisibilityFilter(): Record<string, unknown> {
       { entityType: ADMIN_AUDIT_ENTITY_TYPES.PRODUCT_REQUEST_PHARMACY_COMMENT },
       { entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_PRIVATE_COMMENT },
       { entityType: ADMIN_AUDIT_ENTITY_TYPES.CLIENT_COMMENT },
+
+      // Client account events are written now; permission-aware reads follow in 16.12.
+      { entityType: ADMIN_AUDIT_ENTITY_TYPES.CLIENT },
       { entityType: ADMIN_AUDIT_ENTITY_TYPES.OWN_PRODUCT_COMMENT },
       { entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_EMPLOYEE },
       { entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_EMPLOYEE_COMMENT },

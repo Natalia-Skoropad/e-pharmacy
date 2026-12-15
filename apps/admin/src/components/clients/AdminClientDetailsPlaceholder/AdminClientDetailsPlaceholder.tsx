@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 
 import {
@@ -18,6 +18,13 @@ import {
   XCircle,
 } from 'lucide-react';
 
+import {
+  ADMIN_CLIENT_BLOCK_REASONS,
+  ADMIN_ACCOUNT_REACTIVATION_REASONS,
+} from '@e-pharmacy/config/reasons';
+
+import { ReasonModal } from '@e-pharmacy/ui/overlays';
+import { useToast } from '@e-pharmacy/ui/feedback';
 import { PageHeader } from '@e-pharmacy/ui/layout';
 import { Tabs, TabPanel, type TabItem } from '@e-pharmacy/ui/navigation';
 
@@ -39,6 +46,7 @@ import type { AdminClientDetailResponse } from '@e-pharmacy/types/admin';
 import type { OrderStatisticsCounts } from '@e-pharmacy/types/orders';
 
 import {
+  updateAdminClientStatus,
   getAdminClientDetail,
   getAdminClientOrderStatistics,
 } from '@/lib/api/browser/admin-clients.api';
@@ -47,6 +55,8 @@ import { buildAdminClientDetailPath } from '@/lib/clients/admin-clients-paths';
 import { getAdminClientDisplayName } from '@/lib/clients/client-display-name';
 
 import { dispatchAdminBreadcrumbLabel } from '@/lib/layout/breadcrumb-label-event';
+
+import { OwnerStatusActions } from '@/components/pharmacy-owners/PharmacyOwnerDetailsPageContent/OwnerStatusActions';
 
 import { ClientInformationTab } from './ClientInformationTab';
 
@@ -138,6 +148,7 @@ function useClientResource<T>(
   return {
     current: enabled && snapshot?.key === key ? snapshot : null,
     retry: () => setRetry((value) => value + 1),
+    replaceValue: (value: T) => setSnapshot({ key, value, error: null }),
   };
 }
 
@@ -148,6 +159,19 @@ export function AdminClientDetails({
   clientId,
 }: Readonly<{ clientId: string }>) {
   const pathname = usePathname();
+  const toast = useToast();
+  const mutationLock = useRef(false);
+  const [pending, setPending] = useState(false);
+
+  const [action, setAction] = useState<{
+    id: string;
+    revision: string;
+    status: 'active' | 'blocked';
+    reasonCode: string;
+    explanation: string;
+    error: string;
+  } | null>(null);
+
   const segment = pathname.split('/')[4];
 
   const activeTab =
@@ -167,6 +191,63 @@ export function AdminClientDetails({
     Boolean(client)
   );
 
+  const currentAction = action?.id === clientId ? action : null;
+
+  const submitStatus = async () => {
+    if (
+      !currentAction ||
+      !access?.canChangeStatus ||
+      mutationLock.current ||
+      !currentAction.reasonCode ||
+      !currentAction.explanation.trim()
+    )
+      return;
+
+    mutationLock.current = true;
+    setPending(true);
+
+    try {
+      const updated = await updateAdminClientStatus(clientId, {
+        status: currentAction.status,
+        expectedRevision: currentAction.revision,
+        reasonCode: currentAction.reasonCode,
+        explanation: currentAction.explanation.trim(),
+      });
+
+      setAction(null);
+      detail.replaceValue(updated);
+
+      toast.success(
+        currentAction.status === 'blocked'
+          ? 'Client was blocked.'
+          : 'Client was reactivated.'
+      );
+    } catch (error) {
+      if (isApiError(error) && error.httpStatus === 409) {
+        setAction(null);
+        detail.retry();
+
+        toast.error(
+          'Client details have changed. Please try again after reloading.'
+        );
+
+        return;
+      }
+
+      setAction((previous) =>
+        previous
+          ? {
+              ...previous,
+              error: 'Client status could not be changed. Please try again.',
+            }
+          : null
+      );
+    } finally {
+      mutationLock.current = false;
+      setPending(false);
+    }
+  };
+
   const name = client ? getAdminClientDisplayName(client) : 'Client details';
 
   useEffect(() => {
@@ -174,7 +255,8 @@ export function AdminClientDetails({
   }, [client, name, pathname]);
 
   const visibleTabs = tabs.filter(
-    (tab) => tab.value !== 'activity' || access?.canViewActivity
+    (tab) =>
+      tab.value !== 'activity' || !detail.current || access?.canViewActivity
   );
 
   return (
@@ -185,6 +267,26 @@ export function AdminClientDetails({
             title={name}
             titleId="admin-client-details-title"
             icon={<Users size={23} aria-hidden="true" />}
+            actionsLayout="responsive"
+            actions={
+              client && access?.canChangeStatus && !client.isDefault ? (
+                <OwnerStatusActions
+                  subject="client"
+                  isDeactivateAction={client.status === 'active'}
+                  disabled={pending}
+                  onAction={() =>
+                    setAction({
+                      id: clientId,
+                      revision: client.revision,
+                      status: client.status === 'active' ? 'blocked' : 'active',
+                      reasonCode: '',
+                      explanation: '',
+                      error: '',
+                    })
+                  }
+                />
+              ) : undefined
+            }
           />
 
           {!detail.current?.error && (
@@ -232,7 +334,7 @@ export function AdminClientDetails({
 
       <section className={css.contentCard}>
         <div className={css.tabsSection}>
-          {client && (
+          {!detail.current?.error && (
             <Tabs
               items={visibleTabs}
               activeValue={activeTab}
@@ -255,11 +357,33 @@ export function AdminClientDetails({
           )}
 
           {!detail.current ? (
-            <ProfileResourceState
-              variant="loading"
-              title="Loading client details"
-              description="Please wait while the client profile is loaded."
-            />
+            <TabPanel
+              idBase="admin-client-tabs"
+              value={activeTab}
+              activeValue={activeTab}
+              className={css.sectionStack}
+            >
+              <ProfileSectionHeader
+                title={
+                  activeTab === 'details'
+                    ? 'Client information'
+                    : (tabs.find((tab) => tab.value === activeTab)?.label ??
+                      'Details')
+                }
+                description={
+                  activeTab === 'details'
+                    ? 'Review the client profile and purchasing history.'
+                    : undefined
+                }
+                icon={<UserRound size={21} />}
+              />
+
+              <ProfileResourceState
+                variant="loading"
+                title="Loading client details"
+                description="The client information is being loaded."
+              />
+            </TabPanel>
           ) : detail.current.error ? (
             <ProfileResourceState
               variant="error"
@@ -306,6 +430,59 @@ export function AdminClientDetails({
           )}
         </div>
       </section>
+
+      {currentAction && client && access?.canChangeStatus && (
+        <ReasonModal
+          eyebrow="Manage client status"
+          title={
+            currentAction.status === 'blocked'
+              ? 'Block client?'
+              : 'Reactivate client?'
+          }
+          description={
+            currentAction.status === 'blocked'
+              ? 'The client will be signed out and cannot place new orders. Existing orders can still be completed by pharmacies.'
+              : 'The client can sign in again. Previously revoked sessions remain revoked.'
+          }
+          reasonOptions={
+            currentAction.status === 'blocked'
+              ? ADMIN_CLIENT_BLOCK_REASONS
+              : ADMIN_ACCOUNT_REACTIVATION_REASONS
+          }
+          selectedReasonCode={currentAction.reasonCode}
+          onReasonCodeChange={(reasonCode) =>
+            setAction((previous) =>
+              previous ? { ...previous, reasonCode, error: '' } : null
+            )
+          }
+          value={currentAction.explanation}
+          onValueChange={(explanation) =>
+            setAction((previous) =>
+              previous ? { ...previous, explanation, error: '' } : null
+            )
+          }
+          fieldName="clientStatusExplanation"
+          fieldLabel="Explanation"
+          placeholder="Enter the reason for this decision..."
+          maxLength={500}
+          confirmDisabled={
+            !currentAction.reasonCode || !currentAction.explanation.trim()
+          }
+          requestError={currentAction.error}
+          isLoading={pending}
+          tone={currentAction.status === 'blocked' ? 'danger' : 'accent'}
+          confirmLabel={
+            currentAction.status === 'blocked'
+              ? 'Block client'
+              : 'Reactivate client'
+          }
+          cancelLabel="Cancel"
+          onCancel={() => {
+            if (!pending) setAction(null);
+          }}
+          onConfirm={() => void submitStatus()}
+        />
+      )}
     </main>
   );
 }

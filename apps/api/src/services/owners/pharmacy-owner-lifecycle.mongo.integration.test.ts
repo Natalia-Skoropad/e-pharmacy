@@ -19,6 +19,13 @@ import { hashPassword } from '../../utils/auth/password';
 
 import { updatePharmacyStatusByAdminService } from '../admin/pharmacies/admin.service';
 import { loginUserService } from '../auth/auth-login.service';
+import { updateAdminClientStatusService } from '../admin/clients/admin-client-status.service';
+
+import {
+  assertActiveSessionService,
+  refreshAuthSessionService,
+} from '../auth/auth-sessions.service';
+
 import { updatePharmacyOwnerStatusByAdminService } from './pharmacy-owner-lifecycle.service';
 
 //===============================================================
@@ -444,7 +451,13 @@ test(
 
       const reactivated = await updatePharmacyOwnerStatusByAdminService(
         String(owner._id),
-        { status: 'active', reason: 'Compliance review completed.' },
+
+        {
+          status: 'active',
+          reasonCode: 'issue_resolved',
+          reason: 'Compliance review completed.',
+        },
+
         String(admin._id),
         `owner-reactivate-${new Types.ObjectId().toHexString()}`
       );
@@ -473,6 +486,177 @@ test(
     } finally {
       try {
         await cleanupUsersAndOwnerData(createdUserIds);
+      } finally {
+        await mongoose.disconnect();
+      }
+    }
+  }
+);
+
+//===============================================================
+
+test(
+  'client lifecycle revokes sessions, preserves unfinished orders, rejects stale revisions and Walk-in mutations',
+  { skip: shouldSkip },
+
+  async () => {
+    await mongoose.connect(getTestMongoUri());
+
+    const ids: Types.ObjectId[] = [];
+
+    try {
+      const { user: admin } = await createUser(
+        'admin',
+        'active',
+        'client-lifecycle-admin'
+      );
+
+      ids.push(admin._id);
+
+      const { user: owner } = await createUser(
+        'pharmacy',
+        'active',
+        'client-lifecycle-owner'
+      );
+
+      ids.push(owner._id);
+
+      const { user: client, identity } = await createUser(
+        'client',
+        'active',
+        'client-lifecycle'
+      );
+
+      ids.push(client._id);
+
+      const pharmacy = await Pharmacy.create({
+        ownerId: owner._id,
+        name: 'Client lifecycle pharmacy',
+        status: 'active',
+      });
+
+      const { user: walkIn } = await createUser(
+        'client',
+        'active',
+        'client-lifecycle-walk-in'
+      );
+
+      ids.push(walkIn._id);
+      walkIn.isDefaultPharmacyClient = true;
+      walkIn.defaultClientPharmacyId = pharmacy._id;
+
+      await walkIn.save();
+
+      const order = await createActiveOrder(
+        pharmacy._id,
+        client._id,
+        'in_progress'
+      );
+
+      const credentials = {
+        email: identity.email,
+        password: TEST_PASSWORD,
+        application: 'client' as const,
+      };
+
+      const first = await loginUserService(credentials);
+
+      await loginUserService(credentials);
+
+      const sessions = await Session.find({ userId: client._id });
+
+      assert.equal(sessions.length, 2);
+
+      const block = {
+        status: 'blocked' as const,
+        expectedRevision: client.updatedAt.toISOString(),
+        reasonCode: 'policy_violation' as const,
+        explanation: 'Account restriction review',
+      };
+
+      const mutate = (
+        id: string,
+        payload: Parameters<typeof updateAdminClientStatusService>[1]
+      ) =>
+        updateAdminClientStatusService(
+          id,
+          payload,
+          String(admin._id),
+          `client-status-${new Types.ObjectId()}`
+        );
+
+      await assert.rejects(
+        mutate(String(walkIn._id), {
+          ...block,
+          expectedRevision: walkIn.updatedAt.toISOString(),
+        })
+      );
+
+      await mutate(String(client._id), block);
+
+      const blocked = await User.findById(client._id);
+
+      assert.equal(blocked?.status, 'blocked');
+      assert.equal(blocked?.statusReason, block.explanation);
+
+      assert.equal(
+        await Session.countDocuments({
+          userId: client._id,
+          revokedReason: 'user_blocked',
+        }),
+        2
+      );
+
+      assert.equal((await Order.findById(order._id))?.status, 'in_progress');
+
+      await assert.rejects(loginUserService(credentials));
+
+      await assert.rejects(
+        refreshAuthSessionService(first.tokens.refreshToken)
+      );
+
+      await assert.rejects(mutate(String(client._id), block));
+
+      await mutate(String(client._id), {
+        status: 'active',
+        expectedRevision: blocked!.updatedAt.toISOString(),
+        reasonCode: 'issue_resolved',
+        explanation: 'Review completed',
+      });
+
+      assert.equal((await User.findById(client._id))?.status, 'active');
+
+      for (const revoked of sessions)
+        await assert.rejects(
+          assertActiveSessionService(String(revoked._id), String(client._id))
+        );
+
+      await assert.rejects(
+        refreshAuthSessionService(first.tokens.refreshToken)
+      );
+
+      await loginUserService(credentials);
+
+      assert.equal(
+        await Session.countDocuments({
+          userId: client._id,
+          revokedAt: undefined,
+        }),
+        1
+      );
+
+      assert.equal(
+        await AdminAuditLog.countDocuments({
+          entityId: String(client._id),
+          action: ADMIN_AUDIT_ACTIONS.CLIENT_STATUS_CHANGED,
+        }),
+        2
+      );
+
+      assert.equal((await Order.findById(order._id))?.status, 'in_progress');
+    } finally {
+      try {
+        await cleanupUsersAndOwnerData(ids);
       } finally {
         await mongoose.disconnect();
       }

@@ -1766,5 +1766,13 @@
     "methods": {
       "GET": "private"
     }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/clients/[clientId]/status",
+    "backend": "/admin/clients/:clientId/status",
+    "methods": {
+      "PATCH": "private"
+    }
   }
 ]

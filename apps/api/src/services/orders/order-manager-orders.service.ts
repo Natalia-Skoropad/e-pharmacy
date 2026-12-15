@@ -175,6 +175,21 @@ export async function createManagerOrderService(
         );
       }
 
+      const clientLock = await User.updateOne(
+        { _id: client._id, role: USER_ROLES.CLIENT, status: 'active' },
+        { $inc: { clientAccessRevision: 1 } },
+        { session, timestamps: false }
+      );
+
+      if (clientLock.matchedCount !== 1) {
+        throw httpError(
+          HTTP_STATUS.CONFLICT,
+          'The selected client is inactive or unavailable.',
+          undefined,
+          'ORDER_CLIENT_UNAVAILABLE'
+        );
+      }
+
       const isDefaultClient = Boolean(
         client.isDefaultPharmacyClient &&
         client.defaultClientPharmacyId?.equals(pharmacy._id)

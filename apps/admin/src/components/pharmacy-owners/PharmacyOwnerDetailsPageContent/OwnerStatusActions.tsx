@@ -13,6 +13,7 @@ type Props = Readonly<{
   isDeactivateAction: boolean;
   disabled: boolean;
   onAction: () => void;
+  subject?: 'owner' | 'client';
 }>;
 
 //===================================================================
@@ -23,6 +24,7 @@ export function OwnerStatusActions({
   isDeactivateAction,
   disabled,
   onAction,
+  subject = 'owner',
 }: Props) {
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
@@ -63,8 +65,10 @@ export function OwnerStatusActions({
         iconLeft={<ClipboardCheck size={17} aria-hidden="true" />}
         onClick={() => setOpen((value) => !value)}
       >
-        Manage owner status <ChevronDown size={16} aria-hidden="true" />
+        {subject === 'client' ? 'Manage client status' : 'Manage owner status'}{' '}
+        <ChevronDown size={16} aria-hidden="true" />
       </Button>
+
       {open ? (
         <div className={css.menu} id={menuId}>
           <div className={css.menuActionRow}>
@@ -84,7 +88,14 @@ export function OwnerStatusActions({
               ) : (
                 <ShieldCheck size={17} aria-hidden="true" />
               )}
-              {isDeactivateAction ? 'Deactivate owner' : 'Activate owner'}
+
+              {subject === 'client'
+                ? isDeactivateAction
+                  ? 'Block client'
+                  : 'Reactivate client'
+                : isDeactivateAction
+                  ? 'Deactivate owner'
+                  : 'Activate owner'}
             </button>
           </div>
         </div>

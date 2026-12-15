@@ -125,3 +125,14 @@
     width: unset;
   }
 }
+
+.statisticsBlock {
+  display: none;
+  min-width: 0;
+}
+
+@media only screen and (min-width: 768px) {
+  .statisticsBlock {
+    display: grid;
+  }
+}

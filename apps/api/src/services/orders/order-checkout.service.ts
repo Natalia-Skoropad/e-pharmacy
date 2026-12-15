@@ -177,7 +177,11 @@ export async function checkoutOrderService(
         .session(session)
         .lean<CartDocument | null>();
 
-      const client = await User.findById(clientUserId)
+      const client = await User.findOne({
+        _id: clientUserId,
+        role: 'client',
+        status: 'active',
+      })
         .select(
           'name email pictureUrl phone address isDefaultPharmacyClient defaultClientPharmacyId'
         )
@@ -191,6 +195,16 @@ export async function checkoutOrderService(
 
       if (!client) {
         throw httpError(HTTP_STATUS.BAD_REQUEST, 'Client is unavailable');
+      }
+
+      const clientLock = await User.updateOne(
+        { _id: clientUserId, role: 'client', status: 'active' },
+        { $inc: { clientAccessRevision: 1 } },
+        { session, timestamps: false }
+      );
+
+      if (clientLock.matchedCount !== 1) {
+        throw httpError(HTTP_STATUS.CONFLICT, 'Client is unavailable');
       }
 
       if (cart.revision !== input.expectedCartRevision) {

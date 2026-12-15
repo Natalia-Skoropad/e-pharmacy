@@ -4,8 +4,10 @@ import { Ban, CircleCheckBig, MessageSquareText, X } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
 
-import { CommentInput, RadioOption } from '../../forms';
 import { Button, CloseIconButton } from '../../primitives';
+
+import { CommentInput, RadioOption } from '../../forms';
+
 import { ModalBase } from '../ModalBase';
 import { ModalRoot } from '../ModalRoot';
 
@@ -46,6 +48,8 @@ export type ReasonModalProps = Readonly<{
     | Readonly<{
         withoutReason: true;
         reasonOptions?: never;
+        selectedReasonCode?: never;
+        onReasonCodeChange?: never;
         value?: never;
         fieldName?: never;
         fieldLabel?: never;
@@ -57,6 +61,8 @@ export type ReasonModalProps = Readonly<{
     | Readonly<{
         withoutReason?: false;
         reasonOptions?: readonly Readonly<{ code: string; label: string }>[];
+        selectedReasonCode?: string;
+        onReasonCodeChange?: (code: string) => void;
         value: string;
         fieldName: string;
         fieldLabel: string;
@@ -79,6 +85,8 @@ function ReasonModal({
   withoutReason = false,
   value = '',
   reasonOptions,
+  selectedReasonCode,
+  onReasonCodeChange,
   fieldName = '',
   fieldLabel = '',
   placeholder = '',
@@ -158,13 +166,20 @@ function ReasonModal({
                 name={`${fieldName}Choice`}
                 value={option.code}
                 checked={
-                  option.code === 'other'
-                    ? isOtherReason
-                    : !isOtherReason && selectedPreset?.code === option.code
+                  onReasonCodeChange
+                    ? selectedReasonCode === option.code
+                    : option.code === 'other'
+                      ? isOtherReason
+                      : !isOtherReason && selectedPreset?.code === option.code
                 }
                 label={option.label}
                 disabled={isLoading}
                 onChange={() => {
+                  if (onReasonCodeChange) {
+                    onReasonCodeChange(option.code);
+                    return;
+                  }
+
                   setOtherSelected(option.code === 'other');
                   onValueChange?.(option.code === 'other' ? '' : option.label);
                 }}
@@ -173,7 +188,8 @@ function ReasonModal({
           </fieldset>
         ) : null}
 
-        {!withoutReason && (!reasonOptions || isOtherReason) ? (
+        {!withoutReason &&
+        (!reasonOptions || isOtherReason || Boolean(onReasonCodeChange)) ? (
           <CommentInput
             id={fieldId}
             name={fieldName}

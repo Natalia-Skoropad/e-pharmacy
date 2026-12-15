@@ -92,6 +92,7 @@
 }
 
 .detailsCard {
+  padding: 14px;
   gap: 10px;
   align-content: start;
   align-self: start;
@@ -111,10 +112,10 @@
 }
 
 .detailsList div {
-  display: flex;
+  display: grid;
+  min-width: 0;
   gap: 14px;
   align-items: flex-start;
-  justify-content: space-between;
   padding: 10px 12px;
   background-color: var(--color-background);
   border: 1px solid var(--color-border);
@@ -136,7 +137,7 @@
   font-size: var(--fz-14);
   font-weight: var(--fw-medium);
   color: var(--color-text-primary);
-  text-align: right;
+  text-align: left;
   overflow-wrap: anywhere;
 }
 
@@ -145,7 +146,7 @@
   display: inline-flex;
   gap: 8px;
   align-items: flex-start;
-  justify-content: flex-end;
+  justify-content: flex-start;
   max-width: 100%;
   color: var(--color-text-primary);
 }
@@ -187,17 +188,25 @@
   .statisticsBlock {
     display: grid;
   }
+
   .detailsList {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
 @media only screen and (min-width: 1440px) {
   .detailsGrid {
     grid-template-columns: minmax(280px, 0.44fr) minmax(0, 0.56fr);
     align-items: stretch;
   }
+
   .visualCard,
   .imageFrame {
     min-height: 420px;
   }
+}
+
+/* Status dropdown must not be clipped by the header card. */
+.contentCard:first-child {
+  overflow: visible;
 }

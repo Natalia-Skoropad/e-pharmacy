@@ -388,7 +388,7 @@ test('Product Pharmacies uses the exact related-resource permissions and read-on
 
 //===============================================================
 
-test('Admin Clients read foundation is private, permissioned, strictly validated and read-only', async () => {
+test('Admin Clients reads and sole status mutation are private, permissioned and strictly validated', async () => {
   const source = await readFile(
     path.join(ROOT_DIR, 'routes', 'admin/admin.routes.ts'),
     'utf8'
@@ -417,8 +417,29 @@ test('Admin Clients read foundation is private, permissioned, strictly validated
       assert.match(definition, /query: emptyQuerySchema/);
   }
 
-  assert.doesNotMatch(
-    source,
-    /\.(?:post|patch|put|delete)\(\s*['"]\/clients(?:\/|['"])/
+  const mutations = [
+    ...source.matchAll(
+      /\.(post|patch|put|delete)\(\s*['"](\/clients(?:\/[^'"]*)?)['"]/g
+    ),
+  ];
+
+  assert.deepEqual(
+    mutations.map((match) => [match[1], match[2]]),
+    [['patch', '/clients/:clientId/status']]
   );
+
+  const index = source.indexOf("'/clients/:clientId/status'");
+  const definition = source.slice(index, source.indexOf(');', index));
+
+  assert.match(
+    definition,
+    /requireAdminPermission\(ADMIN_PERMISSIONS\.clients\.view\)/
+  );
+
+  assert.match(
+    definition,
+    /requireAdminPermission\(ADMIN_PERMISSIONS\.clients\.edit\)/
+  );
+
+  assert.match(definition, /body: adminClientStatusSchema/);
 });

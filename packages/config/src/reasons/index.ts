@@ -122,7 +122,10 @@ export const ADMIN_PRODUCT_DEACTIVATION_REASONS: readonly ReasonOption[] = [
   { code: 'discontinued', label: 'Product has been discontinued' },
   { code: 'obsolete', label: 'Product has been replaced by a newer version' },
   { code: 'supplier_unavailable', label: 'Product is no longer supplied' },
-  { code: 'catalog_cleanup', label: 'Product is no longer needed in the catalog' },
+  {
+    code: 'catalog_cleanup',
+    label: 'Product is no longer needed in the catalog',
+  },
   {
     code: 'regulatory_change',
     label: 'Product no longer meets catalog or regulatory requirements',
@@ -163,3 +166,22 @@ export function findReasonCode(
     options.find((option) => option.label === reason.trim())?.code ?? 'other'
   );
 }
+
+//===================================================================
+
+export const ADMIN_CLIENT_BLOCK_REASONS: readonly ReasonOption[] = [
+  { code: 'policy_violation', label: 'Violation of platform rules' },
+  { code: 'security_concern', label: 'Account security concern' },
+  { code: 'fraud_risk', label: 'Suspected fraud or misuse' },
+  { code: 'customer_request', label: 'Customer requested restriction' },
+  { code: 'other', label: 'Other reason' },
+];
+
+//===================================================================
+
+export const ADMIN_ACCOUNT_REACTIVATION_REASONS: readonly ReasonOption[] = [
+  { code: 'issue_resolved', label: 'Reported issue resolved' },
+  { code: 'verification_completed', label: 'Account verification completed' },
+  { code: 'restriction_reviewed', label: 'Previous restriction reviewed' },
+  { code: 'other', label: 'Other reason' },
+];

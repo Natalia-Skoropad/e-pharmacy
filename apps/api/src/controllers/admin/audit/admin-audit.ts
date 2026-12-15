@@ -13,6 +13,7 @@ export const ADMIN_AUDIT_ACTIONS = {
   PHARMACY_MODERATION_SUBMITTED: 'pharmacy.moderation.submitted',
   PHARMACY_COMMENT_CREATED: 'pharmacy.comment.created',
   PHARMACY_COMMENT_DELETED: 'pharmacy.comment.deleted',
+  CLIENT_STATUS_CHANGED: 'client.status.changed',
   CLIENT_COMMENT_CREATED: 'client.comment.created',
   CLIENT_COMMENT_DELETED: 'client.comment.deleted',
 
@@ -121,6 +122,7 @@ export function getStoredAdminAuditActionValues(
 export const ADMIN_AUDIT_ENTITY_TYPES = {
   PHARMACY: 'pharmacy',
   PHARMACY_COMMENT: 'pharmacyAdminComment',
+  CLIENT: 'client',
   CLIENT_COMMENT: 'clientComment',
   PHARMACY_OWNER: 'pharmacyOwner',
   PHARMACY_OWNER_DOCUMENT: 'pharmacyOwnerDocument',

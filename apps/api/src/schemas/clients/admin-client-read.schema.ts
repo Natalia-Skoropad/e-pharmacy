@@ -110,6 +110,52 @@ export const adminClientParamsSchema = z.strictObject({
 
 export type AdminClientListQuery = z.infer<typeof adminClientListQuerySchema>;
 
+//===============================================================
+
 export type AdminClientOptionsQuery = z.infer<
   typeof adminClientOptionsQuerySchema
 >;
+
+//===============================================================
+
+// Stage 16.6: reason selection and explanation are independent required fields.
+export const adminClientStatusSchema = z
+  .strictObject({
+    status: z.enum(['active', 'blocked']),
+    expectedRevision: z.iso.datetime(),
+
+    reasonCode: z.enum([
+      'policy_violation',
+      'security_concern',
+      'fraud_risk',
+      'customer_request',
+      'issue_resolved',
+      'verification_completed',
+      'restriction_reviewed',
+      'other',
+    ]),
+
+    explanation: z.string().trim().min(1).max(500),
+  })
+
+  .refine(
+    ({ status, reasonCode }) =>
+      reasonCode === 'other' ||
+      (status === 'blocked'
+        ? [
+            'policy_violation',
+            'security_concern',
+            'fraud_risk',
+            'customer_request',
+          ].includes(reasonCode)
+        : [
+            'issue_resolved',
+            'verification_completed',
+            'restriction_reviewed',
+          ].includes(reasonCode)),
+    'Invalid reason for the requested status.'
+  );
+
+//===============================================================
+
+export type AdminClientStatusInput = z.infer<typeof adminClientStatusSchema>;

@@ -28,7 +28,11 @@ import { Order } from '../../models/orders/order.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { User } from '../../models/accounts/user.model';
 
-import type { UpdateAdminPharmacyOwnerStatusInput } from '../../schemas/admin/owners/admin-pharmacy-owner.schema';
+import {
+  updateAdminPharmacyOwnerStatusSchema,
+  type UpdateAdminPharmacyOwnerStatusInput,
+} from '../../schemas/admin/owners/admin-pharmacy-owner.schema';
+
 import type { PharmacyEntity } from '../../types/pharmacies/pharmacy';
 import type { UserEntity } from '../../types/accounts/user';
 
@@ -235,6 +239,15 @@ export async function updatePharmacyOwnerStatusByAdminService(
   adminUserId: string,
   auditRequestId: string
 ): Promise<PharmacyOwnerStatusMutationResult> {
+  const validated = updateAdminPharmacyOwnerStatusSchema.safeParse(input);
+
+  if (!validated.success) {
+    throw httpError(
+      HTTP_STATUS.BAD_REQUEST,
+      'Select a valid reason and provide an explanation (up to 500 characters).'
+    );
+  }
+
   const session = await mongoose.startSession();
 
   try {
@@ -338,7 +351,7 @@ export async function updatePharmacyOwnerStatusByAdminService(
         previousStatus,
         input.status,
         adminUserId,
-        reason,
+        input.reasonCode ? `${input.reasonCode}: ${reason}` : reason,
         auditRequestId,
         session
       );

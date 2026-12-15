@@ -105,8 +105,8 @@ export function ClientInformationTab({
             </div>
 
             <div>
-              <dt>First order</dt>
-              <dd>{formatClientDate(client.firstOrderAt)}</dd>
+              <dt>Registration date</dt>
+              <dd>{formatClientDate(client.createdAt)}</dd>
             </div>
           </dl>
 

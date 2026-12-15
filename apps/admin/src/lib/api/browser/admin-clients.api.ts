@@ -99,3 +99,25 @@ export async function getAdminClientOrderStatistics(
     { url: path, method: 'GET' }
   );
 }
+
+//===================================================================
+
+export async function updateAdminClientStatus(
+  clientId: string,
+  payload: Readonly<{
+    status: 'active' | 'blocked';
+    expectedRevision: string;
+    reasonCode: string;
+    explanation: string;
+  }>
+) {
+  const path = adminApiRoutes.clients.status(validatedId(clientId));
+
+  return parseApiResponseData(
+    await localApiRequest(path, { method: 'PATCH', body: payload }),
+
+    parseAdminClientDetailResponse,
+
+    { url: path, method: 'PATCH' }
+  );
+}

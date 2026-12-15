@@ -334,92 +334,97 @@ export function AdminClientsList() {
           />
         </div>
 
-        {!hasFatalListError ? (
-          statistics ? (
-            <StatsGrid
-              className={css.statistics}
-              columns={3}
-              tabletColumns={2}
-              ariaLabel="Client status statistics"
-            >
-              <StatsCard
-                title="Total clients"
-                value={statistics.statistics.total}
-                tone="purple"
-                icon={<UsersRound size={26} aria-hidden="true" />}
-                href={buildAdminClientsPath({
-                  ...filters,
-                  status: undefined,
-                  page: 1,
-                })}
-                ariaLabel={
-                  filters.status
-                    ? 'Show all clients'
-                    : 'All clients are currently shown'
-                }
-              />
-
-              <StatsCard
-                title="Active clients"
-                value={statistics.statistics.active}
-                tone="green"
-                icon={<ShieldCheck size={26} aria-hidden="true" />}
-                className={
-                  filters.status === 'active' ? css.activeCard : undefined
-                }
-                href={buildAdminClientsPath({
-                  ...filters,
-                  status: filters.status === 'active' ? undefined : 'active',
-                  page: 1,
-                })}
-                ariaLabel={
-                  filters.status === 'active'
-                    ? 'Clear active client filter'
-                    : 'Filter clients by active status'
-                }
-              />
-
-              <StatsCard
-                title="Blocked clients"
-                value={statistics.statistics.blocked}
-                tone="red"
-                icon={<Ban size={26} aria-hidden="true" />}
-                className={
-                  filters.status === 'blocked' ? css.activeCard : undefined
-                }
-                href={buildAdminClientsPath({
-                  ...filters,
-                  status: filters.status === 'blocked' ? undefined : 'blocked',
-                  page: 1,
-                })}
-                ariaLabel={
-                  filters.status === 'blocked'
-                    ? 'Clear blocked client filter'
-                    : 'Filter clients by blocked status'
-                }
-              />
-            </StatsGrid>
-          ) : statisticsError ? (
-            <div className={css.statisticsError} role="alert">
-              <p>{statisticsError}</p>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                onClick={() => setStatisticsRetry((version) => version + 1)}
+        <div className={css.statisticsBlock}>
+          {!hasFatalListError ? (
+            statistics ? (
+              <StatsGrid
+                className={css.statistics}
+                columns={3}
+                tabletColumns={2}
+                ariaLabel="Client status statistics"
               >
-                Retry statistics
-              </Button>
-            </div>
-          ) : (
-            <StatsLoadingSkeleton
-              count={3}
-              columns={3}
-              tabletColumns={2}
-              label="Loading client status statistics"
-            />
-          )
-        ) : null}
+                <StatsCard
+                  title="Total clients"
+                  value={statistics.statistics.total}
+                  tone="purple"
+                  icon={<UsersRound size={26} aria-hidden="true" />}
+                  href={buildAdminClientsPath({
+                    ...filters,
+                    status: undefined,
+                    page: 1,
+                  })}
+                  ariaLabel={
+                    filters.status
+                      ? 'Show all clients'
+                      : 'All clients are currently shown'
+                  }
+                />
+
+                <StatsCard
+                  title="Active clients"
+                  value={statistics.statistics.active}
+                  tone="green"
+                  icon={<ShieldCheck size={26} aria-hidden="true" />}
+                  className={
+                    filters.status === 'active' ? css.activeCard : undefined
+                  }
+                  href={buildAdminClientsPath({
+                    ...filters,
+                    status: filters.status === 'active' ? undefined : 'active',
+                    page: 1,
+                  })}
+                  ariaLabel={
+                    filters.status === 'active'
+                      ? 'Clear active client filter'
+                      : 'Filter clients by active status'
+                  }
+                />
+
+                <StatsCard
+                  title="Blocked clients"
+                  value={statistics.statistics.blocked}
+                  tone="red"
+                  icon={<Ban size={26} aria-hidden="true" />}
+                  className={
+                    filters.status === 'blocked' ? css.activeCard : undefined
+                  }
+                  href={buildAdminClientsPath({
+                    ...filters,
+
+                    status:
+                      filters.status === 'blocked' ? undefined : 'blocked',
+
+                    page: 1,
+                  })}
+                  ariaLabel={
+                    filters.status === 'blocked'
+                      ? 'Clear blocked client filter'
+                      : 'Filter clients by blocked status'
+                  }
+                />
+              </StatsGrid>
+            ) : statisticsError ? (
+              <div className={css.statisticsError} role="alert">
+                <p>{statisticsError}</p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setStatisticsRetry((version) => version + 1)}
+                >
+                  Retry statistics
+                </Button>
+              </div>
+            ) : (
+              <StatsLoadingSkeleton
+                count={3}
+                columns={3}
+                tabletColumns={2}
+                label="Loading client status statistics"
+              />
+            )
+          ) : null}
+        </div>
       </section>
 
       <section
