@@ -13,6 +13,7 @@ import {
   adminClientListQuerySchema,
   adminClientOptionsQuerySchema,
   adminClientPharmaciesQuerySchema,
+  adminClientProductsQuerySchema,
 } from '../../schemas/clients/admin-client-read.schema';
 
 import { clientsQuerySchema } from '../../schemas/clients/client.schema';
@@ -28,6 +29,7 @@ import {
   getAdminClientSalesStatisticsService,
 } from '../admin/clients/admin-client-read.service';
 
+import { getAdminClientProductsService } from '../admin/clients/admin-client-products.service';
 import { getAdminClientPharmaciesService } from '../admin/clients/admin-client-pharmacies.service';
 
 import {
@@ -459,6 +461,61 @@ test(
         global.statistics.total,
         global.statistics.active + global.statistics.blocked
       );
+
+      const allProducts = await getAdminClientProductsService(
+        sharedClient.toString(),
+        adminClientProductsQuerySchema.parse({ page: 99 })
+      );
+
+      assert.equal(allProducts.page, 1);
+      assert.equal(allProducts.total, 5);
+
+      assert.equal(
+        allProducts.items.reduce((sum, row) => sum + row.totalAmount, 0),
+        1800
+      );
+
+      assert.ok(allProducts.items.every((row) => row.currentStatus === null));
+
+      assert.ok(
+        allProducts.categories.some((category) => category.slug === 'medicine')
+      );
+
+      assert.ok(
+        allProducts.items.every((row) => !('hasUnpublishedChanges' in row))
+      );
+
+      const ownerProducts = await getAdminClientProductsService(
+        sharedClient.toString(),
+        adminClientProductsQuerySchema.parse({ ownerId: ownerId.toString() })
+      );
+
+      assert.equal(ownerProducts.total, 3);
+
+      assert.equal(
+        ownerProducts.items.reduce((sum, row) => sum + row.totalAmount, 0),
+        700
+      );
+
+      const emptyProducts = await getAdminClientProductsService(
+        sharedClient.toString(),
+
+        adminClientProductsQuerySchema.parse({
+          ownerId: new Types.ObjectId().toString(),
+        })
+      );
+
+      assert.equal(emptyProducts.total, 0);
+      assert.deepEqual(emptyProducts.categories, []);
+
+      for (const id of [withoutOrders, defaultA]) {
+        const purchases = await getAdminClientProductsService(
+          id.toString(),
+          adminClientProductsQuerySchema.parse({})
+        );
+
+        assert.equal(purchases.total, 0);
+      }
 
       const adminPharmacies = await getAdminClientPharmaciesService(
         sharedClient.toString(),

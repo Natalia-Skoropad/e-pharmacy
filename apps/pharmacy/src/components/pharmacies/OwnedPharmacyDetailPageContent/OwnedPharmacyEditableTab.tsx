@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Save, LogOut, X } from 'lucide-react';
 
@@ -52,7 +52,6 @@ import type {
 } from '../OwnedPharmacyEditor/pharmacy-editor-types';
 
 import { OwnedPharmacyEditorTabContent } from '../OwnedPharmacyEditor/OwnedPharmacyEditorTabContent';
-import { mergeProposedPharmacyDocuments } from './pharmacy-document-changes';
 import { usePaymentAvailability } from '../OwnedPharmacyEditor/usePaymentAvailability';
 import { useUnsavedPharmacyNavigation } from '../OwnedPharmacyEditor/useUnsavedPharmacyNavigation';
 
@@ -60,6 +59,8 @@ import {
   DuplicateIdentifierSaveModal,
   getReusedIdentifierFields,
 } from '../OwnedPharmacyEditor/DuplicateIdentifierSaveModal';
+
+import { mergeProposedPharmacyDocuments } from './pharmacy-document-changes';
 
 import css from './OwnedPharmacyDetailPageContent.module.css';
 
@@ -70,6 +71,7 @@ type Props = Readonly<{
   headerActionTarget: HTMLDivElement | null;
   pharmacy: MyPharmacyProfile;
   onSaved: () => void;
+  onUnsavedChange: (value: boolean) => void;
   readOnly?: boolean;
 }>;
 
@@ -81,6 +83,7 @@ export function OwnedPharmacyEditableTab({
   headerActionTarget,
   pharmacy,
   onSaved,
+  onUnsavedChange,
   readOnly = false,
 }: Props) {
   const toast = useToast();
@@ -108,6 +111,11 @@ export function OwnedPharmacyEditableTab({
 
   const { pendingNavigationRef, leaveDialogOpen, setLeaveDialogOpen } =
     useUnsavedPharmacyNavigation(dirty && !readOnly);
+
+  useEffect(() => {
+    onUnsavedChange(!readOnly && (dirty || busy !== null));
+    return () => onUnsavedChange(false);
+  }, [dirty, busy, readOnly, onUnsavedChange]);
 
   // Blocked/reactivation corrections require completion of the edited tab.
   // Full cross-tab validation still belongs to Request reactivation, so the
@@ -484,6 +492,7 @@ export function OwnedPharmacyEditableTab({
       {headerAction && headerActionTarget
         ? createPortal(headerAction, headerActionTarget)
         : null}
+
       <div className={css.formStack}>
         <OwnedPharmacyEditorTabContent
           tab={tab}
@@ -537,7 +546,9 @@ export function OwnedPharmacyEditableTab({
         }}
         onConfirm={() => {
           setLeaveDialogOpen(false);
+
           const navigate = pendingNavigationRef.current;
+
           pendingNavigationRef.current = null;
           navigate?.();
         }}

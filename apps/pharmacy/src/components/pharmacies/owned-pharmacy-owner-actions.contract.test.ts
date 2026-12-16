@@ -38,7 +38,12 @@ test('owner moderation and verification live in one accessible Admin-style dropd
   assert.match(actions, /role="menuitem"/);
   assert.match(actions, /Send for verification/);
   assert.match(actions, /Send for moderation/);
-  assert.match(actions, /disabled=\{!eligibility\?\.canDeactivate\}/);
+
+  assert.match(
+    actions,
+    /disabled=\{hasUnsavedChanges \|\| !eligibility\?\.canDeactivate\}/
+  );
+
   assert.match(actions, /pharmacy\.status === 'active'/);
   assert.match(actions, /pharmacy\.status === 'on_verification'/);
   assert.match(actions, /Resend for verification/);
@@ -146,14 +151,14 @@ test('moderation with one saved change uses required-field completeness, not re-
 
   assert.match(
     actions,
-    /disabled=\{\s*!needsModeration\s*\|\|\s*!hasChanges\s*\|\|\s*moderationIncomplete\s*\}/
+    /disabled=\{\s*hasUnsavedChanges\s*\|\|\s*!needsModeration\s*\|\|\s*!hasChanges\s*\|\|\s*moderationIncomplete\s*\}/
   );
 
   assert.match(actions, /const verificationIncomplete =/);
 
   assert.match(
     actions,
-    /disabled=\{\s*!needsVerification\s*\|\|\s*verificationIncomplete\s*\|\|\s*!ownerHasDocuments\s*\}/
+    /disabled=\{\s*hasUnsavedChanges\s*\|\|\s*!needsVerification\s*\|\|\s*verificationIncomplete\s*\|\|\s*!ownerHasDocuments\s*\}/
   );
 
   assert.doesNotMatch(actions, /disabled=\{invalid \|\| !hasChanges\}/);
@@ -208,4 +213,26 @@ test('pharmacy review dialogs use destination status tones and preserve required
     modalStyles,
     /\.actions \.moderationButton\s*\{[^}]*background-color: #b77906;/
   );
+});
+
+//===================================================================
+
+test('unsaved pharmacy edits prevent lifecycle actions until saved', () => {
+  assert.match(
+    editor,
+    /onUnsavedChange\(!readOnly && \(dirty \|\| busy !== null\)\)/
+  );
+
+  assert.match(detail, /onUnsavedChange=\{setHasUnsavedChanges\}/);
+  assert.match(detail, /hasUnsavedChanges=\{hasUnsavedChanges\}/);
+  assert.match(actions, /hasUnsavedChanges \|\| !needsModeration/);
+  assert.match(actions, /hasUnsavedChanges \|\| !needsVerification/);
+  assert.match(actions, /hasUnsavedChanges \|\| !canRequestReactivation/);
+
+  assert.match(
+    actions,
+    /Save your changes before changing the pharmacy status/
+  );
+
+  assert.match(actions, /!action \|\|\s*hasUnsavedChanges/);
 });

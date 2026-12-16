@@ -8,6 +8,7 @@ import {
   getAdminClientOrderStatistics,
   getAdminClientSalesStatistics,
   getAdminClientPharmacies,
+  getAdminClientProducts,
 } from '../../controllers/admin/admin-client-read.controller';
 
 import {
@@ -267,6 +268,7 @@ import {
   adminClientParamsSchema,
   adminClientSalesQuerySchema,
   adminClientPharmaciesQuerySchema,
+  adminClientProductsQuerySchema,
 } from '../../schemas/clients/admin-client-read.schema';
 
 import { emptyQuerySchema } from '../../schemas/shared/index';
@@ -343,6 +345,20 @@ adminRoutes.get(
   }),
 
   ctrlWrapper(getAdminClientPharmacies)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/clients/:clientId/products',
+  requireAdminPermission(ADMIN_PERMISSIONS.clients.view),
+
+  validate({
+    params: adminClientParamsSchema,
+    query: adminClientProductsQuerySchema,
+  }),
+
+  ctrlWrapper(getAdminClientProducts)
 );
 
 //=================================================================================

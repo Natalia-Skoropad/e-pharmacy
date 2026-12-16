@@ -17,6 +17,11 @@ import {
   parseAdminClientPharmaciesSegments,
 } from './admin-client-pharmacies-path';
 
+import {
+  buildAdminClientProductsPath,
+  parseAdminClientProductsSegments,
+} from './admin-client-products-path';
+
 //===================================================================
 
 const ownerId = 'a'.repeat(24);
@@ -192,6 +197,8 @@ test('Admin client statistics accept owner-first canonical sales periods and rej
   assert.throws(() => parseSalesChartSegments([`owner-id-${ownerId}`]));
 });
 
+//===================================================================
+
 test('Client pharmacy filters require an owner before selecting a pharmacy', () => {
   const filters = [
     `owner-id-${ownerId}`,
@@ -254,4 +261,55 @@ test('Client pharmacy filters require an owner before selecting a pharmacy', () 
     }).includes('pharmacy-id-'),
     false
   );
+});
+
+//===================================================================
+
+test('Client purchased products round-trip global and owner-scoped filters and reject malformed routes', () => {
+  const filters = [
+    `owner-id-${ownerId}`,
+    `product-id-${pharmacyId}`,
+    'category-medical_devices',
+    'status-blocked',
+    'date-from-2026-01-01',
+    'date-to-2026-12-31',
+    'per-page-50',
+    'page-2',
+  ];
+
+  const state = parseAdminClientProductsSegments(filters);
+
+  assert.equal(
+    buildAdminClientProductsPath(clientId, state),
+    `${base}/${clientId}/products/${filters.join('/')}`
+  );
+
+  assert.equal(
+    resolveAdminClientsPath([clientId, 'products', ...filters]).kind,
+    'detail'
+  );
+
+  assert.equal(
+    resolveAdminClientsPath([clientId, 'products', `product-id-${pharmacyId}`])
+      .kind,
+    'detail'
+  );
+
+  for (const invalid of [
+    ['status-new'],
+    ['category-'],
+    ['date-from-2026-02-30'],
+    ['date-from-2026-03-01', 'date-to-2026-01-01'],
+    ['owner-id-invalid'],
+    ['page-0'],
+    ['per-page-25'],
+    ['page-2', 'page-3'],
+    [`pharmacy-id-${pharmacyId}`],
+    ['rating-5'],
+  ]) {
+    assert.equal(
+      resolveAdminClientsPath([clientId, 'products', ...invalid]).kind,
+      'invalid'
+    );
+  }
 });

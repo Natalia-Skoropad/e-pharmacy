@@ -6,6 +6,8 @@ import type {
   AdminClientRow,
 } from '@e-pharmacy/types/admin';
 
+import type { ProductStatus } from '@e-pharmacy/types/products';
+
 import { ApiError } from '../transport/api-error';
 
 import {
@@ -240,4 +242,92 @@ export function parseAdminClientDetailResponse(
     return invalid();
 
   return { client, access };
+}
+
+//===================================================================
+
+// Historical purchases retain their snapshot even if the global product is gone.
+function purchasedCategory(value: unknown) {
+  const raw = record(value);
+  const slug = text(raw.slug);
+
+  if (slug.length > 100 || !/^[a-z]+(?:_[a-z]+)*$/.test(slug)) return invalid();
+
+  return {
+    ...(raw.id === undefined ? {} : { id: id(raw.id) }),
+
+    name: text(raw.name),
+    slug,
+  };
+}
+
+//===================================================================
+
+function purchasedProductStatus(value: unknown): ProductStatus | null {
+  return value === null ||
+    value === 'new' ||
+    value === 'active' ||
+    value === 'blocked'
+    ? value
+    : invalid();
+}
+
+//===================================================================
+
+export function parseAdminClientProductsResponse(value: unknown) {
+  const raw = record(value);
+
+  const pagination = requirePaginatedResponse(
+    normalizePaginatedResponse(raw, {
+      normalizeItem(value) {
+        const item = record(value);
+        const status = purchasedProductStatus(item.currentStatus);
+        const exists = bool(item.currentProductExists);
+
+        if (exists !== (status !== null)) return invalid();
+
+        const productId = id(item.productId);
+
+        if (id(item.id) !== productId) return invalid();
+
+        return {
+          id: productId,
+          productId,
+          firstOrderDate: date(item.firstOrderDate),
+          photoUrl: nullableText(item.photoUrl),
+          article: text(item.article),
+          name: text(item.name),
+
+          category:
+            item.category === undefined
+              ? undefined
+              : purchasedCategory(item.category),
+
+          quantity: count(item.quantity),
+          totalAmount: amount(item.totalAmount),
+          ordersCount: count(item.ordersCount),
+          currentProductExists: exists,
+          currentStatus: status,
+        };
+      },
+    })
+  );
+
+  if (
+    !Array.isArray(raw.categories) ||
+    !Array.isArray(raw.availableFirstOrderDates)
+  )
+    return invalid();
+
+  return {
+    ...pagination,
+    categories: raw.categories.map(purchasedCategory),
+
+    earliestCreatedAt:
+      raw.earliestCreatedAt === null
+        ? null
+        : calendarDate(raw.earliestCreatedAt),
+
+    availableFirstOrderDates: raw.availableFirstOrderDates.map(calendarDate),
+  };
 }

@@ -42,15 +42,17 @@ import { formatMoney } from '@e-pharmacy/utils';
 import { getOwnedPharmacyDetail } from '@/lib/api/browser/owned-pharmacy-registry.api';
 
 import {
-  canOpenClientPharmacyPage,
-  getClientPharmacyUrl,
-} from '@/lib/layout/external-links';
-
-import {
   createPharmacyNote,
   deletePharmacyNote,
   getPharmacyNotes,
 } from '@/lib/api/browser/pharmacy-notes.api';
+
+import {
+  canOpenClientPharmacyPage,
+  getClientPharmacyUrl,
+} from '@/lib/layout/external-links';
+
+import { dispatchPharmacyBreadcrumbLabel } from '@/lib/layout/breadcrumbs';
 
 import {
   buildOwnedPharmacyDetailUrl,
@@ -67,8 +69,6 @@ import {
   DEFAULT_OWN_PRODUCTS_FILTERS,
   type OwnProductsFilterState,
 } from '@/lib/products/own-products-filters';
-
-import { dispatchPharmacyBreadcrumbLabel } from '@/lib/layout/breadcrumbs';
 
 import { type OrdersFilterState } from '@/lib/orders/orders-filters';
 import { type OrdersPagination } from '@/lib/orders/order-paths';
@@ -233,6 +233,7 @@ export function OwnedPharmacyDetailPageContent({
   const [headerActionTarget, setHeaderActionTarget] =
     useState<HTMLDivElement | null>(null);
 
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<DetailResult | null>(null);
 
@@ -448,6 +449,7 @@ export function OwnedPharmacyDetailPageContent({
                   <OwnedPharmacyActions
                     pharmacy={pharmacy}
                     onRefresh={refresh}
+                    hasUnsavedChanges={hasUnsavedChanges}
                   />
                 ) : undefined
               }
@@ -622,6 +624,7 @@ export function OwnedPharmacyDetailPageContent({
                     }
                     readOnly={!canEditPharmacy}
                     onSaved={refresh}
+                    onUnsavedChange={setHasUnsavedChanges}
                   />
                 )}
               </div>

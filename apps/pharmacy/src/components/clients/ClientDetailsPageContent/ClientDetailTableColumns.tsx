@@ -32,13 +32,13 @@ export const PRODUCT_COLUMNS: Array<
   {
     key: 'firstOrderDate',
     title: <TableHeaderTitle parts={['First', 'addition']} />,
-    width: '80px',
+    width: '60px',
     render: (item) => <TableDateTime value={item.firstOrderDate} />,
   },
   {
     key: 'photo',
     title: <TableHeaderTitle parts={['Product', 'photo']} />,
-    width: '80px',
+    width: '60px',
 
     render: (item) => (
       <TableImagePreview
@@ -157,6 +157,7 @@ export function buildClientProductColumns(
                     size={16}
                   />
                 </span>
+
                 <span>{item.category.name}</span>
               </span>
             ) : (

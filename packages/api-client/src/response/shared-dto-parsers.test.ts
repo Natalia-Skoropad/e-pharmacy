@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import type { ProductStatus } from '@e-pharmacy/types/products';
+
 import { ApiError } from '../transport/api-error';
 
 import { parseApiEmptyResponse, parseApiResponseData } from './api-response';
@@ -10,6 +12,7 @@ import {
   parseAdminClientRegistryResponse,
   parseAdminClientOptionsResponse,
   parseAdminClientDetailResponse,
+  parseAdminClientProductsResponse,
 } from './admin-client-read-parsers';
 
 import { parseClientOrderStatistics } from './client-order-statistics-parser';
@@ -1899,4 +1902,69 @@ test('shared client order statistics require all four valid buckets', () => {
     { ...value, in_progress: { count: 1, amount: Infinity } },
   ])
     assert.throws(() => parseClientOrderStatistics(invalid));
+});
+
+//===================================================================
+
+test('Admin client purchased products validate historical snapshots, status and filter metadata', () => {
+  const id = 'a'.repeat(24);
+
+  const item = {
+    id,
+    productId: id,
+    firstOrderDate: '2026-01-02T12:00:00.000Z',
+    photoUrl: null,
+    article: 'A1',
+    name: 'Historical product',
+    category: { name: 'Vitamins', slug: 'vitamins' },
+    quantity: 2,
+    totalAmount: 125.5,
+    ordersCount: 1,
+    currentProductExists: false,
+    currentStatus: null,
+  };
+
+  const response = {
+    items: [item],
+    page: 1,
+    perPage: 20,
+    total: 1,
+    totalPages: 1,
+    categories: [item.category],
+    earliestCreatedAt: '2026-01-02',
+    availableFirstOrderDates: ['2026-01-02'],
+  };
+
+  assert.deepEqual(parseAdminClientProductsResponse(response), response);
+
+  const statuses: ProductStatus[] = ['new', 'active', 'blocked'];
+
+  for (const status of statuses) {
+    const parsed = parseAdminClientProductsResponse({
+      ...response,
+      items: [{ ...item, currentProductExists: true, currentStatus: status }],
+    });
+
+    const parsedStatus: ProductStatus | null = parsed.items[0].currentStatus;
+
+    assert.equal(parsedStatus, status);
+  }
+
+  for (const invalid of [
+    { ...item, currentProductExists: true },
+    { ...item, quantity: -1 },
+    { ...item, productId: 'bad' },
+    { ...item, currentStatus: 'unknown' },
+  ]) {
+    assert.throws(() =>
+      parseAdminClientProductsResponse({ ...response, items: [invalid] })
+    );
+  }
+
+  assert.throws(() =>
+    parseAdminClientProductsResponse({
+      ...response,
+      availableFirstOrderDates: ['2026-02-30'],
+    })
+  );
 });

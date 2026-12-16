@@ -1785,6 +1785,14 @@
   },
   {
     "app": "admin",
+    "route": "/admin/clients/[clientId]/products",
+    "backend": "/admin/clients/:clientId/products",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
     "route": "/admin/clients/[clientId]/status",
     "backend": "/admin/clients/:clientId/status",
     "methods": {

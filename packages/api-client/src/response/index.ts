@@ -70,12 +70,6 @@ export {
   parseAdminPharmacyRegistryOwnerOptionsResponse,
 } from './admin-pharmacy-registry-parsers';
 
-export {
-  parsePharmacyOwnerDocument,
-  parsePharmacyOwnerDocumentResponse,
-  parsePharmacyOwnerDocumentsResponse,
-} from './pharmacy-owner-document-parsers';
-
 export { parseAdminPharmacyDetail } from './admin-pharmacy-detail-parsers';
 
 export {
@@ -85,18 +79,6 @@ export {
   parseAdminPharmacyCommentsResponse,
   parseAdminPharmacyCommentResponse,
 } from './admin-pharmacy-documents-comments-parsers';
-
-export { normalizeOrderSalesStatistics } from './order-sales-statistics-parsers';
-export type { OrderSalesStatisticsQueryParams } from './order-sales-statistics-parsers';
-
-export {
-  parseOwnedPharmacyListResponse,
-  parseOwnedPharmacyStatistics,
-  parseOwnedPharmacyOptionsResponse,
-  parseOwnedPharmacyDetailResponse,
-} from './owned-pharmacy-registry-parsers';
-
-export { parsePharmacySearchOptionsResponse } from './pharmacy-search-options-parser';
 
 export { parseAdminProductAccess } from './admin-product-access-parser';
 
@@ -114,6 +96,25 @@ export {
   parseAdminClientRegistryResponse,
   parseAdminClientOptionsResponse,
   parseAdminClientDetailResponse,
+  parseAdminClientProductsResponse,
 } from './admin-client-read-parsers';
+
+export { normalizeOrderSalesStatistics } from './order-sales-statistics-parsers';
+export type { OrderSalesStatisticsQueryParams } from './order-sales-statistics-parsers';
+
+export {
+  parseOwnedPharmacyListResponse,
+  parseOwnedPharmacyStatistics,
+  parseOwnedPharmacyOptionsResponse,
+  parseOwnedPharmacyDetailResponse,
+} from './owned-pharmacy-registry-parsers';
+
+export { parsePharmacySearchOptionsResponse } from './pharmacy-search-options-parser';
+
+export {
+  parsePharmacyOwnerDocument,
+  parsePharmacyOwnerDocumentResponse,
+  parsePharmacyOwnerDocumentsResponse,
+} from './pharmacy-owner-document-parsers';
 
 export { parseClientOrderStatistics } from './client-order-statistics-parser';

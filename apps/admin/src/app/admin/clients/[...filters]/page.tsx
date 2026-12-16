@@ -13,6 +13,11 @@ import {
   parseAdminClientPharmaciesSegments,
 } from '@/lib/clients/admin-client-pharmacies-path';
 
+import {
+  buildAdminClientProductsPath,
+  parseAdminClientProductsSegments,
+} from '@/lib/clients/admin-client-products-path';
+
 import { resolveAdminClientsPath } from '@/lib/clients/admin-clients-paths';
 
 import { AdminPermissionGate } from '@/components/auth/AdminPermissionGate';
@@ -30,6 +35,16 @@ export default async function FilteredAdminClientsPage({
   if (resolved.kind === 'invalid') notFound();
 
   if (resolved.kind === 'detail') {
+    if (resolved.tab === 'products') {
+      const canonical = buildAdminClientProductsPath(
+        resolved.clientId,
+        parseAdminClientProductsSegments(resolved.filters)
+      );
+
+      if (canonical !== `${ADMIN_ROUTES.CLIENTS}/${segments.join('/')}`)
+        redirect(canonical);
+    }
+
     if (resolved.tab === 'pharmacies') {
       const canonical = buildAdminClientPharmaciesPath(
         resolved.clientId,

@@ -13,6 +13,7 @@ import {
   parseAdminClientRegistryResponse,
   parseAdminClientOptionsResponse,
   parseAdminClientDetailResponse,
+  parseAdminClientProductsResponse,
   parseClientOrderStatistics,
   normalizeOrderSalesStatistics,
   type OrderSalesStatisticsQueryParams,
@@ -240,6 +241,39 @@ export async function getAdminClientPharmacies(
 
       return { ...normalized, availableCreatedDates: dates as string[] };
     },
+
+    { url: path, method: 'GET' }
+  );
+}
+
+//===================================================================
+
+export async function getAdminClientProducts(
+  clientId: string,
+
+  query: Readonly<{
+    ownerId?: string;
+    productId?: string;
+    keyword?: string;
+    category?: string;
+    status?: 'active' | 'blocked';
+    dateFrom?: string;
+    dateTo?: string;
+    page?: number;
+    perPage?: number;
+  }> = {},
+
+  options?: ReadOptions
+) {
+  const path = appendQueryParams(
+    adminApiRoutes.clients.products(validatedId(clientId)),
+    query
+  );
+
+  return parseApiResponseData(
+    await localApiRequest(path, { signal: options?.signal }),
+
+    parseAdminClientProductsResponse,
 
     { url: path, method: 'GET' }
   );

@@ -13,6 +13,10 @@ import {
   DATE_RANGE_MESSAGE,
 } from '../shared/index';
 
+import { sharedSearchSchema } from '../shared/shared-validation.schema';
+
+import { productCategorySlugSchema } from '../catalog/product-category.schema';
+
 //===============================================================
 
 const scopeFields = {
@@ -251,4 +255,33 @@ export const adminClientPharmaciesQuerySchema = z.preprocess(
 
 export type AdminClientPharmaciesQuery = z.infer<
   typeof adminClientPharmaciesQuerySchema
+>;
+
+//===================================================================
+
+export const adminClientProductsQuerySchema = z.preprocess(
+  normalizePaginationQuery,
+  z
+    .strictObject({
+      ownerId: mongoIdSchema.optional(),
+      productId: mongoIdSchema.optional(),
+      keyword: sharedSearchSchema,
+      category: productCategorySlugSchema.optional(),
+      status: z.enum(['active', 'blocked']).optional(),
+      dateFrom: dateQuerySchema,
+      dateTo: dateQuerySchema,
+      page: selectionFields.page,
+      perPage: selectionFields.perPage,
+    })
+
+    .refine(({ dateFrom, dateTo }) => isDateRangeOrdered(dateFrom, dateTo), {
+      path: ['dateTo'],
+      message: DATE_RANGE_MESSAGE,
+    })
+);
+
+//===================================================================
+
+export type AdminClientProductsQuery = z.infer<
+  typeof adminClientProductsQuerySchema
 >;

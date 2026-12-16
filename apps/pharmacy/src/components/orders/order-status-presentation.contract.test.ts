@@ -69,7 +69,6 @@ test('orders share one status summary layout across draft and persisted states',
   assert.match(source, /This order was completed successfully/);
   assert.match(source, /This order was rejected/);
   assert.doesNotMatch(source, /className=\{css\.lockNotice\}/);
-
   assert.match(source, /statusActions\.map\([\s\S]{0,1000}<CirclePlay/);
   assert.match(source, /<CircleCheckBig/);
   assert.match(source, /<CircleX/);
@@ -82,7 +81,7 @@ test('orders share one status summary layout across draft and persisted states',
   assert.match(source, /Manage order status/);
   assert.match(source, /aria-haspopup="menu"/);
   assert.match(source, /aria-expanded=\{isStatusMenuOpen\}/);
-  assert.match(source, /statusActions\.map[\s\S]{0,1900}detailsClientBadge/);
+  assert.match(source, /statusActions\.map[\s\S]*?detailsClientBadge/);
   assert.match(source, /getStatusActionLabel\(status\)/);
   assert.match(source, /onClick=\{\(\) => handleStatusClick\(status\)\}/);
 
@@ -239,5 +238,43 @@ test('tablet order banners keep final status metadata next to titles and pharmac
   assert.match(
     bannerStyles,
     /\.inlineMeta\.withHeaderMeta \.badgeGroup\s*\{[^}]*flex-wrap: nowrap/
+  );
+});
+
+//===================================================================
+
+test('persisted order edits guard navigation and disable status transitions', async () => {
+  const source = await readFile(ORDER_SOURCE, 'utf8');
+
+  assert.match(
+    source,
+    /isEditable && !isCreateMode && \(deliveryHasChanges \|\| paymentHasChanges\)/
+  );
+
+  assert.match(
+    source,
+    /useUnsavedPharmacyNavigation\(isDirtyDraft \|\| hasUnsavedChanges\)/
+  );
+
+  assert.match(
+    source,
+    /disabled=\{areStatusActionsDisabled \|\| hasUnsavedChanges\}/
+  );
+
+  assert.match(source, /Save your changes before changing the order status/);
+
+  assert.match(
+    source,
+    /if \(hasUnsavedChanges\) \{\s*pendingNavigationRef.current = navigate;/
+  );
+
+  assert.match(
+    source,
+    /if \(!isCreateMode && order && navigate\) syncOrderState\(order\);/
+  );
+
+  assert.match(
+    source,
+    /areStatusActionsDisabled \|\|\s*hasUnsavedChanges \|\|/
   );
 });

@@ -2362,3 +2362,15 @@
     animation: none;
   }
 }
+
+.statusActionRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.statusActionRow > button {
+  flex: 1;
+  min-width: 0;
+}

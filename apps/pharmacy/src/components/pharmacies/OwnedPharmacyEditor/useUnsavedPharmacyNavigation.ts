@@ -30,7 +30,6 @@ export function useUnsavedPharmacyNavigation(isDirty: boolean) {
         return;
 
       const target = event.target;
-
       const link = target instanceof Element ? target.closest('a[href]') : null;
 
       if (
@@ -84,30 +83,49 @@ export function useUnsavedPharmacyNavigation(isDirty: boolean) {
     // its programmatic route changes through a cancellable navigation event.
     const onTabNavigation = (event: Event) => {
       if (!isDirty || allowNavigateRef.current) return;
+
       const navigation = event as CustomEvent<{ href: string }>;
       const href = navigation.detail?.href;
+
       if (!href) return;
+
       event.preventDefault();
+
       pendingNavigationRef.current = () => {
         allowNavigateRef.current = true;
         router.push(href);
       };
+
       setLeaveDialogOpen(true);
     };
 
     document.addEventListener('click', interceptLink, true);
     window.addEventListener('popstate', onPopState, true);
-    window.addEventListener('e-pharmacy:owned-pharmacy-tab-navigation', onTabNavigation);
+
+    window.addEventListener(
+      'e-pharmacy:owned-pharmacy-tab-navigation',
+      onTabNavigation
+    );
 
     return () => {
       document.removeEventListener('click', interceptLink, true);
       window.removeEventListener('popstate', onPopState, true);
-      window.removeEventListener('e-pharmacy:owned-pharmacy-tab-navigation', onTabNavigation);
+
+      window.removeEventListener(
+        'e-pharmacy:owned-pharmacy-tab-navigation',
+        onTabNavigation
+      );
     };
   }, [isDirty, router]);
 
   useEffect(() => {
-    if (!isDirty || allowNavigateRef.current) return;
+    if (!isDirty) {
+      allowNavigateRef.current = false;
+
+      return;
+    }
+
+    if (allowNavigateRef.current) return;
 
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       if (allowNavigateRef.current) return;
@@ -115,6 +133,7 @@ export function useUnsavedPharmacyNavigation(isDirty: boolean) {
       event.preventDefault();
       event.returnValue = '';
     };
+
     window.addEventListener('beforeunload', onBeforeUnload);
 
     return () => window.removeEventListener('beforeunload', onBeforeUnload);

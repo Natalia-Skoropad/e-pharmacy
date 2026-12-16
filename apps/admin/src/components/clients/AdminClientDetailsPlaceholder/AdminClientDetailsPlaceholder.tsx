@@ -58,6 +58,7 @@ import { dispatchAdminBreadcrumbLabel } from '@/lib/layout/breadcrumb-label-even
 
 import { OwnerStatusActions } from '@/components/pharmacy-owners/PharmacyOwnerDetailsPageContent/OwnerStatusActions';
 
+import { AdminClientProductsTab } from '../AdminClientProductsTab/AdminClientProductsTab';
 import { AdminClientPharmaciesTab } from '../AdminClientPharmaciesTab/AdminClientPharmaciesTab';
 
 import { AdminClientSalesChart } from './AdminClientSalesChart';
@@ -439,6 +440,12 @@ export function AdminClientDetails({
                     clientId={clientId}
                     canViewOwners={Boolean(access?.canViewOwners)}
                     canViewPharmacies={Boolean(access?.canViewPharmacies)}
+                  />
+                ) : activeTab === 'products' ? (
+                  <AdminClientProductsTab
+                    clientId={clientId}
+                    canViewOwners={Boolean(access?.canViewOwners)}
+                    canViewProducts={Boolean(access?.canViewProducts)}
                   />
                 ) : activeTab === 'orders' ? (
                   <ProfileSectionHeader

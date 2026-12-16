@@ -23,6 +23,8 @@ import {
   X,
 } from 'lucide-react';
 
+import { STOCK_CHANGED_ERROR_CODE } from '@e-pharmacy/config/cart';
+
 import {
   ORDER_STATUS_PRESENTATION,
   PHARMACY_STATUS_PRESENTATION,
@@ -33,12 +35,11 @@ import {
   ORDER_PRICE_CHANGED_ERROR_CODE,
 } from '@e-pharmacy/config/orders';
 
-import { STOCK_CHANGED_ERROR_CODE } from '@e-pharmacy/config/cart';
 import { Button } from '@e-pharmacy/ui/primitives';
 import { formatInitials } from '@e-pharmacy/ui/data-display';
 import { TableImagePreview } from '@e-pharmacy/ui/media';
 import { Tabs, type TabItem } from '@e-pharmacy/ui/navigation';
-import { ConfirmationModal } from '@e-pharmacy/ui/overlays';
+import { ConfirmationModal, InfoTooltip } from '@e-pharmacy/ui/overlays';
 import { useToast } from '@e-pharmacy/ui/feedback';
 import { PageHeader } from '@e-pharmacy/ui/layout';
 
@@ -173,15 +174,21 @@ type OrderDetailsPageContentProps = Readonly<{
   pharmacyId?: string;
 }>;
 
+//===================================================================
+
 type PendingStatusChange = Readonly<{
   status: Extract<OrderStatus, 'in_progress' | 'successful' | 'rejected'>;
   rejectionReason?: string;
 }>;
 
+//===================================================================
+
 type PendingPriceQuantityChange = Readonly<{
   item: PharmacyOrderItem;
   quantity: number;
 }>;
+
+//===================================================================
 
 function hasChangedProductPrice(item: PharmacyOrderItem): boolean {
   return (
@@ -348,6 +355,7 @@ function OrderClientBadge({
         fallback={formatInitials(name, 'C')}
         size={36}
       />
+
       <span>
         <small>Selected client</small>
         <strong>{name}</strong>
@@ -377,6 +385,7 @@ function OrderPharmacyBadge({
         fallback={formatInitials(name, 'P')}
         size={36}
       />
+
       <span>
         <small>Selected pharmacy</small>
         <strong>{name}</strong>
@@ -473,6 +482,7 @@ function getOrderDetailsLoadError(
 
   return {
     title: 'Order could not be loaded',
+
     message: getSafeApiErrorMessage(
       error,
       'Could not load the order. Please try again.'
@@ -537,7 +547,6 @@ function OrderDetailsPageContent({
 
   const [isStatusMenuOpen, setIsStatusMenuOpen] = useState(false);
   const statusMenuRef = useRef<HTMLDivElement>(null);
-
   const [rejectionReason, setRejectionReason] = useState('');
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   const [isUpdatingOrder, setIsUpdatingOrder] = useState(false);
@@ -558,7 +567,6 @@ function OrderDetailsPageContent({
   >({});
 
   const [initialClientId, setInitialClientId] = useState('');
-
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
 
   const [productToRemove, setProductToRemove] =
@@ -704,6 +712,7 @@ function OrderDetailsPageContent({
           setDeliveryAddress(clientAddress ?? '');
           setPaymentMethod('cash');
           setDeliveryTouchedFields({});
+
           return;
         }
 
@@ -840,12 +849,16 @@ function OrderDetailsPageContent({
         (getOptionalClientValue(selectedClient?.address ?? '') ?? ''))
   );
 
+  const hasUnsavedChanges = Boolean(
+    isEditable && !isCreateMode && (deliveryHasChanges || paymentHasChanges)
+  );
+
   const {
     allowNavigateRef,
     pendingNavigationRef,
     leaveDialogOpen,
     setLeaveDialogOpen,
-  } = useUnsavedPharmacyNavigation(isDirtyDraft);
+  } = useUnsavedPharmacyNavigation(isDirtyDraft || hasUnsavedChanges);
 
   const statusModalText = pendingStatus
     ? getStatusModalText(pendingStatus.status)
@@ -1013,6 +1026,7 @@ function OrderDetailsPageContent({
       }
 
       setDraftItems(nextItems);
+
       return;
     }
 
@@ -1153,6 +1167,7 @@ function OrderDetailsPageContent({
       currentOrder
         ? {
             ...currentOrder,
+
             client: client.name,
             clientId: client.id,
             clientPhotoUrl: client.photoUrl,
@@ -1314,6 +1329,7 @@ function OrderDetailsPageContent({
   const handleStatusClick = (status: PendingStatusChange['status']) => {
     if (
       areStatusActionsDisabled ||
+      hasUnsavedChanges ||
       !statusActions.some((availableStatus) => availableStatus === status)
     ) {
       return;
@@ -1331,7 +1347,13 @@ function OrderDetailsPageContent({
   };
 
   const handleConfirmStatus = async () => {
-    if (!order || !pendingStatus || isCreateMode || pharmacyLockedStatus)
+    if (
+      !order ||
+      !pendingStatus ||
+      isCreateMode ||
+      areStatusActionsDisabled ||
+      hasUnsavedChanges
+    )
       return;
 
     if (pendingStatus.status === 'rejected') {
@@ -1404,6 +1426,7 @@ function OrderDetailsPageContent({
     if (paymentMethod === 'bank_transfer' && !order.bankDetails) {
       setActiveTab('payment');
       toast.error('Bank details are not available for this pharmacy.');
+
       return;
     }
 
@@ -1742,6 +1765,7 @@ function OrderDetailsPageContent({
                         ? current
                         : [...current, client]
                     );
+
                     handleClientChange(client.id, client);
                   }
                 }}
@@ -1812,27 +1836,53 @@ function OrderDetailsPageContent({
                         aria-label="Available order status actions"
                       >
                         {statusActions.map((status) => (
-                          <button
-                            key={status}
-                            type="button"
-                            role="menuitem"
-                            className={
-                              status === 'rejected'
-                                ? css.rejectStatusAction
-                                : css.approveStatusAction
-                            }
-                            disabled={areStatusActionsDisabled}
-                            onClick={() => handleStatusClick(status)}
-                          >
-                            {status === 'in_progress' ? (
-                              <CirclePlay size={17} aria-hidden="true" />
-                            ) : status === 'successful' ? (
-                              <CircleCheckBig size={17} aria-hidden="true" />
-                            ) : (
-                              <CircleX size={17} aria-hidden="true" />
-                            )}
-                            {getStatusActionLabel(status)}
-                          </button>
+                          <div key={status} className={css.statusActionRow}>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className={
+                                status === 'rejected'
+                                  ? css.rejectStatusAction
+                                  : css.approveStatusAction
+                              }
+                              disabled={
+                                areStatusActionsDisabled || hasUnsavedChanges
+                              }
+                              onClick={() => handleStatusClick(status)}
+                            >
+                              {status === 'in_progress' ? (
+                                <CirclePlay size={17} aria-hidden="true" />
+                              ) : status === 'successful' ? (
+                                <CircleCheckBig size={17} aria-hidden="true" />
+                              ) : (
+                                <CircleX size={17} aria-hidden="true" />
+                              )}
+                              {getStatusActionLabel(status)}
+                            </button>
+
+                            {hasUnsavedChanges ? (
+                              <InfoTooltip
+                                label="Why this action is unavailable"
+                                title="Order status requirements"
+                                icon={
+                                  <ClipboardCheck
+                                    size={20}
+                                    aria-hidden="true"
+                                  />
+                                }
+                                escapeOverflow
+                                scrollable
+                                items={[
+                                  {
+                                    title: 'Required action',
+                                    description:
+                                      'Save your changes before changing the order status.',
+                                    icon: <Save size={17} aria-hidden="true" />,
+                                  },
+                                ]}
+                              />
+                            ) : null}
+                          </div>
                         ))}
                       </div>
                     ) : null}
@@ -1923,11 +1973,22 @@ function OrderDetailsPageContent({
               if (isCreateMode) {
                 setActiveTab(tab);
               } else {
-                window.history.pushState(
-                  null,
-                  '',
-                  getPharmacyOrderTabPath(order.id, tab)
-                );
+                if (tab === activeTab) return;
+
+                const navigate = () =>
+                  window.history.pushState(
+                    null,
+                    '',
+                    getPharmacyOrderTabPath(order.id, tab)
+                  );
+
+                if (hasUnsavedChanges) {
+                  pendingNavigationRef.current = navigate;
+                  setLeaveDialogOpen(true);
+                  return;
+                }
+
+                navigate();
               }
             }}
           />
@@ -1988,6 +2049,7 @@ function OrderDetailsPageContent({
               <section className={css.methodCard}>
                 <div className={css.draftTabMessage}>
                   <MessageSquareText size={24} aria-hidden="true" />
+
                   <div>
                     <h2>Order comments are available after saving</h2>
                     <p>
@@ -2018,6 +2080,7 @@ function OrderDetailsPageContent({
               <section className={css.methodCard}>
                 <div className={css.draftTabMessage}>
                   <History size={24} aria-hidden="true" />
+
                   <div>
                     <h2>Order history will start after saving</h2>
                     <p>
@@ -2070,7 +2133,11 @@ function OrderDetailsPageContent({
         isOpen={leaveDialogOpen}
         eyebrow="UNSAVED CHANGES"
         title="Leave order editor?"
-        description="Your unsaved order, including the selected products and delivery details, will be lost."
+        description={
+          isCreateMode
+            ? 'Your unsaved order, including the selected products and delivery details, will be lost.'
+            : 'The changes you have made to this order have not been saved and will be lost.'
+        }
         confirmLabel="Leave page"
         cancelLabel="Keep editing"
         confirmIconLeft={<LogOut size={17} aria-hidden="true" />}
@@ -2086,6 +2153,9 @@ function OrderDetailsPageContent({
           const navigate = pendingNavigationRef.current;
 
           pendingNavigationRef.current = null;
+
+          if (!isCreateMode && order && navigate) syncOrderState(order);
+
           navigate?.();
         }}
       />
@@ -2107,6 +2177,7 @@ function OrderDetailsPageContent({
         isLoading={isOrderBusy}
         onConfirm={() => {
           const pendingChange = pendingPriceQuantityChange;
+
           if (!pendingChange) return;
 
           setPendingPriceQuantityChange(null);

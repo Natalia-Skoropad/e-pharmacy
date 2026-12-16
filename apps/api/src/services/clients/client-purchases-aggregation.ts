@@ -1,9 +1,10 @@
 import { type PipelineStage, type Types } from 'mongoose';
 
-import { activeProductHasUnpublishedChanges } from '../catalog/product-publication';
 import { Product } from '../../models/catalog/product.model';
 import type { ClientProductsQuery } from '../../schemas/clients/client.schema';
 import { createSafeRegExp } from '../../utils/validation/regexp';
+
+import { activeProductHasUnpublishedChanges } from '../catalog/product-publication';
 
 //===============================================================
 
@@ -52,10 +53,11 @@ function buildClientProductFilterStages(
 //===============================================================
 
 export function buildClientProductsAggregationPipeline(
-  pharmacyIds: Types.ObjectId | Types.ObjectId[],
+  pharmacyIds: Types.ObjectId | Types.ObjectId[] | null,
   clientObjectId: Types.ObjectId,
   query: ClientProductsQuery,
-  skip: number
+  skip: number,
+  options: { includeCategories?: boolean } = {}
 ): PipelineStage[] {
   const filterStages = buildClientProductFilterStages(query);
 
@@ -79,17 +81,40 @@ export function buildClientProductsAggregationPipeline(
         _id: null,
         earliestCreatedAt: { $min: '$firstOrderDate' },
         availableFirstOrderDates: { $addToSet: '$firstOrderCalendarDate' },
+
+        ...(options.includeCategories
+          ? {
+              categories: {
+                $addToSet: {
+                  id: '$categoryId',
+                  name: '$categoryName',
+                  slug: '$categorySlug',
+                },
+              },
+            }
+          : {}),
       },
     },
-    { $project: { _id: 0, earliestCreatedAt: 1, availableFirstOrderDates: 1 } },
+    {
+      $project: {
+        _id: 0,
+        earliestCreatedAt: 1,
+        availableFirstOrderDates: 1,
+        ...(options.includeCategories ? { categories: 1 } : {}),
+      },
+    },
   ];
 
   return [
     {
       $match: {
-        pharmacyId: Array.isArray(pharmacyIds)
-          ? { $in: pharmacyIds }
-          : pharmacyIds,
+        ...(pharmacyIds === null
+          ? {}
+          : {
+              pharmacyId: Array.isArray(pharmacyIds)
+                ? { $in: pharmacyIds }
+                : pharmacyIds,
+            }),
 
         userId: clientObjectId,
         status: 'successful',

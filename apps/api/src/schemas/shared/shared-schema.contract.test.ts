@@ -9,6 +9,7 @@ import {
   adminClientStatusSchema,
   adminClientSalesQuerySchema,
   adminClientPharmaciesQuerySchema,
+  adminClientProductsQuerySchema,
 } from '../clients/admin-client-read.schema';
 
 import { sharedTextEditorSchema } from './shared-validation.schema';
@@ -318,6 +319,46 @@ test('Admin client pharmacies accept strict related-pharmacy filters and paginat
   ])
     assert.equal(
       adminClientPharmaciesQuerySchema.safeParse(invalid).success,
+      false
+    );
+});
+
+//===================================================================
+
+test('Admin client products accept strict owner and grouped purchase filters', () => {
+  const ownerId = 'a'.repeat(24);
+  const productId = 'b'.repeat(24);
+
+  const parsed = adminClientProductsQuerySchema.parse({
+    ownerId,
+    productId,
+    keyword: 'Aspirin',
+    category: 'medicine',
+    status: 'blocked',
+    dateFrom: '2026-01-01',
+    dateTo: '2026-12-31',
+    page: '2',
+    perPage: '50',
+  });
+
+  assert.equal(parsed.ownerId, ownerId);
+  assert.equal(parsed.productId, productId);
+  assert.equal(parsed.page, 2);
+  assert.equal(parsed.perPage, 50);
+  assert.equal(adminClientProductsQuerySchema.parse({}).perPage, 20);
+
+  for (const invalid of [
+    { ownerId: 'invalid' },
+    { productId: 'invalid' },
+    { pharmacyId: productId },
+    { scope: 'owner' },
+    { status: 'new' },
+    { perPage: '25' },
+    { page: '0' },
+    { dateFrom: '2026-02-02', dateTo: '2026-02-01' },
+  ])
+    assert.equal(
+      adminClientProductsQuerySchema.safeParse(invalid).success,
       false
     );
 });

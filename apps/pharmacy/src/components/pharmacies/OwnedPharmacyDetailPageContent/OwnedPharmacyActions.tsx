@@ -33,14 +33,13 @@ import {
 } from '@e-pharmacy/ui/statistics';
 
 import { useToast } from '@e-pharmacy/ui/feedback';
+import { Button } from '@e-pharmacy/ui/primitives';
 
 import {
   ReasonModal,
   ConfirmationModal,
   InfoTooltip,
 } from '@e-pharmacy/ui/overlays';
-
-import { Button } from '@e-pharmacy/ui/primitives';
 
 import {
   cancelOwnedPharmacyReview,
@@ -62,6 +61,7 @@ import {
 } from '../OwnedPharmacyEditor/pharmacy-editor-fields';
 
 import { FIELD_LABELS } from '../OwnedPharmacyEditor/pharmacy-editor-presentation';
+
 import { getPharmacyModerationSummary } from './pharmacy-moderation-summary';
 
 import css from './OwnedPharmacyDetailPageContent.module.css';
@@ -136,7 +136,15 @@ function ActionMenuItem({
 export function OwnedPharmacyActions({
   pharmacy,
   onRefresh,
-}: Readonly<{ pharmacy: MyPharmacyProfile; onRefresh: () => void }>) {
+  hasUnsavedChanges,
+}: Readonly<{
+  pharmacy: MyPharmacyProfile;
+  onRefresh: () => void;
+  hasUnsavedChanges: boolean;
+}>) {
+  const unsavedReason =
+    'Save your changes before changing the pharmacy status.';
+
   const toast = useToast();
   const router = useRouter();
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -307,7 +315,7 @@ export function OwnedPharmacyActions({
   }, [menuOpen]);
 
   const removeDraft = async () => {
-    if (busy || pharmacy.status !== 'new') return;
+    if (hasUnsavedChanges || busy || pharmacy.status !== 'new') return;
 
     setBusy(true);
 
@@ -330,6 +338,8 @@ export function OwnedPharmacyActions({
   };
 
   const open = (next: Action) => {
+    if (hasUnsavedChanges) return;
+
     setAction(next);
     setMenuOpen(false);
     setComment('');
@@ -339,6 +349,7 @@ export function OwnedPharmacyActions({
   const submit = async () => {
     if (
       !action ||
+      hasUnsavedChanges ||
       busy ||
       !comment.trim() ||
       (action === 'moderation' && (!hasChanges || moderationIncomplete)) ||
@@ -410,7 +421,7 @@ export function OwnedPharmacyActions({
   };
 
   const confirmCancellation = async () => {
-    if (!cancelReview || busy) return;
+    if (!cancelReview || busy || hasUnsavedChanges) return;
 
     setBusy(true);
 
@@ -458,6 +469,7 @@ export function OwnedPharmacyActions({
           >
             Manage pharmacy status <ChevronDown size={16} aria-hidden="true" />
           </Button>
+
           {menuOpen ? (
             <div
               id="owner-pharmacy-status-menu"
@@ -472,16 +484,19 @@ export function OwnedPharmacyActions({
                     className={css.verificationAction}
                     tooltipTitle="Verification requirements"
                     disabled={
+                      hasUnsavedChanges ||
                       !needsVerification ||
                       verificationIncomplete ||
                       !ownerHasDocuments
                     }
                     disabledReason={
-                      !needsVerification
-                        ? 'This pharmacy is already being reviewed. You can submit it again after the administrator requests changes.'
-                        : verificationIncomplete || !ownerHasDocuments
-                          ? 'Complete the required pharmacy fields and attach both pharmacy and owner documents before you submit for verification.'
-                          : undefined
+                      hasUnsavedChanges
+                        ? unsavedReason
+                        : !needsVerification
+                          ? 'This pharmacy is already being reviewed. You can submit it again after the administrator requests changes.'
+                          : verificationIncomplete || !ownerHasDocuments
+                            ? 'Complete the required pharmacy fields and attach both pharmacy and owner documents before you submit for verification.'
+                            : undefined
                     }
                     onClick={() => open('verification')}
                   >
@@ -490,14 +505,17 @@ export function OwnedPharmacyActions({
                       ? 'Resend for verification'
                       : 'Send for verification'}
                   </ActionMenuItem>
+
                   {pharmacy.status === 'on_verification' ? (
                     <ActionMenuItem
                       className={css.dangerAction}
-                      disabled={!canCancelReview}
+                      disabled={hasUnsavedChanges || !canCancelReview}
                       disabledReason={
-                        !canCancelReview
-                          ? 'You can cancel this request only after the administrator asks for changes.'
-                          : undefined
+                        hasUnsavedChanges
+                          ? unsavedReason
+                          : !canCancelReview
+                            ? 'You can cancel this request only after the administrator asks for changes.'
+                            : undefined
                       }
                       onClick={() => {
                         setMenuOpen(false);
@@ -508,10 +526,10 @@ export function OwnedPharmacyActions({
                       verification request
                     </ActionMenuItem>
                   ) : (
-                    <button
-                      type="button"
-                      role="menuitem"
+                    <ActionMenuItem
                       className={css.dangerAction}
+                      disabled={hasUnsavedChanges}
+                      disabledReason="Save your changes before deleting the pharmacy draft."
                       onClick={() => {
                         setMenuOpen(false);
                         setDeleteOpen(true);
@@ -519,26 +537,32 @@ export function OwnedPharmacyActions({
                     >
                       <Trash2 size={17} aria-hidden="true" /> Delete pharmacy
                       draft
-                    </button>
+                    </ActionMenuItem>
                   )}
                 </>
               ) : null}
+
               {pharmacy.status === 'active' ||
               pharmacy.status === 'on_moderation' ? (
                 <>
                   <ActionMenuItem
                     className={css.moderationAction}
                     disabled={
-                      !needsModeration || !hasChanges || moderationIncomplete
+                      hasUnsavedChanges ||
+                      !needsModeration ||
+                      !hasChanges ||
+                      moderationIncomplete
                     }
                     disabledReason={
-                      !needsModeration
-                        ? 'This pharmacy update is already being reviewed. You can submit it again after the administrator requests changes.'
-                        : !hasChanges
-                          ? 'Save at least one proposed pharmacy change before you submit for moderation.'
-                          : moderationIncomplete
-                            ? `Complete before moderation: ${missingModerationLabels.join(', ')}. Save changes in the relevant tabs first.`
-                            : undefined
+                      hasUnsavedChanges
+                        ? unsavedReason
+                        : !needsModeration
+                          ? 'This pharmacy update is already being reviewed. You can submit it again after the administrator requests changes.'
+                          : !hasChanges
+                            ? 'Save at least one proposed pharmacy change before you submit for moderation.'
+                            : moderationIncomplete
+                              ? `Complete before moderation: ${missingModerationLabels.join(', ')}. Save changes in the relevant tabs first.`
+                              : undefined
                     }
                     onClick={() => open('moderation')}
                   >
@@ -547,14 +571,17 @@ export function OwnedPharmacyActions({
                       ? 'Resend for moderation'
                       : 'Send for moderation'}
                   </ActionMenuItem>
+
                   {pharmacy.status === 'on_moderation' ? (
                     <ActionMenuItem
                       className={css.dangerAction}
-                      disabled={!canCancelReview}
+                      disabled={hasUnsavedChanges || !canCancelReview}
                       disabledReason={
-                        !canCancelReview
-                          ? 'You can cancel this request only after the administrator asks for changes.'
-                          : undefined
+                        hasUnsavedChanges
+                          ? unsavedReason
+                          : !canCancelReview
+                            ? 'You can cancel this request only after the administrator asks for changes.'
+                            : undefined
                       }
                       onClick={() => {
                         setMenuOpen(false);
@@ -567,10 +594,14 @@ export function OwnedPharmacyActions({
                   ) : (
                     <ActionMenuItem
                       className={css.dangerAction}
-                      disabled={!eligibility?.canDeactivate}
+                      disabled={
+                        hasUnsavedChanges || !eligibility?.canDeactivate
+                      }
                       disabledReason={
-                        eligibility?.reason ??
-                        'Check unfinished orders and requests before you deactivate this pharmacy.'
+                        hasUnsavedChanges
+                          ? unsavedReason
+                          : (eligibility?.reason ??
+                            'Check unfinished orders and requests before you deactivate this pharmacy.')
                       }
                       onClick={() => open('deactivate')}
                     >
@@ -579,25 +610,29 @@ export function OwnedPharmacyActions({
                   )}
                 </>
               ) : null}
+
               {pharmacy.status === 'blocked' ||
               pharmacy.status === 'on_reactivation' ? (
                 <>
                   <ActionMenuItem
                     className={css.reactivationAction}
                     disabled={
+                      hasUnsavedChanges ||
                       !canRequestReactivation ||
                       moderationIncomplete ||
                       verificationIncomplete ||
                       !ownerHasDocuments
                     }
                     disabledReason={
-                      !canRequestReactivation
-                        ? 'This pharmacy is already being reviewed for reactivation. You can submit it again after the administrator requests changes.'
-                        : moderationIncomplete ||
-                            verificationIncomplete ||
-                            !ownerHasDocuments
-                          ? 'Complete the required pharmacy details and attach both pharmacy and owner documents before you request reactivation.'
-                          : undefined
+                      hasUnsavedChanges
+                        ? unsavedReason
+                        : !canRequestReactivation
+                          ? 'This pharmacy is already being reviewed for reactivation. You can submit it again after the administrator requests changes.'
+                          : moderationIncomplete ||
+                              verificationIncomplete ||
+                              !ownerHasDocuments
+                            ? 'Complete the required pharmacy details and attach both pharmacy and owner documents before you request reactivation.'
+                            : undefined
                     }
                     onClick={() => open('reactivate')}
                   >
@@ -606,14 +641,17 @@ export function OwnedPharmacyActions({
                       ? 'Resend reactivation request'
                       : 'Request reactivation'}
                   </ActionMenuItem>
+
                   {pharmacy.status === 'on_reactivation' ? (
                     <ActionMenuItem
                       className={css.dangerAction}
-                      disabled={!canCancelReview}
+                      disabled={hasUnsavedChanges || !canCancelReview}
                       disabledReason={
-                        !canCancelReview
-                          ? 'You can cancel this request only after the administrator asks for changes.'
-                          : undefined
+                        hasUnsavedChanges
+                          ? unsavedReason
+                          : !canCancelReview
+                            ? 'You can cancel this request only after the administrator asks for changes.'
+                            : undefined
                       }
                       onClick={() => {
                         setMenuOpen(false);
@@ -696,17 +734,21 @@ export function OwnedPharmacyActions({
           headerDetails={
             <div className={css.reviewJourneyTransition}>
               <StatusBadge {...PHARMACY_STATUS_PRESENTATION[pharmacy.status]} />
+
               <PharmacyBlockSourceBadge
                 status={pharmacy.status}
                 blockSource={pharmacy.blockSource}
               />
+
               {(action === 'verification' ||
                 action === 'moderation' ||
                 action === 'reactivate') &&
               pharmacy.reviewState === 'changes_requested' ? (
                 <StatusBadge label="Needs changes" tone="neutral" />
               ) : null}
+
               <span aria-hidden="true">→</span>
+
               <StatusBadge
                 {...PHARMACY_STATUS_PRESENTATION[
                   (action === 'verification'
@@ -718,6 +760,7 @@ export function OwnedPharmacyActions({
                         : 'blocked') as PharmacyStatus
                 ]}
               />
+
               {action === 'deactivate' ? (
                 <PharmacyBlockSourceBadge
                   status="blocked"
@@ -733,6 +776,7 @@ export function OwnedPharmacyActions({
                 aria-label="Changes for moderation"
               >
                 <strong>Changes you are about to send</strong>
+
                 <ul>
                   {moderationSummary.map((group) => {
                     const Icon = MODERATION_TAB_ICONS[group.title] ?? FileText;
