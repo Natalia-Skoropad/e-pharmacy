@@ -12,6 +12,8 @@ import {
   positivePageSchema,
 } from '../shared/index';
 
+import { sharedSearchSchema } from '../shared/shared-validation.schema';
+
 import {
   DATE_RANGE_MESSAGE,
   isDateRangeOrdered,
@@ -19,7 +21,6 @@ import {
 } from '../shared/date.schema';
 
 import { productCategorySlugSchema } from '../catalog/product-category.schema';
-import { sharedSearchSchema } from '../shared/shared-validation.schema';
 
 //===============================================================
 
@@ -87,6 +88,7 @@ export const clientProductsQuerySchema = z.preprocess(
       name: sharedSearchSchema,
       keyword: sharedSearchSchema,
       productId: mongoIdSchema.optional(),
+      pharmacyId: mongoIdSchema.optional(),
       scope: z.enum(['owner']).optional(),
       category: productCategorySlugSchema.optional(),
       status: z.enum(['active', 'blocked']).optional(),

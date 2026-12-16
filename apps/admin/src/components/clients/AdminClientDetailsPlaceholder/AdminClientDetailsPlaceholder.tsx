@@ -51,12 +51,22 @@ import {
   getAdminClientOrderStatistics,
 } from '@/lib/api/browser/admin-clients.api';
 
-import { buildAdminClientDetailPath } from '@/lib/clients/admin-clients-paths';
+import {
+  buildAdminClientDetailPath,
+  parseAdminClientActivitySegments,
+} from '@/lib/clients/admin-clients-paths';
+
 import { getAdminClientDisplayName } from '@/lib/clients/client-display-name';
 
 import { dispatchAdminBreadcrumbLabel } from '@/lib/layout/breadcrumb-label-event';
 
+import { canAdmin } from '@/lib/permissions/can-admin';
+import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
+
+import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
+
 import { OwnerStatusActions } from '@/components/pharmacy-owners/PharmacyOwnerDetailsPageContent/OwnerStatusActions';
+import { ActivityHistory } from '@/components/activity/ActivityHistory';
 
 import { AdminClientProductsTab } from '../AdminClientProductsTab/AdminClientProductsTab';
 import { AdminClientPharmaciesTab } from '../AdminClientPharmaciesTab/AdminClientPharmaciesTab';
@@ -164,6 +174,7 @@ export function AdminClientDetails({
   clientId,
 }: Readonly<{ clientId: string }>) {
   const pathname = usePathname();
+  const { access: adminAccess } = useAdminAuthorization();
   const toast = useToast();
   const mutationLock = useRef(false);
   const [pending, setPending] = useState(false);
@@ -189,6 +200,11 @@ export function AdminClientDetails({
 
   const client = detail.current?.value?.client;
   const access = detail.current?.value?.access;
+
+  const canViewActivity =
+    Boolean(access?.canViewActivity) &&
+    canAdmin(adminAccess, ADMIN_PERMISSIONS.clients.view) &&
+    canAdmin(adminAccess, ADMIN_PERMISSIONS.audit.view);
 
   const statistics = useClientResource<OrderStatisticsCounts>(
     clientId,
@@ -261,8 +277,7 @@ export function AdminClientDetails({
   }, [client, name, pathname]);
 
   const visibleTabs = tabs.filter(
-    (tab) =>
-      tab.value !== 'activity' || !detail.current || access?.canViewActivity
+    (tab) => tab.value !== 'activity' || canViewActivity
   );
 
   return (
@@ -386,6 +401,8 @@ export function AdminClientDetails({
                     <MessageSquareText size={21} />
                   ) : activeTab === 'orders' ? (
                     <ShoppingBag size={21} />
+                  ) : activeTab === 'activity' ? (
+                    <History size={22} aria-hidden="true" />
                   ) : (
                     <UserRound size={21} />
                   )
@@ -461,7 +478,23 @@ export function AdminClientDetails({
                     title="Orders"
                     icon={<ShoppingBag size={21} />}
                   />
-                ) : activeTab === 'activity' && !access?.canViewActivity ? (
+                ) : activeTab === 'activity' && canViewActivity ? (
+                  <>
+                    <ProfileSectionHeader
+                      title="Activity history"
+                      description="Review account registration, profile updates, status changes and private Admin comment events for this client."
+                      icon={<History size={22} aria-hidden="true" />}
+                    />
+
+                    <ActivityHistory
+                      key={clientId}
+                      scopeClientId={clientId}
+                      initialState={parseAdminClientActivitySegments(
+                        pathname.split('/').slice(5)
+                      )}
+                    />
+                  </>
+                ) : activeTab === 'activity' ? (
                   <ProfileResourceState
                     variant="error"
                     title="Access denied"

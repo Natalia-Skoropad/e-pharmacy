@@ -687,7 +687,7 @@ assert.match(
 );
 
 const ownerProfileAudit = ownerProfileAuthService.match(
-  /async function updatePharmacyOwnerUserProfileWithAudit[\s\S]*?(?=\/\/={10,}\n\nexport async function updateUserProfileService)/
+  /async function updateAccountProfileWithAudit[\s\S]*?(?=\/\/={10,}\n\nexport async function updateUserProfileService)/
 )?.[0];
 
 assert.ok(ownerProfileAudit);

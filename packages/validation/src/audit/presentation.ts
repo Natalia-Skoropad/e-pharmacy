@@ -42,6 +42,8 @@ const ACTION_LABELS: Record<AdminAuditAction, string> = {
   'pharmacyEmployee.status.changed': 'Employee status changed',
   'pharmacyEmployee.comment.created': 'Employee comment created',
   'pharmacyEmployee.comment.deleted': 'Employee comment deleted',
+  'client.account.created': 'Client account created',
+  'client.profile.updated': 'Client data edited',
   'client.status.changed': 'Client status changed',
   'client.adminComment.created': 'Client admin comment created',
   'client.adminComment.deleted': 'Client admin comment deleted',

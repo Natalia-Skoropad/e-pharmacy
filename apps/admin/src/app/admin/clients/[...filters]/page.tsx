@@ -23,7 +23,11 @@ import {
   parseAdminClientCommentsSegments,
 } from '@/lib/clients/admin-client-comments-path';
 
-import { resolveAdminClientsPath } from '@/lib/clients/admin-clients-paths';
+import {
+  buildAdminClientActivityPath,
+  parseAdminClientActivitySegments,
+  resolveAdminClientsPath,
+} from '@/lib/clients/admin-clients-paths';
 
 import { AdminPermissionGate } from '@/components/auth/AdminPermissionGate';
 import { AdminClientsList } from '@/components/clients/AdminClientsList/AdminClientsList';
@@ -40,6 +44,16 @@ export default async function FilteredAdminClientsPage({
   if (resolved.kind === 'invalid') notFound();
 
   if (resolved.kind === 'detail') {
+    if (resolved.tab === 'activity') {
+      const canonical = buildAdminClientActivityPath(
+        resolved.clientId,
+        parseAdminClientActivitySegments(resolved.filters)
+      );
+
+      if (canonical !== `${ADMIN_ROUTES.CLIENTS}/${segments.join('/')}`)
+        redirect(canonical);
+    }
+
     if (resolved.tab === 'comments') {
       const canonical = buildAdminClientCommentsPath(
         resolved.clientId,

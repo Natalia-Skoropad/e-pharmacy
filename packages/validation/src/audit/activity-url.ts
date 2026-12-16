@@ -60,10 +60,21 @@ export type ActivityUrlContext = Readonly<{
   cabinet?: 'Admin' | 'Pharmacy';
   productRequestScoped?: boolean;
   productScoped?: boolean;
+  clientScoped?: boolean;
   pharmacyScoped?: boolean;
   orderScoped?: boolean;
   commentScoped?: 'clients' | 'ownProducts';
 }>;
+
+//===================================================================
+
+export const ADMIN_CLIENT_ACTIVITY_ACTIONS = [
+  'client.account.created',
+  'client.profile.updated',
+  'client.status.changed',
+  'client.adminComment.created',
+  'client.adminComment.deleted',
+] as const satisfies readonly AdminAuditAction[];
 
 //===================================================================
 
@@ -200,6 +211,34 @@ function normalizeActivityFilters(
   state: ActivityUrlState,
   context: ActivityUrlContext
 ): ActivityUrlState {
+  if (context.clientScoped) {
+    return {
+      ...state,
+      section: '',
+
+      action:
+        ADMIN_CLIENT_ACTIVITY_ACTIONS.find(
+          (action) => action === state.action
+        ) ?? '',
+
+      changeType: '',
+
+      actorType:
+        state.actorType === 'employee' || state.actorType === 'client'
+          ? state.actorType
+          : '',
+
+      ownerUserId: '',
+
+      page:
+        Number.isSafeInteger(state.page) &&
+        state.page >= 1 &&
+        state.page <= 10000
+          ? state.page
+          : 1,
+    };
+  }
+
   const scopedSection = context.productScoped
     ? 'products'
     : context.productRequestScoped
@@ -267,6 +306,20 @@ function normalizeActivityFilters(
         ...(context.commentScoped ? { actorType: '' } : {}),
       };
     }
+  }
+
+  if (context.cabinet === 'Admin' && section === 'clients') {
+    return {
+      ...normalized,
+      section,
+
+      action:
+        ADMIN_CLIENT_ACTIVITY_ACTIONS.find(
+          (action) => action === state.action
+        ) ?? '',
+
+      changeType: '',
+    };
   }
 
   if (section === 'orders') {

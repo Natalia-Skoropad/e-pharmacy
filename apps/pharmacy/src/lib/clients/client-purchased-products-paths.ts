@@ -1,10 +1,5 @@
 import { isValidObjectId } from '@e-pharmacy/validation/url';
-
-import {
-  DEFAULT_CLIENT_DETAIL_PAGINATION,
-  parseClientDetailPaginationSegments,
-  type ClientDetailPagination,
-} from './client-detail-pagination';
+import type { ProductCategorySlug } from '@e-pharmacy/types/reference-data';
 
 import {
   parseOwnProductsSegments,
@@ -14,12 +9,17 @@ import {
 
 import { DEFAULT_OWN_PRODUCTS_FILTERS } from '@/lib/products/own-products-filters';
 
-import type { ProductCategorySlug } from '@e-pharmacy/types/reference-data';
+import {
+  DEFAULT_CLIENT_DETAIL_PAGINATION,
+  parseClientDetailPaginationSegments,
+  type ClientDetailPagination,
+} from './client-detail-pagination';
 
 //===================================================================
 
 export type ClientProductFilters = Readonly<{
   date: Readonly<{ from: string; to: string }>;
+  pharmacyId?: string;
   productId: string;
   category: 'all' | ProductCategorySlug;
   status: 'all' | 'active' | 'blocked';
@@ -44,6 +44,7 @@ export const DEFAULT_CLIENT_PURCHASED_PRODUCTS_FILTERS: ClientProductFilters = {
 //===================================================================
 
 const CLIENT_PRODUCT_PREFIXES = [
+  'pharmacy-id-',
   'product-id-',
   'category-',
   'status-',
@@ -78,10 +79,21 @@ export function parseClientPurchasedProductsSegments(
     )
   );
 
-  const parsed = parseOwnProductsSegments({ filters: [...segments] });
+  const pharmacyId = segments
+    .find((segment) => segment.startsWith('pharmacy-id-'))
+    ?.slice('pharmacy-id-'.length);
+
+  if (pharmacyId !== undefined && !isValidObjectId(pharmacyId))
+    throw new TypeError('Invalid pharmacy ID.');
+
+  const parsed = parseOwnProductsSegments({
+    filters: segments.filter((segment) => !segment.startsWith('pharmacy-id-')),
+  });
 
   return {
     filters: {
+      ...(pharmacyId ? { pharmacyId: pharmacyId.toLowerCase() } : {}),
+
       date: parsed.createdDate,
       productId: parsed.productId,
       category: parsed.category,
@@ -101,6 +113,9 @@ export function buildClientPurchasedProductsPath(
 ): string {
   if (!isValidObjectId(clientId)) throw new TypeError('Invalid client ID.');
 
+  if (filters.pharmacyId && !isValidObjectId(filters.pharmacyId))
+    throw new TypeError('Invalid pharmacy ID.');
+
   const generic = buildOwnProductsPath(
     {
       ...DEFAULT_OWN_PRODUCTS_FILTERS,
@@ -113,7 +128,7 @@ export function buildClientPurchasedProductsPath(
     pagination
   );
 
-  return `/pharmacy/clients/${clientId.toLowerCase()}/products${generic.slice('/pharmacy/products'.length)}`;
+  return `/pharmacy/clients/${clientId.toLowerCase()}/products${filters.pharmacyId ? `/pharmacy-id-${filters.pharmacyId.toLowerCase()}` : ''}${generic.slice('/pharmacy/products'.length)}`;
 }
 
 //===================================================================

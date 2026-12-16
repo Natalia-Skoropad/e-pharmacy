@@ -207,3 +207,29 @@ test('Product comment history opens its parent product and deleted products have
     undefined
   );
 });
+
+//===================================================================
+
+test('Client account and Admin comment audit details link to the client, not the comment', () => {
+  const clientId = baseAudit.scopeEntityId;
+
+  for (const entityType of ['client', 'clientAdminComment'] as const) {
+    const location = getAdminAuditPageLocation({
+      ...baseAudit,
+
+      action:
+        entityType === 'client'
+          ? 'client.profile.updated'
+          : 'client.adminComment.deleted',
+
+      section: 'clients',
+      entityType,
+      entityId: entityType === 'client' ? clientId : baseAudit.entityId,
+      scopeEntityType: 'client',
+      scopeEntityId: clientId,
+    });
+
+    assert.equal(location?.href, `/admin/clients/${clientId}`);
+    assert.equal(location?.entityId, clientId);
+  }
+});

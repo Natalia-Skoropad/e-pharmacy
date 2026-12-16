@@ -26,6 +26,8 @@ export const ADMIN_AUDIT_ACTIONS = [
   'pharmacyEmployee.status.changed',
   'pharmacyEmployee.comment.created',
   'pharmacyEmployee.comment.deleted',
+  'client.account.created',
+  'client.profile.updated',
   'client.status.changed',
   'client.adminComment.created',
   'client.adminComment.deleted',

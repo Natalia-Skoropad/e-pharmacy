@@ -1,4 +1,5 @@
 // S10.4: Canonical Auth profile domain.
+import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 
 import {
@@ -74,14 +75,25 @@ export async function getUserByIdService(
 
 //===============================================================
 
-async function updatePharmacyOwnerUserProfileWithAudit(
+async function updateAccountProfileWithAudit(
   userId: string,
   input: UpdateProfileInput,
-  auditRequestId: string | undefined
+  role: typeof USER_ROLES.PHARMACY | typeof USER_ROLES.CLIENT,
+  auditRequestId: string
 ): Promise<AuthUserResponse> {
-  if (!auditRequestId) {
-    throw new TypeError('Owner profile updates require an audit request ID.');
-  }
+  const isClient = role === USER_ROLES.CLIENT;
+
+  const auditScope = isClient
+    ? {
+        section: ADMIN_AUDIT_SECTIONS.CLIENTS,
+        entityType: ADMIN_AUDIT_ENTITY_TYPES.CLIENT,
+        scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES.CLIENT,
+      }
+    : {
+        section: ADMIN_AUDIT_SECTIONS.PHARMACY_OWNERS,
+        entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER,
+        scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER,
+      };
 
   const normalizedPhone =
     typeof input.phone === 'string'
@@ -99,7 +111,7 @@ async function updatePharmacyOwnerUserProfileWithAudit(
     const result = await session.withTransaction(async () => {
       const user = await User.findOne({
         _id: userId,
-        role: USER_ROLES.PHARMACY,
+        role,
       }).session(session);
 
       if (!user) {
@@ -108,6 +120,27 @@ async function updatePharmacyOwnerUserProfileWithAudit(
           API_MESSAGES.USER_NOT_FOUND,
           undefined,
 
+          AUTH_ERROR_CODES.SESSION_INVALID
+        );
+      }
+
+      if (isClient && user.status === USER_STATUSES.BLOCKED) {
+        throw httpError(
+          HTTP_STATUS.FORBIDDEN,
+          API_MESSAGES.USER_BLOCKED,
+          undefined,
+          AUTH_ERROR_CODES.USER_BLOCKED
+        );
+      }
+
+      if (
+        isClient &&
+        (user.isDefaultPharmacyClient || user.defaultClientPharmacyId)
+      ) {
+        throw httpError(
+          HTTP_STATUS.UNAUTHORIZED,
+          'Walk-in client profile cannot be changed.',
+          undefined,
           AUTH_ERROR_CODES.SESSION_INVALID
         );
       }
@@ -122,8 +155,8 @@ async function updatePharmacyOwnerUserProfileWithAudit(
         );
       }
 
-      const beforeProfile: Record<string, string | null> = {};
-      const afterProfile: Record<string, string | null> = {};
+      const beforeProfile: Record<string, string | boolean | null> = {};
+      const afterProfile: Record<string, string | boolean | null> = {};
       const changedProfileFields: string[] = [];
 
       if (typeof input.name === 'string' && input.name !== user.name) {
@@ -166,16 +199,29 @@ async function updatePharmacyOwnerUserProfileWithAudit(
 
       await user.save({ session });
 
+      // Store only an explicit change marker, never raw picture data or URLs.
+      // Client profile edits, including a photo-only edit, are one event.
+      if (isClient && pictureChanged) {
+        beforeProfile.profilePhotoChanged = false;
+        afterProfile.profilePhotoChanged = true;
+        changedProfileFields.push('profilePhotoChanged');
+      }
+
+      const accountId = String(user._id);
+
       if (changedProfileFields.length > 0) {
         await appendAdminAuditLog({
-          actorUserId: userId,
-          action: ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_PROFILE_UPDATED,
-          section: ADMIN_AUDIT_SECTIONS.PHARMACY_OWNERS,
-          entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER,
-          entityId: userId,
+          actorUserId: accountId,
+
+          action: isClient
+            ? ADMIN_AUDIT_ACTIONS.CLIENT_PROFILE_UPDATED
+            : ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_PROFILE_UPDATED,
+
+          ...auditScope,
+
+          entityId: accountId,
           entityLabel: user.name,
-          scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER,
-          scopeEntityId: userId,
+          scopeEntityId: accountId,
           before: beforeProfile,
           after: afterProfile,
           changedFields: changedProfileFields,
@@ -184,7 +230,7 @@ async function updatePharmacyOwnerUserProfileWithAudit(
         });
       }
 
-      if (pictureChanged) {
+      if (pictureChanged && !isClient) {
         await appendAdminAuditLog({
           actorUserId: userId,
           action: ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_PHOTO_UPDATED,
@@ -206,7 +252,9 @@ async function updatePharmacyOwnerUserProfileWithAudit(
     });
 
     if (!result) {
-      throw new Error('Owner profile transaction completed without a result.');
+      throw new Error(
+        'Account profile transaction completed without a result.'
+      );
     }
 
     return result;
@@ -243,10 +291,26 @@ export async function updateUserProfileService(
   });
 
   if (isPharmacyOwner) {
-    return updatePharmacyOwnerUserProfileWithAudit(
+    if (!auditRequestId) {
+      throw new TypeError('Owner profile updates require an audit request ID.');
+    }
+
+    return updateAccountProfileWithAudit(
       userId,
       input,
+      USER_ROLES.PHARMACY,
       auditRequestId
+    );
+  }
+
+  const isClient = await User.exists({ _id: userId, role: USER_ROLES.CLIENT });
+
+  if (isClient) {
+    return updateAccountProfileWithAudit(
+      userId,
+      input,
+      USER_ROLES.CLIENT,
+      auditRequestId?.trim() || `service-profile:${randomUUID()}`
     );
   }
 

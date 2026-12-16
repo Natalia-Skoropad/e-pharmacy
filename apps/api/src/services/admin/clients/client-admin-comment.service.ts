@@ -252,7 +252,7 @@ export async function createClientAdminCommentService(
         entityId: String(createdComment._id),
         entityLabel: 'Client admin comment',
         scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES.CLIENT,
-        scopeEntityId: clientId,
+        scopeEntityId: String(createdComment.clientId),
         before: { exists: false },
         after: auditSnapshot(createdComment),
 
@@ -344,7 +344,7 @@ export async function deleteClientAdminCommentService(
         entityId: String(comment._id),
         entityLabel: 'Client admin comment',
         scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES.CLIENT,
-        scopeEntityId: clientId,
+        scopeEntityId: String(comment.clientId),
         before: auditSnapshot(comment),
         after: { exists: false },
 

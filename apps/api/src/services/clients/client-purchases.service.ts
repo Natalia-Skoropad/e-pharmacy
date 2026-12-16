@@ -29,12 +29,24 @@ export async function getClientPurchasedProductsService(
   // owner's pharmacies, including a walk-in client without any orders.
   if (ownerScoped) await getClientByIdService(userId, clientId, true);
 
-  const pharmacyIds = ownerScoped
+  let pharmacyIds = ownerScoped
     ? await getOwnedClientPharmacyIds(userId)
     : await getCurrentPharmacyId(userId);
 
   if ((!ownerScoped && !pharmacyIds) || !Types.ObjectId.isValid(clientId)) {
     throw httpError(HTTP_STATUS.NOT_FOUND, 'Client was not found');
+  }
+
+  if (query.pharmacyId) {
+    if (
+      !ownerScoped ||
+      !Array.isArray(pharmacyIds) ||
+      !pharmacyIds.some((id) => id.equals(query.pharmacyId!))
+    ) {
+      throw httpError(HTTP_STATUS.FORBIDDEN, 'Pharmacy access is forbidden.');
+    }
+
+    pharmacyIds = [new Types.ObjectId(query.pharmacyId)];
   }
 
   const clientObjectId = new Types.ObjectId(clientId);

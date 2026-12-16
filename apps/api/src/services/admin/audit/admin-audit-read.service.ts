@@ -64,11 +64,17 @@ type AuditListScope = ExactAuditScope;
 export async function listAdminAuditLogsService(
   query: AdminAuditListQuery,
   exactScope?: AuditListScope,
-  includeOrders = true
+  includeOrders = true,
+  includeClients = false
 ): Promise<AdminAuditListResponseDto> {
-  const filter: Record<string, unknown> = buildAdminAuditVisibilityFilter();
-
   if (!exactScope && query.orderId) exactScope = { orderId: query.orderId };
+
+  const clientVisibility = exactScope
+    ? 'clientId' in exactScope
+    : includeClients;
+
+  const filter: Record<string, unknown> =
+    buildAdminAuditVisibilityFilter(clientVisibility);
 
   const ownerFilter = query.ownerUserId
     ? await buildAdminAuditOwnerFilter(query.ownerUserId)
@@ -83,6 +89,8 @@ export async function listAdminAuditLogsService(
   if (query.changeType) {
     const statusActions = ADMIN_AUDIT_ACTION_VALUES.filter(
       (action) =>
+        action === 'client.account.created' ||
+        action === 'client.status.changed' ||
         action === 'productRequest.created' ||
         action === 'productRequest.status.changed' ||
         action === 'pharmacy.created' ||
@@ -154,7 +162,7 @@ export async function listAdminAuditLogsService(
   // Keep the calendar bounds and action facets scoped to the selected owner,
   // but independent of pagination and the currently selected filters.
   const scopeFilter: Record<string, unknown> = {
-    ...buildAdminAuditVisibilityFilter(),
+    ...buildAdminAuditVisibilityFilter(clientVisibility),
     ...(constraints.length ? { $and: constraints } : {}),
   };
 
@@ -216,7 +224,8 @@ export async function listAdminAuditLogsService(
 export async function getAdminAuditLogService(
   auditLogId: string,
   exactScope?: AuditListScope,
-  includeOrders = true
+  includeOrders = true,
+  includeClients = false
 ): Promise<AdminAuditDetailsDto> {
   if (!Types.ObjectId.isValid(auditLogId)) {
     throw httpError(HTTP_STATUS.NOT_FOUND, 'Audit record was not found.');
@@ -224,7 +233,10 @@ export async function getAdminAuditLogService(
 
   const auditLog = await AdminAuditLog.findOne({
     _id: new Types.ObjectId(auditLogId),
-    ...buildAdminAuditVisibilityFilter(),
+
+    ...buildAdminAuditVisibilityFilter(
+      exactScope ? 'clientId' in exactScope : includeClients
+    ),
 
     ...(exactScope || !includeOrders
       ? {

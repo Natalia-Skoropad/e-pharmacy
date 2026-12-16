@@ -195,3 +195,26 @@ test('Admin client comment actions and entity are independently registered', () 
     ADMIN_AUDIT_ENTITY_TYPES.CLIENT_COMMENT
   );
 });
+
+//===============================================================
+
+test('Client account events reuse the canonical audit vocabulary', () => {
+  assert.equal(
+    ADMIN_AUDIT_ACTIONS.CLIENT_ACCOUNT_CREATED,
+    'client.account.created'
+  );
+
+  assert.equal(
+    ADMIN_AUDIT_ACTIONS.CLIENT_PROFILE_UPDATED,
+    'client.profile.updated'
+  );
+
+  for (const action of [
+    'client.account.created',
+    'client.profile.updated',
+    'client.status.changed',
+  ] as const) {
+    assert.equal(isAdminAuditAction(action), true);
+    assert.deepEqual(getAdminAuditFilterActionValues(action), [action]);
+  }
+});

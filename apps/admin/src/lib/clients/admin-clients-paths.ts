@@ -6,6 +6,12 @@ import {
   isValidObjectId,
 } from '@e-pharmacy/validation/url';
 
+import {
+  buildActivityUrl,
+  parseActivityUrl,
+  type ActivityUrlState,
+} from '@e-pharmacy/validation/audit';
+
 import { ADMIN_ROUTES } from '@/lib/routes';
 
 import { parseSalesChartSegments } from '../pharmacy-owners/owner-sales-chart-paths';
@@ -176,6 +182,62 @@ export function buildAdminClientDetailPath(
 
 //===================================================================
 
+const clientActivityContext = { cabinet: 'Admin', clientScoped: true } as const;
+
+//===================================================================
+
+export function parseAdminClientActivitySegments(
+  segments: readonly string[] = []
+) {
+  const state = parseActivityUrl(segments, clientActivityContext);
+
+  const canonical = buildActivityUrl(state, '', true, clientActivityContext)
+    .split('/')
+    .filter(Boolean);
+
+  const seen = new Set<string>();
+
+  for (const segment of segments) {
+    const normalized =
+      segment === 'changed-by-employee'
+        ? 'changed-by-admin-employee'
+        : segment.replace(/^employee-id-/, 'actor-id-');
+
+    const prefix = normalized.replace(
+      /^(date-from|date-to|change-type|changed-by|actor-id|page|per-page)-.*$/,
+      '$1'
+    );
+
+    if (
+      seen.has(prefix) ||
+      (!canonical.includes(normalized) &&
+        normalized !== 'page-1' &&
+        normalized !== 'per-page-20')
+    )
+      throw new TypeError('Invalid client activity filter.');
+
+    seen.add(prefix);
+  }
+
+  return state;
+}
+
+//===================================================================
+
+export function buildAdminClientActivityPath(
+  clientId: string,
+  state: ActivityUrlState
+) {
+  return buildActivityUrl(
+    state,
+    buildAdminClientDetailPath(clientId, 'activity'),
+    true,
+    clientActivityContext
+  );
+}
+
+//===================================================================
+
 export function resolveAdminClientsPath(
   segments: readonly string[] = []
 ): RouteResolution {
@@ -186,6 +248,18 @@ export function resolveAdminClientsPath(
       return { kind: 'detail', clientId, tab: null, filters: [] };
 
     const tab = tabs.find((value) => value === segments[1]);
+
+    if (tab === 'activity') {
+      const filters = segments.slice(2);
+
+      try {
+        parseAdminClientActivitySegments(filters);
+
+        return { kind: 'detail', clientId, tab, filters };
+      } catch {
+        return { kind: 'invalid' };
+      }
+    }
 
     if (tab === 'comments') {
       const filters = segments.slice(2);

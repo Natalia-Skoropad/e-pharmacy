@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import {
+  ADMIN_AUDIT_ACTIONS,
   ADMIN_AUDIT_LIMITS,
   isAdminAuditAction,
   isAdminAuditActorType,
@@ -121,6 +122,41 @@ export const adminAuditListQuerySchema = z
 
 //===============================================================
 
+// A client scope is provided only by the route, never by the query string.
+export const adminClientActivityQuerySchema = z
+  .strictObject({
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    perPage: adminAuditListQuerySchema.shape.perPage,
+    dateFrom: calendarDateSchema.optional(),
+    dateTo: calendarDateSchema.optional(),
+
+    action: z
+      .enum([
+        ADMIN_AUDIT_ACTIONS.CLIENT_ACCOUNT_CREATED,
+        ADMIN_AUDIT_ACTIONS.CLIENT_PROFILE_UPDATED,
+        ADMIN_AUDIT_ACTIONS.CLIENT_STATUS_CHANGED,
+        ADMIN_AUDIT_ACTIONS.CLIENT_ADMIN_COMMENT_CREATED,
+        ADMIN_AUDIT_ACTIONS.CLIENT_ADMIN_COMMENT_DELETED,
+      ])
+      .optional(),
+
+    section: z.literal('clients').optional(),
+    actorUserId: mongoIdSchema.optional(),
+    actorType: z.enum(['employee', 'client']).optional(),
+  })
+
+  .refine(
+    (query) =>
+      !(query.dateFrom && query.dateTo && query.dateFrom > query.dateTo),
+
+    {
+      path: ['dateTo'],
+      message: 'dateTo must not be earlier than dateFrom.',
+    }
+  );
+
+//===============================================================
+
 export const adminAuditActorsQuerySchema = z.object({
   scopeOwnerId: mongoIdSchema.optional(),
   ownerUserId: mongoIdSchema.optional(),
@@ -152,6 +188,8 @@ export type AdminAuditDetailsQuery = z.infer<
   typeof adminAuditDetailsQuerySchema
 >;
 
+//===============================================================
+
 export type AdminAuditActorsQuery = z.infer<typeof adminAuditActorsQuerySchema>;
 
 //===============================================================
@@ -160,15 +198,21 @@ export const adminAuditLogParamsSchema = z.object({
   auditLogId: mongoIdSchema,
 });
 
+//===============================================================
+
 export const adminAuditPhotoParamsSchema = adminAuditLogParamsSchema.extend({
   side: z.enum(['before', 'after']),
 });
+
+//===============================================================
 
 export const adminPharmacyAuditPhotoParamsSchema = z.object({
   pharmacyId: mongoIdSchema,
   auditLogId: mongoIdSchema,
   side: z.enum(['before', 'after']),
 });
+
+//===============================================================
 
 export const adminPharmacyAuditLogParamsSchema = z.object({
   pharmacyId: mongoIdSchema,
@@ -180,6 +224,8 @@ export const adminPharmacyAuditLogParamsSchema = z.object({
 export type AdminAuditListQuery = z.infer<typeof adminAuditListQuerySchema>;
 export type AdminAuditLogParams = z.infer<typeof adminAuditLogParamsSchema>;
 export type AdminAuditPhotoParams = z.infer<typeof adminAuditPhotoParamsSchema>;
+
+//===============================================================
 
 export type AdminPharmacyAuditPhotoParams = z.infer<
   typeof adminPharmacyAuditPhotoParamsSchema

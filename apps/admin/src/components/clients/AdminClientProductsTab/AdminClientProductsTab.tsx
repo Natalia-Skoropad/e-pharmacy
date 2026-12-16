@@ -191,13 +191,13 @@ export function AdminClientProductsTab({
     return [
       {
         key: 'firstOrderDate',
-        width: '80px',
+        width: '60px',
         title: <TableHeaderTitle parts={['First', 'addition']} />,
         render: (item) => <TableDateTime value={item.firstOrderDate} />,
       },
       {
         key: 'photo',
-        width: '80px',
+        width: '60px',
         title: <TableHeaderTitle parts={['Product', 'photo']} />,
 
         render: (item) => (
@@ -244,16 +244,19 @@ export function AdminClientProductsTab({
       {
         key: 'quantity',
         title: <TableHeaderTitle parts={['Purchased', 'quantity']} />,
+        width: '80px',
         render: (item) => item.quantity,
       },
       {
         key: 'amount',
         title: <TableHeaderTitle parts={['Purchased', 'amount, ₴']} />,
+        width: '80px',
         render: (item) => formatAmount(item.totalAmount) ?? '0.00',
       },
       {
         key: 'ordersCount',
         title: <TableHeaderTitle parts={['Orders', 'count']} />,
+        width: '80px',
         render: (item) => item.ordersCount,
       },
       {
@@ -376,7 +379,7 @@ export function AdminClientProductsTab({
               items={data?.items ?? []}
               getItemKey={(item) => item.id}
               isLoading={!current}
-              minWidth={1120}
+              minWidth={960}
               labels={{
                 loading: 'Loading purchased products...',
                 empty: 'No successful-order products match the filters.',

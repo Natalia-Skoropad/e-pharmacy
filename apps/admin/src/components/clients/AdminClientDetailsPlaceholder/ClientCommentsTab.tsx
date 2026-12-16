@@ -6,9 +6,6 @@ import { MessageSquareText, Trash2, X } from 'lucide-react';
 
 import type { AdminClientComment } from '@e-pharmacy/types/admin';
 
-import { CountLabel } from '@e-pharmacy/ui/data-display';
-import { RowsPerPageSelect } from '@e-pharmacy/ui/forms';
-
 import {
   CommentComposer,
   CommentsList,
@@ -17,6 +14,7 @@ import {
 
 import { PaginationView } from '@e-pharmacy/ui/navigation';
 import { ConfirmationModal } from '@e-pharmacy/ui/overlays';
+import { CountLabel } from '@e-pharmacy/ui/data-display';
 
 import {
   ProfileResourceState,
@@ -201,7 +199,7 @@ export function ClientCommentsTab({
 
   return (
     <section
-      className={css.informationStack}
+      className={css.commentsStack}
       aria-labelledby="client-comments-title"
     >
       <ProfileSectionHeader
@@ -209,6 +207,16 @@ export function ClientCommentsTab({
         titleId="client-comments-title"
         description="Private Admin notes about this client. Clients and pharmacies cannot see these comments."
         icon={<MessageSquareText size={22} />}
+        action={
+          snapshot && !snapshot.error ? (
+            <CountLabel
+              shown={items.length}
+              total={comments.length}
+              label="comments"
+              fullWidthOnMobile
+            />
+          ) : null
+        }
       />
 
       {canManage ? (
@@ -232,23 +240,6 @@ export function ClientCommentsTab({
           creating or deleting them.
         </p>
       )}
-
-      <div className={css.commentToolbar}>
-        <RowsPerPageSelect
-          id="admin-client-comments-rows"
-          value={state.perPage}
-          onChange={(perPage) => navigate({ perPage, page: 1 })}
-        />
-
-        {snapshot && !snapshot.error && (
-          <CountLabel
-            shown={items.length}
-            total={comments.length}
-            label="comments"
-            fullWidthOnMobile
-          />
-        )}
-      </div>
 
       {!snapshot ? (
         <ProfileResourceState

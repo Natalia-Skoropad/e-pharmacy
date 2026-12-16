@@ -233,12 +233,9 @@
   border-radius: var(--radius-md);
 }
 
-.commentToolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+.commentsStack {
+  display: grid;
+  gap: 16px;
   min-width: 0;
 }
 

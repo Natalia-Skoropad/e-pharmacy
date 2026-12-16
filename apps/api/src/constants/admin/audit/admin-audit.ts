@@ -23,6 +23,8 @@ export const ADMIN_AUDIT_ACTIONS = {
   PHARMACY_EMPLOYEE_STATUS_CHANGED: 'pharmacyEmployee.status.changed',
   PHARMACY_EMPLOYEE_COMMENT_CREATED: 'pharmacyEmployee.comment.created',
   PHARMACY_EMPLOYEE_COMMENT_DELETED: 'pharmacyEmployee.comment.deleted',
+  CLIENT_ACCOUNT_CREATED: 'client.account.created',
+  CLIENT_PROFILE_UPDATED: 'client.profile.updated',
   CLIENT_STATUS_CHANGED: 'client.status.changed',
   CLIENT_ADMIN_COMMENT_CREATED: 'client.adminComment.created',
   CLIENT_ADMIN_COMMENT_DELETED: 'client.adminComment.deleted',

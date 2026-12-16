@@ -287,3 +287,47 @@ test('shared activity presentation delegates navigation and legacy private reads
     /@\/lib\/|\/admin\/|getAdminPharmacyComments|fetch\(/
   );
 });
+
+//===================================================================
+
+test('Client activity uses only client-scoped reads and mounts behind both permissions', async () => {
+  const [adapter, client, drawer] = await Promise.all([
+    read('./ActivityHistory.tsx'),
+
+    read(
+      '../clients/AdminClientDetailsPlaceholder/AdminClientDetailsPlaceholder.tsx'
+    ),
+
+    read(
+      '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityFiltersDrawer.tsx'
+    ),
+  ]);
+
+  assert.match(
+    adapter,
+    /scopeClientId\s*\? getAdminClientActivity\(\s*scopeClientId,/
+  );
+
+  assert.match(
+    adapter,
+    /scopeClientId\s*\? getAdminClientActivityActors\(scopeClientId,/
+  );
+
+  assert.match(
+    adapter,
+    /scopeClientId\s*\? getAdminClientActivityDetails\(scopeClientId, selectedAuditId,/
+  );
+
+  assert.match(adapter, /buildAdminClientActivityPath\(/);
+
+  assert.match(
+    client,
+    /canAdmin\(adminAccess, ADMIN_PERMISSIONS.clients.view\)/
+  );
+
+  assert.match(client, /canAdmin\(adminAccess, ADMIN_PERMISSIONS.audit.view\)/);
+  assert.match(client, /activeTab === 'activity' && canViewActivity/);
+  assert.match(client, /scopeClientId=\{clientId\}/);
+  assert.match(drawer, /ADMIN_CLIENT_ACTIVITY_ACTIONS.some/);
+  assert.match(drawer, /disabled=\{!clientScoped && !filters.section\}/);
+});

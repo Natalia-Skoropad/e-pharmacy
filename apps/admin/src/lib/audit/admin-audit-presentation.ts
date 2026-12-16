@@ -212,6 +212,26 @@ export function getAdminAuditPageLocation(
       };
   }
 
+  if (section === 'clients') {
+    const clientId =
+      item.scopeEntityType === 'client'
+        ? item.scopeEntityId
+        : item.entityType === 'client'
+          ? id
+          : undefined;
+
+    if (clientId)
+      return {
+        section,
+        entityId: clientId,
+
+        label:
+          item.entityType === 'client' ? item.entityLabelSnapshot : 'Client',
+
+        href: `${ADMIN_ROUTES.CLIENTS}/${encodeURIComponent(clientId)}`,
+      };
+  }
+
   if (section === 'products') {
     const productId =
       item.entityType === 'product'

@@ -479,3 +479,27 @@ test('product activity starts without a section and requires it before filtering
     `${root}/section-products/change-type-product-created`
   );
 });
+
+//===================================================================
+
+test('Global Admin Clients activity filters exclude private Pharmacy comments', () => {
+  const allowed = parseAdminActivityUrl([
+    'section-clients',
+    'change-type-client-admin-comment-created',
+  ]);
+
+  assert.equal(allowed.action, 'client.adminComment.created');
+
+  assert.equal(
+    parseAdminActivityUrl([
+      'section-clients',
+      'change-type-client-comment-created',
+    ]).action,
+    ''
+  );
+
+  assert.equal(
+    parseAdminActivityUrl(['section-clients', 'changed-by-client']).actorType,
+    'client'
+  );
+});

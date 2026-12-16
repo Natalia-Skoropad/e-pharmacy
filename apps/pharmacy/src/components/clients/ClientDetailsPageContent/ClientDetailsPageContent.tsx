@@ -14,6 +14,8 @@ import {
   Users,
 } from 'lucide-react';
 
+import { countTrueConditions } from '@e-pharmacy/utils/collections';
+
 import { isApiError } from '@e-pharmacy/api-client/transport';
 import { type RowsPerPageValue, type SelectOption } from '@e-pharmacy/ui/forms';
 import { Tabs, type TabItem } from '@e-pharmacy/ui/navigation';
@@ -25,8 +27,6 @@ import {
   ProfileSectionHeader,
 } from '@e-pharmacy/ui/profile';
 
-import { countTrueConditions } from '@e-pharmacy/utils/collections';
-
 import { getPharmacyClientPath } from '@/lib/routes';
 
 import {
@@ -34,7 +34,12 @@ import {
   parseClientPurchasedProductsPath,
 } from '@/lib/clients/client-purchased-products-paths';
 
-import { type OwnedPharmacyListUrlState } from '@/lib/pharmacies/owned-pharmacy-url';
+import { getClientDisplayName } from '@/lib/clients/client-display-name';
+
+import type {
+  PharmacyClientPurchasedProduct,
+  PharmacyClientRow,
+} from '@/lib/clients/clients';
 
 import {
   createPharmacyNote,
@@ -48,14 +53,9 @@ import {
   getPharmacyClientProducts,
 } from '@/lib/api/browser/clients.api';
 
-import type {
-  PharmacyClientPurchasedProduct,
-  PharmacyClientRow,
-} from '@/lib/clients/clients';
-
-import { getClientDisplayName } from '@/lib/clients/client-display-name';
 import { dispatchPharmacyBreadcrumbLabel } from '@/lib/layout/breadcrumbs';
 import { getSafeApiErrorMessage } from '@/lib/errors/get-safe-api-error-message';
+import { type OwnedPharmacyListUrlState } from '@/lib/pharmacies/owned-pharmacy-url';
 
 import { EntityComments } from '@/components/comments/EntityComments';
 import { ClientPharmaciesTab } from '@/components/clients/ClientPharmaciesTab/ClientPharmaciesTab';
@@ -260,6 +260,7 @@ function ClientDetailsPageContentState({
 
   const productsRequestKey = JSON.stringify({
     clientId,
+    pharmacyId: productFilters.pharmacyId,
     productId: productFilters.productId,
     page: productsPage,
     perPage: productsRowsPerPage,
@@ -340,6 +341,7 @@ function ClientDetailsPageContentState({
             page: productsPage,
             perPage: productsRowsPerPage,
             scope: 'owner',
+            pharmacyId: productFilters.pharmacyId || undefined,
             productId: productFilters.productId || undefined,
             dateFrom: productFilters.date.from || undefined,
             dateTo: productFilters.date.to || undefined,
@@ -404,6 +406,7 @@ function ClientDetailsPageContentState({
   ]);
 
   const productFiltersCount = countTrueConditions(
+    Boolean(productFilters.pharmacyId),
     Boolean(productFilters.productId),
     Boolean(productFilters.date.from || productFilters.date.to),
     productFilters.category !== 'all',
@@ -555,6 +558,14 @@ function ClientDetailsPageContentState({
             <ClientProductsTab
               clientId={clientId}
               categoryOptions={productCategoryOptions}
+              pharmacyId={productFilters.pharmacyId ?? ''}
+              onPharmacyIdChange={(pharmacyId) =>
+                changeProductFilters({
+                  ...productFilters,
+                  pharmacyId,
+                  productId: '',
+                })
+              }
               productId={productFilters.productId}
               onProductIdChange={(productId) =>
                 changeProductFilters({ ...productFilters, productId })

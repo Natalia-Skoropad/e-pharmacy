@@ -1815,5 +1815,29 @@
       "GET": "private",
       "POST": "private"
     }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/clients/[clientId]/activity",
+    "backend": "/admin/clients/:clientId/activity",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/clients/[clientId]/activity/actors",
+    "backend": "/admin/clients/:clientId/activity/actors",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/clients/[clientId]/activity/[auditLogId]",
+    "backend": "/admin/clients/:clientId/activity/:auditLogId",
+    "methods": {
+      "GET": "private"
+    }
   }
 ]

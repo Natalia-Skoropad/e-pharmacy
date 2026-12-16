@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { isApiError } from '@e-pharmacy/api-client/transport';
+
 import { type RowsPerPageValue } from '@e-pharmacy/ui/forms';
 
 import {
@@ -43,6 +44,13 @@ import {
   getProductActivityDetails,
 } from '@/lib/api/browser/admin-product-resources.api';
 
+import {
+  getAdminClientActivity,
+  getAdminClientActivityActors,
+  getAdminClientActivityDetails,
+  getAdminClientDetail,
+} from '@/lib/api/browser/admin-clients.api';
+
 import { getAdminProductDetail } from '@/lib/api/browser/admin-products.api';
 import { getAdminProductRequestDetail } from '@/lib/api/browser/admin-product-requests.api';
 import { getAdminPharmacyOwnerDetail } from '@/lib/api/browser/admin-pharmacy-owners.api';
@@ -54,6 +62,9 @@ import {
   getAdminPharmacyActivityDetail,
   getAdminPharmacyComments,
 } from '@/lib/api/browser/admin-pharmacy-detail.api';
+
+import { buildAdminClientActivityPath } from '@/lib/clients/admin-clients-paths';
+import { getAdminClientDisplayName } from '@/lib/clients/client-display-name';
 
 import {
   getAdminAuditPageLocation,
@@ -140,6 +151,7 @@ export function ActivityHistory({
   scopeRequestId,
   scopeProductId,
   scopeOrderId,
+  scopeClientId,
 }: Readonly<{
   initialState?: ActivityUrlState;
   scopeOwnerId?: string;
@@ -147,12 +159,15 @@ export function ActivityHistory({
   scopeRequestId?: string;
   scopeProductId?: string;
   scopeOrderId?: string;
+  scopeClientId?: string;
 }>) {
   const router = useRouter();
   const { access } = useAdminAuthorization();
   const canViewOrders = canAdmin(access, ADMIN_PERMISSIONS.orders.view);
+  const canViewClients = canAdmin(access, ADMIN_PERMISSIONS.clients.view);
 
   const isScoped = Boolean(
+    scopeClientId ||
     scopeOwnerId ||
     scopePharmacyId ||
     scopeRequestId ||
@@ -167,6 +182,7 @@ export function ActivityHistory({
     scopeRequestId,
     scopeProductId,
     scopeOrderId,
+    scopeClientId,
   });
 
   const [syncedInitialStateKey, setSyncedInitialStateKey] =
@@ -207,6 +223,7 @@ export function ActivityHistory({
     scopeRequestId,
     scopeProductId,
     scopeOrderId,
+    scopeClientId,
     filters.ownerUserId,
     reloadVersion,
   ]);
@@ -256,6 +273,34 @@ export function ActivityHistory({
     pictureUrl?: string;
   } | null>(null);
 
+  const [clientPagePreview, setClientPagePreview] = useState<{
+    id: string;
+    name: string;
+    pictureUrl?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const page = details ? getAdminAuditPageLocation(details) : null;
+
+    if (!canViewClients || !page?.href || page.section !== 'clients') return;
+
+    const controller = new AbortController();
+
+    void getAdminClientDetail(page.entityId, { signal: controller.signal })
+      .then(({ client }) => {
+        if (!controller.signal.aborted && client.id === page.entityId)
+          setClientPagePreview({
+            id: client.id,
+            name: getAdminClientDisplayName(client),
+            pictureUrl: client.photoUrl ?? undefined,
+          });
+      })
+      .catch(() => {
+        /* Keep the immutable snapshot if unavailable. */
+      });
+    return () => controller.abort();
+  }, [details, canViewClients]);
+
   useEffect(() => {
     const page = details ? getAdminAuditPageLocation(details) : null;
 
@@ -287,7 +332,7 @@ export function ActivityHistory({
     setPage(initialState.page);
     setPerPage(initialState.perPage);
 
-    if (scopeRequestId || scopeProductId) {
+    if (scopeRequestId || scopeProductId || scopeClientId) {
       setIsLoading(true);
       setListError(null);
     }
@@ -298,6 +343,21 @@ export function ActivityHistory({
     nextPage: number,
     nextPerPage: RowsPerPageValue
   ) => {
+    if (scopeClientId) {
+      window.history.replaceState(
+        null,
+        '',
+
+        buildAdminClientActivityPath(scopeClientId, {
+          ...nextFilters,
+          page: nextPage,
+          perPage: nextPerPage,
+        })
+      );
+
+      return;
+    }
+
     if (scopeProductId) {
       const url = buildActivityUrl(
         { ...nextFilters, page: nextPage, perPage: nextPerPage },
@@ -318,6 +378,7 @@ export function ActivityHistory({
         page: nextPage,
         perPage: nextPerPage,
       },
+
       true,
 
       Boolean(scopeRequestId),
@@ -345,24 +406,28 @@ export function ActivityHistory({
     const controller = new AbortController();
 
     void (
-      scopeProductId
-        ? getProductActivityActors(scopeProductId, {
+      scopeClientId
+        ? getAdminClientActivityActors(scopeClientId, {
             signal: controller.signal,
           })
-        : scopeRequestId
-          ? getRequestActivityActors(scopeRequestId, {
+        : scopeProductId
+          ? getProductActivityActors(scopeProductId, {
               signal: controller.signal,
             })
-          : scopePharmacyId
-            ? getAdminPharmacyActivityActors(scopePharmacyId, {
+          : scopeRequestId
+            ? getRequestActivityActors(scopeRequestId, {
                 signal: controller.signal,
               })
-            : getAdminAuditActors({
-                signal: controller.signal,
-                scopeOwnerId,
-                ownerUserId: filters.ownerUserId || undefined,
-                orderId: scopeOrderId,
-              })
+            : scopePharmacyId
+              ? getAdminPharmacyActivityActors(scopePharmacyId, {
+                  signal: controller.signal,
+                })
+              : getAdminAuditActors({
+                  signal: controller.signal,
+                  scopeOwnerId,
+                  ownerUserId: filters.ownerUserId || undefined,
+                  orderId: scopeOrderId,
+                })
     )
       .then((response) => {
         if (!controller.signal.aborted)
@@ -394,6 +459,7 @@ export function ActivityHistory({
     scopeRequestId,
     scopeProductId,
     scopeOrderId,
+    scopeClientId,
     filters.ownerUserId,
     actorScopeKey,
   ]);
@@ -440,19 +506,39 @@ export function ActivityHistory({
     };
 
     void (
-      scopeProductId
-        ? getProductActivity(scopeProductId, listParams, {
-            signal: controller.signal,
-          })
-        : scopeRequestId
-          ? getRequestActivity(scopeRequestId, listParams, {
+      scopeClientId
+        ? getAdminClientActivity(
+            scopeClientId,
+            {
+              page,
+              perPage,
+              dateFrom: filters.dateFrom || undefined,
+              dateTo: filters.dateTo || undefined,
+              action: filters.action || undefined,
+              actorUserId: filters.employeeUserId || undefined,
+
+              actorType:
+                filters.actorType === 'client' ||
+                filters.actorType === 'employee'
+                  ? filters.actorType
+                  : undefined,
+            },
+
+            { signal: controller.signal }
+          )
+        : scopeProductId
+          ? getProductActivity(scopeProductId, listParams, {
               signal: controller.signal,
             })
-          : scopePharmacyId
-            ? getAdminPharmacyActivity(scopePharmacyId, listParams, {
+          : scopeRequestId
+            ? getRequestActivity(scopeRequestId, listParams, {
                 signal: controller.signal,
               })
-            : getAdminAuditLogs(listParams, { signal: controller.signal })
+            : scopePharmacyId
+              ? getAdminPharmacyActivity(scopePharmacyId, listParams, {
+                  signal: controller.signal,
+                })
+              : getAdminAuditLogs(listParams, { signal: controller.signal })
     )
       .then((response) => {
         if (controller.signal.aborted) return;
@@ -480,6 +566,7 @@ export function ActivityHistory({
     scopeRequestId,
     scopeProductId,
     scopeOrderId,
+    scopeClientId,
     isScoped,
   ]);
 
@@ -489,23 +576,31 @@ export function ActivityHistory({
     const controller = new AbortController();
 
     void (
-      scopeProductId
-        ? getProductActivityDetails(scopeProductId, selectedAuditId, {
+      scopeClientId
+        ? getAdminClientActivityDetails(scopeClientId, selectedAuditId, {
             signal: controller.signal,
           })
-        : scopeRequestId
-          ? getRequestActivityDetails(scopeRequestId, selectedAuditId, {
+        : scopeProductId
+          ? getProductActivityDetails(scopeProductId, selectedAuditId, {
               signal: controller.signal,
             })
-          : scopePharmacyId
-            ? getAdminPharmacyActivityDetail(scopePharmacyId, selectedAuditId, {
+          : scopeRequestId
+            ? getRequestActivityDetails(scopeRequestId, selectedAuditId, {
                 signal: controller.signal,
               })
-            : getAdminAuditLogDetails(selectedAuditId, {
-                orderId: scopeOrderId,
-                scopeOwnerId,
-                signal: controller.signal,
-              })
+            : scopePharmacyId
+              ? getAdminPharmacyActivityDetail(
+                  scopePharmacyId,
+                  selectedAuditId,
+                  {
+                    signal: controller.signal,
+                  }
+                )
+              : getAdminAuditLogDetails(selectedAuditId, {
+                  orderId: scopeOrderId,
+                  scopeOwnerId,
+                  signal: controller.signal,
+                })
     )
       .then((response) => {
         if (!controller.signal.aborted) setDetails(response.auditLog);
@@ -541,6 +636,7 @@ export function ActivityHistory({
     scopeRequestId,
     scopeProductId,
     scopeOrderId,
+    scopeClientId,
     scopeOwnerId,
   ]);
 
@@ -637,6 +733,13 @@ export function ActivityHistory({
 
   const pageLocation = details ? getAdminAuditPageLocation(details) : null;
 
+  const matchingClientPreview =
+    canViewClients &&
+    pageLocation?.section === 'clients' &&
+    clientPagePreview?.id === pageLocation.entityId
+      ? clientPagePreview
+      : null;
+
   const matchingOwnerPreview =
     pageLocation?.section === 'pharmacyOwners' &&
     ownerPagePreview?.id === pageLocation.entityId
@@ -664,6 +767,8 @@ export function ActivityHistory({
         if (!location?.href) return location;
 
         if (
+          (location.section === 'clients' &&
+            (!canViewClients || clientPagePreview?.id !== location.entityId)) ||
           (location.section === 'products' &&
             productPagePreview?.id !== location.entityId) ||
           (location.section === 'productRequests' &&
@@ -684,6 +789,8 @@ export function ActivityHistory({
       pharmacyPagePreview?.id,
       ownerPagePreview?.id,
       productPagePreview?.id,
+      clientPagePreview?.id,
+      canViewClients,
     ]
   );
 
@@ -703,6 +810,7 @@ export function ActivityHistory({
     setPharmacyPagePreview(null);
     setRequestPagePreview(null);
     setProductPagePreview(null);
+    setClientPagePreview(null);
     setDetailsError(null);
     setIsDetailsLoading(true);
     setSelectedAuditId(auditLogId);
@@ -723,6 +831,7 @@ export function ActivityHistory({
     setPharmacyPagePreview(null);
     setRequestPagePreview(null);
     setProductPagePreview(null);
+    setClientPagePreview(null);
     setDetailsError(null);
     setIsDetailsLoading(true);
     setDetailsReloadVersion((value) => value + 1);
@@ -800,14 +909,17 @@ export function ActivityHistory({
       pharmacyScoped={Boolean(scopePharmacyId)}
       productRequestScoped={Boolean(scopeRequestId)}
       productScoped={Boolean(scopeProductId)}
+      clientScoped={Boolean(scopeClientId)}
       availableActorTypes={
-        scopeOrderId
-          ? ['pharmacyEmployee', 'client']
-          : scopeProductId
-            ? ['employee']
-            : scopeRequestId || scopePharmacyId || scopeOwnerId
-              ? ['pharmacyEmployee', 'employee']
-              : ['pharmacyEmployee', 'employee', 'client']
+        scopeClientId
+          ? ['employee', 'client']
+          : scopeOrderId
+            ? ['pharmacyEmployee', 'client']
+            : scopeProductId
+              ? ['employee']
+              : scopeRequestId || scopePharmacyId || scopeOwnerId
+                ? ['pharmacyEmployee', 'employee']
+                : ['pharmacyEmployee', 'employee', 'client']
       }
       filters={filters}
       perPage={perPage}
@@ -839,7 +951,8 @@ export function ActivityHistory({
                   (section) =>
                     section !== 'profile' &&
                     section !== 'ownProducts' &&
-                    (canViewOrders || section !== 'orders')
+                    (canViewOrders || section !== 'orders') &&
+                    (canViewClients || section !== 'clients')
                 )
       }
       selectedAuditId={selectedAuditId}
@@ -853,6 +966,7 @@ export function ActivityHistory({
             productPagePreview?.id === pageLocation.entityId
               ? productPagePreview.pictureUrl
               : undefined) ??
+            matchingClientPreview?.pictureUrl ??
             matchingRequestPreview?.pictureUrl ??
             matchingPharmacyPreview?.pictureUrl ??
             matchingOwnerPreview?.pictureUrl ??
@@ -863,6 +977,7 @@ export function ActivityHistory({
       }
       pageName={
         matchingRequestPreview?.name ??
+        matchingClientPreview?.name ??
         (pageLocation?.section === 'products' &&
         productPagePreview?.id === pageLocation.entityId
           ? productPagePreview.name

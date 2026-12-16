@@ -4,6 +4,7 @@ import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
 import { ProductRequest } from '../../../models/catalog/productRequest.model';
 
 import {
+  ADMIN_AUDIT_ACTIONS,
   ADMIN_AUDIT_ENTITY_TYPES,
   ADMIN_AUDIT_SECTIONS,
   type AdminAuditEntityType,
@@ -12,17 +13,102 @@ import {
 
 //===============================================================
 
+// Client account and Admin comment events are allowed only in the canonical
+// Clients scope. Never infer access from an untyped entity ID or actor ID.
+export function buildAdminClientAuditScopeFilter(
+  clientId?: string
+): Record<string, unknown> {
+  if (clientId !== undefined && !Types.ObjectId.isValid(clientId))
+    throw new TypeError('Invalid client audit scope.');
+
+  const id = clientId?.toLowerCase();
+
+  return {
+    section: ADMIN_AUDIT_SECTIONS.CLIENTS,
+    scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES.CLIENT,
+    scopeEntityId: id ?? { $regex: '^[a-f0-9]{24}$' },
+
+    $or: [
+      {
+        entityType: ADMIN_AUDIT_ENTITY_TYPES.CLIENT,
+
+        action: {
+          $in: [
+            ADMIN_AUDIT_ACTIONS.CLIENT_ACCOUNT_CREATED,
+            ADMIN_AUDIT_ACTIONS.CLIENT_PROFILE_UPDATED,
+            ADMIN_AUDIT_ACTIONS.CLIENT_STATUS_CHANGED,
+          ],
+        },
+
+        ...(id
+          ? { entityId: id }
+          : { $expr: { $eq: ['$entityId', '$scopeEntityId'] } }),
+      },
+      {
+        entityType: ADMIN_AUDIT_ENTITY_TYPES.CLIENT_ADMIN_COMMENT,
+        action: ADMIN_AUDIT_ACTIONS.CLIENT_ADMIN_COMMENT_CREATED,
+
+        ...(id
+          ? { 'after.clientId': id }
+          : { $expr: { $eq: ['$after.clientId', '$scopeEntityId'] } }),
+      },
+      {
+        entityType: ADMIN_AUDIT_ENTITY_TYPES.CLIENT_ADMIN_COMMENT,
+        action: ADMIN_AUDIT_ACTIONS.CLIENT_ADMIN_COMMENT_DELETED,
+
+        ...(id
+          ? { 'before.clientId': id }
+          : { $expr: { $eq: ['$before.clientId', '$scopeEntityId'] } }),
+      },
+    ],
+  };
+}
+
+//===============================================================
+
 // Private Pharmacy comments must not enter Admin list, detail or actor queries.
-export function buildAdminAuditVisibilityFilter(): Record<string, unknown> {
+export function buildAdminAuditVisibilityFilter(
+  includeClients = false
+): Record<string, unknown> {
   return {
     $nor: [
       { entityType: ADMIN_AUDIT_ENTITY_TYPES.PRODUCT_REQUEST_PHARMACY_COMMENT },
       { entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_PRIVATE_COMMENT },
       { entityType: ADMIN_AUDIT_ENTITY_TYPES.CLIENT_COMMENT },
 
-      // Client account events are written now; permission-aware reads follow in 16.12.
-      { entityType: ADMIN_AUDIT_ENTITY_TYPES.CLIENT },
-      { entityType: ADMIN_AUDIT_ENTITY_TYPES.CLIENT_ADMIN_COMMENT },
+      // Even with Clients permission, malformed or mismatched client events
+      // must not bypass the canonical scope or action/entity pairing.
+      {
+        $and: [
+          {
+            $or: [
+              {
+                entityType: {
+                  $in: [
+                    ADMIN_AUDIT_ENTITY_TYPES.CLIENT,
+                    ADMIN_AUDIT_ENTITY_TYPES.CLIENT_ADMIN_COMMENT,
+                  ],
+                },
+              },
+              {
+                action: {
+                  $in: [
+                    ADMIN_AUDIT_ACTIONS.CLIENT_ACCOUNT_CREATED,
+                    ADMIN_AUDIT_ACTIONS.CLIENT_PROFILE_UPDATED,
+                    ADMIN_AUDIT_ACTIONS.CLIENT_STATUS_CHANGED,
+                    ADMIN_AUDIT_ACTIONS.CLIENT_ADMIN_COMMENT_CREATED,
+                    ADMIN_AUDIT_ACTIONS.CLIENT_ADMIN_COMMENT_DELETED,
+                  ],
+                },
+              },
+            ],
+          },
+
+          ...(includeClients
+            ? [{ $nor: [buildAdminClientAuditScopeFilter()] }]
+            : []),
+        ],
+      },
       { entityType: ADMIN_AUDIT_ENTITY_TYPES.OWN_PRODUCT_COMMENT },
       { entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_EMPLOYEE },
       { entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_EMPLOYEE_COMMENT },
@@ -33,8 +119,6 @@ export function buildAdminAuditVisibilityFilter(): Record<string, unknown> {
             'productRequest.pharmacyComment.deleted',
             'pharmacy.pharmacyComment.created',
             'pharmacy.pharmacyComment.deleted',
-            'client.adminComment.created',
-            'client.adminComment.deleted',
             'client.comment.created',
             'client.comment.deleted',
             'ownProduct.comment.created',
@@ -161,6 +245,7 @@ export type ExactAuditScope = Readonly<
   | { pharmacyId: string }
   | { productRequestId: string }
   | { productId: string }
+  | { clientId: string }
   | { orderId: string }
   | { ownerId: string }
 >;
@@ -168,6 +253,9 @@ export type ExactAuditScope = Readonly<
 //===============================================================
 
 export function buildExactAuditScopeFilter(scope: ExactAuditScope) {
+  if ('clientId' in scope)
+    return buildAdminClientAuditScopeFilter(scope.clientId);
+
   if ('productId' in scope) {
     if (!Types.ObjectId.isValid(scope.productId))
       throw new TypeError('Invalid product audit scope.');

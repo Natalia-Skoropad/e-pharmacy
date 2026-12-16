@@ -8,6 +8,8 @@ import {
 
 import {
   buildAdminClientsPath,
+  buildAdminClientActivityPath,
+  parseAdminClientActivitySegments,
   buildAdminClientDetailPath,
   resolveAdminClientsPath,
 } from './admin-clients-paths';
@@ -354,6 +356,70 @@ test('Client comments pagination round-trips and rejects unrelated filters', () 
   ]) {
     assert.equal(
       resolveAdminClientsPath([clientId, 'comments', ...invalid]).kind,
+      'invalid'
+    );
+  }
+});
+
+//===================================================================
+
+test('Client activity URL supports only Admin client actions and scoped filters', () => {
+  const segments = [
+    'date-from-2026-01-01',
+    'date-to-2026-12-31',
+    'change-type-client-admin-comment-created',
+    'changed-by-admin-employee',
+    `actor-id-${ownerId}`,
+    'page-2',
+    'per-page-50',
+  ];
+
+  const state = parseAdminClientActivitySegments(segments);
+
+  assert.equal(state.action, 'client.adminComment.created');
+  assert.equal(state.actorType, 'employee');
+  assert.equal(state.ownerUserId, '');
+
+  assert.equal(
+    buildAdminClientActivityPath(clientId, state),
+    `${base}/${clientId}/activity/${segments.join('/')}`
+  );
+
+  assert.equal(
+    resolveAdminClientsPath([clientId, 'activity', ...segments]).kind,
+    'detail'
+  );
+
+  assert.equal(
+    parseAdminClientActivitySegments(['changed-by-client']).actorType,
+    'client'
+  );
+
+  assert.equal(
+    buildAdminClientActivityPath(
+      clientId,
+      parseAdminClientActivitySegments(['page-1', 'per-page-20'])
+    ),
+    `${base}/${clientId}/activity`
+  );
+
+  for (const invalid of [
+    ['change-type-client-comment-created'],
+    ['change-type-pharmacy-created'],
+    ['changed-by-pharmacy-employee'],
+    [`owner-id-${ownerId}`],
+    ['section-pharmacies'],
+    ['page-10001'],
+    ['page-0'],
+    ['page-1', 'page-2'],
+    ['date-from-2026-02-30'],
+    ['date-from-2026-12-31', 'date-to-2026-01-01'],
+    ['per-page-25'],
+    ['actor-id-invalid'],
+    ['unknown'],
+  ]) {
+    assert.equal(
+      resolveAdminClientsPath([clientId, 'activity', ...invalid]).kind,
       'invalid'
     );
   }

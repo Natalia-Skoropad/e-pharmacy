@@ -9,6 +9,7 @@ import { Boxes } from 'lucide-react';
 
 import { FiltersButton } from '@e-pharmacy/ui/primitives';
 import { CountLabel, DataTable } from '@e-pharmacy/ui/data-display';
+import { PaginationView } from '@e-pharmacy/ui/navigation';
 
 import {
   ProfileResourceState,
@@ -21,15 +22,21 @@ import {
   type SelectOption,
 } from '@e-pharmacy/ui/forms';
 
-import { PaginationView } from '@e-pharmacy/ui/navigation';
+import type { OwnedPharmacyOption } from '@e-pharmacy/types/pharmacies';
 
 import type { PharmacyClientPurchasedProduct } from '@/lib/clients/clients';
-import { getPharmacyClientProducts } from '@/lib/api/browser/clients.api';
+
+import {
+  getClientPharmacies,
+  getPharmacyClientProducts,
+} from '@/lib/api/browser/clients.api';
 
 import {
   OwnerProductSearch,
   type ProductSuggestionsLoader,
 } from '@/components/all-products/OwnerProductSearch/OwnerProductSearch';
+
+import { OwnedPharmacySearch } from '@/components/pharmacies/OwnedPharmacySearch/OwnedPharmacySearch';
 
 import { PRODUCT_ROWS_PER_PAGE_OPTIONS } from './ClientDetailFilters';
 import { buildClientProductColumns } from './ClientDetailTableColumns';
@@ -46,6 +53,8 @@ type ProductsTabProps = Readonly<{
     categoryId?: string;
   })[];
 
+  pharmacyId: string;
+  onPharmacyIdChange: (id: string) => void;
   productId: string;
   onProductIdChange: (id: string) => void;
   productFiltersCount: number;
@@ -54,7 +63,6 @@ type ProductsTabProps = Readonly<{
   productsRowsPerPage: RowsPerPageValue;
   onRowsPerPageChange: (value: RowsPerPageValue) => void;
   onPageChange: (page: number) => void;
-
   productsStatus: 'idle' | 'loading' | 'success' | 'error';
   products: readonly PharmacyClientPurchasedProduct[];
   productsTotal: number;
@@ -69,6 +77,8 @@ type ProductsTabProps = Readonly<{
 export function ClientProductsTab({
   clientId,
   categoryOptions,
+  pharmacyId,
+  onPharmacyIdChange,
   productId,
   onProductIdChange,
   productFiltersCount,
@@ -85,12 +95,43 @@ export function ClientProductsTab({
   productsPage,
   productsTotalPages,
 }: ProductsTabProps) {
+  const loadSearchOptions = useCallback(
+    async (
+      search: string,
+      signal: AbortSignal
+    ): Promise<readonly OwnedPharmacyOption[]> => {
+      const response = await getClientPharmacies(
+        clientId,
+        { pharmacySearch: search || undefined, perPage: 20 },
+        { signal }
+      );
+
+      return response.items.map((item) => ({
+        id: item.pharmacyId,
+        name: item.pharmacyName,
+
+        ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
+        ...(item.email ? { email: item.email } : {}),
+        ...(item.phone ? { phone: item.phone } : {}),
+        ...(item.location ? { location: item.location } : {}),
+
+        status: item.status,
+
+        ...(item.reviewState ? { reviewState: item.reviewState } : {}),
+
+        membershipRole: 'owner' as const,
+      }));
+    },
+    [clientId]
+  );
+
   const loadPurchasedProducts = useCallback<ProductSuggestionsLoader>(
     async (params, options) => {
       const result = await getPharmacyClientProducts(
         clientId,
         {
           scope: 'owner',
+          pharmacyId: pharmacyId || undefined,
           keyword: params.keyword,
           productId: params.productId,
           page: params.page,
@@ -112,7 +153,7 @@ export function ClientProductsTab({
         })),
       };
     },
-    [clientId]
+    [clientId, pharmacyId]
   );
 
   const columns = useMemo(
@@ -142,7 +183,14 @@ export function ClientProductsTab({
       />
 
       <section className={css.sectionCard}>
-        <div className={css.ownerSearchGrid}>
+        <div className={css.searchGrid}>
+          <OwnedPharmacySearch
+            id="client-products-pharmacy-search"
+            value={pharmacyId}
+            loadOptions={loadSearchOptions}
+            onChange={onPharmacyIdChange}
+          />
+
           <OwnerProductSearch
             id="client-purchased-products-search"
             value={productId}

@@ -593,7 +593,7 @@ test(
         })
       );
 
-      await mutate(String(client._id), block);
+      await mutate(String(client._id).toUpperCase(), block);
 
       const blocked = await User.findById(client._id);
 
@@ -618,7 +618,7 @@ test(
 
       await assert.rejects(mutate(String(client._id), block));
 
-      await mutate(String(client._id), {
+      await mutate(String(client._id).toUpperCase(), {
         status: 'active',
         expectedRevision: blocked!.updatedAt.toISOString(),
         reasonCode: 'issue_resolved',
@@ -649,6 +649,7 @@ test(
       assert.equal(
         await AdminAuditLog.countDocuments({
           entityId: String(client._id),
+          scopeEntityId: String(client._id),
           action: ADMIN_AUDIT_ACTIONS.CLIENT_STATUS_CHANGED,
         }),
         2

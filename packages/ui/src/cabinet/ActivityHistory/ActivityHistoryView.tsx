@@ -78,6 +78,7 @@ type ActivityHistoryViewProps = Readonly<{
   pharmacyScoped?: boolean;
   productRequestScoped?: boolean;
   productScoped?: boolean;
+  clientScoped?: boolean;
   historicalActorOptions?: readonly SearchableSelectOption<string>[];
   unavailableActors?: readonly Readonly<{ id: string; name: string }>[];
   historicalActorPhotos?: Readonly<Record<string, string | undefined>>;
@@ -129,6 +130,7 @@ export function ActivityHistoryView({
   pharmacyScoped = false,
   productRequestScoped = false,
   productScoped = false,
+  clientScoped = false,
   historicalActorOptions,
   unavailableActors,
   historicalActorPhotos,
@@ -601,6 +603,7 @@ export function ActivityHistoryView({
           pharmacyScoped={pharmacyScoped}
           productRequestScoped={productRequestScoped}
           productScoped={productScoped}
+          clientScoped={clientScoped}
           cabinetLabel={cabinetLabel}
           hasActiveFilters={hasFilters}
           minDate={data?.earliestCreatedAt ?? undefined}

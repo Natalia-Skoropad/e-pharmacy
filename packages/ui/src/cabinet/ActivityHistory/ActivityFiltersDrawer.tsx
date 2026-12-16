@@ -34,6 +34,7 @@ import {
   getPharmacyActivityActions,
   ORDER_ACTIVITY_ACTIONS,
   PRODUCT_ACTIVITY_ACTIONS,
+  ADMIN_CLIENT_ACTIVITY_ACTIONS,
 } from '@e-pharmacy/validation/audit';
 
 import { DateFilter, SelectField, type SelectOption } from '../../forms';
@@ -77,7 +78,7 @@ function getActionSection(action: AdminAuditAction): AdminAuditSection {
   if (action.startsWith('pharmacy.')) return 'pharmacies';
   if (action.startsWith('productCategory.')) return 'categories';
   if (action.startsWith('position.')) return 'positions';
-  if (action.startsWith('client.comment.')) return 'clients';
+  if (action.startsWith('client.')) return 'clients';
   if (action.startsWith('product.')) return 'products';
   if (action.startsWith('productRequest.')) return 'productRequests';
 
@@ -200,6 +201,7 @@ type ActivityFiltersDrawerProps = Readonly<{
   pharmacyScoped?: boolean;
   productRequestScoped?: boolean;
   productScoped?: boolean;
+  clientScoped?: boolean;
   cabinetLabel: 'Admin' | 'Pharmacy';
   onChange: (filters: ActivityHistoryFilters) => void;
   onClose: () => void;
@@ -219,6 +221,7 @@ export function ActivityFiltersDrawer({
   pharmacyScoped = false,
   productRequestScoped = false,
   productScoped = false,
+  clientScoped = false,
   cabinetLabel,
   onChange,
   onClose,
@@ -263,75 +266,84 @@ export function ActivityFiltersDrawer({
       : undefined;
 
   const actionOptions: Array<SelectOption<ActivityHistoryFilters['action']>> =
-    ownerActions
-      ? [
-          { value: '', label: 'All actions' },
-          ...ownerActions.map((action) => ({
-            value: action,
-            label: getAdminAuditActionLabel(action),
-            content: withIcon(
-              filters.section as AdminAuditSection,
-              getAdminAuditActionLabel(action)
-            ),
-          })),
-        ]
-      : filters.section === 'products'
+    clientScoped || (cabinetLabel === 'Admin' && filters.section === 'clients')
+      ? ACTION_OPTIONS.filter(
+          (option) =>
+            !option.value ||
+            ADMIN_CLIENT_ACTIVITY_ACTIONS.some(
+              (action) => action === option.value
+            )
+        )
+      : ownerActions
         ? [
             { value: '', label: 'All actions' },
-
-            ...PRODUCT_ACTIVITY_ACTIONS.map((action) => ({
+            ...ownerActions.map((action) => ({
               value: action,
               label: getAdminAuditActionLabel(action),
-              content: withIcon('products', getAdminAuditActionLabel(action)),
+
+              content: withIcon(
+                filters.section as AdminAuditSection,
+                getAdminAuditActionLabel(action)
+              ),
             })),
           ]
-        : filters.section === 'productRequests'
+        : filters.section === 'products'
           ? [
               { value: '', label: 'All actions' },
 
-              ...requestActions.map((action) => ({
+              ...PRODUCT_ACTIVITY_ACTIONS.map((action) => ({
                 value: action,
                 label: getAdminAuditActionLabel(action),
-
-                content: withIcon(
-                  'productRequests',
-                  getAdminAuditActionLabel(action)
-                ),
+                content: withIcon('products', getAdminAuditActionLabel(action)),
               })),
             ]
-          : filters.section === 'pharmacies'
+          : filters.section === 'productRequests'
             ? [
                 { value: '', label: 'All actions' },
 
-                ...pharmacyActions.map((action) => ({
+                ...requestActions.map((action) => ({
                   value: action,
                   label: getAdminAuditActionLabel(action),
 
                   content: withIcon(
-                    'pharmacies',
+                    'productRequests',
                     getAdminAuditActionLabel(action)
                   ),
                 })),
               ]
-            : filters.section === 'orders'
-              ? ACTION_OPTIONS.filter(
-                  (option) =>
-                    !option.value ||
-                    ORDER_ACTIVITY_ACTIONS.some(
-                      (action) => action === option.value
-                    )
-                )
-              : ACTION_OPTIONS.filter(
-                  (option) =>
-                    !option.value ||
-                    (filters.section &&
-                      getActionSection(option.value) === filters.section &&
-                      !option.value.startsWith('pharmacyEmployee.') &&
-                      !option.value.startsWith('client.comment.') &&
-                      !option.value.startsWith('ownProduct.comment.') &&
-                      (!availableActions ||
-                        availableActions.includes(option.value)))
-                );
+            : filters.section === 'pharmacies'
+              ? [
+                  { value: '', label: 'All actions' },
+
+                  ...pharmacyActions.map((action) => ({
+                    value: action,
+                    label: getAdminAuditActionLabel(action),
+
+                    content: withIcon(
+                      'pharmacies',
+                      getAdminAuditActionLabel(action)
+                    ),
+                  })),
+                ]
+              : filters.section === 'orders'
+                ? ACTION_OPTIONS.filter(
+                    (option) =>
+                      !option.value ||
+                      ORDER_ACTIVITY_ACTIONS.some(
+                        (action) => action === option.value
+                      )
+                  )
+                : ACTION_OPTIONS.filter(
+                    (option) =>
+                      !option.value ||
+                      (filters.section &&
+                        getActionSection(option.value) === filters.section &&
+                        !option.value.startsWith('pharmacyEmployee.') &&
+                        !option.value.startsWith('client.comment.') &&
+                        !option.value.startsWith('ownProduct.comment.') &&
+                        (!availableActions ||
+                          availableActions.includes(option.value)))
+                  );
 
   return (
     <FilterDrawer
@@ -362,46 +374,49 @@ export function ActivityFiltersDrawer({
         }
       />
 
-      <div className={css.sectionFilter}>
-        <span className={css.help}>
-          <InfoTooltip
-            label="How activity filters work"
-            title="Choose a section first"
-            icon={<History size={19} />}
-            escapeOverflow
-            items={[
-              {
-                title: 'Select a section',
-                description:
-                  'Change type becomes available after you choose a section.',
-                icon: <MapPinned size={17} />,
-              },
-              {
-                title: 'Narrow the changes',
-                description:
-                  'Available change types are specific to the selected section.',
-                icon: <Search size={17} />,
-              },
-            ]}
+      {!clientScoped && (
+        <div className={css.sectionFilter}>
+          <span className={css.help}>
+            <InfoTooltip
+              label="How activity filters work"
+              title="Choose a section first"
+              icon={<History size={19} />}
+              escapeOverflow
+              items={[
+                {
+                  title: 'Select a section',
+                  description:
+                    'Change type becomes available after you choose a section.',
+                  icon: <MapPinned size={17} />,
+                },
+                {
+                  title: 'Narrow the changes',
+                  description:
+                    'Available change types are specific to the selected section.',
+                  icon: <Search size={17} />,
+                },
+              ]}
+            />
+          </span>
+
+          <SelectField
+            id="admin-audit-section-filter"
+            label="Section name"
+            value={filters.section}
+            options={sectionOptions}
+            isActive={Boolean(filters.section)}
+            onChange={(section) =>
+              onChange({ ...filters, section, action: '', changeType: '' })
+            }
           />
-        </span>
-        <SelectField
-          id="admin-audit-section-filter"
-          label="Section name"
-          value={filters.section}
-          options={sectionOptions}
-          isActive={Boolean(filters.section)}
-          onChange={(section) =>
-            onChange({ ...filters, section, action: '', changeType: '' })
-          }
-        />
-      </div>
+        </div>
+      )}
 
       <SelectField
         id="admin-audit-action-filter"
         label="Change type"
         value={filters.action}
-        disabled={!filters.section}
+        disabled={!clientScoped && !filters.section}
         options={actionOptions}
         isActive={Boolean(filters.action)}
         onChange={(action) => onChange({ ...filters, action, changeType: '' })}

@@ -1,6 +1,12 @@
 import { Router } from 'express';
 
 import {
+  listClientActivity,
+  listClientActivityActors,
+  getClientActivityDetails,
+} from '../../controllers/admin/admin-client-activity.controller';
+
+import {
   listClientAdminCommentsByAdmin,
   createClientAdminCommentByAdmin,
   deleteClientAdminCommentByAdmin,
@@ -231,6 +237,7 @@ import {
 
 import {
   adminAuditListQuerySchema,
+  adminClientActivityQuerySchema,
   adminAuditActorsQuerySchema,
   adminAuditDetailsQuerySchema,
   adminAuditLogParamsSchema,
@@ -405,6 +412,46 @@ adminRoutes.delete(
   requireAdminPermission(ADMIN_PERMISSIONS.clients.edit),
   validate({ params: clientAdminCommentParamsSchema, query: emptyQuerySchema }),
   ctrlWrapper(deleteClientAdminCommentByAdmin)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/clients/:clientId/activity',
+  requireAdminPermission(ADMIN_PERMISSIONS.clients.view),
+  requireAdminPermission(ADMIN_PERMISSIONS.audit.view),
+
+  validate({
+    params: adminClientParamsSchema,
+    query: adminClientActivityQuerySchema,
+  }),
+
+  ctrlWrapper(listClientActivity)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/clients/:clientId/activity/actors',
+  requireAdminPermission(ADMIN_PERMISSIONS.clients.view),
+  requireAdminPermission(ADMIN_PERMISSIONS.audit.view),
+  validate({ params: adminClientParamsSchema, query: emptyQuerySchema }),
+  ctrlWrapper(listClientActivityActors)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/clients/:clientId/activity/:auditLogId',
+  requireAdminPermission(ADMIN_PERMISSIONS.clients.view),
+  requireAdminPermission(ADMIN_PERMISSIONS.audit.view),
+
+  validate({
+    params: adminClientParamsSchema.extend(adminAuditLogParamsSchema.shape),
+    query: emptyQuerySchema,
+  }),
+
+  ctrlWrapper(getClientActivityDetails)
 );
 
 //=================================================================================

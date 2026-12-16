@@ -277,7 +277,7 @@ test('product activity uses the section-first filter and protected product page 
 
   assert.match(
     drawer,
-    /id="admin-audit-action-filter"[\s\S]*?disabled=\{!filters\.section\}/
+    /id="admin-audit-action-filter"[\s\S]*?disabled=\{!clientScoped && !filters\.section\}/
   );
 
   assert.doesNotMatch(activity, /section:\s*'products' as const/);

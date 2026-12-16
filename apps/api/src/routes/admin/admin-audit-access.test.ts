@@ -481,3 +481,81 @@ test('Admin client comment mutations require both client permissions', async () 
     assert.match(definition, /query: emptyQuerySchema/);
   }
 });
+
+//===============================================================
+
+test('Client activity routes require both Clients and Audit view permissions', async () => {
+  const source = await readFile(
+    path.join(ROOT_DIR, 'routes/admin/admin.routes.ts'),
+    'utf8'
+  );
+
+  for (const route of [
+    '/clients/:clientId/activity',
+    '/clients/:clientId/activity/actors',
+    '/clients/:clientId/activity/:auditLogId',
+  ]) {
+    const start = source.indexOf(`adminRoutes.get(\n  '${route}',`);
+
+    assert.ok(start > source.indexOf('adminRoutes.use('));
+
+    const definition = source.slice(start, source.indexOf(');', start));
+
+    assert.match(
+      definition,
+      /requireAdminPermission\(ADMIN_PERMISSIONS\.clients\.view\)/
+    );
+
+    assert.match(
+      definition,
+      /requireAdminPermission\(ADMIN_PERMISSIONS\.audit\.view\)/
+    );
+
+    assert.match(definition, /validate\(/);
+  }
+
+  assert.doesNotMatch(
+    source,
+    /\.(?:post|patch|put|delete)\(\s*['"]\/clients\/:clientId\/activity/
+  );
+
+  const controller = await readFile(
+    path.join(ROOT_DIR, 'controllers/admin/admin-audit.controller.ts'),
+    'utf8'
+  );
+
+  assert.equal(
+    [
+      ...controller.matchAll(
+        /hasAdminPermission\(_req\.adminAuthorization, ADMIN_PERMISSIONS\.clients\.view\)/g
+      ),
+    ].length,
+    3
+  );
+});
+
+//===============================================================
+
+test('Client activity writers derive scope from persisted client identity', async () => {
+  const status = await readFile(
+    path.join(
+      ROOT_DIR,
+      'services/admin/clients/admin-client-status.service.ts'
+    ),
+    'utf8'
+  );
+
+  const comments = await readFile(
+    path.join(
+      ROOT_DIR,
+      'services/admin/clients/client-admin-comment.service.ts'
+    ),
+    'utf8'
+  );
+
+  assert.match(status, /entityId: String\(client\._id\)/);
+  assert.match(status, /scopeEntityId: String\(client\._id\)/);
+  assert.match(comments, /scopeEntityId: String\(createdComment\.clientId\)/);
+  assert.match(comments, /scopeEntityId: String\(comment\.clientId\)/);
+  assert.doesNotMatch(status + comments, /scopeEntityId: clientId[,\n]/);
+});

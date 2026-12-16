@@ -743,5 +743,23 @@
       "GET": "private",
       "POST": "private"
     }
+  },
+  {
+    "backend": "/admin/clients/:clientId/activity",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/clients/:clientId/activity/actors",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/clients/:clientId/activity/:auditLogId",
+    "methods": {
+      "GET": "private"
+    }
   }
 ]

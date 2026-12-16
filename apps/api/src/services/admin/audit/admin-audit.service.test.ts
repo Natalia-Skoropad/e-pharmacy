@@ -14,8 +14,8 @@ import {
   type LeanAuditLog,
 } from './admin-audit-projection';
 
-import { snapshotAuditComment } from './comment-audit';
 import { normalizeAdminAuditSnapshot } from './admin-audit-normalization';
+import { snapshotAuditComment } from './comment-audit';
 
 //===============================================================
 
@@ -608,4 +608,55 @@ test('Product creation audit keeps source references only when linked', () => {
     serializeAuditDetails(linked).after.sourceRequestId,
     '507f191e810c19729de860e1'
   );
+});
+
+//===============================================================
+
+test('client account audit projection excludes legacy secrets without changing stored snapshots', () => {
+  const log = {
+    _id: 'audit',
+    actorUserId: 'client',
+    actorNameSnapshot: 'Client',
+    action: 'client.profile.updated',
+    section: 'clients',
+    entityType: 'client',
+    entityId: 'client',
+    entityLabelSnapshot: 'Client',
+    scopeEntityType: 'client',
+    scopeEntityId: 'client',
+    before: { name: 'Before', passwordHash: 'secret' },
+
+    after: {
+      name: 'After',
+      profilePhotoChanged: true,
+      refreshToken: 'secret',
+      pictureUrl: 'secret',
+    },
+
+    changedFields: [
+      'name',
+      'profilePhotoChanged',
+      'passwordHash',
+      'refreshToken',
+      'pictureUrl',
+    ],
+
+    reason: 'legacy private metadata',
+    requestId: 'request',
+    createdAt: new Date(),
+  } as unknown as LeanAuditLog;
+
+  const details = serializeAuditDetails(log);
+
+  assert.deepEqual(details.before, { name: 'Before' });
+  assert.deepEqual(details.after, { name: 'After', profilePhotoChanged: true });
+  assert.deepEqual(details.changedFields, ['name', 'profilePhotoChanged']);
+  assert.equal(details.reason, undefined);
+
+  assert.deepEqual(serializeAuditListItem(log).changedFields, [
+    'name',
+    'profilePhotoChanged',
+  ]);
+
+  assert.equal(log.after.refreshToken, 'secret');
 });

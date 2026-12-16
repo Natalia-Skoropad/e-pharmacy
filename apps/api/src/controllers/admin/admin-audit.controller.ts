@@ -37,7 +37,9 @@ export async function getAdminAuditLogs(
   const data = await listAdminAuditLogsService(
     res.locals.validated.query,
     undefined,
-    hasAdminPermission(_req.adminAuthorization, ADMIN_PERMISSIONS.orders.view)
+
+    hasAdminPermission(_req.adminAuthorization, ADMIN_PERMISSIONS.orders.view),
+    hasAdminPermission(_req.adminAuthorization, ADMIN_PERMISSIONS.clients.view)
   );
 
   res.setHeader('Cache-Control', 'no-store');
@@ -72,7 +74,13 @@ export async function getAdminAuditActors(
             : query.scopeOwnerId
               ? { ownerId: query.scopeOwnerId }
               : undefined,
-        includeOrders
+
+        includeOrders,
+
+        hasAdminPermission(
+          _req.adminAuthorization,
+          ADMIN_PERMISSIONS.clients.view
+        )
       );
 
   res.setHeader('Cache-Control', 'no-store');
@@ -99,7 +107,8 @@ export async function getAdminAuditLogDetails(
         ? { ownerId: res.locals.validated.query.scopeOwnerId }
         : undefined,
 
-    hasAdminPermission(_req.adminAuthorization, ADMIN_PERMISSIONS.orders.view)
+    hasAdminPermission(_req.adminAuthorization, ADMIN_PERMISSIONS.orders.view),
+    hasAdminPermission(_req.adminAuthorization, ADMIN_PERMISSIONS.clients.view)
   );
 
   res.setHeader('Cache-Control', 'no-store');

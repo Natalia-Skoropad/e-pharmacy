@@ -117,6 +117,7 @@ export type PharmacyClientProductsQueryParams = Readonly<{
   keyword?: string;
   productId?: string;
   scope?: 'owner';
+  pharmacyId?: string;
   category?: ProductCategorySlug;
   status?: ProductStatus;
 }>;

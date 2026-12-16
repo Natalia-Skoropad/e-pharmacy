@@ -10,6 +10,7 @@ import {
 import {
   adminAuditDetailsQuerySchema,
   adminAuditListQuerySchema,
+  adminClientActivityQuerySchema,
 } from './admin-audit.schema';
 
 //===============================================================
@@ -127,4 +128,66 @@ test('audit details and photo queries reject ambiguous scopes and invalid sides'
     ownerAuditScopeQuerySchema.safeParse({ ownerId: id }).success,
     false
   );
+});
+
+//===============================================================
+
+test('client audit accepts only bounded filters and no caller-controlled scope', () => {
+  const id = '507f1f77bcf86cd799439011';
+
+  assert.deepEqual(
+    adminClientActivityQuerySchema.parse({
+      section: 'clients',
+      actorType: 'client',
+      actorUserId: id,
+      perPage: '50',
+    }),
+
+    {
+      page: 1,
+      perPage: 50,
+      section: 'clients',
+      actorType: 'client',
+      actorUserId: id,
+    }
+  );
+
+  for (const query of [
+    { clientId: id },
+    { scopeEntityId: id },
+    { scopeEntityType: 'client' },
+    { ownerUserId: id },
+    { orderId: id },
+    { entityId: id },
+    { section: 'orders' },
+    { actorType: 'pharmacyEmployee' },
+    { action: 'client.comment.created' },
+    { action: 'client.comment.deleted' },
+    { action: 'pharmacy.created' },
+    { action: 'order.status.changed' },
+    { perPage: 1000 },
+    { page: 10001 },
+    { dateFrom: '2026-12-16', dateTo: '2026-12-15' },
+  ])
+    assert.equal(
+      adminClientActivityQuerySchema.safeParse(query).success,
+      false
+    );
+});
+
+//===============================================================
+
+test('client activity accepts all five authorized event types', () => {
+  for (const action of [
+    'client.account.created',
+    'client.profile.updated',
+    'client.status.changed',
+    'client.adminComment.created',
+    'client.adminComment.deleted',
+  ]) {
+    assert.equal(
+      adminClientActivityQuerySchema.parse({ action }).action,
+      action
+    );
+  }
 });

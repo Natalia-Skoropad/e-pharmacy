@@ -66,10 +66,54 @@ function getLegacyAuditSection(
 
 //===============================================================
 
+function redactClientAccountAudit(log: LeanAuditLog): LeanAuditLog {
+  if (log.entityType !== ADMIN_AUDIT_ENTITY_TYPES.CLIENT) return log;
+
+  const fields = new Set([
+    'name',
+    'email',
+    'phone',
+    'address',
+    'status',
+    'profilePhotoChanged',
+  ]);
+
+  const snapshot = (value: Record<string, AdminAuditValue>) =>
+    Object.fromEntries(
+      Object.entries(value ?? {}).filter(
+        ([key, item]) =>
+          fields.has(key) &&
+          (key === 'profilePhotoChanged'
+            ? typeof item === 'boolean'
+            : item === null || typeof item === 'string')
+      )
+    );
+
+  const before = snapshot(log.before);
+  const after = snapshot(log.after);
+
+  return {
+    ...log,
+    before,
+    after,
+
+    changedFields: log.changedFields.filter(
+      (field) =>
+        fields.has(field) &&
+        (Object.hasOwn(before, field) || Object.hasOwn(after, field))
+    ),
+
+    reason: log.action === 'client.status.changed' ? log.reason : undefined,
+  };
+}
+
+//===============================================================
+
 export function serializeAuditListItem(
   log: LeanAuditLog,
   audience: 'admin' | 'owner' = 'admin'
 ): AdminAuditListItemDto {
+  log = redactClientAccountAudit(log);
   const action = normalizeStoredAdminAuditAction(log.action);
 
   if (!action) {
@@ -223,10 +267,13 @@ export function serializeAuditDetails(
   log: LeanAuditLog,
   audience: 'admin' | 'owner' = 'admin'
 ): AdminAuditDetailsDto {
+  log = redactClientAccountAudit(log);
+
   const comment = projectCommentAudit(log, audience);
 
   return {
     ...serializeAuditListItem(log, audience),
+
     before: serializeAuditSnapshot(comment?.before ?? log.before),
     after: serializeAuditSnapshot(comment?.after ?? log.after),
   };

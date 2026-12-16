@@ -1,17 +1,19 @@
 .page {
   display: grid;
-  gap: 20px;
+  gap: 18px;
   min-width: 0;
 }
 
 .card {
   display: grid;
-  gap: 20px;
+  gap: 18px;
   min-width: 0;
-  padding: 16px;
+  padding: 14px;
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
+  max-width: 100%;
+  box-shadow: var(--shadow-card-soft);
 }
 
 .searchGrid,
@@ -19,6 +21,10 @@
   display: grid;
   gap: 12px;
   min-width: 0;
+}
+
+.toolbar {
+  gap: 16px;
 }
 
 .searchAction {
@@ -60,7 +66,7 @@
 
 @media only screen and (min-width: 768px) {
   .card {
-    padding: 20px;
+    padding: 14px;
   }
 
   .searchGrid {

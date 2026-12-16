@@ -44,6 +44,7 @@ import {
 } from '@e-pharmacy/utils/collections';
 
 import { getAdminClientPharmacies } from '@/lib/api/browser/admin-clients.api';
+
 import {
   ADMIN_PHARMACIES_LIST_URL_DEFAULTS,
   buildAdminPharmacyDetailUrl,
@@ -234,11 +235,13 @@ export function AdminClientPharmaciesTab({
       {
         key: 'createdAt',
         title: <TableHeaderTitle parts={['Created', 'date']} />,
+        width: '60px',
         render: (item) => <TableDateTime value={item.createdAt} />,
       },
       {
         key: 'photo',
         title: <TableHeaderTitle parts={['Pharmacy', 'photo']} />,
+        width: '60px',
 
         render: (item) => (
           <TableImagePreview
@@ -251,6 +254,7 @@ export function AdminClientPharmaciesTab({
       {
         key: 'pharmacyId',
         title: <TableHeaderTitle parts={['Pharmacy', 'ID']} />,
+        width: '150px',
 
         render: (item) =>
           canViewPharmacies ? (
@@ -267,6 +271,7 @@ export function AdminClientPharmaciesTab({
       {
         key: 'name',
         title: <TableHeaderTitle parts={['Pharmacy', 'name']} />,
+        width: '160px',
 
         render: (item) =>
           canViewPharmacies ? (
@@ -283,6 +288,7 @@ export function AdminClientPharmaciesTab({
       {
         key: 'owner',
         title: <TableHeaderTitle parts={['Pharmacy', 'owner']} />,
+        width: '160px',
 
         render: (item) =>
           item.owner ? (
@@ -302,6 +308,7 @@ export function AdminClientPharmaciesTab({
       },
       {
         key: 'successfulOrdersCount',
+        width: '120px',
 
         title: (
           <span className={css.headerWithHelp}>
@@ -336,6 +343,7 @@ export function AdminClientPharmaciesTab({
       {
         key: 'successfulOrdersAmount',
         title: <TableHeaderTitle parts={['Orders', 'amount, ₴']} />,
+        width: '120px',
         render: (item) => formatAmount(item.successfulRevenue) ?? '0.00',
       },
       {
@@ -472,7 +480,7 @@ export function AdminClientPharmaciesTab({
               items={data?.items ?? []}
               getItemKey={(item) => item.id}
               isLoading={isLoading}
-              minWidth={1120}
+              minWidth={960}
               labels={{
                 loading: 'Loading client pharmacies...',
 

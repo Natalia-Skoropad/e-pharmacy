@@ -29,6 +29,15 @@ export const adminApiRoutes = {
 
     orderStatistics: (id: string) =>
       `/api/admin/clients/${encodeURIComponent(id)}/order-statistics`,
+
+    activity: (id: string) =>
+      `/api/admin/clients/${encodeURIComponent(id)}/activity`,
+
+    activityActors: (id: string) =>
+      `/api/admin/clients/${encodeURIComponent(id)}/activity/actors`,
+
+    activityDetail: (id: string, auditLogId: string) =>
+      `/api/admin/clients/${encodeURIComponent(id)}/activity/${encodeURIComponent(auditLogId)}`,
   },
 
   products: {

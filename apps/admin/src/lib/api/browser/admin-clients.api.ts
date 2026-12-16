@@ -1,5 +1,14 @@
 import 'client-only';
 
+import {
+  parseAdminAuditActorsResponse,
+  parseAdminAuditDetailsResponse,
+  parseAdminAuditListResponse,
+  type AdminAuditQueryParams,
+} from '@e-pharmacy/validation/audit';
+
+import { isValidObjectId } from '@e-pharmacy/validation/url';
+
 import type {
   AdminClientRegistryQuery,
   AdminClientOptionsQuery,
@@ -22,7 +31,6 @@ import {
 } from '@e-pharmacy/api-client/response';
 
 import { localApiRequest } from '@e-pharmacy/next-api/browser';
-import { isValidObjectId } from '@e-pharmacy/validation/url';
 
 import { adminApiRoutes } from '@/lib/api/routes/admin-api-routes';
 
@@ -339,4 +347,71 @@ export async function deleteAdminClientComment(
     responseType: 'no-content',
     signal: options?.signal,
   });
+}
+
+//===================================================================
+
+export type AdminClientActivityQuery = Pick<
+  AdminAuditQueryParams,
+  'page' | 'perPage' | 'dateFrom' | 'dateTo' | 'action' | 'actorUserId'
+> &
+  Readonly<{ section?: 'clients'; actorType?: 'employee' | 'client' }>;
+
+//===================================================================
+
+export async function getAdminClientActivity(
+  clientId: string,
+  query: AdminClientActivityQuery = {},
+  options?: ReadOptions
+) {
+  const path = appendQueryParams(
+    adminApiRoutes.clients.activity(validatedId(clientId)),
+    query
+  );
+
+  return parseApiResponseData(
+    await localApiRequest(path, { signal: options?.signal }),
+
+    parseAdminAuditListResponse,
+
+    { url: path, method: 'GET' }
+  );
+}
+
+//===================================================================
+
+export async function getAdminClientActivityActors(
+  clientId: string,
+  options?: ReadOptions
+) {
+  const path = adminApiRoutes.clients.activityActors(validatedId(clientId));
+
+  return parseApiResponseData(
+    await localApiRequest(path, { signal: options?.signal }),
+
+    parseAdminAuditActorsResponse,
+
+    { url: path, method: 'GET' }
+  );
+}
+
+//===================================================================
+
+export async function getAdminClientActivityDetails(
+  clientId: string,
+  auditLogId: string,
+  options?: ReadOptions
+) {
+  const path = adminApiRoutes.clients.activityDetail(
+    validatedId(clientId),
+    validatedId(auditLogId)
+  );
+
+  return parseApiResponseData(
+    await localApiRequest(path, { signal: options?.signal }),
+
+    parseAdminAuditDetailsResponse,
+
+    { url: path, method: 'GET' }
+  );
 }

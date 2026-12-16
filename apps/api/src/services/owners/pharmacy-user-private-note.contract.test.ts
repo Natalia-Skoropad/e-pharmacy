@@ -8,10 +8,16 @@ import test from 'node:test';
 const read = (path: string) =>
   readFileSync(resolve(process.cwd(), 'src', path), 'utf8');
 
+//===============================================================
+
 const model = read('models/owners/pharmacyUserPrivateNote.model.ts');
 const schema = read('schemas/pharmacies/pharmacy-user-private-note.schema.ts');
 const service = read('services/owners/pharmacy-user-private-note.service.ts');
-const controller = read('controllers/owners/pharmacy-user-private-note.controller.ts');
+
+const controller = read(
+  'controllers/owners/pharmacy-user-private-note.controller.ts'
+);
+
 const routes = read('routes/owners/pharmacy-owner.routes.ts');
 const authRoutes = read('routes/auth/auth.routes.ts');
 const authService = read('services/auth/auth-profile.service.ts');
@@ -105,5 +111,5 @@ test('personal information, password and sessions reuse shared authenticated use
   assert.match(authRoutes, /'\/sessions', authenticate/);
   assert.match(authRoutes, /'\/sessions\/:sessionId'/);
   assert.match(authService, /const isPharmacyOwner = await User\.exists\(/);
-  assert.match(authService, /updatePharmacyOwnerUserProfileWithAudit/);
+  assert.match(authService, /updateAccountProfileWithAudit/);
 });

@@ -16,7 +16,13 @@ import { ClientAdminComment } from '../../../models/admin/comments/clientAdminCo
 
 import { hashPassword } from '../../../utils/auth/password';
 
-import { getAdminAuditLogService } from '../audit/admin-audit-read.service';
+import {
+  getAdminAuditLogService,
+  listAdminAuditLogsService,
+} from '../audit/admin-audit-read.service';
+
+import { listAdminAuditActorsService } from '../audit/admin-audit-actors.service';
+import { appendAdminAuditLog } from '../audit/admin-audit-write.service';
 
 import {
   createClientAdminCommentService,
@@ -299,7 +305,7 @@ test(
       };
 
       const first = await createClientAdminCommentService(
-        String(clientA),
+        String(clientA).toUpperCase(),
         String(adminId),
         input,
         randomUUID()
@@ -394,7 +400,7 @@ test(
       );
 
       await deleteClientAdminCommentService(
-        String(clientA),
+        String(clientA).toUpperCase(),
         first.id,
         String(adminId),
         randomUUID()
@@ -434,11 +440,279 @@ test(
           status: 404,
         });
       }
+
+      // 16.12.2: exercise real Mongo list/facets, actors and direct detail reads.
+      const scope = { clientId: String(clientA) };
+      const otherScope = { clientId: String(clientB) };
+
+      const query = { page: 1, perPage: 20 } satisfies Parameters<
+        typeof listAdminAuditLogsService
+      >[0];
+
+      const accountRequest = randomUUID();
+
+      await appendAdminAuditLog({
+        actorUserId: String(clientA),
+        action: ADMIN_AUDIT_ACTIONS.CLIENT_PROFILE_UPDATED,
+        section: 'clients',
+        entityType: 'client',
+        entityId: String(clientA),
+        entityLabel: 'Client A',
+        scopeEntityType: 'client',
+        scopeEntityId: String(clientA),
+        before: { name: 'Before' },
+        after: { name: 'After' },
+        changedFields: ['name'],
+        requestId: accountRequest,
+      });
+
+      const privateRequest = randomUUID();
+
+      await appendAdminAuditLog({
+        actorUserId: String(ownerId),
+        action: ADMIN_AUDIT_ACTIONS.CLIENT_COMMENT_CREATED,
+        section: 'clients',
+        entityType: 'clientComment',
+        entityId: String(clientA),
+        entityLabel: 'Private Pharmacy note',
+        scopeEntityType: 'pharmacyOwner',
+        scopeEntityId: String(ownerId),
+        before: { exists: false },
+
+        after: {
+          exists: true,
+          clientId: String(clientA),
+          ownerUserId: String(ownerId),
+          text: 'Owner-only note',
+        },
+
+        changedFields: ['exists', 'clientId', 'ownerUserId', 'text'],
+        requestId: privateRequest,
+      });
+
+      const privateRow = await AdminAuditLog.findOne({
+        requestId: privateRequest,
+      }).orFail();
+
+      const accountRow = await AdminAuditLog.findOne({
+        requestId: accountRequest,
+      }).orFail();
+
+      // Simulate a malformed historical record with conflicting client identities.
+      const malformed = await AdminAuditLog.create({
+        actorUserId: ownerId,
+        actorNameSnapshot: 'Historical actor',
+        action: ADMIN_AUDIT_ACTIONS.CLIENT_ADMIN_COMMENT_CREATED,
+        section: 'clients',
+        entityType: 'clientAdminComment',
+        entityId: String(new Types.ObjectId()),
+        entityLabelSnapshot: 'Malformed comment',
+        scopeEntityType: 'client',
+        scopeEntityId: String(clientA),
+        before: { exists: false },
+
+        after: {
+          exists: true,
+          clientId: String(clientB),
+          text: 'Must never be exposed',
+        },
+
+        changedFields: ['exists', 'clientId', 'text'],
+        requestId: randomUUID(),
+      });
+
+      for (const target of [scope, otherScope]) {
+        await assert.rejects(
+          () => getAdminAuditLogService(String(malformed._id), target),
+          { status: 404 }
+        );
+      }
+
+      await assert.rejects(
+        () =>
+          getAdminAuditLogService(String(malformed._id), undefined, true, true),
+        { status: 404 }
+      );
+
+      const list = await listAdminAuditLogsService(query, scope);
+
+      assert.equal(list.total, 3);
+
+      const uppercaseScope = { clientId: String(clientA).toUpperCase() };
+
+      assert.deepEqual(
+        await listAdminAuditLogsService(query, uppercaseScope),
+        list
+      );
+
+      assert.deepEqual(
+        (await listAdminAuditActorsService(uppercaseScope)).items
+          .map((actor) => actor.id)
+          .sort(),
+
+        (await listAdminAuditActorsService(scope)).items
+          .map((actor) => actor.id)
+          .sort()
+      );
+
+      assert.equal(list.availableActions.length, 3);
+      assert.deepEqual(list.availableSections, ['clients']);
+
+      assert.equal(
+        (await listAdminAuditLogsService(query, otherScope)).total,
+        0
+      );
+
+      assert.equal(
+        (
+          await listAdminAuditLogsService(
+            { ...query, action: 'client.comment.created' },
+            scope
+          )
+        ).total,
+        0
+      );
+
+      assert.equal(
+        (
+          await listAdminAuditLogsService(
+            { ...query, actorUserId: String(clientA) },
+            scope
+          )
+        ).total,
+        1
+      );
+
+      const actors = await listAdminAuditActorsService(scope);
+
+      assert.deepEqual(
+        new Set(actors.items.map((actor) => actor.id)),
+        new Set([String(clientA), String(adminId)])
+      );
+
+      assert.equal(
+        actors.items.find((actor) => actor.id === String(clientA))?.email,
+        ''
+      );
+
+      assert.deepEqual(
+        (await listAdminAuditActorsService(otherScope)).items,
+        []
+      );
+
+      for (const row of audit) {
+        const details = await getAdminAuditLogService(String(row._id), scope);
+
+        assert.deepEqual(
+          await getAdminAuditLogService(String(row._id), uppercaseScope),
+          details
+        );
+
+        assert.equal(
+          (row.action.endsWith('.created') ? details.after : details.before)
+            .text,
+          input.text
+        );
+
+        await assert.rejects(
+          () => getAdminAuditLogService(String(row._id), otherScope),
+          { status: 404 }
+        );
+
+        assert.equal(
+          (
+            await getAdminAuditLogService(
+              String(row._id),
+              undefined,
+              true,
+              true
+            )
+          ).id,
+          String(row._id)
+        );
+      }
+
+      await assert.rejects(
+        () => getAdminAuditLogService(String(privateRow._id), scope),
+        { status: 404 }
+      );
+
+      await assert.rejects(
+        () =>
+          getAdminAuditLogService(
+            String(privateRow._id),
+            undefined,
+            true,
+            true
+          ),
+
+        { status: 404 }
+      );
+
+      await assert.rejects(
+        () => getAdminAuditLogService(String(accountRow._id)),
+        { status: 404 }
+      );
+
+      assert.equal(
+        (await getAdminAuditLogService(String(accountRow._id), scope)).after
+          .name,
+        'After'
+      );
+
+      assert.equal(
+        (
+          await listAdminAuditLogsService({
+            ...query,
+            requestId: accountRequest,
+          })
+        ).total,
+        0
+      );
+
+      assert.equal(
+        (
+          await listAdminAuditLogsService(
+            { ...query, requestId: accountRequest },
+            undefined,
+            true,
+            true
+          )
+        ).total,
+        1
+      );
+
+      assert.equal(
+        (
+          await listAdminAuditLogsService(
+            { ...query, requestId: privateRequest },
+            undefined,
+            true,
+            true
+          )
+        ).total,
+        0
+      );
+
+      assert.equal(
+        (await listAdminAuditActorsService()).items.some(
+          (actor) => actor.id === String(clientA)
+        ),
+        false
+      );
+
+      assert.equal(
+        (await listAdminAuditActorsService(undefined, true, true)).items.some(
+          (actor) => actor.id === String(clientA)
+        ),
+        true
+      );
     } finally {
       try {
         await ClientAdminComment.deleteMany({
           clientId: { $in: trackedUsers },
         });
+
         await cleanup(trackedUsers);
       } finally {
         await mongoose.disconnect();

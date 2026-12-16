@@ -35,15 +35,21 @@ export async function listAdminAuditActorsService(
     | ExactAuditScope
     | Readonly<{ ownerId: string }>
     | Readonly<{ ownerUserId: string }>,
-  includeOrders = true
+
+  includeOrders = true,
+  includeClients = false
 ): Promise<AdminAuditActorsResponseDto> {
   // Derive the allowed IDs from the exact pharmacy scope first. Resolve their
   // profiles using the same global audit context as /admin/settings/activity,
   // so role, photo and status don't depend on which action was logged here.
   const scopeFilter: Record<string, unknown> = {};
+  const clientScope = Boolean(exactScope && 'clientId' in exactScope);
 
   const visibility = {
-    ...buildAdminAuditVisibilityFilter(),
+    ...buildAdminAuditVisibilityFilter(
+      exactScope ? clientScope : includeClients
+    ),
+
     ...(!includeOrders ? { entityType: { $ne: 'order' } } : {}),
   };
 
@@ -87,6 +93,7 @@ export async function listAdminAuditActorsService(
       $match: {
         ...visibility,
         ...(scopedActorIds ? { actorUserId: { $in: scopedActorIds } } : {}),
+        ...(clientScope ? { $and: [scopeFilter] } : {}),
       },
     },
     {
@@ -138,10 +145,11 @@ export async function listAdminAuditActorsService(
     {
       $match: {
         'users.role': {
-          $in:
-            exactScope &&
-            !('orderId' in exactScope) &&
-            !('ownerUserId' in exactScope)
+          $in: clientScope
+            ? [USER_ROLES.ADMIN, USER_ROLES.CLIENT]
+            : exactScope &&
+                !('orderId' in exactScope) &&
+                !('ownerUserId' in exactScope)
               ? [USER_ROLES.ADMIN, USER_ROLES.PHARMACY]
               : [USER_ROLES.ADMIN, USER_ROLES.PHARMACY, USER_ROLES.CLIENT],
         },

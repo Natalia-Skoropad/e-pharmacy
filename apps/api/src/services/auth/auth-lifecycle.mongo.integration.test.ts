@@ -8,11 +8,14 @@ import { PHARMACY_DOCUMENT_RULES } from '../../constants/pharmacies/pharmacy-doc
 
 import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 import { Client } from '../../models/clients/client.model';
+
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { PharmacyPaymentIdentifier } from '../../models/pharmacies/pharmacyPaymentIdentifier.model';
 import { PharmacyDocumentFile } from '../../models/pharmacies/pharmacyDocumentFile.model';
+
 import { PharmacyOwnerDocument } from '../../models/owners/pharmacyOwnerDocument.model';
 import { PharmacyRegistrationUploadSession } from '../../models/owners/pharmacyRegistrationUploadSession.model';
+
 import { Session } from '../../models/accounts/session.model';
 import { User } from '../../models/accounts/user.model';
 
@@ -248,6 +251,24 @@ test(
 
       assert.ok(user);
       assert.ok(await Client.exists({ userId: user._id }));
+
+      const audits = await AdminAuditLog.find({
+        scopeEntityId: String(user._id),
+        action: ADMIN_AUDIT_ACTIONS.CLIENT_ACCOUNT_CREATED,
+      }).lean();
+
+      assert.equal(audits.length, 1);
+      assert.equal(String(audits[0]?.actorUserId), String(user._id));
+      assert.equal(audits[0]?.scopeEntityType, 'client');
+      assert.deepEqual(audits[0]?.before, {});
+
+      assert.deepEqual(audits[0]?.after, {
+        status: 'active',
+        name: 'Session Failure',
+        email: identity.email,
+        phone: identity.phone,
+        address: null,
+      });
     } finally {
       Session.prototype.save = originalSave;
       await cleanup(identity.email);
@@ -2089,6 +2110,24 @@ test(
       } | null>();
 
       assert.equal(persisted?.name, 'Saved In Tab B');
+
+      // A no-op and a stale write must not create additional audit entries.
+      await updateUserProfileService(String(user._id), {
+        name: 'Saved In Tab B',
+        expectedRevision: newer.revision,
+      });
+
+      const audits = await AdminAuditLog.find({
+        scopeEntityType: 'client',
+        scopeEntityId: String(user._id),
+        action: ADMIN_AUDIT_ACTIONS.CLIENT_PROFILE_UPDATED,
+      }).lean();
+
+      assert.equal(audits.length, 1);
+      assert.equal(String(audits[0]?.actorUserId), String(user._id));
+      assert.deepEqual(audits[0]?.before, { name: 'Initial Profile' });
+      assert.deepEqual(audits[0]?.after, { name: 'Saved In Tab B' });
+      assert.deepEqual(audits[0]?.changedFields, ['name']);
     } finally {
       await cleanup(identity.email);
       await mongoose.disconnect();
@@ -2517,6 +2556,87 @@ test(
           error.code === 'PHARMACY_PROFILE_ALREADY_SUBMITTED'
       );
     } finally {
+      await cleanup(identity.email);
+      await mongoose.disconnect();
+    }
+  }
+);
+
+//===============================================================
+
+test(
+  'client registration and profile changes roll back when audit persistence fails',
+  { skip: shouldSkip },
+
+  async () => {
+    await mongoose.connect(getTestMongoUri());
+
+    const identity = uniqueIdentity('client-audit-rollback');
+    const originalCreate = AdminAuditLog.create;
+
+    try {
+      AdminAuditLog.create = (async () => {
+        throw new Error('forced audit failure');
+      }) as typeof AdminAuditLog.create;
+
+      await assert.rejects(
+        () =>
+          registerUserService({
+            name: 'Client Audit Rollback',
+            email: identity.email,
+            phone: identity.phone,
+            password: 'SecurePassword123!',
+            role: 'client',
+          }),
+        /forced audit failure/
+      );
+      assert.equal(await User.exists({ email: identity.email }), null);
+
+      AdminAuditLog.create = originalCreate;
+
+      const registration = await registerUserService({
+        name: 'Client Audit Rollback',
+        email: identity.email,
+        phone: identity.phone,
+        password: 'SecurePassword123!',
+        role: 'client',
+      });
+
+      const user = await User.findById(registration.user.id);
+
+      assert.ok(user);
+
+      AdminAuditLog.create = (async () => {
+        throw new Error('forced audit failure');
+      }) as typeof AdminAuditLog.create;
+
+      await assert.rejects(
+        () =>
+          updateUserProfileService(String(user._id), {
+            name: 'Should Not Persist',
+            expectedRevision: user.updatedAt.toISOString(),
+          }),
+        /forced audit failure/
+      );
+
+      const persisted = await User.findById(user._id);
+
+      assert.equal(persisted?.name, 'Client Audit Rollback');
+
+      assert.equal(
+        persisted?.updatedAt.toISOString(),
+        user.updatedAt.toISOString()
+      );
+
+      assert.equal(
+        await AdminAuditLog.countDocuments({
+          scopeEntityId: String(user._id),
+          action: ADMIN_AUDIT_ACTIONS.CLIENT_PROFILE_UPDATED,
+        }),
+        0
+      );
+    } finally {
+      AdminAuditLog.create = originalCreate;
       await cleanup(identity.email);
       await mongoose.disconnect();
     }

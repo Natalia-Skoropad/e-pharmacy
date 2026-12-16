@@ -16,6 +16,21 @@ test('uses resource-oriented backend route builders', () => {
   assert.equal(apiRoutes.admin.clients.details(id), `/admin/clients/${id}`);
 
   assert.equal(
+    apiRoutes.admin.clients.activity(id),
+    `/admin/clients/${id}/activity`
+  );
+
+  assert.equal(
+    apiRoutes.admin.clients.activityActors(id),
+    `/admin/clients/${id}/activity/actors`
+  );
+
+  assert.equal(
+    apiRoutes.admin.clients.activityDetail(id, id),
+    `/admin/clients/${id}/activity/${id}`
+  );
+
+  assert.equal(
     apiRoutes.admin.clients.pharmacies(id),
     `/admin/clients/${id}/pharmacies`
   );

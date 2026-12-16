@@ -90,6 +90,35 @@ export async function registerUserService(
           await Client.create([{ userId: createdUser._id }], {
             session: mongoSession,
           });
+
+          const clientId = String(createdUser._id);
+
+          await appendAdminAuditLog({
+            actorUserId: clientId,
+            action: ADMIN_AUDIT_ACTIONS.CLIENT_ACCOUNT_CREATED,
+            section: ADMIN_AUDIT_SECTIONS.CLIENTS,
+            entityType: ADMIN_AUDIT_ENTITY_TYPES.CLIENT,
+            entityId: clientId,
+            entityLabel: createdUser.name,
+            scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES.CLIENT,
+            scopeEntityId: clientId,
+            before: {},
+
+            after: {
+              status: createdUser.status,
+              name: createdUser.name,
+              email: createdUser.email,
+              phone: createdUser.phone,
+              address: createdUser.address ?? null,
+            },
+
+            changedFields: ['status', 'name', 'email', 'phone', 'address'],
+
+            requestId:
+              auditRequestId?.trim() || `service-registration:${clientId}`,
+
+            session: mongoSession,
+          });
         } else if (createdUser.role === USER_ROLES.PHARMACY) {
           // Owner identity must exist without any Pharmacy. The temporary
           // registration upload claims are consumed into Owner documents here,
