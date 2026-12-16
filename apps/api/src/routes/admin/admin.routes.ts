@@ -1,6 +1,12 @@
 import { Router } from 'express';
 
 import {
+  listClientAdminCommentsByAdmin,
+  createClientAdminCommentByAdmin,
+  deleteClientAdminCommentByAdmin,
+} from '../../controllers/admin/admin-client-comments.controller';
+
+import {
   updateAdminClientStatus,
   listAdminClients,
   listAdminClientOptions,
@@ -271,6 +277,11 @@ import {
   adminClientProductsQuerySchema,
 } from '../../schemas/clients/admin-client-read.schema';
 
+import {
+  createClientAdminCommentSchema,
+  clientAdminCommentParamsSchema,
+} from '../../schemas/clients/client-admin-comment.schema';
+
 import { emptyQuerySchema } from '../../schemas/shared/index';
 
 import { ctrlWrapper } from '../../utils/http/ctrlWrapper';
@@ -359,6 +370,41 @@ adminRoutes.get(
   }),
 
   ctrlWrapper(getAdminClientProducts)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/clients/:clientId/comments',
+  requireAdminPermission(ADMIN_PERMISSIONS.clients.view),
+  validate({ params: adminClientParamsSchema, query: emptyQuerySchema }),
+  ctrlWrapper(listClientAdminCommentsByAdmin)
+);
+
+//=================================================================================
+
+adminRoutes.post(
+  '/clients/:clientId/comments',
+  requireAdminPermission(ADMIN_PERMISSIONS.clients.view),
+  requireAdminPermission(ADMIN_PERMISSIONS.clients.edit),
+
+  validate({
+    params: adminClientParamsSchema,
+    body: createClientAdminCommentSchema,
+    query: emptyQuerySchema,
+  }),
+
+  ctrlWrapper(createClientAdminCommentByAdmin)
+);
+
+//=================================================================================
+
+adminRoutes.delete(
+  '/clients/:clientId/comments/:commentId',
+  requireAdminPermission(ADMIN_PERMISSIONS.clients.view),
+  requireAdminPermission(ADMIN_PERMISSIONS.clients.edit),
+  validate({ params: clientAdminCommentParamsSchema, query: emptyQuerySchema }),
+  ctrlWrapper(deleteClientAdminCommentByAdmin)
 );
 
 //=================================================================================

@@ -13,6 +13,8 @@ import {
   parseAdminClientRegistryResponse,
   parseAdminClientOptionsResponse,
   parseAdminClientDetailResponse,
+  parseAdminClientCommentsResponse,
+  parseAdminClientCommentResponse,
   parseAdminClientProductsResponse,
   parseClientOrderStatistics,
   normalizeOrderSalesStatistics,
@@ -277,4 +279,64 @@ export async function getAdminClientProducts(
 
     { url: path, method: 'GET' }
   );
+}
+
+//===================================================================
+
+export async function getAdminClientComments(
+  clientId: string,
+  options?: ReadOptions
+) {
+  const id = validatedId(clientId);
+  const path = adminApiRoutes.clients.comments(id);
+
+  return parseApiResponseData(
+    await localApiRequest(path, { signal: options?.signal }),
+
+    (value: unknown) => parseAdminClientCommentsResponse(value, id),
+
+    { url: path, method: 'GET' }
+  );
+}
+
+//===================================================================
+
+export async function createAdminClientComment(
+  clientId: string,
+  payload: Readonly<{ text: string; clientRequestId: string }>,
+  options?: ReadOptions
+) {
+  const id = validatedId(clientId);
+  const path = adminApiRoutes.clients.comments(id);
+
+  return parseApiResponseData(
+    await localApiRequest(path, {
+      method: 'POST',
+      body: payload,
+      signal: options?.signal,
+    }),
+
+    (value: unknown) => parseAdminClientCommentResponse(value, id),
+
+    { url: path, method: 'POST' }
+  );
+}
+
+//===================================================================
+
+export async function deleteAdminClientComment(
+  clientId: string,
+  commentId: string,
+  options?: ReadOptions
+): Promise<void> {
+  const path = adminApiRoutes.clients.comment(
+    validatedId(clientId),
+    validatedId(commentId)
+  );
+
+  await localApiRequest(path, {
+    method: 'DELETE',
+    responseType: 'no-content',
+    signal: options?.signal,
+  });
 }

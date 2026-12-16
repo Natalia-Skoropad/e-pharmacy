@@ -388,7 +388,7 @@ test('Product Pharmacies uses the exact related-resource permissions and read-on
 
 //===============================================================
 
-test('Admin Clients reads and sole status mutation are private, permissioned and strictly validated', async () => {
+test('Admin Clients reads and restricted mutations are private, permissioned and strictly validated', async () => {
   const source = await readFile(
     path.join(ROOT_DIR, 'routes', 'admin/admin.routes.ts'),
     'utf8'
@@ -402,6 +402,7 @@ test('Admin Clients reads and sole status mutation are private, permissioned and
     ['/clients/:clientId/sales-statistics', 'adminClientParamsSchema'],
     ['/clients/:clientId/pharmacies', 'adminClientParamsSchema'],
     ['/clients/:clientId/products', 'adminClientParamsSchema'],
+    ['/clients/:clientId/comments', 'adminClientParamsSchema'],
   ]) {
     const index = source.indexOf(`'${route}'`);
 
@@ -434,7 +435,11 @@ test('Admin Clients reads and sole status mutation are private, permissioned and
 
   assert.deepEqual(
     mutations.map((match) => [match[1], match[2]]),
-    [['patch', '/clients/:clientId/status']]
+    [
+      ['post', '/clients/:clientId/comments'],
+      ['delete', '/clients/:clientId/comments/:commentId'],
+      ['patch', '/clients/:clientId/status'],
+    ]
   );
 
   const index = source.indexOf("'/clients/:clientId/status'");
@@ -451,4 +456,28 @@ test('Admin Clients reads and sole status mutation are private, permissioned and
   );
 
   assert.match(definition, /body: adminClientStatusSchema/);
+});
+
+//===============================================================
+
+test('Admin client comment mutations require both client permissions', async () => {
+  const source = await readFile(
+    path.join(ROOT_DIR, 'routes', 'admin/admin.routes.ts'),
+    'utf8'
+  );
+
+  for (const [method, route] of [
+    ['post', '/clients/:clientId/comments'],
+    ['delete', '/clients/:clientId/comments/:commentId'],
+  ]) {
+    const start = source.indexOf(`adminRoutes.${method}(\n  '${route}'`);
+
+    assert.ok(start >= 0);
+
+    const definition = source.slice(start, source.indexOf(');', start));
+
+    assert.match(definition, /ADMIN_PERMISSIONS\.clients\.view/);
+    assert.match(definition, /ADMIN_PERMISSIONS\.clients\.edit/);
+    assert.match(definition, /query: emptyQuerySchema/);
+  }
 });

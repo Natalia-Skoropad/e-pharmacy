@@ -12,6 +12,8 @@ import {
   parseAdminClientRegistryResponse,
   parseAdminClientOptionsResponse,
   parseAdminClientDetailResponse,
+  parseAdminClientCommentsResponse,
+  parseAdminClientCommentResponse,
   parseAdminClientProductsResponse,
 } from './admin-client-read-parsers';
 
@@ -1967,4 +1969,49 @@ test('Admin client purchased products validate historical snapshots, status and 
       availableFirstOrderDates: ['2026-02-30'],
     })
   );
+});
+
+//===================================================================
+
+test('Admin client comments validate the target and author, and reject pharmacy notes', () => {
+  const clientId = '64b64b64b64b64b64b64b64b';
+
+  const comment = {
+    id: clientId,
+    clientId,
+    text: 'Private Admin note',
+    createdAt: '2026-12-16T10:00:00.000Z',
+    author: { userId: clientId, displayName: 'Admin' },
+  };
+
+  assert.deepEqual(
+    parseAdminClientCommentsResponse({ comments: [comment] }, clientId),
+    { comments: [comment] }
+  );
+
+  assert.deepEqual(parseAdminClientCommentResponse({ comment }, clientId), {
+    comment,
+  });
+
+  assert.deepEqual(
+    parseAdminClientCommentResponse({ comment }, clientId.toUpperCase()),
+    { comment }
+  );
+
+  assert.deepEqual(
+    parseAdminClientCommentsResponse({ comments: [] }, clientId),
+    { comments: [] }
+  );
+
+  for (const invalid of [
+    { ...comment, clientId: '74b64b64b64b64b64b64b64b' },
+    { ...comment, clientId: undefined, pharmacyId: clientId },
+    { ...comment, text: ' ' },
+    { ...comment, text: 'x'.repeat(1001) },
+    { ...comment, createdAt: 'invalid' },
+    { ...comment, author: { userId: 'invalid', displayName: 'Admin' } },
+  ])
+    assert.throws(() =>
+      parseAdminClientCommentResponse({ comment: invalid }, clientId)
+    );
 });

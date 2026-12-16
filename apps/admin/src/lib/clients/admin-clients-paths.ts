@@ -10,6 +10,7 @@ import { ADMIN_ROUTES } from '@/lib/routes';
 
 import { parseSalesChartSegments } from '../pharmacy-owners/owner-sales-chart-paths';
 
+import { parseAdminClientCommentsSegments } from './admin-client-comments-path';
 import { parseAdminClientProductsSegments } from './admin-client-products-path';
 import { parseAdminClientPharmaciesSegments } from './admin-client-pharmacies-path';
 
@@ -185,6 +186,18 @@ export function resolveAdminClientsPath(
       return { kind: 'detail', clientId, tab: null, filters: [] };
 
     const tab = tabs.find((value) => value === segments[1]);
+
+    if (tab === 'comments') {
+      const filters = segments.slice(2);
+
+      try {
+        parseAdminClientCommentsSegments(filters);
+
+        return { kind: 'detail', clientId, tab, filters };
+      } catch {
+        return { kind: 'invalid' };
+      }
+    }
 
     if (tab === 'products') {
       const filters = segments.slice(2);

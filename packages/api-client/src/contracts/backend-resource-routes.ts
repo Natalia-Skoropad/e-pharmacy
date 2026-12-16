@@ -27,6 +27,10 @@ export const backendRoutes = {
       status: (id: EntityId) => `/admin/clients/${segment(id)}/status`,
       pharmacies: (id: EntityId) => `/admin/clients/${segment(id)}/pharmacies`,
       products: (id: EntityId) => `/admin/clients/${segment(id)}/products`,
+      comments: (id: EntityId) => `/admin/clients/${segment(id)}/comments`,
+
+      comment: (id: EntityId, commentId: EntityId) =>
+        `/admin/clients/${segment(id)}/comments/${segment(commentId)}`,
 
       salesStatistics: (id: EntityId) =>
         `/admin/clients/${segment(id)}/sales-statistics`,

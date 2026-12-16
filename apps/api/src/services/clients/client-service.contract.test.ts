@@ -165,6 +165,29 @@ test('purchased products stay historical and paginate inside Mongo aggregation',
   assert.doesNotMatch(purchasedProductsSource, /\.slice\(skip/);
   assert.doesNotMatch(pipelineSource, /currentProduct\?\.name/);
   assert.doesNotMatch(pipelineSource, /currentProduct\?\.article/);
+
+  const adminProductsSource = await readFile(
+    resolve(
+      process.cwd(),
+      'src/services/admin/clients/admin-client-products.service.ts'
+    ),
+    'utf8'
+  );
+
+  assert.match(pipelineSource, /timezone: 'Europe\/Kyiv'/);
+  assert.match(pipelineSource, /_id: '\$items\.productId'/);
+
+  assert.match(
+    adminProductsSource,
+    /earliestCreatedAt: availableFirstOrderDates\[0\] \?\? null/
+  );
+
+  assert.doesNotMatch(adminProductsSource, /earliestCreatedAt\?\.toISOString/);
+
+  assert.match(
+    adminProductsSource,
+    /pharmacyIds: Types\.ObjectId\[\] \| null = null/
+  );
 });
 
 //===============================================================

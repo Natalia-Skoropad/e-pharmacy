@@ -119,6 +119,10 @@ export async function getAdminClientProductsService(
     });
   }
 
+  const availableFirstOrderDates = [
+    ...new Set(metadata?.availableFirstOrderDates ?? []),
+  ].sort();
+
   return {
     items: (result?.items ?? []).map((row) => ({
       id: row.id,
@@ -150,12 +154,9 @@ export async function getAdminClientProductsService(
     page,
     perPage: query.perPage,
 
-    earliestCreatedAt:
-      metadata?.earliestCreatedAt?.toISOString().slice(0, 10) ?? null,
-
-    availableFirstOrderDates: [
-      ...new Set(metadata?.availableFirstOrderDates ?? []),
-    ].sort(),
+    // Use the same Europe/Kyiv calendar keys as the date filter.
+    earliestCreatedAt: availableFirstOrderDates[0] ?? null,
+    availableFirstOrderDates,
 
     categories: [...categories.values()],
   };

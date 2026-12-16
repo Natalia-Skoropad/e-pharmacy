@@ -96,6 +96,8 @@ export {
   parseAdminClientRegistryResponse,
   parseAdminClientOptionsResponse,
   parseAdminClientDetailResponse,
+  parseAdminClientCommentsResponse,
+  parseAdminClientCommentResponse,
   parseAdminClientProductsResponse,
 } from './admin-client-read-parsers';
 

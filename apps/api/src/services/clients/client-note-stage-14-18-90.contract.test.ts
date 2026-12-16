@@ -146,3 +146,47 @@ test('replica sets can use transactions; standalone compensates unaudited writes
   assert.match(auditWriter, /\.session\(session \?\? null\)/);
   assert.match(auditWriter, /session \? \{ session \} : \{\}/);
 });
+
+//===============================================================
+
+test('Admin client comments have independent persistence, exact client scope and isolated audit actions', () => {
+  const service = read(
+    'services/admin/clients/client-admin-comment.service.ts'
+  );
+
+  const model = read('models/admin/comments/clientAdminComment.model.ts');
+  const schema = read('schemas/clients/client-admin-comment.schema.ts');
+  const filters = read('services/admin/audit/admin-audit-filters.ts');
+  const ownerPolicy = read('services/owners/owner-audit-policy.ts');
+
+  assert.match(model, /model<ClientAdminCommentEntity>/);
+
+  assert.match(
+    model,
+    /\{ createdByAdminUserId: 1, clientRequestId: 1 \},\s*\{ unique: true \}/
+  );
+
+  assert.match(schema, /PRIVATE_COMMENT_MAX_LENGTH/);
+  assert.match(schema, /clientRequestId: z\.string\(\)\.trim\(\)\.uuid\(\)/);
+  assert.match(service, /role: USER_ROLES\.CLIENT/);
+  assert.match(service, /ClientAdminComment\.find\(\{ clientId \}\)/);
+
+  assert.match(
+    service,
+    /ClientAdminComment\.findOneAndDelete\(\s*\{\s*_id: commentId,\s*clientId,/
+  );
+
+  assert.match(service, /session\.withTransaction/);
+  assert.match(service, /CLIENT_ADMIN_COMMENT_CREATED/);
+  assert.match(service, /CLIENT_ADMIN_COMMENT_DELETED/);
+  assert.match(service, /scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES\.CLIENT,/);
+  assert.match(filters, /CLIENT_ADMIN_COMMENT/);
+  assert.doesNotMatch(ownerPolicy, /client\.adminComment|clientAdminComment/);
+
+  assert.doesNotMatch(
+    read('services/clients/client-note.service.ts'),
+    /ClientAdminComment/
+  );
+
+  assert.doesNotMatch(service, /PharmacyNote/);
+});

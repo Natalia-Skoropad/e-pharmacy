@@ -22,6 +22,7 @@ export function buildAdminAuditVisibilityFilter(): Record<string, unknown> {
 
       // Client account events are written now; permission-aware reads follow in 16.12.
       { entityType: ADMIN_AUDIT_ENTITY_TYPES.CLIENT },
+      { entityType: ADMIN_AUDIT_ENTITY_TYPES.CLIENT_ADMIN_COMMENT },
       { entityType: ADMIN_AUDIT_ENTITY_TYPES.OWN_PRODUCT_COMMENT },
       { entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_EMPLOYEE },
       { entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_EMPLOYEE_COMMENT },
@@ -32,6 +33,8 @@ export function buildAdminAuditVisibilityFilter(): Record<string, unknown> {
             'productRequest.pharmacyComment.deleted',
             'pharmacy.pharmacyComment.created',
             'pharmacy.pharmacyComment.deleted',
+            'client.adminComment.created',
+            'client.adminComment.deleted',
             'client.comment.created',
             'client.comment.deleted',
             'ownProduct.comment.created',

@@ -79,3 +79,18 @@ export type AdminClientDetailResponse = Readonly<{
     canViewProducts: boolean;
   }>;
 }>;
+
+//===================================================================
+
+export type AdminClientComment = Readonly<{
+  id: string;
+  clientId: string;
+  text: string;
+  createdAt: string;
+
+  author: Readonly<{
+    userId: string;
+    displayName: string;
+    pictureUrl?: string;
+  }>;
+}>;

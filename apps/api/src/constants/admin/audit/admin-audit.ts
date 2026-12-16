@@ -24,6 +24,8 @@ export const ADMIN_AUDIT_ACTIONS = {
   PHARMACY_EMPLOYEE_COMMENT_CREATED: 'pharmacyEmployee.comment.created',
   PHARMACY_EMPLOYEE_COMMENT_DELETED: 'pharmacyEmployee.comment.deleted',
   CLIENT_STATUS_CHANGED: 'client.status.changed',
+  CLIENT_ADMIN_COMMENT_CREATED: 'client.adminComment.created',
+  CLIENT_ADMIN_COMMENT_DELETED: 'client.adminComment.deleted',
   CLIENT_COMMENT_CREATED: 'client.comment.created',
   CLIENT_COMMENT_DELETED: 'client.comment.deleted',
 
@@ -186,6 +188,7 @@ export const ADMIN_AUDIT_ENTITY_TYPES = {
   PHARMACY_EMPLOYEE: 'pharmacyEmployee',
   PHARMACY_EMPLOYEE_COMMENT: 'pharmacyEmployeeComment',
   CLIENT: 'client',
+  CLIENT_ADMIN_COMMENT: 'clientAdminComment',
   CLIENT_COMMENT: 'clientComment',
   PHARMACY_OWNER: 'pharmacyOwner',
   PHARMACY_OWNER_DOCUMENT: 'pharmacyOwnerDocument',

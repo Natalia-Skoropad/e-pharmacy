@@ -1,4 +1,5 @@
 import type {
+  AdminClientComment,
   AdminClientDetailResponse,
   AdminClientOption,
   AdminClientOptionsResponse,
@@ -30,6 +31,8 @@ function record(value: unknown): Record<string, unknown> {
     ? (value as Record<string, unknown>)
     : invalid();
 }
+
+//===================================================================
 
 function text(value: unknown): string {
   return typeof value === 'string' ? value : invalid();
@@ -330,4 +333,67 @@ export function parseAdminClientProductsResponse(value: unknown) {
 
     availableFirstOrderDates: raw.availableFirstOrderDates.map(calendarDate),
   };
+}
+
+//===================================================================
+
+function parseAdminClientComment(
+  value: unknown,
+  clientId: string
+): AdminClientComment {
+  const row = record(value);
+  const author = record(row.author);
+  const commentText = text(row.text);
+  const displayName = text(author.displayName);
+  const target = id(row.clientId);
+  const pictureUrl = author.pictureUrl;
+
+  if (
+    target.toLowerCase() !== clientId.toLowerCase() ||
+    !commentText.trim() ||
+    commentText.length > 1000 ||
+    !displayName.trim() ||
+    (pictureUrl !== undefined &&
+      (typeof pictureUrl !== 'string' || !pictureUrl.trim()))
+  )
+    return invalid();
+
+  return {
+    id: id(row.id),
+    clientId: target,
+    text: commentText,
+    createdAt: date(row.createdAt),
+
+    author: {
+      userId: id(author.userId),
+      displayName,
+      ...(typeof pictureUrl === 'string' ? { pictureUrl } : {}),
+    },
+  };
+}
+
+//===================================================================
+
+export function parseAdminClientCommentsResponse(
+  value: unknown,
+  clientId: string
+) {
+  const row = record(value);
+
+  if (!Array.isArray(row.comments)) return invalid();
+
+  return {
+    comments: row.comments.map((comment: unknown) =>
+      parseAdminClientComment(comment, clientId)
+    ),
+  };
+}
+
+//===================================================================
+
+export function parseAdminClientCommentResponse(
+  value: unknown,
+  clientId: string
+) {
+  return { comment: parseAdminClientComment(record(value).comment, clientId) };
 }

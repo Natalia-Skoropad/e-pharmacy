@@ -223,3 +223,26 @@
     align-items: end;
   }
 }
+
+.commentPermissionNote {
+  margin: 0;
+  padding: 12px 14px;
+  color: var(--color-text-secondary);
+  background: var(--color-background);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.commentToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.commentDangerConfirmButton {
+  background-color: var(--color-error) !important;
+  border-color: var(--color-error) !important;
+}

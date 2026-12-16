@@ -156,11 +156,14 @@ test(
         },
       ]);
 
+      const repeatedProductId = new Types.ObjectId();
+
       const placeOrder = (
         pharmacyId: Types.ObjectId,
         userId: Types.ObjectId,
         price: number,
-        tag: string
+        tag: string,
+        productId = new Types.ObjectId()
       ) => ({
         pharmacyId,
         userId,
@@ -168,7 +171,7 @@ test(
 
         items: [
           {
-            productId: new Types.ObjectId(),
+            productId,
             productOfferId: new Types.ObjectId(),
 
             productSnapshot: {
@@ -200,7 +203,7 @@ test(
       });
 
       await Order.insertMany([
-        placeOrder(a, sharedClient, 100, 'A1'),
+        placeOrder(a, sharedClient, 100, 'A1', repeatedProductId),
         placeOrder(a, sharedClient, 200, 'A2'),
         placeOrder(b, sharedClient, 400, 'B1'),
         placeOrder(foreign, foreignClient, 900, 'F1'),
@@ -426,7 +429,7 @@ test(
       });
 
       await Order.insertMany([
-        placeOrder(foreign, sharedClient, 500, 'F2'),
+        placeOrder(foreign, sharedClient, 500, 'F2', repeatedProductId),
         placeOrder(removedPharmacy, sharedClient, 600, 'REMOVED'),
 
         {
@@ -468,7 +471,20 @@ test(
       );
 
       assert.equal(allProducts.page, 1);
-      assert.equal(allProducts.total, 5);
+      assert.equal(allProducts.total, 4);
+
+      const repeatedProduct = allProducts.items.find(
+        (row) => row.productId === String(repeatedProductId)
+      );
+
+      assert.equal(repeatedProduct?.quantity, 2);
+      assert.equal(repeatedProduct?.ordersCount, 2);
+      assert.equal(repeatedProduct?.totalAmount, 600);
+
+      assert.equal(
+        allProducts.earliestCreatedAt,
+        allProducts.availableFirstOrderDates[0]
+      );
 
       assert.equal(
         allProducts.items.reduce((sum, row) => sum + row.totalAmount, 0),
@@ -491,6 +507,14 @@ test(
       );
 
       assert.equal(ownerProducts.total, 3);
+
+      const ownerProduct = ownerProducts.items.find(
+        (row) => row.productId === String(repeatedProductId)
+      );
+
+      assert.equal(ownerProduct?.quantity, 1);
+      assert.equal(ownerProduct?.ordersCount, 1);
+      assert.equal(ownerProduct?.totalAmount, 100);
 
       assert.equal(
         ownerProducts.items.reduce((sum, row) => sum + row.totalAmount, 0),

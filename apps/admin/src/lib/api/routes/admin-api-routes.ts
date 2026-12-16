@@ -5,6 +5,13 @@ import { localAuthApiRoutes } from '@e-pharmacy/next-api/contracts';
 export const adminApiRoutes = {
   clients: {
     list: '/api/admin/clients',
+
+    comments: (id: string) =>
+      `/api/admin/clients/${encodeURIComponent(id)}/comments`,
+
+    comment: (id: string, commentId: string) =>
+      `/api/admin/clients/${encodeURIComponent(id)}/comments/${encodeURIComponent(commentId)}`,
+
     options: '/api/admin/clients/options',
     details: (id: string) => `/api/admin/clients/${encodeURIComponent(id)}`,
 

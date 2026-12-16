@@ -62,6 +62,7 @@ import { AdminClientProductsTab } from '../AdminClientProductsTab/AdminClientPro
 import { AdminClientPharmaciesTab } from '../AdminClientPharmaciesTab/AdminClientPharmaciesTab';
 
 import { AdminClientSalesChart } from './AdminClientSalesChart';
+import { ClientCommentsTab } from './ClientCommentsTab';
 import { ClientInformationTab } from './ClientInformationTab';
 
 import css from './AdminClientDetailsPlaceholder.module.css';
@@ -381,7 +382,9 @@ export function AdminClientDetails({
                     : undefined
                 }
                 icon={
-                  activeTab === 'orders' ? (
+                  activeTab === 'comments' ? (
+                    <MessageSquareText size={21} />
+                  ) : activeTab === 'orders' ? (
                     <ShoppingBag size={21} />
                   ) : (
                     <UserRound size={21} />
@@ -446,6 +449,12 @@ export function AdminClientDetails({
                     clientId={clientId}
                     canViewOwners={Boolean(access?.canViewOwners)}
                     canViewProducts={Boolean(access?.canViewProducts)}
+                  />
+                ) : activeTab === 'comments' ? (
+                  <ClientCommentsTab
+                    key={clientId}
+                    clientId={clientId}
+                    canManage={Boolean(access?.canEdit)}
                   />
                 ) : activeTab === 'orders' ? (
                   <ProfileSectionHeader

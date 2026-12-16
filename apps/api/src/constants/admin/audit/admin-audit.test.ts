@@ -172,3 +172,26 @@ test('pharmacy activity groups lifecycle and document changes without mixing cre
     'pharmacy.reactivation.requested'
   );
 });
+
+//===============================================================
+
+test('Admin client comment actions and entity are independently registered', () => {
+  assert.equal(
+    ADMIN_AUDIT_ACTIONS.CLIENT_ADMIN_COMMENT_CREATED,
+    'client.adminComment.created'
+  );
+
+  assert.equal(
+    ADMIN_AUDIT_ACTIONS.CLIENT_ADMIN_COMMENT_DELETED,
+    'client.adminComment.deleted'
+  );
+
+  assert.equal(isAdminAuditAction('client.adminComment.created'), true);
+  assert.equal(isAdminAuditAction('client.adminComment.deleted'), true);
+  assert.equal(isAdminAuditEntityType('clientAdminComment'), true);
+
+  assert.notEqual(
+    ADMIN_AUDIT_ENTITY_TYPES.CLIENT_ADMIN_COMMENT,
+    ADMIN_AUDIT_ENTITY_TYPES.CLIENT_COMMENT
+  );
+});

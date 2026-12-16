@@ -22,6 +22,11 @@ import {
   parseAdminClientProductsSegments,
 } from './admin-client-products-path';
 
+import {
+  buildAdminClientCommentsPath,
+  parseAdminClientCommentsSegments,
+} from './admin-client-comments-path';
+
 //===================================================================
 
 const ownerId = 'a'.repeat(24);
@@ -309,6 +314,46 @@ test('Client purchased products round-trip global and owner-scoped filters and r
   ]) {
     assert.equal(
       resolveAdminClientsPath([clientId, 'products', ...invalid]).kind,
+      'invalid'
+    );
+  }
+});
+
+//===================================================================
+
+test('Client comments pagination round-trips and rejects unrelated filters', () => {
+  const segments = ['per-page-50', 'page-2'];
+
+  assert.equal(
+    buildAdminClientCommentsPath(
+      clientId,
+      parseAdminClientCommentsSegments(segments)
+    ),
+    `${base}/${clientId}/comments/per-page-50/page-2`
+  );
+
+  assert.equal(
+    buildAdminClientCommentsPath(
+      clientId,
+      parseAdminClientCommentsSegments(['page-1', 'per-page-20'])
+    ),
+    `${base}/${clientId}/comments`
+  );
+
+  assert.equal(
+    resolveAdminClientsPath([clientId, 'comments', ...segments]).kind,
+    'detail'
+  );
+
+  for (const invalid of [
+    ['page-0'],
+    ['page-1000001'],
+    ['per-page-25'],
+    ['page-2', 'page-3'],
+    ['status-active'],
+  ]) {
+    assert.equal(
+      resolveAdminClientsPath([clientId, 'comments', ...invalid]).kind,
       'invalid'
     );
   }

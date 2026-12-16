@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomInt, randomUUID } from 'node:crypto';
 import test from 'node:test';
-
 import mongoose, { Types } from 'mongoose';
 
 import {
@@ -10,10 +9,20 @@ import {
 } from '../../../constants/admin/audit/admin-audit';
 
 import { AdminAuditLog } from '../../../models/audit/adminAuditLog.model';
-import { PharmacyOwnerAdminComment } from '../../../models/admin/comments/pharmacyOwnerAdminComment.model';
 import { User } from '../../../models/accounts/user.model';
 
+import { PharmacyOwnerAdminComment } from '../../../models/admin/comments/pharmacyOwnerAdminComment.model';
+import { ClientAdminComment } from '../../../models/admin/comments/clientAdminComment.model';
+
 import { hashPassword } from '../../../utils/auth/password';
+
+import { getAdminAuditLogService } from '../audit/admin-audit-read.service';
+
+import {
+  createClientAdminCommentService,
+  deleteClientAdminCommentService,
+  listClientAdminCommentsService,
+} from '../clients/client-admin-comment.service';
 
 import {
   createPharmacyOwnerAdminCommentService,
@@ -53,7 +62,7 @@ function uniqueIdentity(prefix: string) {
 //===============================================================
 
 async function createUser(
-  role: 'admin' | 'pharmacy',
+  role: 'admin' | 'pharmacy' | 'client',
   prefix: string,
   userId: Types.ObjectId
 ) {
@@ -255,6 +264,181 @@ test(
       assert.deepEqual(deletedAudit.after, { exists: false });
     } finally {
       try {
+        await cleanup(trackedUsers);
+      } finally {
+        await mongoose.disconnect();
+      }
+    }
+  }
+);
+
+//===============================================================
+
+test(
+  'Admin client comments are independent, idempotent and scoped to the exact client',
+  { skip: shouldSkip },
+
+  async () => {
+    await mongoose.connect(getTestMongoUri());
+    const clientA = new Types.ObjectId();
+    const clientB = new Types.ObjectId();
+    const adminId = new Types.ObjectId();
+    const ownerId = new Types.ObjectId();
+    const trackedUsers = [clientA, clientB, adminId, ownerId];
+
+    try {
+      await ClientAdminComment.syncIndexes();
+      await createUser('client', 'admin-note-client-a', clientA);
+      await createUser('client', 'admin-note-client-b', clientB);
+      await createUser('admin', 'admin-client-note-author', adminId);
+      await createUser('pharmacy', 'admin-client-note-owner', ownerId);
+
+      const input = {
+        text: 'Private Admin client note',
+        clientRequestId: randomUUID(),
+      };
+
+      const first = await createClientAdminCommentService(
+        String(clientA),
+        String(adminId),
+        input,
+        randomUUID()
+      );
+
+      const replay = await createClientAdminCommentService(
+        String(clientA),
+        String(adminId),
+        input,
+        randomUUID()
+      );
+
+      assert.equal(first.id, replay.id);
+
+      const uppercaseReplay = await createClientAdminCommentService(
+        String(clientA).toUpperCase(),
+        String(adminId),
+        input,
+        randomUUID()
+      );
+
+      assert.equal(first.id, uppercaseReplay.id);
+
+      await assert.rejects(
+        () =>
+          createClientAdminCommentService(
+            String(clientA),
+            String(adminId),
+            { ...input, text: 'Different text' },
+            randomUUID()
+          ),
+        { status: 409 }
+      );
+
+      await assert.rejects(
+        () =>
+          deleteClientAdminCommentService(
+            String(clientA),
+            first.id,
+            String(ownerId),
+            randomUUID()
+          ),
+        { status: 403 }
+      );
+
+      assert.equal(
+        (await listClientAdminCommentsService(String(clientA))).length,
+        1
+      );
+
+      assert.deepEqual(
+        await listClientAdminCommentsService(String(clientB)),
+        []
+      );
+
+      await assert.rejects(
+        () =>
+          createClientAdminCommentService(
+            String(clientB),
+            String(adminId),
+            input,
+            randomUUID()
+          ),
+        { status: 409 }
+      );
+
+      await assert.rejects(
+        () =>
+          createClientAdminCommentService(
+            String(clientA),
+            String(ownerId),
+            input,
+            randomUUID()
+          ),
+        { status: 403 }
+      );
+
+      await assert.rejects(
+        () =>
+          deleteClientAdminCommentService(
+            String(clientB),
+            first.id,
+            String(adminId),
+            randomUUID()
+          ),
+        { status: 404 }
+      );
+
+      assert.equal(
+        await ClientAdminComment.countDocuments({ _id: first.id }),
+        1
+      );
+
+      await deleteClientAdminCommentService(
+        String(clientA),
+        first.id,
+        String(adminId),
+        randomUUID()
+      );
+
+      assert.deepEqual(
+        await listClientAdminCommentsService(String(clientA)),
+        []
+      );
+
+      const audit = await AdminAuditLog.find({
+        entityType: ADMIN_AUDIT_ENTITY_TYPES.CLIENT_ADMIN_COMMENT,
+        entityId: first.id,
+        scopeEntityId: String(clientA),
+      }).lean();
+
+      assert.equal(audit.length, 2);
+
+      assert.deepEqual(
+        new Set(audit.map((row) => row.action)),
+
+        new Set([
+          ADMIN_AUDIT_ACTIONS.CLIENT_ADMIN_COMMENT_CREATED,
+          ADMIN_AUDIT_ACTIONS.CLIENT_ADMIN_COMMENT_DELETED,
+        ])
+      );
+
+      for (const row of audit) {
+        assert.equal(row.scopeEntityType, ADMIN_AUDIT_ENTITY_TYPES.CLIENT);
+
+        assert.equal(
+          (row.action.endsWith('.created') ? row.after : row.before).text,
+          input.text
+        );
+
+        await assert.rejects(() => getAdminAuditLogService(String(row._id)), {
+          status: 404,
+        });
+      }
+    } finally {
+      try {
+        await ClientAdminComment.deleteMany({
+          clientId: { $in: trackedUsers },
+        });
         await cleanup(trackedUsers);
       } finally {
         await mongoose.disconnect();

@@ -730,5 +730,18 @@
     "methods": {
       "PATCH": "private"
     }
+  },
+  {
+    "backend": "/admin/clients/:clientId/comments/:commentId",
+    "methods": {
+      "DELETE": "private"
+    }
+  },
+  {
+    "backend": "/admin/clients/:clientId/comments",
+    "methods": {
+      "GET": "private",
+      "POST": "private"
+    }
   }
 ]
