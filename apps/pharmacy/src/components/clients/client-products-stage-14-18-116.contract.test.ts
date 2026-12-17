@@ -3,6 +3,12 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import test from 'node:test';
 
+import {
+  buildClientPurchasedProductsPath,
+  parseClientPurchasedProductsPath,
+  DEFAULT_CLIENT_PURCHASED_PRODUCTS_FILTERS,
+} from '@/lib/clients/client-purchased-products-paths';
+
 //===================================================================
 
 const read = (file: string) => readFile(resolve(process.cwd(), file), 'utf8');
@@ -90,7 +96,33 @@ test('client Purchased products filters remain owner scoped across nested URL ro
     /resetHref=\{resetHref\}/
   );
 
-  assert.match(path, /\/products\$\{generic\.slice/);
+  const clientId = 'a'.repeat(24);
+  const pharmacyId = 'b'.repeat(24);
+  const filters = { ...DEFAULT_CLIENT_PURCHASED_PRODUCTS_FILTERS, pharmacyId };
+  const pagination = { page: 2, perPage: 50 } as const;
+  const base = `/pharmacy/clients/${clientId}/products`;
+
+  assert.equal(
+    buildClientPurchasedProductsPath(
+      clientId,
+      DEFAULT_CLIENT_PURCHASED_PRODUCTS_FILTERS
+    ),
+    base
+  );
+
+  const scopedPath = buildClientPurchasedProductsPath(
+    clientId,
+    filters,
+    pagination
+  );
+
+  assert.ok(scopedPath.startsWith(`${base}/pharmacy-id-${pharmacyId}/`));
+
+  assert.deepEqual(parseClientPurchasedProductsPath(scopedPath, clientId), {
+    filters,
+    pagination,
+  });
+
   assert.doesNotMatch(path, /\?pharmacyId=/);
 });
 
@@ -111,6 +143,12 @@ test('client purchased Product search loads only client order products with prog
   assert.match(tab, /scope: 'owner'/);
   assert.match(tab, /keyword: params\.keyword/);
   assert.match(tab, /loadProducts=\{loadPurchasedProducts\}/);
+
+  assert.match(
+    tab,
+    /<OwnerProductSearch\s+key=\{`\$\{clientId\}:\$\{pharmacyId\}`}\s+id="client-purchased-products-search"/
+  );
+
   assert.match(selector, /hasMoreOptions/);
   assert.match(selector, /onLoadMore/);
 });

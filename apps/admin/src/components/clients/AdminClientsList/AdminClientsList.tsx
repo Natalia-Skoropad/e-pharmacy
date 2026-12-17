@@ -42,6 +42,7 @@ import {
 } from '@/lib/clients/admin-clients-paths';
 
 import { ADMIN_ROUTES } from '@/lib/routes';
+import { canReuseAdminClientRegistryMetadata } from '@/lib/clients/admin-client-registry-paths';
 
 import { PharmacyOwnerSearch } from '@/components/pharmacy-owners/PharmacyOwnerSearch/PharmacyOwnerSearch';
 import { PharmacySearch } from '@/components/pharmacies/PharmacySearch/PharmacySearch';
@@ -208,6 +209,12 @@ export function AdminClientsList({
   const listKey = `${pathname}|${scopeOwnerId ?? ''}|${scopePharmacyId ?? ''}|list|${listRetry}`;
   const statisticsKey = `${filters.ownerId ?? ''}|${filters.pharmacyId ?? ''}|stats|${statisticsRetry}`;
 
+  // The list already includes scope statistics and registration-date facets.
+  // Only fetch independent scope metadata when a row filter narrows the dates.
+  const listStatisticsKey = canReuseAdminClientRegistryMetadata(filters)
+    ? statisticsKey
+    : null;
+
   const [listResult, setListResult] =
     useState<Resource<AdminClientRegistryResponse>>(null);
 
@@ -220,6 +227,14 @@ export function AdminClientsList({
     void getAdminClients(query, { signal: controller.signal })
       .then((response) => {
         if (controller.signal.aborted) return;
+
+        if (listStatisticsKey !== null) {
+          setStatisticsResult({
+            key: listStatisticsKey,
+            data: response,
+            error: null,
+          });
+        }
 
         if (response.page !== (filters.page ?? 1)) {
           router.replace(buildPath({ ...filters, page: response.page }), {
@@ -238,13 +253,23 @@ export function AdminClientsList({
             data: null,
             error: getListErrorMessage(error),
           });
+
+          if (listStatisticsKey !== null) {
+            setStatisticsResult({
+              key: listStatisticsKey,
+              data: null,
+              error: getStatisticsErrorMessage(error),
+            });
+          }
         }
       });
 
     return () => controller.abort();
-  }, [buildPath, filters, listKey, query, router]);
+  }, [buildPath, filters, listKey, listStatisticsKey, query, router]);
 
   useEffect(() => {
+    if (listStatisticsKey !== null) return;
+
     const controller = new AbortController();
 
     void getAdminClients(scopeQuery, { signal: controller.signal })
@@ -268,7 +293,7 @@ export function AdminClientsList({
       });
 
     return () => controller.abort();
-  }, [scopeQuery, statisticsKey]);
+  }, [scopeQuery, statisticsKey, listStatisticsKey]);
 
   const data = listResult?.key === listKey ? listResult.data : null;
   const listError = listResult?.key === listKey ? listResult.error : null;
@@ -480,7 +505,13 @@ export function AdminClientsList({
               description={statisticsError}
               retryLabel="Try again"
               sideActionOnDesktop
-              onRetry={() => setStatisticsRetry((version) => version + 1)}
+              onRetry={() => {
+                if (listStatisticsKey !== null) {
+                  setListRetry((version) => version + 1);
+                } else {
+                  setStatisticsRetry((version) => version + 1);
+                }
+              }}
             />
           ) : (
             <StatsLoadingSkeleton

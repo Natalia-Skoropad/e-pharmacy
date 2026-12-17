@@ -104,13 +104,11 @@ export function AdminClientPharmaciesTab({
 
   const navigate = useCallback(
     (value: AdminPharmacyListUrlState) => {
-      window.history.pushState(
-        null,
-        '',
-        buildAdminClientPharmaciesPath(clientId, value)
-      );
+      const path = buildAdminClientPharmaciesPath(clientId, value);
+
+      if (path !== pathname) window.history.pushState(null, '', path);
     },
-    [clientId]
+    [clientId, pathname]
   );
 
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);

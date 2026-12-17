@@ -43,6 +43,7 @@ import { buildAdminProductDetailPath } from '@/lib/products/admin-products-paths
 
 import {
   buildAdminClientProductsPath,
+  changeAdminClientProductsOwner,
   DEFAULT_CLIENT_PRODUCTS_STATE,
   parseAdminClientProductsSegments,
   type AdminClientProductsState,
@@ -82,12 +83,11 @@ export function AdminClientProductsTab({
       : DEFAULT_CLIENT_PRODUCTS_STATE;
   }, [pathname, clientId]);
 
-  const navigate = (next: AdminClientProductsState) =>
-    window.history.pushState(
-      null,
-      '',
-      buildAdminClientProductsPath(clientId, next)
-    );
+  const navigate = (next: AdminClientProductsState) => {
+    const path = buildAdminClientProductsPath(clientId, next);
+
+    if (path !== pathname) window.history.pushState(null, '', path);
+  };
 
   const change = (next: Partial<AdminClientProductsState>) =>
     navigate({ ...state, ...next, page: 1 });
@@ -324,7 +324,9 @@ export function AdminClientProductsTab({
           <PharmacyOwnerSearch
             value={state.ownerId}
             disabled={!canViewOwners}
-            onChange={(ownerId) => change({ ownerId })}
+            onChange={(ownerId) =>
+              navigate(changeAdminClientProductsOwner(state, ownerId))
+            }
           />
 
           <ClientPurchasedProductSearch
@@ -420,8 +422,10 @@ export function AdminClientProductsTab({
             id="admin-client-products-first-order"
             label="First order date"
             value={{ from: state.dateFrom, to: state.dateTo }}
-            minDate={data?.availableFirstOrderDates[0] ?? undefined}
-            availableDates={data?.availableFirstOrderDates}
+            minDate={data?.availableFirstOrderDates[0]}
+            maxDate={data?.availableFirstOrderDates.at(-1)}
+            availableDates={data?.availableFirstOrderDates ?? []}
+            disabled={!data?.availableFirstOrderDates.length}
             isActive={Boolean(state.dateFrom || state.dateTo)}
             applyOnSubmit
             applyLabel="Apply"

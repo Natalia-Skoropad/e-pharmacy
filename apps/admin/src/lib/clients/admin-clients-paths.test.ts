@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 
 import {
   buildSalesChartPath,
@@ -25,8 +26,11 @@ import {
 
 import {
   buildAdminClientProductsPath,
+  changeAdminClientProductsOwner,
   parseAdminClientProductsSegments,
 } from './admin-client-products-path';
+
+import { canReuseAdminClientRegistryMetadata } from './admin-client-registry-paths';
 
 import {
   buildAdminClientCommentsPath,
@@ -589,4 +593,131 @@ test('pharmacy Clients URLs reject foreign or redundant scopes and non-registry 
   );
 
   assert.throws(() => buildAdminPharmacyClientsPath('invalid'));
+});
+
+//===================================================================
+
+test('registry metadata is reusable only when row filters do not narrow date facets', () => {
+  for (const filters of [
+    {},
+    { ownerId, pharmacyId },
+    { page: 7, perPage: 50 as const },
+    {
+      ownerId,
+      pharmacyId,
+      createdFrom: '2026-01-01',
+      createdTo: '2026-12-31',
+    },
+  ]) {
+    assert.equal(canReuseAdminClientRegistryMetadata(filters), true);
+  }
+
+  for (const filters of [
+    { clientId },
+    { status: 'blocked' as const },
+    { successfulOrders: 'successful' as const },
+    { successfulOrders: 'repeat' as const },
+    { successfulOrders: 'other' as const },
+    { ownerId, pharmacyId, clientId, page: 2 },
+  ]) {
+    assert.equal(canReuseAdminClientRegistryMetadata(filters), false);
+  }
+});
+
+//===================================================================
+
+test('changing purchased-product owner clears dependent product and page but retains other filters', () => {
+  const state = parseAdminClientProductsSegments([
+    `owner-id-${ownerId}`,
+    `product-id-${pharmacyId}`,
+    'category-medical_devices',
+    'status-active',
+    'date-from-2026-01-01',
+    'per-page-50',
+    'page-3',
+  ]);
+
+  for (const nextOwner of ['', clientId]) {
+    const next = changeAdminClientProductsOwner(state, nextOwner);
+
+    assert.deepEqual(next, {
+      ...state,
+      ownerId: nextOwner,
+      productId: '',
+      page: 1,
+    });
+
+    assert.doesNotMatch(
+      buildAdminClientProductsPath(clientId, next),
+      /product-id-|page-3/
+    );
+  }
+
+  assert.deepEqual(
+    changeAdminClientProductsOwner(state, ownerId.toUpperCase()),
+    {
+      ...state,
+      page: 1,
+    }
+  );
+});
+
+//===================================================================
+
+test('Admin registry reuses scope metadata and nested client tabs avoid duplicate history entries', async () => {
+  const read = (path: string) =>
+    readFile(new URL(path, import.meta.url), 'utf8');
+
+  const [registry, products, pharmacies, registryCss, detailCss] =
+    await Promise.all([
+      read('../../components/clients/AdminClientsList/AdminClientsList.tsx'),
+
+      read(
+        '../../components/clients/AdminClientProductsTab/AdminClientProductsTab.tsx'
+      ),
+
+      read(
+        '../../components/clients/AdminClientPharmaciesTab/AdminClientPharmaciesTab.tsx'
+      ),
+
+      read(
+        '../../components/clients/AdminClientsList/AdminClientsList.module.css'
+      ),
+
+      read(
+        '../../components/clients/AdminClientPharmaciesTab/AdminClientPharmaciesTab.module.css'
+      ),
+    ]);
+
+  assert.match(
+    registry,
+    /if \(listStatisticsKey !== null\) return;[\s\S]*?getAdminClients\(scopeQuery,/
+  );
+
+  assert.match(registry, /key: listStatisticsKey,\s*data: response/);
+  assert.match(registry, /key: listStatisticsKey,\s*data: null,\s*error:/);
+  assert.match(registry, /if \(listStatisticsKey !== null\) \{\s*setListRetry/);
+
+  assert.match(
+    products,
+    /navigate\(changeAdminClientProductsOwner\(state, ownerId\)\)/
+  );
+
+  assert.match(
+    products,
+    /disabled=\{!data\?\.availableFirstOrderDates.length\}/
+  );
+
+  assert.match(
+    products,
+    /maxDate=\{data\?\.availableFirstOrderDates.at\(-1\)\}/
+  );
+
+  for (const tab of [products, pharmacies]) {
+    assert.match(tab, /if \(path !== pathname\) window.history.pushState/);
+  }
+
+  for (const css of [registryCss, detailCss]) {
+    assert.match(css, /grid-template-columns: minmax\(0, 1fr\);/);
+  }
 });

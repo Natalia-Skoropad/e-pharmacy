@@ -2325,10 +2325,23 @@ test('Product Clients uses guarded buyer reads, shared table and scoped canonica
   assert.match(tab, /<RowsPerPageSelect/);
   assert.match(tab, /<PaginationView/);
   assert.match(tab, /availableFirstOrderDates/);
+
+  assert.match(
+    tab,
+    /const scopeKey = JSON.stringify\(\[productId, ownerId, pharmacyId\]\)/
+  );
+
+  assert.match(
+    tab,
+    /const datesKey = JSON.stringify\(\[scopeKey, clientId, status\]\)/
+  );
+
+  assert.match(tab, /snapshot\?\.scopeKey === scopeKey/);
+  assert.match(tab, /snapshot\?\.datesKey === datesKey/);
+  assert.match(tab, /const current = snapshot\?\.key === key/);
   assert.match(tab, /<AdminClientsFiltersDrawer\s+productScoped/);
   assert.match(tab, /resetHref=\{buildAdminProductClientsPath/);
   assert.match(drawer, /!productScoped \? \(/);
-
   assert.match(table, /getAddedDate=\{getAddedDate\}/);
 
   assert.match(

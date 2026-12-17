@@ -192,6 +192,7 @@ export function ClientProductsTab({
           />
 
           <OwnerProductSearch
+            key={`${clientId}:${pharmacyId}`}
             id="client-purchased-products-search"
             value={productId}
             loadProducts={loadPurchasedProducts}

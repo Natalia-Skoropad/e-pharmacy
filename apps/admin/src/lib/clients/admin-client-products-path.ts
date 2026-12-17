@@ -32,6 +32,23 @@ export const DEFAULT_CLIENT_PRODUCTS_STATE: AdminClientProductsState = {
 
 //===================================================================
 
+/** A product selected in one owner scope must not survive a scope change. */
+export function changeAdminClientProductsOwner(
+  state: AdminClientProductsState,
+  ownerId: string
+): AdminClientProductsState {
+  const nextOwnerId = ownerId.toLowerCase();
+
+  return {
+    ...state,
+    ownerId: nextOwnerId,
+    productId: nextOwnerId === state.ownerId ? state.productId : '',
+    page: 1,
+  };
+}
+
+//===================================================================
+
 export function parseAdminClientProductsSegments(
   segments: readonly string[] = []
 ): AdminClientProductsState {

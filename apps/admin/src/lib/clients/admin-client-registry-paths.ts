@@ -28,6 +28,16 @@ export type FilterState = Omit<AdminClientRegistryQuery, 'search'>;
 
 //===================================================================
 
+/** Status counts ignore row filters; date facets ignore date/pagination only.
+ * Reuse list metadata when the remaining filters do not narrow those facets. */
+export function canReuseAdminClientRegistryMetadata(
+  filters: FilterState
+): boolean {
+  return !filters.clientId && !filters.status && !filters.successfulOrders;
+}
+
+//===================================================================
+
 export type ClientRegistryRouteResolution =
   | Readonly<{ kind: 'registry'; filters: FilterState; canonicalPath: string }>
   | Readonly<{ kind: 'invalid' }>;

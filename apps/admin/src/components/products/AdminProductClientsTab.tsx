@@ -121,11 +121,17 @@ function ProductClientsResource({
 
   const [snapshot, setSnapshot] = useState<Readonly<{
     key: string;
+    scopeKey: string;
+    datesKey: string;
     data: AdminProductClientsResponse | null;
     error?: string;
   }> | null>(null);
 
   const key = `${productId}:${pathname}:${retry}`;
+  const scopeKey = JSON.stringify([productId, ownerId, pharmacyId]);
+
+  // The server's date facet ignores page and date range, but not client/status.
+  const datesKey = JSON.stringify([scopeKey, clientId, status]);
   const current = snapshot?.key === key ? snapshot : null;
   const data = current?.data;
   const loading = !current;
@@ -173,13 +179,15 @@ function ProductClientsResource({
           return;
         }
 
-        setSnapshot({ key, data: response });
+        setSnapshot({ key, scopeKey, datesKey, data: response });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
 
         setSnapshot({
           key,
+          scopeKey,
+          datesKey,
           data: null,
 
           error:
@@ -190,9 +198,11 @@ function ProductClientsResource({
       });
 
     return () => controller.abort();
-  }, [key, productId, state, router]);
+  }, [key, productId, state, router, scopeKey, datesKey]);
 
-  const stats = data?.statistics;
+  // Keep metadata for the same scope while paging or filtering, never the old rows.
+  const stats =
+    snapshot?.scopeKey === scopeKey ? snapshot.data?.statistics : undefined;
 
   const statusHref = (next?: 'active' | 'blocked') =>
     buildAdminProductClientsPath(productId, {
@@ -201,7 +211,10 @@ function ProductClientsResource({
       page: 1,
     });
 
-  const dates = data?.availableFirstOrderDates;
+  const dates =
+    snapshot?.datesKey === datesKey
+      ? snapshot.data?.availableFirstOrderDates
+      : undefined;
 
   return (
     <div className={css.scopedProducts}>
