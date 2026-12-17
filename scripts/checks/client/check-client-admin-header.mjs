@@ -154,12 +154,15 @@ assert.doesNotMatch(controller, /fetchAdmin|\/api\/admin|\/admin\/profile/);
 
 //===================================================================
 
-// Keep the historical client/admin-header boundary valid as the admin app evolves.
-// `/admin/profile` is part of Stage 10.4, so it must no longer be treated as
-// forbidden by this Stage 5 regression check. The dashboard is still outside
-// the current stage, and legacy flat shell component paths must remain absent.
+// The Admin Dashboard is now implemented; the cabinet badge must lead to an
+// existing route. Legacy flat shell component paths must remain absent.
+assert.equal(
+  await exists('apps/admin/src/app/admin/dashboard/page.tsx'),
+  true,
+  'The Admin cabinet dashboard destination must exist.'
+);
+
 for (const forbiddenPath of [
-  'apps/admin/src/app/admin/dashboard/page.tsx',
   'apps/admin/src/components/layout/AdminHeader.tsx',
   'apps/admin/src/components/layout/AdminSidebar.tsx',
 ]) {
@@ -167,7 +170,7 @@ for (const forbiddenPath of [
     await exists(forbiddenPath),
 
     false,
-    `${forbiddenPath} is outside the current admin stage or is a legacy shell path.`
+    `${forbiddenPath} is a legacy shell path.`
   );
 }
 
@@ -181,9 +184,7 @@ assert.equal(
 
 //===================================================================
 
-console.log(
-  'Client admin-header compatibility contracts passed through Stage 10.4.'
-);
+console.log('Client admin-header compatibility contracts passed.');
 
 //===================================================================
 

@@ -41,7 +41,7 @@ test('owner moderation and verification live in one accessible Admin-style dropd
 
   assert.match(
     actions,
-    /disabled=\{hasUnsavedChanges \|\| !eligibility\?\.canDeactivate\}/
+    /disabled=\{\s*hasUnsavedChanges\s*\|\|\s*!eligibility\?\.canDeactivate\s*\}/
   );
 
   assert.match(actions, /pharmacy\.status === 'active'/);
@@ -225,9 +225,9 @@ test('unsaved pharmacy edits prevent lifecycle actions until saved', () => {
 
   assert.match(detail, /onUnsavedChange=\{setHasUnsavedChanges\}/);
   assert.match(detail, /hasUnsavedChanges=\{hasUnsavedChanges\}/);
-  assert.match(actions, /hasUnsavedChanges \|\| !needsModeration/);
-  assert.match(actions, /hasUnsavedChanges \|\| !needsVerification/);
-  assert.match(actions, /hasUnsavedChanges \|\| !canRequestReactivation/);
+  assert.match(actions, /hasUnsavedChanges\s*\|\|\s*!needsModeration/);
+  assert.match(actions, /hasUnsavedChanges\s*\|\|\s*!needsVerification/);
+  assert.match(actions, /hasUnsavedChanges\s*\|\|\s*!canRequestReactivation/);
 
   assert.match(
     actions,

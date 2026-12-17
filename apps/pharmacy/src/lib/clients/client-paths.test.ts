@@ -178,6 +178,12 @@ test('embedded pharmacy Clients route preserves filters, pagination and leaves P
     buildClientsPath(DEFAULT_CLIENTS_FILTERS, base, { page: 1, perPage: 20 }),
     base
   );
+
+  // Reset drops row filters and page, not the embedded pharmacy or page size.
+  assert.equal(
+    buildClientsPath(DEFAULT_CLIENTS_FILTERS, base, { page: 1, perPage: 50 }),
+    `${base}/per-page-50`
+  );
 });
 
 //===================================================================

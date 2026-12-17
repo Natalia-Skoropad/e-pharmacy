@@ -71,7 +71,12 @@ test('Reactivation submission is validated and immutable until Admin review', ()
   assert.match(owner, /PharmacyOwnerDocument\.exists/);
   assert.match(owner, /status: PHARMACY_STATUSES\.ON_REACTIVATION/);
   assert.match(owner, /reviewState: 'pending'/);
-  assert.match(ownerActions, /disabled=\{!canCancelReview\}/);
+
+  assert.match(
+    ownerActions,
+    /disabled=\{\s*hasUnsavedChanges\s*\|\|\s*!canCancelReview\s*\}/
+  );
+
   assert.match(permissions, /status === 'on_reactivation'/);
 });
 

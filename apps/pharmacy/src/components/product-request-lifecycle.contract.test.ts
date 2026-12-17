@@ -206,6 +206,12 @@ test('editor guards unsaved draft navigation and uses shared detail tabs', async
     /getProductRequestEditorSignature\(PRODUCT_REQUEST_INITIAL_VALUES, \[\], \[\]\)/
   );
 
+  assert.match(
+    editor,
+    /import \{ useUnsavedEditorNavigation \} from '@e-pharmacy\/hooks\/dom'/
+  );
+
+  assert.match(editor, /useUnsavedEditorNavigation\(isDirty, pathname\)/);
   assert.match(editor, /if \(url && isDirty\)/);
   assert.match(guard, /window\.addEventListener\('beforeunload'/);
   assert.match(guard, /window\.addEventListener\('popstate'/);
@@ -784,7 +790,7 @@ test('product request status actions match the moderation palette and use the sh
 
   assert.match(
     shared,
-    /!withoutReason && \(!reasonOptions \|\| isOtherReason\)/
+    /\{!withoutReason\s*&&\s*\(!reasonOptions\s*\|\|[\s\S]*?: isOtherReason\)\)\s*\?\s*\(\s*<CommentInput/
   );
 });
 

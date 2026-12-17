@@ -12,6 +12,8 @@ const ROOT_DIR = path.resolve(
   '..'
 );
 
+//===================================================================
+
 const read = (...segments) =>
   readFile(path.join(ROOT_DIR, ...segments), 'utf8');
 
@@ -271,7 +273,7 @@ assert.match(lifecycleIntegration, /blockedPharmacies, 2/);
 
 assert.match(
   lifecycleIntegration,
-  /status: 'active', reason: 'Compliance review completed.'/
+  /status:\s*'active',\s*reasonCode:\s*'issue_resolved',\s*reason:\s*'Compliance review completed\.'/
 );
 
 assert.match(lifecycleIntegration, /\['blocked', 'blocked'\]/);
@@ -283,7 +285,6 @@ assert.match(
 
 assert.match(documentIntegration, /String\(ownerB\._id\)/);
 assert.match(documentIntegration, /Owner document was not found/);
-
 assert.match(commentIntegration, /owner-scoped/);
 assert.match(commentIntegration, /ownerBComments/);
 assert.match(commentIntegration, /assert\.deepEqual\(ownerBComments, \[\]\)/);

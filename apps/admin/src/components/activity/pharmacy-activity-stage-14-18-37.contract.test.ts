@@ -47,8 +47,7 @@ test('14.18.37 pharmacy-specific activity retains the scoped canonical actor fil
   );
 
   assert.doesNotMatch(page, /ownerUserId: ''/);
-  assert.match(history, /getAdminPharmacyActivity\(scopePharmacyId/);
-  assert.match(history, /getAdminPharmacyActivityDetail\(scopePharmacyId/);
+  assert.match(history, /getAdminPharmacyActivityActors\(scopePharmacyId/);
 });
 
 //===================================================================

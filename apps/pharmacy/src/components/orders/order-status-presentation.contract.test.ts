@@ -258,7 +258,7 @@ test('persisted order edits guard navigation and disable status transitions', as
 
   assert.match(
     source,
-    /disabled=\{areStatusActionsDisabled \|\| hasUnsavedChanges\}/
+    /disabled=\{\s*areStatusActionsDisabled\s*\|\|\s*hasUnsavedChanges\s*\}/
   );
 
   assert.match(source, /Save your changes before changing the order status/);

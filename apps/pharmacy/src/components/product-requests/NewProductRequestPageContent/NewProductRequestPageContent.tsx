@@ -49,6 +49,8 @@ import {
 
 import { PRODUCT_REQUEST_ERROR_CODES } from '@e-pharmacy/config/product-requests';
 import { isApiError } from '@e-pharmacy/api-client/transport';
+import { useUnsavedEditorNavigation } from '@e-pharmacy/hooks/dom';
+
 import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data';
 
 import type {
@@ -105,7 +107,6 @@ import { ProductRequestDetailSections } from './ProductRequestDetailSections';
 import { ProductRequestOverview } from '../ProductRequestDetailsPageContent/ProductRequestOverview';
 import { uploadProductRequestDocuments } from './product-request-document-upload';
 import { getProductRequestEditorSignature } from './product-request-editor-signature';
-import { useUnsavedProductRequestNavigation } from './useUnsavedProductRequestNavigation';
 import { resolveProductRequestPageMode } from './product-request-page-mode';
 
 import css from './NewProductRequestPageContent.module.css';
@@ -352,7 +353,7 @@ function NewProductRequestPageContent({
   const isDirty = canEdit && !isLoading && savedSignature !== currentSignature;
 
   const { pendingPath, setPendingPath, allowNavigationRef } =
-    useUnsavedProductRequestNavigation(isDirty, pathname);
+    useUnsavedEditorNavigation(isDirty, pathname);
 
   const canSubmitSaved = Boolean(
     requestId && request && !isDirty && !isMutating && !isFileProcessing

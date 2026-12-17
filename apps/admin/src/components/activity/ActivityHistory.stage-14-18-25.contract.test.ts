@@ -22,7 +22,12 @@ test('the Admin activity table and scoped pharmacy activity are one component', 
   );
 
   assert.match(history, /getAdminPharmacyActivity\(scopePharmacyId/);
-  assert.match(history, /getAdminPharmacyActivityDetail\(scopePharmacyId/);
+
+  assert.match(
+    history,
+    /getAdminPharmacyActivityDetail\(\s*scopePharmacyId,\s*selectedAuditId/
+  );
+
   assert.match(history, /getAdminAuditLogs\(listParams/);
   assert.match(history, /<AuditDetailsModal/);
 });

@@ -57,7 +57,7 @@ test('nested Clients route keeps filters, search and paging within the selected 
 
   assert.match(
     page,
-    /resetHref=\{buildClientsPath\(\s*\{ \.\.\.DEFAULT_CLIENTS_FILTERS, pharmacyId: filters\.pharmacyId \},\s*basePath/
+    /resetHref=\{buildClientsPath\(\s*DEFAULT_CLIENTS_FILTERS,\s*basePath,\s*\{\s*page:\s*1,\s*perPage:\s*rowsPerPage,?\s*\}\)\}/
   );
 
   assert.match(page, /embedded=\{embedded\}/);
