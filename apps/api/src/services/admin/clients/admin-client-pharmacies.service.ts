@@ -85,11 +85,12 @@ export async function getAdminClientPharmaciesService(
 
   // Membership is independent of successful order status. Walk-in is confined
   // to its bound pharmacy, including before its first order.
-  const candidateIds: Types.ObjectId[] = client.isDefaultPharmacyClient
-    ? client.defaultClientPharmacyId
-      ? [client.defaultClientPharmacyId]
-      : []
-    : await Order.distinct('pharmacyId', { userId: clientObjectId });
+  const candidateIds: Types.ObjectId[] =
+    client.isDefaultPharmacyClient || client.defaultClientPharmacyId
+      ? client.defaultClientPharmacyId
+        ? [client.defaultClientPharmacyId]
+        : []
+      : await Order.distinct('pharmacyId', { userId: clientObjectId });
 
   const match: Record<string, unknown> = {
     _id: { $in: candidateIds },

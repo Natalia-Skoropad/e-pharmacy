@@ -68,6 +68,7 @@ async function createAuthSession(
           status: USER_STATUSES.ACTIVE,
           updatedAt: user.updatedAt,
           isDefaultPharmacyClient: { $ne: true },
+          defaultClientPharmacyId: null,
         },
 
         { $inc: { clientAccessRevision: 1 } },
@@ -282,6 +283,16 @@ export async function refreshAuthSessionService(
       undefined,
 
       AUTH_ERROR_CODES.USER_BLOCKED
+    );
+  }
+
+  // Legacy sessions must not authenticate a service-only Walk-in account.
+  if (user.isDefaultPharmacyClient || user.defaultClientPharmacyId) {
+    throw httpError(
+      HTTP_STATUS.UNAUTHORIZED,
+      API_MESSAGES.INVALID_TOKEN,
+      undefined,
+      AUTH_ERROR_CODES.SESSION_INVALID
     );
   }
 

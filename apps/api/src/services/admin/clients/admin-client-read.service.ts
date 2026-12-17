@@ -177,7 +177,16 @@ function accountStages(
       },
     },
 
-    { $set: { isDefault: { $eq: ['$isDefaultPharmacyClient', true] } } },
+    {
+      $set: {
+        isDefault: {
+          $or: [
+            { $eq: ['$isDefaultPharmacyClient', true] },
+            { $ne: [{ $ifNull: ['$defaultClientPharmacyId', null] }, null] },
+          ],
+        },
+      },
+    },
   ];
 
   if (mode === 'metrics' || scope.kind === 'pharmacies' || productId) {

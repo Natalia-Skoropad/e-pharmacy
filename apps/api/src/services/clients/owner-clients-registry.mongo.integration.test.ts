@@ -809,6 +809,39 @@ test(
       assert.equal(walkIn.client.address, '');
       assert.equal(walkIn.access.canChangeStatus, false);
 
+      await User.updateOne(
+        { _id: defaultA },
+        { $set: { isDefaultPharmacyClient: false } }
+      );
+
+      try {
+        const legacyWalkIn = await getAdminClientDetailService(
+          String(defaultA),
+          auth
+        );
+
+        assert.equal(legacyWalkIn.client.isDefault, true);
+        assert.equal(legacyWalkIn.client.email, '');
+        assert.equal(legacyWalkIn.client.phone, '');
+        assert.equal(legacyWalkIn.client.address, '');
+        assert.equal(legacyWalkIn.access.canChangeStatus, false);
+
+        const pharmacyWalkIn = await getClientByIdService(
+          String(ownerId),
+          String(defaultA),
+          true
+        );
+
+        assert.equal(pharmacyWalkIn.client.isDefault, true);
+        assert.equal(pharmacyWalkIn.client.email, '');
+        assert.equal(pharmacyWalkIn.client.pharmacyId, String(a));
+      } finally {
+        await User.updateOne(
+          { _id: defaultA },
+          { $set: { isDefaultPharmacyClient: true } }
+        );
+      }
+
       const options = await listAdminClientOptionsService(
         adminClientOptionsQuerySchema.parse({
           ownerId: ownerId.toString(),

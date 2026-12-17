@@ -866,11 +866,11 @@ function PharmacyOwnerDetailsPageContent({
                   scopeOwnerId={ownerId}
                   allowPharmacySearch={canViewPharmacies}
                 />
-              ) : (
+              ) : isLoading ? null : (
                 <ProfileResourceState
-                  variant="loading"
-                  title="Loading owner details"
-                  description="The pharmacy owner overview is being loaded."
+                  variant="error"
+                  title="Clients are unavailable"
+                  description="The pharmacy owner details could not be confirmed."
                 />
               )}
             </AdminPermissionGate>

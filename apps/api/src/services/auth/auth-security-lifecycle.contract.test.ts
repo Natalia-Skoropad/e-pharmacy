@@ -8,20 +8,28 @@ import test from 'node:test';
 const readAuthModule = (name: string): string =>
   readFileSync(resolve(process.cwd(), 'src/services/auth', name), 'utf8');
 
+//===================================================================
+
 const registration = readAuthModule('auth-register.service.ts');
 const login = readAuthModule('auth-login.service.ts');
 const sessions = readAuthModule('auth-sessions.service.ts');
 const passwords = readAuthModule('auth-password.service.ts');
+
+//===================================================================
 
 const userModelSource = readFileSync(
   resolve(process.cwd(), 'src/models/accounts/user.model.ts'),
   'utf8'
 );
 
+//===================================================================
+
 const userTypeSource = readFileSync(
   resolve(process.cwd(), 'src/types/accounts/user.ts'),
   'utf8'
 );
+
+//===================================================================
 
 const jwtSource = readFileSync(
   resolve(process.cwd(), 'src/utils/auth/jwt.ts'),
@@ -83,7 +91,6 @@ test('password change and reset revoke sessions in the same Mongo transaction', 
   assert.match(reset, /User\.findOneAndUpdate/);
   assert.match(reset, /resetPasswordTokenHash:\s*tokenHash/);
   assert.match(reset, /revokeAllUserSessionsService\([\s\S]*session/);
-
   assert.match(update, /withTransaction/);
   assert.match(update, /user\.save\(\{ session \}\)/);
   assert.match(update, /revokeAllUserSessionsService\([\s\S]*session/);
@@ -139,11 +146,58 @@ test('password reset uses only opaque hashed reset secrets without stale applica
   assert.match(requestReset, /createPasswordResetToken/);
   assert.match(requestReset, /hashPasswordResetToken/);
   assert.match(confirmReset, /resetPasswordTokenHash:\s*tokenHash/);
-
   assert.doesNotMatch(passwords, /resetPasswordApplication/);
   assert.doesNotMatch(userModelSource, /resetPasswordApplication/);
   assert.doesNotMatch(userTypeSource, /resetPasswordApplication/);
   assert.doesNotMatch(jwtSource, /PasswordResetJwtPayload/);
   assert.doesNotMatch(jwtSource, /signPasswordResetToken/);
   assert.doesNotMatch(jwtSource, /verifyPasswordResetToken/);
+});
+
+//===================================================================
+
+test('Walk-in account markers cannot grant a browser session or password reset', () => {
+  const profile = readAuthModule('auth-profile.service.ts');
+
+  assert.match(
+    login,
+    /user\?\.isDefaultPharmacyClient \|\| user\?\.defaultClientPharmacyId/
+  );
+
+  assert.match(
+    login,
+    /user && !isWalkIn \? user\.password : DUMMY_PASSWORD_HASH/
+  );
+
+  assert.match(login, /!user \|\|\s*isWalkIn \|\|/);
+
+  assert.match(
+    sessions,
+    /isDefaultPharmacyClient: \{ \$ne: true \},\s*defaultClientPharmacyId: null/
+  );
+
+  assert.match(
+    sessions,
+    /if \(user\.isDefaultPharmacyClient \|\| user\.defaultClientPharmacyId\)/
+  );
+
+  assert.match(
+    profile,
+    /if \(user\.isDefaultPharmacyClient \|\| user\.defaultClientPharmacyId\)/
+  );
+
+  assert.match(
+    passwords,
+    /user\.isDefaultPharmacyClient \|\|\s*user\.defaultClientPharmacyId \|\|/
+  );
+
+  assert.match(
+    passwords,
+    /isDefaultPharmacyClient: \{ \$ne: true \},\s*defaultClientPharmacyId: null/
+  );
+
+  assert.match(
+    passwords,
+    /if \(user\.isDefaultPharmacyClient \|\| user\.defaultClientPharmacyId\)/
+  );
 });

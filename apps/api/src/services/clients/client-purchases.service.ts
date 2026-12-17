@@ -1,6 +1,7 @@
 import { Types } from 'mongoose';
 
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
+import { USER_ROLES } from '../../constants/auth/auth';
 
 import { Order } from '../../models/orders/order.model';
 import { User } from '../../models/accounts/user.model';
@@ -27,7 +28,9 @@ export async function getClientPurchasedProductsService(
   // The owner-wide client detail never relies on a selected pharmacy header.
   // Authorization also verifies the client belongs to at least one of this
   // owner's pharmacies, including a walk-in client without any orders.
-  if (ownerScoped) await getClientByIdService(userId, clientId, true);
+  const ownerClient = ownerScoped
+    ? (await getClientByIdService(userId, clientId, true)).client
+    : null;
 
   let pharmacyIds = ownerScoped
     ? await getOwnedClientPharmacyIds(userId)
@@ -50,6 +53,31 @@ export async function getClientPurchasedProductsService(
   }
 
   const clientObjectId = new Types.ObjectId(clientId);
+
+  // A historical order alone cannot turn a non-client account into a client.
+  if (
+    !ownerScoped &&
+    (!pharmacyIds ||
+      Array.isArray(pharmacyIds) ||
+      !(await User.exists({
+        _id: clientObjectId,
+        role: USER_ROLES.CLIENT,
+        $or: [
+          {
+            isDefaultPharmacyClient: { $ne: true },
+            defaultClientPharmacyId: null,
+          },
+          { defaultClientPharmacyId: pharmacyIds },
+        ],
+      })))
+  ) {
+    throw httpError(HTTP_STATUS.NOT_FOUND, 'Client was not found');
+  }
+
+  if (ownerClient?.isDefault && Array.isArray(pharmacyIds)) {
+    pharmacyIds = pharmacyIds.filter((id) => id.equals(ownerClient.pharmacyId));
+  }
+
   const requestedSkip = (query.page - 1) * query.perPage;
 
   let [result] =
@@ -88,7 +116,7 @@ export async function getClientPurchasedProductsService(
 
       User.exists({
         _id: clientObjectId,
-        isDefaultPharmacyClient: true,
+        role: USER_ROLES.CLIENT,
         defaultClientPharmacyId: pharmacyIds,
       }),
     ]);

@@ -1,10 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { Types, type ClientSession } from 'mongoose';
 
+import type { CreatePharmacyNoteInput } from '../../schemas/pharmacies/pharmacy-note.schema';
+
 import {
   ADMIN_AUDIT_ENTITY_TYPES,
   CLIENT_COMMENT_AUDIT_EVENTS,
 } from '../../constants/admin/audit/admin-audit';
+
+import { HTTP_STATUS } from '../../constants/http/httpStatus';
 
 import {
   USER_ROLES,
@@ -12,13 +16,11 @@ import {
   PHARMACY_STATUSES,
 } from '../../constants/auth/auth';
 
-import { HTTP_STATUS } from '../../constants/http/httpStatus';
-import type { CreatePharmacyNoteInput } from '../../schemas/pharmacies/pharmacy-note.schema';
-
 import { Order } from '../../models/orders/order.model';
+import { User } from '../../models/accounts/user.model';
+
 import { PharmacyNote } from '../../models/pharmacies/pharmacyNote.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
-import { User } from '../../models/accounts/user.model';
 
 import { hasMongoDuplicateKeyCode } from '../../utils/database/mongoError';
 import { httpError } from '../../utils/http/httpError';
@@ -115,14 +117,15 @@ export async function resolveClientNoteScope(
   // Never fall back to other pharmacies if that binding is missing.
   const defaultPharmacyId = client.defaultClientPharmacyId;
 
-  const relatedIds = client.isDefaultPharmacyClient
-    ? defaultPharmacyId
-      ? accessibleIds.filter((id) => id.equals(defaultPharmacyId))
-      : []
-    : ((await Order.distinct('pharmacyId', {
-        pharmacyId: { $in: accessibleIds },
-        userId: new Types.ObjectId(clientId),
-      })) as Types.ObjectId[]);
+  const relatedIds =
+    client.isDefaultPharmacyClient || defaultPharmacyId
+      ? defaultPharmacyId
+        ? accessibleIds.filter((id) => id.equals(defaultPharmacyId))
+        : []
+      : ((await Order.distinct('pharmacyId', {
+          pharmacyId: { $in: accessibleIds },
+          userId: new Types.ObjectId(clientId),
+        })) as Types.ObjectId[]);
 
   if (!relatedIds.length) {
     throw httpError(

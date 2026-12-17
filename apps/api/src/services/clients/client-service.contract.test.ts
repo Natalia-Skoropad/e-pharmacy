@@ -192,12 +192,12 @@ test('purchased products stay historical and paginate inside Mongo aggregation',
 
 //===============================================================
 
-test('Walk-in identity is flag-based and never inferred from the display name', async () => {
+test('Walk-in identity uses explicit account markers, never the display name', async () => {
   const source = await readClientFile('client-registry-aggregation.ts');
 
   assert.match(
     source,
-    /isDefault:\s*\{ \$eq: \['\$user\.isDefaultPharmacyClient', true\] \}/
+    /isDefault:\s*\{\s*\$or: \[\s*\{ \$eq: \['\$user\.isDefaultPharmacyClient', true\] \}/
   );
 
   assert.doesNotMatch(source, /name\.trim\(\)\.toLowerCase\(\)/);
@@ -289,5 +289,27 @@ test('default client projection suppresses synthetic contact fields and stays ac
   assert.match(
     rowsSource,
     /status:\s*\{[\s\S]*?\$cond:\s*\[\s*'\$isDefault',\s*'active',/
+  );
+});
+
+//===================================================================
+
+test('client registry and direct purchase reads reject non-client account identities', async () => {
+  const registry = await readClientFile('client-registry-aggregation.ts');
+  const purchases = await readClientFile('client-purchases.service.ts');
+
+  assert.match(
+    registry,
+    /\$unwind: '\$user' \},\s*\{\s*\$match: \{\s*'user.role': USER_ROLES\.CLIENT,/
+  );
+
+  assert.match(
+    registry,
+    /role: USER_ROLES\.CLIENT,\s*defaultClientPharmacyId: \{ \$in: pharmacyIds \}/
+  );
+
+  assert.match(
+    purchases,
+    /User\.exists\(\{\s*_id: clientObjectId,\s*role: USER_ROLES\.CLIENT,\s*\$or:/
   );
 });

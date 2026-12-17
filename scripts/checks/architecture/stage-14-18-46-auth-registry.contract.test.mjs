@@ -11,12 +11,17 @@ const read = (path) => readFileSync(resolve(process.cwd(), path), 'utf8');
 
 test('private auth requests use a lightweight account projection without losing role/status validation', () => {
   const source = read('apps/api/src/services/auth/auth-profile.service.ts');
+
   assert.match(source, /includePictureUrl\?: boolean/);
-  assert.match(source, /'_id name email phone address role status updatedAt'/);
 
   assert.match(
     source,
-    /'_id name email phone address pictureUrl role status updatedAt'/
+    /'_id name email phone address role status updatedAt isDefaultPharmacyClient defaultClientPharmacyId'/
+  );
+
+  assert.match(
+    source,
+    /'_id name email phone address pictureUrl role status updatedAt isDefaultPharmacyClient defaultClientPharmacyId'/
   );
 
   assert.match(source, /user\.status === USER_STATUSES\.BLOCKED/);

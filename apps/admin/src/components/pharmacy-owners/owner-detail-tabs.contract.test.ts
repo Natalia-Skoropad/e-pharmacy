@@ -293,6 +293,14 @@ test('owner Clients uses the existing permission-gated registry with immutable o
 
   assert.match(detail, /canViewClients[\s\S]*?value: 'clients'/);
 
+  const clientsPanel = detail.slice(
+    detail.indexOf("activeTab === 'clients' ? ("),
+    detail.indexOf("activeTab === 'product-requests' ? (")
+  );
+
+  assert.match(clientsPanel, /: isLoading \? null : \(/);
+  assert.doesNotMatch(clientsPanel, /variant="loading"|Loading owner details/);
+
   assert.match(
     detail,
     /activeTab === 'clients'[\s\S]*?permission=\{ADMIN_PERMISSIONS.clients.view\}[\s\S]*?detail && detail.id === ownerId.toLowerCase\(\) && !isLoading[\s\S]*?<AdminClientsList[\s\S]*?scopeOwnerId=\{ownerId\}/

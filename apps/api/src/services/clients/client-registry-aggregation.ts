@@ -1,5 +1,7 @@
 import { Types, type PipelineStage } from 'mongoose';
 
+import { USER_ROLES } from '../../constants/auth/auth';
+
 import { Order } from '../../models/orders/order.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { User } from '../../models/accounts/user.model';
@@ -278,6 +280,18 @@ export async function getClientRowsForPharmacies(
     },
 
     { $unwind: '$user' },
+    {
+      $match: {
+        'user.role': USER_ROLES.CLIENT,
+        $or: [
+          {
+            'user.isDefaultPharmacyClient': { $ne: true },
+            'user.defaultClientPharmacyId': null,
+          },
+          { 'user.defaultClientPharmacyId': { $in: pharmacyIds } },
+        ],
+      },
+    },
     { $set: { sourcePriority: 1 } },
 
     {
@@ -286,7 +300,7 @@ export async function getClientRowsForPharmacies(
         pipeline: [
           {
             $match: {
-              isDefaultPharmacyClient: true,
+              role: USER_ROLES.CLIENT,
               defaultClientPharmacyId: { $in: pharmacyIds },
             },
           },
@@ -313,6 +327,7 @@ export async function getClientRowsForPharmacies(
                 status: '$status',
                 statusReason: '$statusReason',
                 isDefaultPharmacyClient: '$isDefaultPharmacyClient',
+                defaultClientPharmacyId: '$defaultClientPharmacyId',
               },
             },
           },
@@ -337,6 +352,22 @@ export async function getClientRowsForPharmacies(
 
     { $replaceRoot: { newRoot: '$row' } },
     {
+      $set: {
+        isDefault: {
+          $or: [
+            { $eq: ['$user.isDefaultPharmacyClient', true] },
+            {
+              $ne: [{ $ifNull: ['$user.defaultClientPharmacyId', null] }, null],
+            },
+          ],
+        },
+
+        pharmacyId: {
+          $ifNull: ['$user.defaultClientPharmacyId', '$pharmacyId'],
+        },
+      },
+    },
+    {
       $lookup: {
         from: Pharmacy.collection.name,
         localField: 'pharmacyId',
@@ -345,12 +376,6 @@ export async function getClientRowsForPharmacies(
       },
     },
     { $unwind: '$pharmacy' },
-
-    {
-      $set: {
-        isDefault: { $eq: ['$user.isDefaultPharmacyClient', true] },
-      },
-    },
 
     {
       $project: {

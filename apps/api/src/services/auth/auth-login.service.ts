@@ -10,6 +10,7 @@ import type { SessionContext } from '../../types/auth/session';
 
 import { httpError } from '../../utils/http/httpError';
 import { comparePassword } from '../../utils/auth/password';
+
 import { buildAuthSessionResult } from './auth-sessions.service';
 
 //===============================================================
@@ -26,9 +27,11 @@ export async function loginUserService(
 ): Promise<AuthSessionResult> {
   const user = await User.findOne({ email: input.email }).select('+password');
 
-  const passwordHash =
-    user && !user.isDefaultPharmacyClient ? user.password : DUMMY_PASSWORD_HASH;
+  const isWalkIn = Boolean(
+    user?.isDefaultPharmacyClient || user?.defaultClientPharmacyId
+  );
 
+  const passwordHash = user && !isWalkIn ? user.password : DUMMY_PASSWORD_HASH;
   const isPasswordValid = await comparePassword(input.password, passwordHash);
 
   // Do not expose whether an email exists or which application owns it.
@@ -36,7 +39,7 @@ export async function loginUserService(
   // account or wrong password.
   if (
     !user ||
-    user.isDefaultPharmacyClient ||
+    isWalkIn ||
     !isPasswordValid ||
     user.role !== input.application
   ) {

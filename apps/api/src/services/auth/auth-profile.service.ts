@@ -46,8 +46,8 @@ export async function getUserByIdService(
   // Preserve all authorization-relevant and ordinary account fields.
   const user = await User.findById(userId).select(
     options.includePictureUrl === false
-      ? '_id name email phone address role status updatedAt'
-      : '_id name email phone address pictureUrl role status updatedAt'
+      ? '_id name email phone address role status updatedAt isDefaultPharmacyClient defaultClientPharmacyId'
+      : '_id name email phone address pictureUrl role status updatedAt isDefaultPharmacyClient defaultClientPharmacyId'
   );
 
   if (!user) {
@@ -67,6 +67,15 @@ export async function getUserByIdService(
       undefined,
 
       AUTH_ERROR_CODES.USER_BLOCKED
+    );
+  }
+
+  if (user.isDefaultPharmacyClient || user.defaultClientPharmacyId) {
+    throw httpError(
+      HTTP_STATUS.UNAUTHORIZED,
+      API_MESSAGES.INVALID_TOKEN,
+      undefined,
+      AUTH_ERROR_CODES.SESSION_INVALID
     );
   }
 

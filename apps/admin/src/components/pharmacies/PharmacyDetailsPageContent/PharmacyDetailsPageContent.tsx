@@ -566,11 +566,13 @@ export function PharmacyDetailsPageContent({
                 pharmacyId={pharmacyId}
               />
             ) : isLoading ? (
-              <ProfileResourceState
-                variant="loading"
-                title="Loading pharmacy details"
-                description="The pharmacy overview is being loaded."
-              />
+              activeTab === 'clients' ? null : (
+                <ProfileResourceState
+                  variant="loading"
+                  title="Loading pharmacy details"
+                  description="The pharmacy overview is being loaded."
+                />
+              )
             ) : activeTab === 'clients' && detail ? (
               canViewClients && detail.id === pharmacyId.toLowerCase() ? (
                 detail.owner ? (

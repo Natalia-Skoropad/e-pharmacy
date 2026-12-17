@@ -164,7 +164,7 @@ test('pharmacy Clients uses the shared registry, both permissions and immutable 
 
   assert.match(
     route,
-    /resolveAdminPharmacyClientsPath\(route\.pharmacyId, route\.clientSegments\)/
+    /resolveAdminPharmacyClientsPath\(\s*route\.pharmacyId,\s*route\.clientSegments\s*\)/
   );
 
   assert.match(
@@ -173,6 +173,11 @@ test('pharmacy Clients uses the shared registry, both permissions and immutable 
   );
 
   assert.match(shell, /This pharmacy has no valid linked owner/);
+
+  assert.match(
+    shell,
+    /isLoading \? \(\s*activeTab === 'clients' \? null : \([\s\S]*?title="Loading pharmacy details"/
+  );
 
   assert.match(
     registry,

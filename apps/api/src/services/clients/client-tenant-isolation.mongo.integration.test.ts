@@ -4,19 +4,26 @@ import test from 'node:test';
 
 import mongoose, { Types } from 'mongoose';
 
-import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
-
 import { USER_ROLES } from '../../constants/auth/auth';
 
 import { Order } from '../../models/orders/order.model';
-import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
-import { PharmacyNote } from '../../models/pharmacies/pharmacyNote.model';
 import { Product } from '../../models/catalog/product.model';
 import { User } from '../../models/accounts/user.model';
 
+import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
+import { PharmacyNote } from '../../models/pharmacies/pharmacyNote.model';
+
 import type { HttpError } from '../../types/http/errors';
 
+import {
+  createPharmacyNoteService,
+  deletePharmacyNoteService,
+  getPharmacyNotesService,
+} from '../pharmacies/pharmacy-note.service';
+
 import { getTestProductCategoryId } from '../catalog/__tests__/product-category-test.helper';
+import { getOrdersService } from '../orders/order-query.service';
+import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
 
 import {
   getClientByIdService,
@@ -24,14 +31,6 @@ import {
 } from './client-registry.service';
 
 import { getClientPurchasedProductsService } from './client-purchases.service';
-
-import { getOrdersService } from '../orders/order-query.service';
-
-import {
-  createPharmacyNoteService,
-  deletePharmacyNoteService,
-  getPharmacyNotesService,
-} from '../pharmacies/pharmacy-note.service';
 
 //===================================================================
 
@@ -238,6 +237,50 @@ test(
       );
 
       assert.equal(clients.items[0]?.isDefault, false);
+
+      // A malformed historical order must not expose an owner's identity as a client.
+      const invalidOrder = await createSuccessfulOrder({
+        pharmacyId: pharmacyA,
+        userId: ownerB,
+        productId: productA,
+        categoryId: medicineCategoryId,
+        orderNumber: `TENANT-INVALID-${suffix}`,
+      });
+
+      try {
+        for (const scope of [undefined, 'owner'] as const) {
+          const scoped = await getClientsService(ownerA.toString(), {
+            page: 1,
+            perPage: 20,
+            ...(scope ? { scope } : {}),
+          });
+
+          assert.deepEqual(
+            scoped.items.map((client) => client.id),
+            [String(clientA)]
+          );
+
+          await assert.rejects(
+            getClientByIdService(
+              String(ownerA),
+              String(ownerB),
+              scope === 'owner'
+            ),
+            isNotFound
+          );
+
+          await assert.rejects(
+            getClientPurchasedProductsService(String(ownerA), String(ownerB), {
+              page: 1,
+              perPage: 20,
+              ...(scope ? { scope } : {}),
+            }),
+            isNotFound
+          );
+        }
+      } finally {
+        await Order.deleteOne({ _id: invalidOrder._id });
+      }
 
       const details = await getClientByIdService(
         ownerA.toString(),

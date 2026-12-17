@@ -63,7 +63,7 @@ export async function getAdminClientProductsService(
     pharmacyIds = pharmacies.map(({ _id }) => _id);
   }
 
-  if (client.isDefaultPharmacyClient) {
+  if (client.isDefaultPharmacyClient || client.defaultClientPharmacyId) {
     const bound = client.defaultClientPharmacyId;
 
     pharmacyIds =

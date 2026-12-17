@@ -18,11 +18,12 @@ import type {
 
 import { httpError } from '../../utils/http/httpError';
 import { parseDurationMs } from '../../utils/dates/duration';
-import { comparePassword, hashPassword } from '../../utils/auth/password';
 import { logger } from '../../utils/logging/logger';
+import { sendPasswordResetEmail } from '../../utils/email/passwordResetEmail';
+
 import { resolvePasswordResetAppUrl } from '../../utils/auth/password-reset-app-url';
 import { buildPasswordResetUrl } from '../../utils/auth/password-reset-url';
-import { sendPasswordResetEmail } from '../../utils/email/passwordResetEmail';
+import { comparePassword, hashPassword } from '../../utils/auth/password';
 
 import {
   enforcePasswordResetResponseTiming,
@@ -84,6 +85,8 @@ export async function requestPasswordResetService(
     // reset secret itself; there is no second stale application claim.
     if (
       !user ||
+      user.isDefaultPharmacyClient ||
+      user.defaultClientPharmacyId ||
       user.status === USER_STATUSES.BLOCKED ||
       user.role !== input.application
     ) {
@@ -137,6 +140,8 @@ export async function resetPasswordService(
           resetPasswordTokenHash: tokenHash,
           resetPasswordExpiresAt: { $gt: new Date() },
           status: { $ne: USER_STATUSES.BLOCKED },
+          isDefaultPharmacyClient: { $ne: true },
+          defaultClientPharmacyId: null,
         },
         {
           $set: { password: hashedPassword },
@@ -195,6 +200,24 @@ export async function updateUserPasswordService(
           API_MESSAGES.USER_NOT_FOUND,
           undefined,
 
+          AUTH_ERROR_CODES.SESSION_INVALID
+        );
+      }
+
+      if (user.status === USER_STATUSES.BLOCKED) {
+        throw httpError(
+          HTTP_STATUS.FORBIDDEN,
+          API_MESSAGES.USER_BLOCKED,
+          undefined,
+          AUTH_ERROR_CODES.USER_BLOCKED
+        );
+      }
+
+      if (user.isDefaultPharmacyClient || user.defaultClientPharmacyId) {
+        throw httpError(
+          HTTP_STATUS.UNAUTHORIZED,
+          API_MESSAGES.INVALID_TOKEN,
+          undefined,
           AUTH_ERROR_CODES.SESSION_INVALID
         );
       }

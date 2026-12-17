@@ -59,11 +59,15 @@ import {
 import { registerUserService } from './auth-register.service';
 
 import {
+  requestPasswordResetService,
   resetPasswordService,
   updateUserPasswordService,
 } from './auth-password.service';
 
-import { updateUserProfileService } from './auth-profile.service';
+import {
+  getUserByIdService,
+  updateUserProfileService,
+} from './auth-profile.service';
 
 //===============================================================
 
@@ -2637,6 +2641,123 @@ test(
       );
     } finally {
       AdminAuditLog.create = originalCreate;
+      await cleanup(identity.email);
+      await mongoose.disconnect();
+    }
+  }
+);
+
+//===============================================================
+
+test(
+  'Walk-in markers deny login, existing sessions and password recovery',
+  { skip: shouldSkip },
+
+  async () => {
+    await mongoose.connect(getTestMongoUri());
+
+    const identity = uniqueIdentity('walk-in-auth');
+    const password = 'SecurePassword123!';
+    const token = new Types.ObjectId().toHexString().repeat(3);
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+
+    const hasStatus = (status: number) => (error: unknown) =>
+      (error as { status?: number }).status === status;
+
+    try {
+      const user = await User.create({
+        name: 'Walk In Auth Guard',
+        email: identity.email,
+        phone: identity.phone,
+        password: await hashPassword(password),
+        role: 'client',
+        status: 'active',
+      });
+
+      const input = {
+        email: identity.email,
+        password,
+        application: 'client' as const,
+      };
+
+      const existing = await loginUserService(input);
+
+      // Simulate a historical row with the binding but without the boolean.
+      await User.updateOne(
+        { _id: user._id },
+        {
+          $set: {
+            isDefaultPharmacyClient: false,
+            defaultClientPharmacyId: new Types.ObjectId(),
+            resetPasswordTokenHash: tokenHash,
+            resetPasswordExpiresAt: new Date(Date.now() + 60_000),
+          },
+        }
+      );
+
+      await assert.rejects(loginUserService(input), hasStatus(401));
+
+      await assert.rejects(
+        getUserByIdService(String(user._id)),
+        hasStatus(401)
+      );
+
+      await assert.rejects(
+        getUserByIdService(String(user._id), { includePictureUrl: false }),
+        hasStatus(401)
+      );
+
+      await assert.rejects(
+        refreshAuthSessionService(existing.tokens.refreshToken),
+        hasStatus(401)
+      );
+
+      await requestPasswordResetService({
+        email: identity.email,
+        application: 'client',
+      });
+
+      const persisted = await User.findById(user._id).select(
+        '+resetPasswordTokenHash'
+      );
+
+      assert.equal(persisted?.resetPasswordTokenHash, tokenHash);
+
+      await assert.rejects(
+        resetPasswordService({ token, newPassword: 'AnotherPassword123!' }),
+        hasStatus(400)
+      );
+
+      await assert.rejects(
+        updateUserPasswordService(String(user._id), {
+          currentPassword: password,
+          newPassword: 'AnotherPassword123!',
+        }),
+
+        hasStatus(401)
+      );
+
+      // Also reject the ordinary Walk-in boolean when the binding is absent.
+      await User.updateOne(
+        { _id: user._id },
+        {
+          $set: { isDefaultPharmacyClient: true },
+          $unset: { defaultClientPharmacyId: '' },
+        }
+      );
+
+      await assert.rejects(loginUserService(input), hasStatus(401));
+
+      await assert.rejects(
+        getUserByIdService(String(user._id)),
+        hasStatus(401)
+      );
+
+      await assert.rejects(
+        resetPasswordService({ token, newPassword: 'AnotherPassword123!' }),
+        hasStatus(400)
+      );
+    } finally {
       await cleanup(identity.email);
       await mongoose.disconnect();
     }
