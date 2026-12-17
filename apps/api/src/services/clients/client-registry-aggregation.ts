@@ -20,9 +20,10 @@ import type {
 
 export async function getClientRowsForPharmacy(
   pharmacyId: Types.ObjectId,
-  query: ClientsQuery
+  query: ClientsQuery,
+  exactClientId?: Types.ObjectId
 ) {
-  return getClientRowsForPharmacies([pharmacyId], query);
+  return getClientRowsForPharmacies([pharmacyId], query, exactClientId);
 }
 
 //===============================================================
@@ -30,7 +31,8 @@ export async function getClientRowsForPharmacy(
 /** One database aggregation and one pagination across authorized pharmacies. */
 export async function getClientRowsForPharmacies(
   pharmacyIds: readonly Types.ObjectId[],
-  query: ClientsQuery
+  query: ClientsQuery,
+  exactClientId?: Types.ObjectId
 ): Promise<{
   items: ClientRow[];
   total: number;
@@ -134,6 +136,7 @@ export async function getClientRowsForPharmacies(
     {
       $match: {
         pharmacyId: { $in: pharmacyIds },
+        ...(exactClientId ? { userId: exactClientId } : {}),
 
         ...(query.productId
           ? {
@@ -275,6 +278,23 @@ export async function getClientRowsForPharmacies(
         from: User.collection.name,
         localField: '_id',
         foreignField: '_id',
+
+        pipeline: [
+          {
+            $project: {
+              role: 1,
+              name: 1,
+              email: 1,
+              phone: 1,
+              address: 1,
+              pictureUrl: 1,
+              status: 1,
+              statusReason: 1,
+              isDefaultPharmacyClient: 1,
+              defaultClientPharmacyId: 1,
+            },
+          },
+        ],
         as: 'user',
       },
     },
@@ -292,65 +312,67 @@ export async function getClientRowsForPharmacies(
         ],
       },
     },
-    { $set: { sourcePriority: 1 } },
 
-    {
-      $unionWith: {
-        coll: User.collection.name,
-        pipeline: [
-          {
-            $match: {
-              role: USER_ROLES.CLIENT,
-              defaultClientPharmacyId: { $in: pharmacyIds },
-            },
-          },
-
-          {
-            $project: {
-              _id: '$_id',
-              pharmacyId: '$defaultClientPharmacyId',
-              firstOrderAt: { $literal: null },
-              earliestOrderAt: { $literal: null },
-              successfulOrdersCount: { $literal: 0 },
-              successfulOrdersAmount: { $literal: 0 },
-              productQuantity: { $literal: 0 },
-              latestDeliveryAddress: { $literal: null },
-              sourcePriority: { $literal: 0 },
-
-              user: {
-                _id: '$_id',
-                name: '$name',
-                email: '$email',
-                phone: '$phone',
-                address: '$address',
-                pictureUrl: '$pictureUrl',
-                status: '$status',
-                statusReason: '$statusReason',
-                isDefaultPharmacyClient: '$isDefaultPharmacyClient',
-                defaultClientPharmacyId: '$defaultClientPharmacyId',
-              },
-            },
-          },
-        ],
-      },
-    },
-
-    // A product-specific buyer search must not include walk-in accounts
-    // without a matching order (added via the default-client union).
+    // Product buyers are already grouped by user. No zero-order Walk-in
+    // union or second sort/group is needed when a product is selected.
     ...(query.productId
-      ? [{ $match: { sourcePriority: 1 } } as PipelineStage]
-      : []),
+      ? []
+      : ([
+          { $set: { sourcePriority: 1 } },
 
-    { $sort: { _id: 1, sourcePriority: -1 } },
+          {
+            $unionWith: {
+              coll: User.collection.name,
+              pipeline: [
+                {
+                  $match: {
+                    role: USER_ROLES.CLIENT,
+                    defaultClientPharmacyId: { $in: pharmacyIds },
+                    ...(exactClientId ? { _id: exactClientId } : {}),
+                  },
+                },
 
-    {
-      $group: {
-        _id: '$_id',
-        row: { $first: '$$ROOT' },
-      },
-    },
+                {
+                  $project: {
+                    _id: '$_id',
+                    pharmacyId: '$defaultClientPharmacyId',
+                    firstOrderAt: { $literal: null },
+                    earliestOrderAt: { $literal: null },
+                    successfulOrdersCount: { $literal: 0 },
+                    successfulOrdersAmount: { $literal: 0 },
+                    productQuantity: { $literal: 0 },
+                    latestDeliveryAddress: { $literal: null },
+                    sourcePriority: { $literal: 0 },
 
-    { $replaceRoot: { newRoot: '$row' } },
+                    user: {
+                      _id: '$_id',
+                      name: '$name',
+                      email: '$email',
+                      phone: '$phone',
+                      address: '$address',
+                      pictureUrl: '$pictureUrl',
+                      status: '$status',
+                      statusReason: '$statusReason',
+                      isDefaultPharmacyClient: '$isDefaultPharmacyClient',
+                      defaultClientPharmacyId: '$defaultClientPharmacyId',
+                    },
+                  },
+                },
+              ],
+            },
+          },
+
+          { $sort: { _id: 1, sourcePriority: -1 } },
+
+          {
+            $group: {
+              _id: '$_id',
+              row: { $first: '$$ROOT' },
+            },
+          },
+
+          { $replaceRoot: { newRoot: '$row' } },
+        ] satisfies PipelineStage[])),
     {
       $set: {
         isDefault: {

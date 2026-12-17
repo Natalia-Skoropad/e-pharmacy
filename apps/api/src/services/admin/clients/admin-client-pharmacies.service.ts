@@ -309,7 +309,7 @@ export async function getAdminClientPharmaciesService(
   let totalPages = Math.ceil(total / query.perPage);
   let page = Math.min(query.page, Math.max(1, totalPages));
 
-  if (page !== query.page) {
+  if (total > 0 && page !== query.page) {
     result = await load(page);
     total = result?.total[0]?.count ?? 0;
     totalPages = Math.ceil(total / query.perPage);

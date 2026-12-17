@@ -232,6 +232,18 @@ test(
       assert.equal(shared[0].successfulOrdersCount, 3);
       assert.equal(shared[0].successfulOrdersAmount, 700);
 
+      const productBuyers = await getClientsService(ownerId.toString(), {
+        ...query,
+        productId: repeatedProductId.toString(),
+      });
+
+      assert.equal(productBuyers.total, 1);
+      assert.equal(productBuyers.statistics.total, 1);
+      assert.equal(productBuyers.items[0]?.id, sharedClient.toString());
+      assert.equal(productBuyers.items[0]?.successfulOrdersCount, 1);
+      assert.equal(productBuyers.items[0]?.successfulOrdersAmount, 100);
+      assert.equal(productBuyers.items[0]?.productQuantity, 1);
+
       const selection = await getClientsService(ownerId.toString(), {
         ...query,
         orderPharmacyId: b.toString(),
@@ -257,6 +269,19 @@ test(
       );
 
       assert.equal(clientDetail.client.successfulOrdersAmount, 700);
+      assert.deepEqual(clientDetail.client, shared[0]);
+
+      const canonicalDetail = await getClientByIdService(
+        ownerId.toString(),
+        sharedClient.toHexString().toUpperCase(),
+        true
+      );
+
+      assert.deepEqual(canonicalDetail, clientDetail);
+
+      await assert.rejects(
+        getClientByIdService(ownerId.toString(), foreignClient.toString(), true)
+      );
 
       const linkedPharmacies = await getClientPharmaciesService(
         ownerId.toString(),
@@ -462,6 +487,31 @@ test(
       assert.equal(global.items[0]?.successfulOrdersCount, 5);
       assert.equal(global.items[0]?.successfulOrdersAmount, 1800);
       assert.ok(global.statistics.total >= 5);
+
+      // The deferred page lookup must return exactly the same row, dates and
+      // global status counters as the eager successful-orders-filter path.
+      const eagerGlobal = await listAdminClientsService(
+        adminClientListQuerySchema.parse({
+          clientId: sharedClient.toString(),
+          successfulOrders: 'successful',
+          page: 99,
+        })
+      );
+
+      assert.deepEqual(eagerGlobal, global);
+
+      const absentClient = await listAdminClientsService(
+        adminClientListQuerySchema.parse({
+          clientId: String(new Types.ObjectId()),
+          page: 99,
+        })
+      );
+
+      assert.deepEqual(absentClient.items, []);
+      assert.equal(absentClient.page, 1);
+      assert.equal(absentClient.total, 0);
+      assert.deepEqual(absentClient.statistics, global.statistics);
+      assert.deepEqual(absentClient.availableClientAddedDates, []);
 
       assert.equal(
         global.statistics.total,
@@ -785,6 +835,15 @@ test(
       assert.equal(emptyAccount.client.address, '');
       assert.equal(emptyAccount.client.successfulOrdersCount, 0);
       assert.equal(emptyAccount.client.status, 'blocked');
+
+      const deferredEmptyAccount = await listAdminClientsService(
+        adminClientListQuerySchema.parse({ clientId: withoutOrders.toString() })
+      );
+
+      assert.equal(deferredEmptyAccount.total, 1);
+      assert.equal(deferredEmptyAccount.items[0]?.firstOrderAt, null);
+      assert.equal(deferredEmptyAccount.items[0]?.successfulOrdersCount, 0);
+      assert.equal(deferredEmptyAccount.items[0]?.successfulOrdersAmount, 0);
 
       const emptyRegistry = await listAdminClientsService(
         adminClientListQuerySchema.parse({

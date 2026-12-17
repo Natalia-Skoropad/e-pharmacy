@@ -1,3 +1,5 @@
+import { Types } from 'mongoose';
+
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 import { isPharmacyOperationalStatus } from '../../constants/pharmacies/pharmacy-status';
 
@@ -94,7 +96,7 @@ export async function getClientsService(userId: string, query: ClientsQuery) {
   let totalPages = Math.ceil(result.total / query.perPage);
   let page = totalPages === 0 ? 1 : Math.min(query.page, totalPages);
 
-  if (page !== query.page) {
+  if (result.total > 0 && page !== query.page) {
     result = await loadRows({ ...query, page });
     totalPages = Math.ceil(result.total / query.perPage);
     page = totalPages === 0 ? 1 : Math.min(page, totalPages);
@@ -126,13 +128,19 @@ export async function getClientByIdService(
     throw httpError(HTTP_STATUS.NOT_FOUND, 'Client was not found');
   }
 
-  const query = { page: 1, perPage: 1, clientId };
+  if (!Types.ObjectId.isValid(clientId)) {
+    throw httpError(HTTP_STATUS.NOT_FOUND, 'Client was not found');
+  }
+
+  const exactClientId = new Types.ObjectId(clientId);
+  const canonicalClientId = exactClientId.toHexString();
+  const query = { page: 1, perPage: 1, clientId: canonicalClientId };
 
   const result = ownedIds
-    ? await getClientRowsForPharmacies(ownedIds, query)
-    : await getClientRowsForPharmacy(pharmacyId!, query);
+    ? await getClientRowsForPharmacies(ownedIds, query, exactClientId)
+    : await getClientRowsForPharmacy(pharmacyId!, query, exactClientId);
 
-  const client = result.items.find((item) => item.id === clientId);
+  const client = result.items.find((item) => item.id === canonicalClientId);
 
   if (!client) {
     throw httpError(HTTP_STATUS.NOT_FOUND, 'Client was not found');

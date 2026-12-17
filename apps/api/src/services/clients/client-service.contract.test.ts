@@ -225,7 +225,11 @@ test('client and purchased-product pagination clamp stale requested pages before
     /page = totalPages === 0 \? 1 : Math\.min\(query\.page, totalPages\)/
   );
 
-  assert.match(clientsSource, /if \(page !== query\.page\)/);
+  assert.match(
+    clientsSource,
+    /if \(result\.total > 0 && page !== query\.page\)/
+  );
+
   assert.match(clientsSource, /loadRows\(\{ \.\.\.query, page \}\)/);
 
   const productsSource = await readClientFile('client-purchases.service.ts');
@@ -235,7 +239,7 @@ test('client and purchased-product pagination clamp stale requested pages before
     /const page = totalPages === 0 \? 1 : Math\.min\(query\.page, totalPages\)/
   );
 
-  assert.match(productsSource, /if \(page !== query\.page\)/);
+  assert.match(productsSource, /if \(total > 0 && page !== query\.page\)/);
   assert.match(productsSource, /\(page - 1\) \* query\.perPage/);
 
   assert.match(
@@ -311,5 +315,51 @@ test('client registry and direct purchase reads reject non-client account identi
   assert.match(
     purchases,
     /User\.exists\(\{\s*_id: clientObjectId,\s*role: USER_ROLES\.CLIENT,\s*\$or:/
+  );
+});
+
+//===================================================================
+
+test('direct client reads push the exact identity into both order and walk-in branches without narrowing list statistics', async () => {
+  const source = await readClientFile('client-registry-aggregation.ts');
+  const service = await readClientFile('client-registry.service.ts');
+
+  assert.match(
+    source,
+    /pharmacyId: \{ \$in: pharmacyIds \},\s*\.\.\.\(exactClientId \? \{ userId: exactClientId \} : \{\}\)/
+  );
+
+  assert.match(
+    source,
+    /defaultClientPharmacyId: \{ \$in: pharmacyIds \},\s*\.\.\.\(exactClientId \? \{ _id: exactClientId \} : \{\}\)/
+  );
+
+  assert.match(
+    service,
+    /getClientRowsForPharmacies\(ownedIds, query, exactClientId\)/
+  );
+
+  assert.match(
+    service,
+    /getClientRowsForPharmacy\(pharmacyId!, query, exactClientId\)/
+  );
+
+  assert.match(service, /getClientRowsForPharmacy\(pharmacyId!, params\)/);
+  assert.match(service, /canonicalClientId = exactClientId\.toHexString\(\)/);
+});
+
+//===================================================================
+
+test('product-specific Pharmacy registry skips the zero-order walk-in union and duplicate grouping', async () => {
+  const source = await readClientFile('client-registry-aggregation.ts');
+
+  assert.match(
+    source,
+    /\.\.\.\(query\.productId\s*\? \[\]\s*: \([\s\S]*?\$unionWith:[\s\S]*?\$replaceRoot: \{ newRoot: '\$row' \}/
+  );
+
+  assert.match(
+    source,
+    /status: 'successful',\s*'items\.productId': new Types\.ObjectId\(query\.productId\)/
   );
 });

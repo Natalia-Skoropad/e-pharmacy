@@ -160,7 +160,7 @@ test('S10.8 registry retains per-pharmacy Mongo facet and true Walk-in identity'
   assert.match(aggregation, /successfulOrdersAmount:/);
   assert.match(filters, /match\.firstOrderAt\s*=\s*\{/);
   assert.match(filters, /createSafeRegExp\(query\.contact\.trim\(\)\)/);
-  assert.match(registry, /if \(page !== query\.page\)/);
+  assert.match(registry, /if \(result\.total > 0 && page !== query\.page\)/);
   assert.doesNotMatch(aggregation, /Order\.find\(/);
 });
 
@@ -184,7 +184,7 @@ test('S10.8 purchases retain immutable product snapshots and Mongo pagination', 
     /Order\.aggregate<ClientPurchasedProductsAggregationResult>/
   );
 
-  assert.match(purchases, /if \(page !== query\.page\)/);
+  assert.match(purchases, /if \(total > 0 && page !== query\.page\)/);
   assert.match(purchases, /Order\.exists\(/);
   assert.match(purchases, /User\.exists\(/);
   assert.doesNotMatch(aggregation, /currentProduct\?\.(?:name|article)/);

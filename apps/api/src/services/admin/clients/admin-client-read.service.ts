@@ -134,6 +134,105 @@ async function resolveScope(query: {
 
 //===================================================================
 
+function buildOrderMetricsLookup(
+  scope: Scope,
+  mode: 'metrics' | 'options',
+  productId?: Types.ObjectId,
+  localField = '_id'
+): PipelineStage.Lookup {
+  const pipeline: NonNullable<PipelineStage.Lookup['$lookup']['pipeline']> = [];
+
+  if (scope.kind === 'pharmacies') {
+    pipeline.push({ $match: { pharmacyId: { $in: scope.pharmacyIds } } });
+  }
+
+  if (productId) {
+    pipeline.push({
+      $match: { status: 'successful', 'items.productId': productId },
+    });
+  }
+
+  if (mode === 'metrics') {
+    if (productId) {
+      pipeline.push(
+        {
+          $set: {
+            matchingProductItems: {
+              $filter: {
+                input: '$items',
+                as: 'item',
+                cond: { $eq: ['$$item.productId', productId] },
+              },
+            },
+          },
+        },
+        {
+          $set: {
+            productOrderAmount: { $sum: '$matchingProductItems.totalPrice' },
+            productOrderQuantity: { $sum: '$matchingProductItems.quantity' },
+          },
+        }
+      );
+    }
+
+    pipeline.push({
+      $group: {
+        _id: null,
+        firstOrderAt: { $min: '$createdAt' },
+
+        successfulOrdersCount: {
+          $sum: { $cond: [{ $eq: ['$status', 'successful'] }, 1, 0] },
+        },
+
+        successfulOrdersAmount: {
+          $sum: productId
+            ? '$productOrderAmount'
+            : {
+                $cond: [{ $eq: ['$status', 'successful'] }, '$totalPrice', 0],
+              },
+        },
+
+        ...(productId
+          ? {
+              productQuantity: { $sum: '$productOrderQuantity' },
+              lastOrderAt: { $max: '$createdAt' },
+            }
+          : {}),
+      },
+    });
+  } else {
+    pipeline.push({ $limit: 1 }, { $project: { _id: 1 } });
+  }
+
+  return {
+    $lookup: {
+      from: Order.collection.name,
+      localField,
+      foreignField: 'userId',
+      pipeline,
+      as: 'orderMetrics',
+    },
+  };
+}
+
+//===================================================================
+
+const orderMetricFields = {
+  firstOrderAt: {
+    $ifNull: [{ $arrayElemAt: ['$orderMetrics.firstOrderAt', 0] }, null],
+  },
+
+  successfulOrdersCount: {
+    $ifNull: [{ $arrayElemAt: ['$orderMetrics.successfulOrdersCount', 0] }, 0],
+  },
+
+  successfulOrdersAmount: {
+    $ifNull: [{ $arrayElemAt: ['$orderMetrics.successfulOrdersAmount', 0] }, 0],
+  },
+};
+
+//===================================================================
+
 // One row per User; no order-first union or duplicate account. Restrict the
 // order lookup BEFORE grouping. Options need only an existence check and do
 // not load order history when the registry is unscoped.
@@ -143,13 +242,9 @@ function accountStages(
   clientId?: string,
   productId?: Types.ObjectId
 ): PipelineStage[] {
-  // An owner with no current pharmacies has no product buyers. Avoid an
-  // order lookup for every client in that case; never widen to global scope.
-  if (
-    productId &&
-    scope.kind === 'pharmacies' &&
-    scope.pharmacyIds.length === 0
-  ) {
+  // An empty owner scope has neither buyers nor bound Walk-in accounts.
+  // Never widen it to global scope or scan every client's orders.
+  if (scope.kind === 'pharmacies' && scope.pharmacyIds.length === 0) {
     return [{ $match: { _id: { $in: [] } } }];
   }
 
@@ -190,80 +285,7 @@ function accountStages(
   ];
 
   if (mode === 'metrics' || scope.kind === 'pharmacies' || productId) {
-    const pipeline: NonNullable<PipelineStage.Lookup['$lookup']['pipeline']> =
-      [];
-
-    if (scope.kind === 'pharmacies') {
-      pipeline.push({ $match: { pharmacyId: { $in: scope.pharmacyIds } } });
-    }
-
-    if (productId) {
-      pipeline.push({
-        $match: { status: 'successful', 'items.productId': productId },
-      });
-    }
-
-    if (mode === 'metrics') {
-      if (productId) {
-        pipeline.push(
-          {
-            $set: {
-              matchingProductItems: {
-                $filter: {
-                  input: '$items',
-                  as: 'item',
-                  cond: { $eq: ['$$item.productId', productId] },
-                },
-              },
-            },
-          },
-          {
-            $set: {
-              productOrderAmount: { $sum: '$matchingProductItems.totalPrice' },
-              productOrderQuantity: { $sum: '$matchingProductItems.quantity' },
-            },
-          }
-        );
-      }
-
-      pipeline.push({
-        $group: {
-          _id: null,
-          firstOrderAt: { $min: '$createdAt' },
-
-          successfulOrdersCount: {
-            $sum: { $cond: [{ $eq: ['$status', 'successful'] }, 1, 0] },
-          },
-
-          successfulOrdersAmount: {
-            $sum: productId
-              ? '$productOrderAmount'
-              : {
-                  $cond: [{ $eq: ['$status', 'successful'] }, '$totalPrice', 0],
-                },
-          },
-
-          ...(productId
-            ? {
-                productQuantity: { $sum: '$productOrderQuantity' },
-                lastOrderAt: { $max: '$createdAt' },
-              }
-            : {}),
-        },
-      });
-    } else {
-      pipeline.push({ $limit: 1 }, { $project: { _id: 1 } });
-    }
-
-    stages.push({
-      $lookup: {
-        from: Order.collection.name,
-        localField: '_id',
-        foreignField: 'userId',
-        pipeline,
-        as: 'orderMetrics',
-      },
-    });
+    stages.push(buildOrderMetricsLookup(scope, mode, productId));
   }
 
   if (productId) {
@@ -313,9 +335,7 @@ function accountStages(
         createdAt: 1,
         updatedAt: 1,
 
-        firstOrderAt: {
-          $ifNull: [{ $arrayElemAt: ['$orderMetrics.firstOrderAt', 0] }, null],
-        },
+        ...orderMetricFields,
 
         name: { $cond: ['$isDefault', 'Walk-in client', '$name'] },
         email: { $cond: ['$isDefault', '', { $ifNull: ['$email', ''] }] },
@@ -342,13 +362,6 @@ function accountStages(
         pharmacyId: { $toString: '$boundPharmacyId' },
         pharmacyName: { $ifNull: ['$boundPharmacy.name', null] },
 
-        successfulOrdersCount: {
-          $ifNull: [
-            { $arrayElemAt: ['$orderMetrics.successfulOrdersCount', 0] },
-            0,
-          ],
-        },
-
         ...(productId && mode === 'metrics'
           ? {
               productQuantity: {
@@ -357,13 +370,6 @@ function accountStages(
               lastOrderAt: { $arrayElemAt: ['$orderMetrics.lastOrderAt', 0] },
             }
           : {}),
-
-        successfulOrdersAmount: {
-          $ifNull: [
-            { $arrayElemAt: ['$orderMetrics.successfulOrdersAmount', 0] },
-            0,
-          ],
-        },
       },
     }
   );
@@ -492,7 +498,28 @@ export async function listAdminClientsService(
   const dateField = productId ? 'firstOrderAt' : 'createdAt';
   const dateExpression = `$${dateField}`;
   const filters = filterStages(query, true, dateField);
-  const base = accountStages(scope, 'metrics', undefined, productId);
+
+  // Global account membership, registration dates and status counters do not
+  // depend on orders. Only hydrate the visible page unless a filter or a
+  // product/scoped registry actually needs order metrics before pagination.
+  const deferOrderMetrics =
+    scope.kind === 'global' && !productId && !query.successfulOrders;
+
+  const base = accountStages(
+    scope,
+    deferOrderMetrics ? 'options' : 'metrics',
+    undefined,
+    productId
+  );
+
+  const pageMetrics: PipelineStage.FacetPipelineStage[] = deferOrderMetrics
+    ? [
+        { $set: { metricClientId: { $toObjectId: '$id' } } },
+        buildOrderMetricsLookup(scope, 'metrics', undefined, 'metricClientId'),
+        { $set: orderMetricFields },
+        { $unset: ['metricClientId', 'orderMetrics'] },
+      ]
+    : [];
 
   const rowSort: PipelineStage.Sort['$sort'] = productId
     ? { firstOrderAt: -1, id: 1 }
@@ -510,6 +537,7 @@ export async function listAdminClientsService(
             { $sort: rowSort },
             { $skip: (page - 1) * query.perPage },
             { $limit: query.perPage },
+            ...pageMetrics,
           ],
 
           total: [...filters, { $count: 'count' }],
@@ -564,7 +592,7 @@ export async function listAdminClientsService(
   let total = result?.total[0]?.count ?? 0;
   let pagination = pageFor(total, query.perPage, query.page);
 
-  if (pagination.page !== query.page) {
+  if (total > 0 && pagination.page !== query.page) {
     result = await load(pagination.page);
     total = result?.total[0]?.count ?? 0;
     pagination = pageFor(total, query.perPage, pagination.page);
@@ -651,7 +679,7 @@ export async function listAdminClientOptionsService(
   let total = result?.total[0]?.count ?? 0;
   let pagination = pageFor(total, query.perPage, query.page);
 
-  if (pagination.page !== query.page) {
+  if (total > 0 && pagination.page !== query.page) {
     result = await load(pagination.page);
     total = result?.total[0]?.count ?? 0;
     pagination = pageFor(total, query.perPage, pagination.page);

@@ -95,7 +95,8 @@ test('global Clients use User-root reads, profile address only and retain global
 
   assert.match(source, /User\.aggregate<RegistryFacet>/);
   assert.match(source, /role: USER_ROLES\.CLIENT/);
-  assert.match(source, /localField: '_id',\s*foreignField: 'userId'/);
+  assert.match(source, /localField = '_id'/);
+  assert.match(source, /localField,\s*foreignField: 'userId'/);
   assert.match(source, /scope\.kind === 'pharmacies'/);
 
   assert.match(
@@ -172,6 +173,34 @@ test('Admin Product Clients restrict matching orders before grouping and keep gl
 
   assert.match(
     source,
-    /if\s*\(\s*productId\s*&&\s*scope\.kind === 'pharmacies'\s*&&\s*scope\.pharmacyIds\.length === 0\s*\)\s*\{\s*return \[\{ \$match: \{ _id: \{ \$in: \[\] \} \} \}\]/
+    /if\s*\(\s*scope\.kind === 'pharmacies'\s*&&\s*scope\.pharmacyIds\.length === 0\s*\)\s*\{\s*return \[\{ \$match: \{ _id: \{ \$in: \[\] \} \} \}\]/
+  );
+});
+
+//===================================================================
+
+test('global registry hydrates orders after pagination only when membership and filters are order-independent', () => {
+  const source = read('services/admin/clients/admin-client-read.service.ts');
+
+  assert.match(
+    source,
+    /const deferOrderMetrics =\s*scope\.kind === 'global' && !productId && !query\.successfulOrders/
+  );
+
+  assert.match(source, /deferOrderMetrics \? 'options' : 'metrics'/);
+  assert.match(source, /\{ \$limit: query\.perPage \},\s*\.\.\.pageMetrics/);
+
+  assert.match(
+    source,
+    /buildOrderMetricsLookup\(scope, 'metrics', undefined, 'metricClientId'\)/
+  );
+
+  assert.match(source, /\{ \$set: orderMetricFields \}/);
+  assert.match(source, /\{ \$unset: \['metricClientId', 'orderMetrics'\] \}/);
+
+  assert.equal(
+    source.match(/if \(total > 0 && pagination\.page !== query\.page\)/g)
+      ?.length,
+    2
   );
 });

@@ -93,7 +93,7 @@ export async function getAdminClientProductsService(
   const totalPages = Math.ceil(total / query.perPage);
   const page = Math.min(query.page, Math.max(1, totalPages));
 
-  if (page !== query.page) result = await load(page);
+  if (total > 0 && page !== query.page) result = await load(page);
 
   const metadata = result?.metadata[0];
 

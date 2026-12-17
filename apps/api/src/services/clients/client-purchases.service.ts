@@ -94,7 +94,7 @@ export async function getClientPurchasedProductsService(
   const totalPages = Math.ceil(total / query.perPage);
   const page = totalPages === 0 ? 1 : Math.min(query.page, totalPages);
 
-  if (page !== query.page) {
+  if (total > 0 && page !== query.page) {
     [result] = await Order.aggregate<ClientPurchasedProductsAggregationResult>(
       buildClientProductsAggregationPipeline(
         pharmacyIds!,
