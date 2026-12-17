@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   UserCog,
   UserRound,
+  Users,
 } from 'lucide-react';
 
 import { isApiError } from '@e-pharmacy/api-client/transport';
@@ -89,6 +90,7 @@ import type { ActivityUrlState } from '@/lib/audit/admin-activity-url';
 import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
 
 import { PharmacySalesChart } from '@/components/pharmacies/PharmacyDetailsPageContent/PharmacySalesChart';
+import { AdminClientsList } from '@/components/clients/AdminClientsList/AdminClientsList';
 import { AdminScopedProductsTable } from '@/components/products/AdminScopedProductsTable';
 import { AdminProductRequestsList } from '@/components/product-requests/AdminProductRequestsList';
 import { AdminPermissionGate } from '@/components/auth/AdminPermissionGate';
@@ -196,6 +198,8 @@ function PharmacyOwnerDetailsPageContent({
   const toast = useToast();
   const { access } = useAdminAuthorization();
   const canEditOwner = canAdmin(access, ADMIN_PERMISSIONS.pharmacyOwners.edit);
+  const canViewClients = canAdmin(access, ADMIN_PERMISSIONS.clients.view);
+  const canViewPharmacies = canAdmin(access, ADMIN_PERMISSIONS.pharmacies.view);
 
   const copyContact = async (value: string, label: string) => {
     try {
@@ -351,6 +355,16 @@ function PharmacyOwnerDetailsPageContent({
       label: 'Products',
       icon: <Boxes size={17} aria-hidden="true" />,
     },
+
+    ...(canViewClients
+      ? [
+          {
+            value: 'clients' as const,
+            label: 'Clients',
+            icon: <Users size={17} aria-hidden="true" />,
+          },
+        ]
+      : []),
     {
       value: 'product-requests',
       label: 'Product requests',
@@ -835,6 +849,31 @@ function PharmacyOwnerDetailsPageContent({
               />
               <AdminScopedProductsTable key={ownerId} ownerId={ownerId} />
             </section>
+          ) : activeTab === 'clients' ? (
+            <AdminPermissionGate
+              permission={ADMIN_PERMISSIONS.clients.view}
+              fallback={
+                <ProfileResourceState
+                  variant="error"
+                  title="Clients are unavailable"
+                  description="You do not have permission to view clients."
+                />
+              }
+            >
+              {detail && detail.id === ownerId.toLowerCase() && !isLoading ? (
+                <AdminClientsList
+                  key={ownerId}
+                  scopeOwnerId={ownerId}
+                  allowPharmacySearch={canViewPharmacies}
+                />
+              ) : (
+                <ProfileResourceState
+                  variant="loading"
+                  title="Loading owner details"
+                  description="The pharmacy owner overview is being loaded."
+                />
+              )}
+            </AdminPermissionGate>
           ) : activeTab === 'product-requests' ? (
             <AdminPermissionGate
               permission={ADMIN_PERMISSIONS.productRequests.view}

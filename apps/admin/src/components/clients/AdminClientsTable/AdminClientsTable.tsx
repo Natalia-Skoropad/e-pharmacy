@@ -14,7 +14,7 @@ import { getProductRequestImageSrc } from '@/lib/product-requests/product-reques
 //===================================================================
 
 type AdminClientsTableRow = AdminClientRow &
-  Partial<Pick<AdminProductClientRow, 'productQuantity' | 'lastOrderAt'>>;
+  Partial<Pick<AdminProductClientRow, 'productQuantity'>>;
 
 //===================================================================
 
@@ -28,14 +28,6 @@ type AdminClientsTableProps = Readonly<{
 //===================================================================
 
 const getAddedDate = (client: AdminClientRow) => client.createdAt;
-const getFirstOrderDate = (client: AdminClientRow) => client.firstOrderAt;
-
-const getLastOrderDate = (client: AdminClientsTableRow) =>
-  client.lastOrderAt ?? null;
-
-//===================================================================
-
-const firstOrderLabel = ['First order', 'date'] as const;
 
 //===================================================================
 
@@ -54,10 +46,8 @@ export function AdminClientsTable({
   return (
     <ClientRegistryTable
       {...props}
-      getAddedDate={productScoped ? getFirstOrderDate : getAddedDate}
-      addedDateLabel={productScoped ? firstOrderLabel : undefined}
+      getAddedDate={getAddedDate}
       showProductQuantity={productScoped}
-      getLastOrderDate={productScoped ? getLastOrderDate : undefined}
       getClientHref={getClientHref}
       getImageSrc={getImageSrc}
       getClientDisplayName={getAdminClientDisplayName}

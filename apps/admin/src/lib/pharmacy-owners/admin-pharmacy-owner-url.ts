@@ -18,6 +18,8 @@ import {
 export type AdminSearchParamValue = string | string[] | undefined;
 export type AdminSearchParams = Readonly<Record<string, AdminSearchParamValue>>;
 
+//===================================================================
+
 export type AdminPharmacyOwnersListUrlState = Readonly<{
   search: string;
   status: AdminPharmacyOwnerStatus | 'all';
@@ -27,9 +29,13 @@ export type AdminPharmacyOwnersListUrlState = Readonly<{
   perPage: 20 | 50 | 100;
 }>;
 
+//===================================================================
+
 export type AdminPharmacyOwnersRouteParams = Readonly<{
   filters?: string[];
 }>;
+
+//===================================================================
 
 export type AdminPharmacyOwnersRouteResolution =
   | Readonly<{ kind: 'filters'; filters: string[] }>
@@ -43,6 +49,7 @@ export const ADMIN_PHARMACY_OWNER_DETAIL_TABS = [
   'statistics',
   'pharmacies',
   'products',
+  'clients',
   'product-requests',
   'documents',
   'comments',
@@ -58,6 +65,8 @@ export type AdminPharmacyOwnerDetailTab =
 export type AdminPharmacyOwnerDetailUrlState = Readonly<{
   tab: AdminPharmacyOwnerDetailTab;
 }>;
+
+//===================================================================
 
 export type AdminPharmacyOwnerPharmaciesUrlState = Readonly<{
   search: string;

@@ -8,6 +8,7 @@ import {
   type SalesChartRouteState,
 } from '../pharmacy-owners/owner-sales-chart-paths';
 
+import { resolveAdminPharmacyClientsPath } from '../clients/admin-client-registry-paths';
 import { isAdminProductsFilterRoute } from '../products/admin-products-paths';
 
 import {
@@ -76,6 +77,7 @@ export type AdminPharmacyRouteResolution =
       tab: AdminPharmacyDetailTab;
       activitySegments?: readonly string[];
       productSegments?: readonly string[];
+      clientSegments?: readonly string[];
       salesPeriod?: SalesChartRouteState;
     }>
   | Readonly<{ kind: 'invalid' }>;
@@ -337,6 +339,24 @@ export function resolveAdminPharmaciesRoute(
         pharmacyId: segments[0].toLowerCase(),
         tab: 'products',
         productSegments,
+      };
+    }
+
+    if (tab === 'clients' && segments.length > 2) {
+      const clientSegments = segments.slice(2);
+
+      if (
+        resolveAdminPharmacyClientsPath(segments[0], clientSegments).kind !==
+        'registry'
+      ) {
+        return { kind: 'invalid' };
+      }
+
+      return {
+        kind: 'detail',
+        pharmacyId: segments[0].toLowerCase(),
+        tab: 'clients',
+        clientSegments,
       };
     }
 

@@ -333,3 +333,49 @@ test('Client activity uses only client-scoped reads and mounts behind both permi
   assert.match(drawer, /id="admin-audit-section-filter"/);
   assert.match(drawer, /disabled=\{!filters\.section\}/);
 });
+
+//===================================================================
+
+test('Client cross-module links require current cabinet permissions as well as detail capabilities', async () => {
+  const [detail, pharmacies, products, registry] = await Promise.all([
+    read(
+      '../clients/AdminClientDetailsPlaceholder/AdminClientDetailsPlaceholder.tsx'
+    ),
+
+    read('../clients/AdminClientPharmaciesTab/AdminClientPharmaciesTab.tsx'),
+    read('../clients/AdminClientProductsTab/AdminClientProductsTab.tsx'),
+    read('../clients/AdminClientsTable/AdminClientsTable.tsx'),
+  ]);
+
+  for (const [capability, permission] of [
+    ['canViewOwners', 'pharmacyOwners'],
+    ['canViewPharmacies', 'pharmacies'],
+    ['canViewProducts', 'products'],
+  ]) {
+    assert.match(
+      detail,
+      new RegExp(
+        `const ${capability} =\\s*Boolean\\(access\\?\\.${capability}\\) &&\\s*canAdmin\\(adminAccess, ADMIN_PERMISSIONS\\.${permission}\\.view\\)`
+      )
+    );
+
+    assert.ok(detail.includes(`${capability}={${capability}}`));
+  }
+
+  assert.match(
+    pharmacies,
+    /canViewPharmacies \? \([\s\S]*?href=\{buildAdminPharmacyDetailUrl\(item.id\)\}/
+  );
+
+  assert.match(
+    pharmacies,
+    /canViewOwners \? \([\s\S]*?href=\{buildAdminPharmacyOwnerDetailUrl\(item.owner.id\)\}/
+  );
+
+  assert.match(
+    products,
+    /canViewProducts && item.currentProductExists \? \([\s\S]*?href=\{buildAdminProductDetailPath\(item.productId\)\}/
+  );
+
+  assert.match(registry, /buildAdminClientDetailPath\(client.id\)/);
+});

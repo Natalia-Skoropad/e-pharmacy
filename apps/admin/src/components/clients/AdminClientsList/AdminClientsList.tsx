@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Ban, ShieldCheck, Store, Users, UsersRound } from 'lucide-react';
 
@@ -16,7 +16,12 @@ import { RowsPerPageSelect, type RowsPerPageValue } from '@e-pharmacy/ui/forms';
 import { PageHeader } from '@e-pharmacy/ui/layout';
 import { PaginationView } from '@e-pharmacy/ui/navigation';
 import { InfoTooltip } from '@e-pharmacy/ui/overlays';
-import { ProfileResourceState } from '@e-pharmacy/ui/profile';
+
+import {
+  ProfileResourceState,
+  ProfileSectionHeader,
+} from '@e-pharmacy/ui/profile';
+
 import { FiltersButton } from '@e-pharmacy/ui/primitives';
 
 import {
@@ -29,7 +34,11 @@ import { getAdminClients } from '@/lib/api/browser/admin-clients.api';
 
 import {
   buildAdminClientsPath,
+  buildAdminOwnerClientsPath,
+  buildAdminPharmacyClientsPath,
   resolveAdminClientsPath,
+  resolveAdminOwnerClientsPath,
+  resolveAdminPharmacyClientsPath,
 } from '@/lib/clients/admin-clients-paths';
 
 import { ADMIN_ROUTES } from '@/lib/routes';
@@ -128,22 +137,62 @@ function toScopeQuery(filters: RegistryFilters): AdminClientRegistryQuery {
 
 //===================================================================
 
-export function AdminClientsList() {
+export function AdminClientsList({
+  scopeOwnerId,
+  scopePharmacyId,
+  allowPharmacySearch = true,
+}: Readonly<
+  { allowPharmacySearch?: boolean } & (
+    | { scopeOwnerId?: string; scopePharmacyId?: undefined }
+    | { scopeOwnerId: string; scopePharmacyId: string }
+  )
+> = {}) {
   const pathname = usePathname();
   const router = useRouter();
 
-  const resolved = useMemo(
-    () =>
-      resolveAdminClientsPath(
-        pathname.slice(ADMIN_ROUTES.CLIENTS.length).split('/').filter(Boolean)
-      ),
-    [pathname]
+  const buildPath = useCallback(
+    (filters: RegistryFilters = {}) =>
+      scopePharmacyId
+        ? buildAdminPharmacyClientsPath(scopePharmacyId, filters)
+        : scopeOwnerId
+          ? buildAdminOwnerClientsPath(scopeOwnerId, filters)
+          : buildAdminClientsPath(filters),
+    [scopeOwnerId, scopePharmacyId]
   );
 
-  const filters =
-    resolved.kind === 'registry'
-      ? resolved.filters
-      : ({ page: 1, perPage: 20 } satisfies RegistryFilters);
+  const filters = useMemo<RegistryFilters>(() => {
+    const base = scopePharmacyId
+      ? buildAdminPharmacyClientsPath(scopePharmacyId)
+      : scopeOwnerId
+        ? buildAdminOwnerClientsPath(scopeOwnerId)
+        : ADMIN_ROUTES.CLIENTS;
+
+    const segments = pathname.slice(base.length).split('/').filter(Boolean);
+
+    const resolved = scopePharmacyId
+      ? resolveAdminPharmacyClientsPath(scopePharmacyId, segments)
+      : scopeOwnerId
+        ? resolveAdminOwnerClientsPath(scopeOwnerId, segments)
+        : resolveAdminClientsPath(segments);
+
+    if (resolved.kind === 'registry') {
+      return scopePharmacyId
+        ? {
+            ...resolved.filters,
+            ownerId: scopeOwnerId,
+            pharmacyId: scopePharmacyId,
+          }
+        : resolved.filters;
+    }
+
+    // Never fall back to a global query in an embedded registry.
+    return {
+      ownerId: scopeOwnerId,
+      pharmacyId: scopePharmacyId,
+      page: 1,
+      perPage: 20,
+    } satisfies RegistryFilters;
+  }, [pathname, scopeOwnerId, scopePharmacyId]);
 
   const query = useMemo(() => toQuery(filters), [filters]);
   const { ownerId, pharmacyId } = filters;
@@ -156,7 +205,7 @@ export function AdminClientsList() {
   const [listRetry, setListRetry] = useState(0);
   const [statisticsRetry, setStatisticsRetry] = useState(0);
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
-  const listKey = `${pathname}|list|${listRetry}`;
+  const listKey = `${pathname}|${scopeOwnerId ?? ''}|${scopePharmacyId ?? ''}|list|${listRetry}`;
   const statisticsKey = `${filters.ownerId ?? ''}|${filters.pharmacyId ?? ''}|stats|${statisticsRetry}`;
 
   const [listResult, setListResult] =
@@ -173,10 +222,9 @@ export function AdminClientsList() {
         if (controller.signal.aborted) return;
 
         if (response.page !== (filters.page ?? 1)) {
-          router.replace(
-            buildAdminClientsPath({ ...filters, page: response.page }),
-            { scroll: false }
-          );
+          router.replace(buildPath({ ...filters, page: response.page }), {
+            scroll: false,
+          });
 
           return;
         }
@@ -194,7 +242,7 @@ export function AdminClientsList() {
       });
 
     return () => controller.abort();
-  }, [filters, listKey, query, router]);
+  }, [buildPath, filters, listKey, query, router]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -235,8 +283,8 @@ export function AdminClientsList() {
   const hasDateFilters = Boolean(filters.createdFrom || filters.createdTo);
 
   const activeDrawerFiltersCount = [
-    Boolean(filters.ownerId),
-    Boolean(filters.pharmacyId),
+    Boolean(!scopeOwnerId && filters.ownerId),
+    Boolean(!scopePharmacyId && filters.pharmacyId),
     Boolean(filters.clientId),
     Boolean(filters.status),
     Boolean(filters.successfulOrders),
@@ -244,8 +292,8 @@ export function AdminClientsList() {
   ].filter(Boolean).length;
 
   const hasActiveFilters = Boolean(
-    filters.ownerId ||
-    filters.pharmacyId ||
+    (!scopeOwnerId && filters.ownerId) ||
+    (!scopePharmacyId && filters.pharmacyId) ||
     filters.clientId ||
     filters.status ||
     filters.successfulOrders ||
@@ -256,7 +304,7 @@ export function AdminClientsList() {
   const hasFatalListError = Boolean(listError && !data);
 
   const navigate = (nextFilters: RegistryFilters) => {
-    const nextPath = buildAdminClientsPath(nextFilters);
+    const nextPath = buildPath(nextFilters);
 
     if (nextPath !== pathname) {
       router.push(nextPath, { scroll: false });
@@ -264,77 +312,101 @@ export function AdminClientsList() {
   };
 
   const resetFilters = () => {
-    navigate({ perPage: filters.perPage ?? 20, page: 1 });
+    navigate({
+      ownerId: scopeOwnerId,
+      pharmacyId: scopePharmacyId,
+      perPage: filters.perPage ?? 20,
+      page: 1,
+    });
   };
 
+  const Container = scopeOwnerId ? 'div' : 'main';
+
   return (
-    <main className={css.page} aria-labelledby="admin-clients-page-title">
+    <Container className={css.page} aria-labelledby="admin-clients-page-title">
       <section className={css.card} aria-labelledby="admin-clients-page-title">
-        <PageHeader
-          title={
-            <span className={css.titleWithHelp}>
-              Clients
-              <InfoTooltip
-                label="About clients"
-                title="Clients"
-                icon={<UsersRound size={20} aria-hidden="true" />}
-                items={[
-                  {
-                    title: 'Registered clients',
-                    description:
-                      'The global registry includes all ordinary client accounts, even if they have not placed any orders yet.',
-                    icon: <UsersRound size={17} aria-hidden="true" />,
-                  },
-                  {
-                    title: 'Walk-in client',
-                    description:
-                      'Walk-in clients are shown together with all other clients, but their status cannot be changed.',
-                    icon: <Store size={17} aria-hidden="true" />,
-                  },
-                ]}
+        {scopeOwnerId ? (
+          <ProfileSectionHeader
+            title="Clients"
+            titleId="admin-clients-page-title"
+            description={
+              scopePharmacyId
+                ? 'Review clients associated with this pharmacy.'
+                : 'Review clients associated with this pharmacy owner and their pharmacies.'
+            }
+            icon={<Users size={23} aria-hidden="true" />}
+          />
+        ) : (
+          <PageHeader
+            title={
+              <span className={css.titleWithHelp}>
+                Clients
+                <InfoTooltip
+                  label="About clients"
+                  title="Clients"
+                  icon={<UsersRound size={20} aria-hidden="true" />}
+                  items={[
+                    {
+                      title: 'Registered clients',
+                      description:
+                        'The global registry includes all ordinary client accounts, even if they have not placed any orders yet.',
+                      icon: <UsersRound size={17} aria-hidden="true" />,
+                    },
+                    {
+                      title: 'Walk-in client',
+                      description:
+                        'Walk-in clients are shown together with all other clients, but their status cannot be changed.',
+                      icon: <Store size={17} aria-hidden="true" />,
+                    },
+                  ]}
+                />
+              </span>
+            }
+            titleId="admin-clients-page-title"
+            icon={<Users size={23} aria-hidden="true" />}
+          />
+        )}
+
+        {!scopePharmacyId ? (
+          <div className={scopeOwnerId ? css.fixedScopeGrid : css.scopeGrid}>
+            {!scopeOwnerId ? (
+              <PharmacyOwnerSearch
+                requireOwnerForPharmacy
+                value={filters.ownerId ?? ''}
+                onChange={(ownerId) =>
+                  navigate({
+                    ownerId: ownerId || undefined,
+                    pharmacyId: undefined,
+                    clientId: undefined,
+                    status: filters.status,
+                    successfulOrders: filters.successfulOrders,
+                    createdFrom: filters.createdFrom,
+                    createdTo: filters.createdTo,
+                    page: 1,
+                    perPage: filters.perPage,
+                  })
+                }
               />
-            </span>
-          }
-          titleId="admin-clients-page-title"
-          icon={<Users size={23} aria-hidden="true" />}
-        />
+            ) : null}
 
-        <div className={css.scopeGrid}>
-          <PharmacyOwnerSearch
-            requireOwnerForPharmacy
-            value={filters.ownerId ?? ''}
-            onChange={(ownerId) =>
-              navigate({
-                ownerId: ownerId || undefined,
-                pharmacyId: undefined,
-                clientId: undefined,
-                status: filters.status,
-                successfulOrders: filters.successfulOrders,
-                createdFrom: filters.createdFrom,
-                createdTo: filters.createdTo,
-                page: 1,
-                perPage: filters.perPage,
-              })
-            }
-          />
-
-          <PharmacySearch
-            key={filters.ownerId || ''}
-            value={filters.pharmacyId ?? ''}
-            ownerId={filters.ownerId}
-            label="Select pharmacy"
-            statisticsScope
-            disabled={!filters.ownerId}
-            onChange={(pharmacyId) =>
-              navigate({
-                ...filters,
-                pharmacyId: pharmacyId || undefined,
-                clientId: undefined,
-                page: 1,
-              })
-            }
-          />
-        </div>
+            <PharmacySearch
+              key={filters.ownerId || ''}
+              value={filters.pharmacyId ?? ''}
+              ownerId={filters.ownerId}
+              label="Select pharmacy"
+              statisticsScope
+              disabled={!filters.ownerId || !allowPharmacySearch}
+              onChange={(pharmacyId) =>
+                navigate({
+                  ...filters,
+                  pharmacyId: pharmacyId || undefined,
+                  clientId: undefined,
+                  page: 1,
+                })
+              }
+            />
+          </div>
+        ) : null}
 
         <div className={css.statisticsBlock}>
           {statistics ? (
@@ -349,7 +421,7 @@ export function AdminClientsList() {
                 value={statistics.statistics.total}
                 tone="purple"
                 icon={<UsersRound size={26} aria-hidden="true" />}
-                href={buildAdminClientsPath({
+                href={buildPath({
                   ...filters,
                   status: undefined,
                   page: 1,
@@ -369,7 +441,7 @@ export function AdminClientsList() {
                 className={
                   filters.status === 'active' ? css.activeCard : undefined
                 }
-                href={buildAdminClientsPath({
+                href={buildPath({
                   ...filters,
                   status: filters.status === 'active' ? undefined : 'active',
                   page: 1,
@@ -389,7 +461,7 @@ export function AdminClientsList() {
                 className={
                   filters.status === 'blocked' ? css.activeCard : undefined
                 }
-                href={buildAdminClientsPath({
+                href={buildPath({
                   ...filters,
                   status: filters.status === 'blocked' ? undefined : 'blocked',
                   page: 1,
@@ -431,6 +503,7 @@ export function AdminClientsList() {
 
         <div className={css.searchGrid}>
           <AdminClientSearch
+            key={`${filters.ownerId ?? ''}:${filters.pharmacyId ?? ''}`}
             value={filters.clientId ?? ''}
             ownerId={filters.ownerId}
             pharmacyId={filters.pharmacyId}
@@ -513,11 +586,17 @@ export function AdminClientsList() {
           minDate={statistics?.earliestCreatedAt}
           maxDate={statistics?.availableClientAddedDates.at(-1) ?? null}
           availableDates={statistics?.availableClientAddedDates}
+          resetHref={buildPath({
+            ownerId: scopeOwnerId,
+            pharmacyId: scopePharmacyId,
+            perPage: filters.perPage,
+            page: 1,
+          })}
           onChange={navigate}
           onClose={() => setIsFiltersOpen(false)}
           onReset={resetFilters}
         />
       ) : null}
-    </main>
+    </Container>
   );
 }

@@ -93,7 +93,7 @@ test('order client selection authorizes the target pharmacy but uses owner-wide 
 
   assert.match(
     aggregation,
-    /isDefault: true, pharmacyId: query.orderPharmacyId.toLowerCase\(\)/
+    /isDefault: true,\s*pharmacyId: query\.orderPharmacyId\.toLowerCase\(\)/
   );
 
   assert.match(mutation, /Pharmacy.find\(\{ ownerId: pharmacy.ownerId \}\)/);

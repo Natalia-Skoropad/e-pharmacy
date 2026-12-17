@@ -82,6 +82,11 @@ export function buildAdminAuditVisibilityFilter(
         $and: [
           {
             $or: [
+              // Treat section and scope markers as sensitive too: an old or
+              // malformed record can carry a client scope with an unrelated
+              // action/entity type. Such a record must never bypass this gate.
+              { section: ADMIN_AUDIT_SECTIONS.CLIENTS },
+              { scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES.CLIENT },
               {
                 entityType: {
                   $in: [

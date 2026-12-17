@@ -661,6 +661,109 @@ test(
       assert.equal(scoped.items[0]?.successfulOrdersCount, 3);
       assert.equal(scoped.items[0]?.successfulOrdersAmount, 700);
 
+      // Stage 16.14.1: the Owner Clients tab reuses this exact registry scope.
+      const ownerRegistry = await listAdminClientsService(
+        adminClientListQuerySchema.parse({ ownerId: String(ownerId) })
+      );
+
+      assert.deepEqual(
+        new Set(ownerRegistry.items.map((row) => row.id)),
+        new Set([String(sharedClient), String(defaultA), String(defaultB)])
+      );
+
+      assert.equal(ownerRegistry.statistics.total, 3);
+      assert.equal(ownerRegistry.total, 3);
+
+      const ownerPharmacyRegistry = await listAdminClientsService(
+        adminClientListQuerySchema.parse({
+          ownerId: String(ownerId),
+          pharmacyId: String(b),
+        })
+      );
+
+      assert.deepEqual(
+        new Set(ownerPharmacyRegistry.items.map((row) => row.id)),
+        new Set([String(sharedClient), String(defaultB)])
+      );
+
+      assert.equal(ownerPharmacyRegistry.statistics.total, 2);
+
+      assert.equal(
+        ownerPharmacyRegistry.items.find(
+          (row) => row.id === String(sharedClient)
+        )?.successfulOrdersAmount,
+        400
+      );
+
+      // Stage 16.14.2: the pharmacy tab uses both fixed IDs for the registry and search.
+      const pharmacyScope = { ownerId: String(ownerId), pharmacyId: String(b) };
+
+      const pharmacyOptions = await listAdminClientOptionsService(
+        adminClientOptionsQuerySchema.parse(pharmacyScope)
+      );
+
+      assert.deepEqual(
+        new Set(pharmacyOptions.items.map((row) => row.id)),
+        new Set([String(sharedClient), String(defaultB)])
+      );
+
+      const foreignClientOption = await listAdminClientOptionsService(
+        adminClientOptionsQuerySchema.parse({
+          ...pharmacyScope,
+          clientId: String(defaultA),
+        })
+      );
+
+      assert.equal(foreignClientOption.total, 0);
+
+      const outsidePharmacy = await listAdminClientsService(
+        adminClientListQuerySchema.parse({
+          ...pharmacyScope,
+          clientId: String(defaultA),
+          page: 99,
+        })
+      );
+
+      assert.equal(outsidePharmacy.total, 0);
+      assert.equal(outsidePharmacy.page, 1);
+      assert.equal(outsidePharmacy.statistics.total, 2);
+
+      await assert.rejects(
+        listAdminClientOptionsService(
+          adminClientOptionsQuerySchema.parse({
+            ownerId: String(ownerId),
+            pharmacyId: String(foreign),
+          })
+        ),
+
+        (error: unknown) => (error as HttpError).status === 400
+      );
+
+      const ownerOptions = await listAdminClientOptionsService(
+        adminClientOptionsQuerySchema.parse({ ownerId: String(ownerId) })
+      );
+
+      assert.deepEqual(
+        new Set(ownerOptions.items.map((row) => row.id)),
+        new Set([String(sharedClient), String(defaultA), String(defaultB)])
+      );
+
+      const emptyOwnerScope = { ownerId: String(new Types.ObjectId()) };
+
+      const emptyOwnerRegistry = await listAdminClientsService(
+        adminClientListQuerySchema.parse(emptyOwnerScope)
+      );
+
+      assert.deepEqual(emptyOwnerRegistry.items, []);
+      assert.equal(emptyOwnerRegistry.statistics.total, 0);
+      assert.equal(emptyOwnerRegistry.total, 0);
+
+      const emptyOwnerOptions = await listAdminClientOptionsService(
+        adminClientOptionsQuerySchema.parse(emptyOwnerScope)
+      );
+
+      assert.deepEqual(emptyOwnerOptions.items, []);
+
       const filteredOut = await listAdminClientsService(
         adminClientListQuerySchema.parse({
           ownerId: ownerId.toString(),

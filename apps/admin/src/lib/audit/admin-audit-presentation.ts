@@ -17,7 +17,10 @@ export {
   getAdminAuditStatusPresentation,
 } from '@e-pharmacy/validation/audit';
 
+import { isValidObjectId } from '@e-pharmacy/validation/url';
+
 import { ADMIN_ROUTES } from '@/lib/routes';
+import { buildAdminClientDetailPath } from '@/lib/clients/admin-clients-paths';
 
 //===================================================================
 
@@ -213,12 +216,38 @@ export function getAdminAuditPageLocation(
   }
 
   if (section === 'clients') {
-    const clientId =
-      item.scopeEntityType === 'client'
-        ? item.scopeEntityId
-        : item.entityType === 'client'
-          ? id
-          : undefined;
+    // Never interpret a subordinate comment ID or an unrelated scope as a
+    // client page. Legacy account events without scope may use their own ID.
+    const isAccountEvent =
+      item.entityType === 'client' &&
+      (item.action === 'client.account.created' ||
+        item.action === 'client.profile.updated' ||
+        item.action === 'client.status.changed');
+
+    const isAdminCommentEvent =
+      item.entityType === 'clientAdminComment' &&
+      (item.action === 'client.adminComment.created' ||
+        item.action === 'client.adminComment.deleted');
+
+    let clientId: string | undefined;
+
+    if (isAccountEvent && isValidObjectId(id)) {
+      const hasNoScope =
+        item.scopeEntityType === undefined && item.scopeEntityId === undefined;
+
+      const hasMatchingScope =
+        item.scopeEntityType === 'client' &&
+        isValidObjectId(item.scopeEntityId) &&
+        item.scopeEntityId.toLowerCase() === id.toLowerCase();
+
+      if (hasNoScope || hasMatchingScope) clientId = id.toLowerCase();
+    } else if (
+      isAdminCommentEvent &&
+      item.scopeEntityType === 'client' &&
+      isValidObjectId(item.scopeEntityId)
+    ) {
+      clientId = item.scopeEntityId.toLowerCase();
+    }
 
     if (clientId)
       return {
@@ -228,7 +257,7 @@ export function getAdminAuditPageLocation(
         label:
           item.entityType === 'client' ? item.entityLabelSnapshot : 'Client',
 
-        href: `${ADMIN_ROUTES.CLIENTS}/${encodeURIComponent(clientId)}`,
+        href: buildAdminClientDetailPath(clientId),
       };
   }
 

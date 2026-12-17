@@ -106,7 +106,7 @@ test('creation date, status and no-gap ratings use existing URL-backed registry 
 
   assert.match(
     drawer,
-    /maxDate=\{getBusinessCalendarDate\(\) \?\? undefined\}/
+    /maxDate=\{\s*availableDates\?\.at\(-1\) \?\? getBusinessCalendarDate\(\) \?\? undefined\s*\}/
   );
 
   assert.match(drawer, /ADMIN_PHARMACY_STATUSES\.map/);

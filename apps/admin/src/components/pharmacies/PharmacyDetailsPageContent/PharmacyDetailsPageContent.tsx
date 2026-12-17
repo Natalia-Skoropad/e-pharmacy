@@ -62,6 +62,7 @@ import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
 
 import { ADMIN_ROUTES } from '@/lib/routes';
 
+import { AdminClientsList } from '@/components/clients/AdminClientsList/AdminClientsList';
 import { AdminScopedProductsTable } from '@/components/products/AdminScopedProductsTable';
 
 import { PharmacyInformationTab } from './PharmacyInformationTab';
@@ -166,11 +167,11 @@ const TAB_DESCRIPTIONS: Record<AdminPharmacyDetailTab, string> = {
 
   reviews:
     'Pharmacy reviews will be available when the reviews module is ready.',
+
   statistics: 'Review successful sales by product category for this pharmacy.',
   orders: 'Pharmacy orders will be available when the orders module is ready.',
 
-  clients:
-    'Pharmacy clients will be available when the clients module is ready.',
+  clients: 'Review clients associated with this pharmacy.',
 
   products: 'Products linked to this pharmacy.',
 
@@ -200,13 +201,6 @@ const DEFERRED_TABS: Partial<
       'The Orders module will show orders placed with this pharmacy, their statuses and history. The successful-order summary above does not require loading individual orders.',
     icon: <ShoppingBag size={30} aria-hidden="true" />,
   },
-
-  clients: {
-    title: 'Pharmacy clients are not connected yet',
-    description:
-      'The Clients module will provide the customer list and related pharmacy activity. The active-client summary above is available without requesting personal customer records.',
-    icon: <UsersRound size={30} aria-hidden="true" />,
-  },
 };
 
 //===================================================================
@@ -219,6 +213,7 @@ export function PharmacyDetailsPageContent({
   const router = useRouter();
   const pathname = usePathname();
   const { access } = useAdminAuthorization();
+  const canViewClients = canAdmin(access, ADMIN_PERMISSIONS.clients.view);
   const canViewOwner = canAdmin(access, ADMIN_PERMISSIONS.pharmacyOwners.view);
   const canModerate = canAdmin(access, ADMIN_PERMISSIONS.pharmacies.moderate);
   const canEditPharmacy = canAdmin(access, ADMIN_PERMISSIONS.pharmacies.edit);
@@ -278,7 +273,9 @@ export function PharmacyDetailsPageContent({
   }, [pharmacyId, retry]);
 
   // Render zero immediately; fill badges from the pharmacy detail response.
-  const items = TAB_ITEMS;
+  const items = TAB_ITEMS.filter(
+    (tab) => tab.value !== 'clients' || canViewClients
+  );
 
   const handleCommentsCountChange = useCallback(
     (count: number) => {
@@ -308,7 +305,7 @@ export function PharmacyDetailsPageContent({
         };
       });
     },
-    [pharmacyId]
+    [pharmacyId, setResult]
   );
 
   const selectedTab = items.find((tab) => tab.value === activeTab) ?? items[0];
@@ -510,6 +507,7 @@ export function PharmacyDetailsPageContent({
             {activeTab !== 'documents' &&
             activeTab !== 'comments' &&
             activeTab !== 'activity' &&
+            activeTab !== 'clients' &&
             (activeTab !== 'data' || isLoading) ? (
               <ProfileSectionHeader
                 title={
@@ -573,6 +571,28 @@ export function PharmacyDetailsPageContent({
                 title="Loading pharmacy details"
                 description="The pharmacy overview is being loaded."
               />
+            ) : activeTab === 'clients' && detail ? (
+              canViewClients && detail.id === pharmacyId.toLowerCase() ? (
+                detail.owner ? (
+                  <AdminClientsList
+                    key={`${detail.owner.id}:${pharmacyId}`}
+                    scopeOwnerId={detail.owner.id}
+                    scopePharmacyId={pharmacyId}
+                  />
+                ) : (
+                  <ProfileResourceState
+                    variant="error"
+                    title="Clients are unavailable"
+                    description="This pharmacy has no valid linked owner. Client history cannot be loaded for this scope."
+                  />
+                )
+              ) : (
+                <ProfileResourceState
+                  variant="error"
+                  title="Clients are unavailable"
+                  description="You do not have access to clients for this pharmacy."
+                />
+              )
             ) : activeTab === 'information' && detail ? (
               <PharmacyInformationTab
                 detail={detail}

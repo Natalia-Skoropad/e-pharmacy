@@ -18,6 +18,7 @@ function getGroup(items: typeof ADMIN_NAVIGATION, label: string) {
   );
 
   assert.ok(group && group.type === 'group');
+
   return group;
 }
 
@@ -164,4 +165,40 @@ test('nested admin routes resolve against the visible navigation model', () => {
   );
 
   assert.equal(getAdminNavigationItemByPathname('/admin/unknown', items), null);
+});
+
+//===================================================================
+
+test('Clients navigation requires view, not edit or audit, and stays active on nested paths', () => {
+  const id = '507f1f77bcf86cd79943901a';
+
+  for (const permission of [
+    ADMIN_PERMISSIONS.clients.view,
+    ADMIN_PERMISSIONS.clients.edit,
+    ADMIN_PERMISSIONS.audit.view,
+  ]) {
+    const items = getAdminNavigationForAccess({
+      status: 'active',
+      isPlatformOwner: false,
+      permissions: [permission],
+    });
+
+    const allowed = permission === ADMIN_PERMISSIONS.clients.view;
+
+    for (const path of [
+      ADMIN_ROUTES.CLIENTS,
+      `${ADMIN_ROUTES.CLIENTS}/status-active/page-2`,
+      `${ADMIN_ROUTES.CLIENTS}/${id}/activity`,
+    ]) {
+      assert.equal(
+        getAdminNavigationItemByPathname(path, items)?.label ?? null,
+        allowed ? 'Clients' : null
+      );
+    }
+
+    assert.equal(
+      getAdminNavigationItemByPathname('/admin/clients-other', items),
+      null
+    );
+  }
 });

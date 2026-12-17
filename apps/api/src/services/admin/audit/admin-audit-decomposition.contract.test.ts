@@ -182,7 +182,7 @@ test('S10.9 exact pharmacy audit scope cannot match another pharmacy or an owner
 
   assert.match(
     history,
-    /scopeFilter: Record<string, unknown> = \{\s*\.\.\.buildAdminAuditVisibilityFilter\(\),/
+    /scopeFilter: Record<string, unknown> = \{\s*\.\.\.buildAdminAuditVisibilityFilter\(clientVisibility\),/
   );
 
   assert.match(history, /buildExactAuditScopeFilter\(exactScope\)/);
@@ -194,12 +194,12 @@ test('S10.9 exact pharmacy audit scope cannot match another pharmacy or an owner
 
   assert.match(
     history,
-    /const filter: Record<string, unknown> = buildAdminAuditVisibilityFilter\(\)/
+    /const filter: Record<string, unknown> =\s*buildAdminAuditVisibilityFilter\(clientVisibility\)/
   );
 
   assert.match(
     history,
-    /_id: new Types.ObjectId\(auditLogId\),\s*\.\.\.buildAdminAuditVisibilityFilter\(\)/
+    /_id: new Types.ObjectId\(auditLogId\),\s*\.\.\.buildAdminAuditVisibilityFilter\(\s*exactScope \? 'clientId' in exactScope : includeClients\s*\)/
   );
 
   assert.match(actors, /\$match: \{\s*\.\.\.visibility/);
@@ -354,4 +354,37 @@ test('product and request category audit captures names in the transaction and m
   assert.match(category, /resolveProductCategoryIcon\(category\)/);
   assert.match(category, /snapshot.categoryIconSource = 'current_catalog'/);
   assert.match(category, /\.session\(options.session \?\? null\)/);
+});
+
+//===============================================================
+
+test('global Admin audit gates all client markers before list, facets, actors and details', () => {
+  const filters = read('admin-audit-filters.ts');
+
+  const visibility =
+    filters
+      .split('export function buildAdminAuditVisibilityFilter(')[1]
+      ?.split('const LEGACY_AUDIT_SECTION_ENTITY_TYPES')[0] ?? '';
+
+  assert.match(visibility, /\{ section: ADMIN_AUDIT_SECTIONS\.CLIENTS \}/);
+
+  assert.match(
+    visibility,
+    /\{ scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES\.CLIENT \}/
+  );
+
+  assert.match(
+    visibility,
+    /includeClients\s*\? \[\{ \$nor: \[buildAdminClientAuditScopeFilter\(\)\] \}\]/
+  );
+
+  assert.match(
+    visibility,
+    /entityType: ADMIN_AUDIT_ENTITY_TYPES\.CLIENT_COMMENT/
+  );
+
+  assert.match(
+    read('admin-audit-actors.service.ts'),
+    /buildAdminAuditVisibilityFilter\(\s*exactScope \? clientScope : includeClients\s*\)/
+  );
 });

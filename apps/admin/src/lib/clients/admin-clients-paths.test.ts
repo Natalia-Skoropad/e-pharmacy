@@ -8,6 +8,10 @@ import {
 
 import {
   buildAdminClientsPath,
+  buildAdminOwnerClientsPath,
+  buildAdminPharmacyClientsPath,
+  resolveAdminPharmacyClientsPath,
+  resolveAdminOwnerClientsPath,
   buildAdminClientActivityPath,
   parseAdminClientActivitySegments,
   buildAdminClientDetailPath,
@@ -444,4 +448,145 @@ test('Client activity URL supports only Admin client actions and scoped filters'
       'invalid'
     );
   }
+});
+
+//===================================================================
+
+test('owner Clients route preserves fixed scope across filters, paging and reset', () => {
+  const base = `/admin/pharmacy-owners/${ownerId}/clients`;
+
+  assert.equal(buildAdminOwnerClientsPath(ownerId.toUpperCase()), base);
+
+  const filters = {
+    pharmacyId,
+    clientId,
+    status: 'blocked',
+    perPage: 50,
+    page: 2,
+  } as const;
+
+  const path = buildAdminOwnerClientsPath(ownerId, filters);
+
+  assert.equal(
+    path,
+    `${base}/pharmacy-id-${pharmacyId}/client-id-${clientId}/status-blocked/per-page-50/page-2`
+  );
+
+  const parsed = resolveAdminOwnerClientsPath(
+    ownerId,
+    path.slice(base.length + 1).split('/')
+  );
+
+  assert.equal(parsed.kind, 'registry');
+
+  if (parsed.kind !== 'registry') return;
+
+  assert.equal(parsed.filters.ownerId, ownerId);
+  assert.equal(parsed.filters.pharmacyId, pharmacyId);
+  assert.equal(parsed.canonicalPath, path);
+
+  assert.equal(
+    buildAdminOwnerClientsPath(ownerId, { perPage: 50 }),
+    `${base}/per-page-50`
+  );
+
+  assert.throws(() =>
+    buildAdminOwnerClientsPath(ownerId, { ownerId: pharmacyId })
+  );
+
+  for (const segments of [
+    [`owner-id-${pharmacyId}`],
+    [`owner-id-${ownerId}`],
+    ['unknown'],
+    ['page-2', 'page-3'],
+    ['pharmacy-id-invalid'],
+  ]) {
+    assert.equal(
+      resolveAdminOwnerClientsPath(ownerId, segments).kind,
+      'invalid'
+    );
+  }
+
+  assert.equal(resolveAdminOwnerClientsPath('invalid').kind, 'invalid');
+});
+
+//===================================================================
+
+test('pharmacy Clients paths preserve the fixed scope and canonicalize all registry filters', () => {
+  const base = `/admin/pharmacies/${pharmacyId}/clients`;
+
+  const filters = {
+    ownerId,
+    pharmacyId,
+    clientId,
+    status: 'blocked',
+    successfulOrders: 'successful',
+    createdFrom: '2026-01-01',
+    createdTo: '2026-12-31',
+    perPage: 50,
+    page: 2,
+  } as const;
+
+  const path = buildAdminPharmacyClientsPath(pharmacyId.toUpperCase(), filters);
+
+  assert.equal(
+    path,
+    `${base}/client-id-${clientId}/status-blocked/successful-orders-successful/date-from-2026-01-01/date-to-2026-12-31/per-page-50/page-2`
+  );
+
+  const parsed = resolveAdminPharmacyClientsPath(
+    pharmacyId,
+    path.slice(base.length + 1).split('/')
+  );
+
+  assert.equal(parsed.kind, 'registry');
+
+  if (parsed.kind !== 'registry') throw new Error('Expected pharmacy registry');
+
+  assert.deepEqual(parsed.filters, { ...filters, ownerId: undefined });
+  assert.equal(parsed.canonicalPath, path);
+
+  assert.equal(
+    buildAdminPharmacyClientsPath(pharmacyId, {
+      ownerId,
+      pharmacyId,
+      perPage: 50,
+      page: 1,
+    }),
+    `${base}/per-page-50`
+  );
+
+  assert.deepEqual(
+    resolveAdminPharmacyClientsPath(pharmacyId, ['page-1', 'per-page-20']),
+    resolveAdminPharmacyClientsPath(pharmacyId)
+  );
+});
+
+//===================================================================
+
+test('pharmacy Clients URLs reject foreign or redundant scopes and non-registry segments', () => {
+  for (const segments of [
+    [`owner-id-${ownerId}`],
+    [`pharmacy-id-${pharmacyId}`],
+    [`pharmacy-id-${ownerId}`],
+    [`owner-id-${ownerId}`, `pharmacy-id-${pharmacyId}`],
+    [`client-id-${clientId}`, `client-id-${ownerId}`],
+    [clientId, 'activity'],
+    ['unknown'],
+    ['page-2', 'page-3'],
+    ['client-id-invalid'],
+  ]) {
+    assert.equal(
+      resolveAdminPharmacyClientsPath(pharmacyId, segments).kind,
+      'invalid'
+    );
+  }
+
+  assert.equal(resolveAdminPharmacyClientsPath('invalid').kind, 'invalid');
+
+  assert.throws(() =>
+    buildAdminPharmacyClientsPath(pharmacyId, { pharmacyId: ownerId })
+  );
+
+  assert.throws(() => buildAdminPharmacyClientsPath('invalid'));
 });

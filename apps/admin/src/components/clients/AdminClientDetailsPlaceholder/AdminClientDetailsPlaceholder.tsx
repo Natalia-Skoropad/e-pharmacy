@@ -206,6 +206,20 @@ export function AdminClientDetails({
     canAdmin(adminAccess, ADMIN_PERMISSIONS.clients.view) &&
     canAdmin(adminAccess, ADMIN_PERMISSIONS.audit.view);
 
+  // Both the server-projected capabilities and current cabinet permissions
+  // must allow navigation to related resources.
+  const canViewOwners =
+    Boolean(access?.canViewOwners) &&
+    canAdmin(adminAccess, ADMIN_PERMISSIONS.pharmacyOwners.view);
+
+  const canViewPharmacies =
+    Boolean(access?.canViewPharmacies) &&
+    canAdmin(adminAccess, ADMIN_PERMISSIONS.pharmacies.view);
+
+  const canViewProducts =
+    Boolean(access?.canViewProducts) &&
+    canAdmin(adminAccess, ADMIN_PERMISSIONS.products.view);
+
   const statistics = useClientResource<OrderStatisticsCounts>(
     clientId,
     getAdminClientOrderStatistics,
@@ -451,21 +465,21 @@ export function AdminClientDetails({
 
                     <AdminClientSalesChart
                       clientId={clientId}
-                      canViewOwners={Boolean(access?.canViewOwners)}
-                      canViewPharmacies={Boolean(access?.canViewPharmacies)}
+                      canViewOwners={canViewOwners}
+                      canViewPharmacies={canViewPharmacies}
                     />
                   </>
                 ) : activeTab === 'pharmacies' ? (
                   <AdminClientPharmaciesTab
                     clientId={clientId}
-                    canViewOwners={Boolean(access?.canViewOwners)}
-                    canViewPharmacies={Boolean(access?.canViewPharmacies)}
+                    canViewOwners={canViewOwners}
+                    canViewPharmacies={canViewPharmacies}
                   />
                 ) : activeTab === 'products' ? (
                   <AdminClientProductsTab
                     clientId={clientId}
-                    canViewOwners={Boolean(access?.canViewOwners)}
-                    canViewProducts={Boolean(access?.canViewProducts)}
+                    canViewOwners={canViewOwners}
+                    canViewProducts={canViewProducts}
                   />
                 ) : activeTab === 'comments' ? (
                   <ClientCommentsTab

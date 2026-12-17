@@ -534,6 +534,58 @@ test(
         { status: 404 }
       );
 
+      // A partially mislabeled historical row must not escape the Clients
+      // visibility gate just because its action and entity look unrelated.
+      for (const markers of [
+        { section: 'clients' as const },
+        {
+          section: 'products' as const,
+          scopeEntityType: 'client' as const,
+          scopeEntityId: String(clientA),
+        },
+      ]) {
+        const requestId = randomUUID();
+
+        const mislabeled = await AdminAuditLog.create({
+          actorUserId: ownerId,
+          actorNameSnapshot: 'Historical actor',
+          action: ADMIN_AUDIT_ACTIONS.PRODUCT_UPDATED,
+          entityType: 'product',
+          entityId: String(new Types.ObjectId()),
+          entityLabelSnapshot: 'Mislabeled private data',
+          before: {},
+          after: { text: 'Must never be exposed' },
+          changedFields: ['text'],
+          requestId,
+          ...markers,
+        });
+
+        for (const includeClients of [false, true]) {
+          assert.equal(
+            (
+              await listAdminAuditLogsService(
+                { ...query, requestId },
+                undefined,
+                true,
+                includeClients
+              )
+            ).total,
+            0
+          );
+
+          await assert.rejects(
+            () =>
+              getAdminAuditLogService(
+                String(mislabeled._id),
+                undefined,
+                true,
+                includeClients
+              ),
+            { status: 404 }
+          );
+        }
+      }
+
       const list = await listAdminAuditLogsService(query, scope);
 
       assert.equal(list.total, 3);

@@ -33,7 +33,7 @@ test('14.16: Activity is mounted only on the pharmacy tab with exact pharmacy-sc
 
   assert.match(
     activity,
-    /getAdminPharmacyActivityDetail\(scopePharmacyId, selectedAuditId/
+    /getAdminPharmacyActivityDetail\(\s*scopePharmacyId,\s*selectedAuditId/
   );
 
   assert.match(
@@ -109,7 +109,7 @@ test('remaining deferred sections are informational; Products reuses the scoped 
     read('../../lib/api/routes/admin-api-routes.ts'),
   ]);
 
-  for (const tab of ['reviews', 'orders', 'clients']) {
+  for (const tab of ['reviews', 'orders']) {
     assert.match(shell, new RegExp(`\\b['"]?${tab}['"]?: \\{`));
     assert.match(url, new RegExp(`'${tab}'`));
   }
@@ -121,6 +121,8 @@ test('remaining deferred sections are informational; Products reuses the scoped 
 
   assert.match(shell, /value: 'products',[\s\S]*?icon: <Boxes/);
   assert.doesNotMatch(shell, /Pharmacy products are not connected yet/);
+  assert.doesNotMatch(shell, /Pharmacy clients are not connected yet/);
+  assert.match(url, /'clients'/);
   assert.doesNotMatch(shell, /value: 'product-requests'/);
   assert.doesNotMatch(url, /'product-requests'/);
   assert.match(shell, /const deferredTab = DEFERRED_TABS\[activeTab\]/);
@@ -137,4 +139,64 @@ test('remaining deferred sections are informational; Products reuses the scoped 
     bffPaths,
     /pharmacyReviews:|pharmacyOrders:|pharmacyClients:|pharmacyProducts:|pharmacyProductRequests:/
   );
+});
+
+//===================================================================
+
+test('pharmacy Clients uses the shared registry, both permissions and immutable pharmacy scope', async () => {
+  const [shell, route, registry] = await Promise.all([
+    read('./PharmacyDetailsPageContent/PharmacyDetailsPageContent.tsx'),
+    read('../../app/admin/pharmacies/[...filters]/page.tsx'),
+    read('../clients/AdminClientsList/AdminClientsList.tsx'),
+  ]);
+
+  assert.match(shell, /canAdmin\(access, ADMIN_PERMISSIONS\.clients\.view\)/);
+
+  assert.match(
+    shell,
+    /TAB_ITEMS\.filter\(\s*\(tab\) => tab\.value !== 'clients' \|\| canViewClients\s*\)/
+  );
+
+  assert.match(
+    route,
+    /ADMIN_PERMISSIONS\.pharmacies\.view[\s\S]*?route\.tab === 'clients'[\s\S]*?ADMIN_PERMISSIONS\.clients\.view/
+  );
+
+  assert.match(
+    route,
+    /resolveAdminPharmacyClientsPath\(route\.pharmacyId, route\.clientSegments\)/
+  );
+
+  assert.match(
+    shell,
+    /activeTab === 'clients' && detail[\s\S]*?canViewClients && detail\.id === pharmacyId\.toLowerCase\(\)[\s\S]*?detail\.owner \? \([\s\S]*?<AdminClientsList[\s\S]*?scopeOwnerId=\{detail\.owner\.id\}[\s\S]*?scopePharmacyId=\{pharmacyId\}/
+  );
+
+  assert.match(shell, /This pharmacy has no valid linked owner/);
+
+  assert.match(
+    registry,
+    /resolveAdminPharmacyClientsPath\(scopePharmacyId, segments\)/
+  );
+
+  assert.match(
+    registry,
+    /ownerId: scopeOwnerId,\s*pharmacyId: scopePharmacyId/
+  );
+
+  assert.match(registry, /!scopePharmacyId \? \([\s\S]*?<PharmacySearch/);
+  assert.match(registry, /Boolean\(!scopePharmacyId && filters\.pharmacyId\)/);
+
+  assert.match(
+    registry,
+    /navigate\(\{\s*ownerId: scopeOwnerId,\s*pharmacyId: scopePharmacyId,\s*perPage:/
+  );
+
+  assert.match(
+    registry,
+    /<AdminClientSearch[\s\S]*?ownerId=\{filters\.ownerId\}[\s\S]*?pharmacyId=\{filters\.pharmacyId\}/
+  );
+
+  assert.match(registry, /getAdminClients\(query,/);
+  assert.match(registry, /getAdminClients\(scopeQuery,/);
 });

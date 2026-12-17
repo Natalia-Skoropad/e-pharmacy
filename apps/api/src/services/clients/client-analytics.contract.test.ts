@@ -172,6 +172,6 @@ test('Admin Product Clients restrict matching orders before grouping and keep gl
 
   assert.match(
     source,
-    /if \(productId && scope.kind === 'pharmacies' && scope.pharmacyIds.length === 0\) \{\s*return \[\{ \$match: \{ _id: \{ \$in: \[\] \} \} \}\]/
+    /if\s*\(\s*productId\s*&&\s*scope\.kind === 'pharmacies'\s*&&\s*scope\.pharmacyIds\.length === 0\s*\)\s*\{\s*return \[\{ \$match: \{ _id: \{ \$in: \[\] \} \} \}\]/
   );
 });

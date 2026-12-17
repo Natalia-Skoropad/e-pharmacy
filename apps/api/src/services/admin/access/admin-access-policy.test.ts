@@ -373,3 +373,78 @@ test('Admin Clients capabilities require view plus exact permissions without imp
 
   assert.ok(Object.values(getAdminClientAccess(null)).every((value) => !value));
 });
+
+//===============================================================
+
+test('Clients permissions can be delegated only by authorized managers who hold them', () => {
+  const { clients, audit, employees } = ADMIN_PERMISSIONS;
+  const target = access('client-support');
+
+  const viewerManager = access('viewer-manager', [
+    employees.managePermissions,
+    clients.view,
+  ]);
+
+  const viewerGrants = assertCanManageAdminPermissions({
+    actor: viewerManager,
+    target,
+    nextPermissions: [clients.view, clients.view],
+  });
+
+  assert.deepEqual(viewerGrants, [clients.view]);
+
+  const viewerAccess = getAdminClientAccess(
+    access(target.userId, [...viewerGrants])
+  );
+
+  assert.equal(viewerAccess.canView, true);
+  assert.equal(viewerAccess.canEdit, false);
+  assert.equal(viewerAccess.canViewActivity, false);
+
+  for (const permission of [clients.edit, audit.view]) {
+    assert.equal(
+      getErrorCode(() =>
+        assertCanManageAdminPermissions({
+          actor: viewerManager,
+          target,
+          nextPermissions: [clients.view, permission],
+        })
+      ),
+      'ADMIN_PERMISSION_DELEGATION_DENIED'
+    );
+  }
+
+  const ownerGrants = assertCanManageAdminPermissions({
+    actor: access('platform-owner', [], true),
+    target,
+    nextPermissions: [clients.view, clients.edit, audit.view],
+  });
+
+  const support = getAdminClientAccess(access(target.userId, [...ownerGrants]));
+
+  assert.equal(support.canView, true);
+  assert.equal(support.canEdit, true);
+  assert.equal(support.canViewActivity, true);
+  assert.equal(support.canViewOwners, false);
+
+  assert.equal(
+    getErrorCode(() =>
+      assertCanManageAdminPermissions({
+        actor: access('no-manager', [clients.view, clients.edit, audit.view]),
+        target,
+        nextPermissions: [clients.view],
+      })
+    ),
+    'ADMIN_PERMISSION_DENIED'
+  );
+
+  for (const permission of ['clients.create', 'clients.delete']) {
+    assert.throws(() =>
+      assertCanManageAdminPermissions({
+        actor: access('platform-owner', [], true),
+        target,
+        nextPermissions: [permission],
+      })
+    );
+  }
+});

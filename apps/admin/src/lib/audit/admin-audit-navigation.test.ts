@@ -233,3 +233,69 @@ test('Client account and Admin comment audit details link to the client, not the
     assert.equal(location?.entityId, clientId);
   }
 });
+
+//===================================================================
+
+test('Client audit links normalize account IDs and reject mismatched or private scopes', () => {
+  const id = '507f191e810c19729de860e2';
+
+  const account = {
+    ...baseAudit,
+    action: 'client.profile.updated' as const,
+    section: 'clients' as const,
+    entityType: 'client' as const,
+    entityId: id.toUpperCase(),
+    scopeEntityType: 'client' as const,
+    scopeEntityId: id,
+  };
+
+  assert.equal(
+    getAdminAuditPageLocation(account)?.href,
+    `/admin/clients/${id}`
+  );
+
+  assert.equal(getAdminAuditPageLocation(account)?.entityId, id);
+
+  assert.equal(
+    getAdminAuditPageLocation({
+      ...account,
+      scopeEntityType: undefined,
+      scopeEntityId: undefined,
+    })?.href,
+    `/admin/clients/${id}`
+  );
+
+  for (const item of [
+    { ...account, scopeEntityId: baseAudit.entityId },
+    { ...account, entityId: 'invalid' },
+    { ...account, scopeEntityType: 'pharmacyOwner' as const },
+    { ...account, entityType: 'clientAdminComment' as const },
+    {
+      ...account,
+      entityType: 'clientAdminComment' as const,
+      action: 'client.adminComment.deleted' as const,
+      scopeEntityId: 'invalid',
+    },
+    {
+      ...account,
+      entityType: 'clientAdminComment' as const,
+      action: 'client.adminComment.deleted' as const,
+      scopeEntityType: undefined,
+      scopeEntityId: undefined,
+    },
+    { ...account, action: 'client.comment.created' as const },
+  ]) {
+    assert.equal(getAdminAuditPageLocation(item), null);
+  }
+
+  assert.equal(
+    getAdminAuditPageLocation({
+      ...account,
+      entityType: 'clientAdminComment',
+      action: 'client.adminComment.deleted',
+      entityId: baseAudit.entityId,
+      scopeEntityId: id.toUpperCase(),
+    })?.href,
+    `/admin/clients/${id}`
+  );
+});

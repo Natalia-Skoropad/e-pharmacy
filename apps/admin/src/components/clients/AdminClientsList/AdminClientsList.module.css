@@ -24,6 +24,7 @@
 }
 
 .scopeGrid,
+.fixedScopeGrid,
 .searchGrid,
 .toolbar {
   display: grid;

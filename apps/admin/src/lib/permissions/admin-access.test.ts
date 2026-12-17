@@ -121,3 +121,40 @@ test('client edit is a recognized exact permission, never create or delete', () 
     );
   }
 });
+
+//===================================================================
+
+test('Settings accepts exact Clients grants without implying edit or audit access', () => {
+  const { clients, audit, employees } = ADMIN_PERMISSIONS;
+
+  const parsed = parseAdminAccessResponse({
+    access: {
+      status: 'active',
+      isPlatformOwner: false,
+      permissions: [employees.managePermissions, clients.view, clients.view],
+    },
+  });
+
+  assert.deepEqual(parsed.access.permissions, [
+    clients.view,
+    employees.managePermissions,
+  ]);
+
+  assert.equal(canAdmin(parsed.access, clients.view), true);
+  assert.equal(canAdmin(parsed.access, clients.edit), false);
+  assert.equal(canAdmin(parsed.access, audit.view), false);
+
+  const updated = parseAdminAccessResponse({
+    access: {
+      status: 'active',
+      isPlatformOwner: false,
+      permissions: [clients.view, clients.edit, audit.view],
+    },
+  });
+
+  for (const permission of [clients.view, clients.edit, audit.view]) {
+    assert.equal(canAdmin(updated.access, permission), true);
+  }
+
+  assert.equal(canAdmin(updated.access, employees.managePermissions), false);
+});

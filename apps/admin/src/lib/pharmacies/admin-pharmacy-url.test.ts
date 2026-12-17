@@ -325,3 +325,34 @@ test('pharmacy Products nested paths preserve the detail tab and reject unknown 
     { kind: 'invalid' }
   );
 });
+
+//===================================================================
+
+test('pharmacy Clients nested routes preserve their tab and reject scope overrides', () => {
+  assert.deepEqual(
+    resolveAdminPharmaciesRoute([
+      PHARMACY_ID,
+      'clients',
+      'status-active',
+      'page-2',
+    ]),
+    {
+      kind: 'detail',
+      pharmacyId: PHARMACY_ID,
+      tab: 'clients',
+      clientSegments: ['status-active', 'page-2'],
+    }
+  );
+
+  for (const segments of [
+    [`owner-id-${OWNER_ID}`],
+    [`pharmacy-id-${PHARMACY_ID}`],
+    ['unknown'],
+    ['page-2', 'page-3'],
+  ]) {
+    assert.deepEqual(
+      resolveAdminPharmaciesRoute([PHARMACY_ID, 'clients', ...segments]),
+      { kind: 'invalid' }
+    );
+  }
+});

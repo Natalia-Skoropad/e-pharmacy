@@ -253,7 +253,7 @@ test('owner status menu uses responsive header and existing moderation menu styl
 
   assert.match(menu, /PharmacyModerationActions\.module\.css/);
   assert.match(menu, /Manage owner status/);
-  assert.match(menu, /Deactivate owner.*Activate owner/);
+  assert.match(menu, /Deactivate owner[\s\S]*?Activate owner/);
   assert.match(css, /\.titleWithHelp\s*\{[^}]*overflow-wrap: anywhere/);
   assert.match(css, /\.card\.headerCard\s*\{[^}]*overflow: visible/);
 });
@@ -276,4 +276,49 @@ test('owner request table reserves width for status badges instead of the reques
 
   assert.ok(widths[1] < widths[6]);
   assert.ok(widths[1] <= 15);
+});
+
+//===================================================================
+
+test('owner Clients uses the existing permission-gated registry with immutable owner scope', () => {
+  const detail = read(
+    './PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.tsx'
+  );
+
+  const registry = read('../clients/AdminClientsList/AdminClientsList.tsx');
+
+  const route = read(
+    '../../app/admin/pharmacy-owners/[ownerId]/[...filters]/page.tsx'
+  );
+
+  assert.match(detail, /canViewClients[\s\S]*?value: 'clients'/);
+
+  assert.match(
+    detail,
+    /activeTab === 'clients'[\s\S]*?permission=\{ADMIN_PERMISSIONS.clients.view\}[\s\S]*?detail && detail.id === ownerId.toLowerCase\(\) && !isLoading[\s\S]*?<AdminClientsList[\s\S]*?scopeOwnerId=\{ownerId\}/
+  );
+
+  assert.match(
+    route,
+    /filters\[0\] === 'clients'[\s\S]*?resolveAdminOwnerClientsPath[\s\S]*?ADMIN_PERMISSIONS.pharmacyOwners.view[\s\S]*?ADMIN_PERMISSIONS.clients.view/
+  );
+
+  assert.match(
+    registry,
+    /scopeOwnerId[\s\S]*?buildAdminOwnerClientsPath\(scopeOwnerId, filters\)/
+  );
+
+  assert.match(
+    registry,
+    /resolveAdminOwnerClientsPath\(scopeOwnerId, segments\)/
+  );
+
+  assert.match(registry, /!scopeOwnerId \? \([\s\S]*?<PharmacyOwnerSearch/);
+  assert.match(registry, /getAdminClients\(query,/);
+  assert.match(registry, /getAdminClients\(scopeQuery,/);
+
+  assert.match(
+    registry,
+    /navigate\(\{\s*ownerId: scopeOwnerId,\s*pharmacyId: scopePharmacyId,\s*perPage:/
+  );
 });

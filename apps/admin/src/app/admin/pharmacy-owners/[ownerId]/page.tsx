@@ -1,5 +1,6 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 
+import { buildAdminOwnerClientsPath } from '@/lib/clients/admin-clients-paths';
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
 
 import {
@@ -51,6 +52,9 @@ export default async function AdminPharmacyOwnerDetailsPage({
 
   const initialState =
     parseAdminPharmacyOwnerDetailSearchParams(resolvedSearchParams);
+
+  if (initialState.tab === 'clients')
+    redirect(buildAdminOwnerClientsPath(route.ownerId));
 
   const initialPharmaciesState =
     parseAdminPharmacyOwnerPharmaciesSearchParams(resolvedSearchParams);

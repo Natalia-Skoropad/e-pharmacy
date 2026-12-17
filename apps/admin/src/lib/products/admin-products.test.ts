@@ -2307,7 +2307,7 @@ test('Product Clients uses guarded buyer reads, shared table and scoped canonica
 
   assert.match(tab, /controller\.abort\(\)/);
   assert.match(tab, /response.page !== state.page/);
-  assert.match(tab, /<AdminClientsTable productScoped/);
+  assert.match(tab, /<AdminClientsTable\s+productScoped/);
   assert.match(tab, /<AdminClientSearch[\s\S]*?productId=\{productId\}/);
 
   assert.match(
@@ -2325,15 +2325,17 @@ test('Product Clients uses guarded buyer reads, shared table and scoped canonica
   assert.match(tab, /<RowsPerPageSelect/);
   assert.match(tab, /<PaginationView/);
   assert.match(tab, /availableFirstOrderDates/);
-  assert.match(tab, /<AdminClientsFiltersDrawer productScoped/);
+  assert.match(tab, /<AdminClientsFiltersDrawer\s+productScoped/);
   assert.match(tab, /resetHref=\{buildAdminProductClientsPath/);
   assert.match(drawer, /!productScoped \? \(/);
 
+  assert.match(table, /getAddedDate=\{getAddedDate\}/);
+
   assert.match(
     table,
-    /getAddedDate=\{productScoped \? getFirstOrderDate : getAddedDate\}/
+    /const getAddedDate = \(client: AdminClientRow\) => client.createdAt/
   );
-
+  assert.doesNotMatch(table, /getLastOrderDate=|addedDateLabel=/);
   assert.match(table, /buildAdminClientDetailPath\(client.id\)/);
   assert.match(shared, /getLastOrderDate/);
   assert.match(shared, /showProductQuantity/);

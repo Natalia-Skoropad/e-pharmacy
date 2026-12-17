@@ -91,6 +91,8 @@ test('pharmacy detail breadcrumbs link to the registry and use the loaded pharma
     ['/documents', 'Documents'],
     ['/activity', 'Activity history'],
     ['/payment', 'Payment details'],
+    ['/clients', 'Clients'],
+    ['/clients/status-active/per-page-50/page-2', 'Clients'],
   ] as const) {
     const detailPath = `${ADMIN_ROUTES.PHARMACIES}/${pharmacyId}`;
     const path = `${detailPath}${suffix}`;
@@ -171,6 +173,7 @@ test('owner product tabs and sales filters retain canonical breadcrumbs', () => 
 
   for (const [suffix, label] of [
     ['products', 'Products'],
+    ['clients/status-active/page-2', 'Clients'],
     ['product-requests/status-new/per-page-50', 'Product requests'],
   ]) {
     assert.deepEqual(
@@ -235,4 +238,84 @@ test('Product details and editor tabs use the loaded name and canonical parent l
       { label: 'Documents' },
     ]
   );
+});
+
+//===================================================================
+
+test('Clients and all related registries retain canonical detail parent links on filtered routes', () => {
+  const id = '507f1f77bcf86cd79943901a';
+
+  const cases = [
+    [
+      ADMIN_ROUTES.CLIENTS,
+      'Clients',
+      'products/status-active/page-2',
+      'Products',
+    ],
+    [
+      ADMIN_ROUTES.CLIENTS,
+      'Clients',
+      'pharmacies/status-active/page-2',
+      'Pharmacies',
+    ],
+    [
+      ADMIN_ROUTES.CLIENTS,
+      'Clients',
+      'activity/section-clients/change-type-client-profile-updated',
+      'Activity history',
+    ],
+    [
+      ADMIN_ROUTES.PHARMACY_OWNERS,
+      'Pharmacy Owners',
+      'clients/status-active/per-page-50/page-2',
+      'Clients',
+    ],
+    [
+      ADMIN_ROUTES.PHARMACIES,
+      'Pharmacies',
+      'clients/status-active/page-2',
+      'Clients',
+    ],
+    [
+      ADMIN_ROUTES.PRODUCTS,
+      'Products',
+      'clients/status-active/page-2',
+      'Clients',
+    ],
+  ] as const;
+
+  for (const [root, label, suffix, tab] of cases) {
+    assert.deepEqual(
+      getAdminBreadcrumbsByPathname(
+        `${root}/${id.toUpperCase()}/${suffix}`,
+        'Loaded name'
+      ),
+      [
+        { label, href: root },
+        { label: 'Loaded name', href: `${root}/${id}` },
+        { label: tab },
+      ]
+    );
+  }
+});
+
+//===================================================================
+
+test('invalid Owner Clients scopes never produce a loaded detail breadcrumb', () => {
+  const root = ADMIN_ROUTES.PHARMACY_OWNERS;
+  const id = '507f1f77bcf86cd79943901a';
+
+  for (const suffix of [
+    'owner-id-507f1f77bcf86cd79943901b',
+    'status-active/status-blocked',
+    'unknown-filter',
+  ]) {
+    assert.deepEqual(
+      getAdminBreadcrumbsByPathname(
+        `${root}/${id}/clients/${suffix}`,
+        'Loaded name'
+      ),
+      [{ label: 'Pharmacy Owners' }]
+    );
+  }
 });

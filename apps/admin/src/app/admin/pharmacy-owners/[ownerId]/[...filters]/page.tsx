@@ -12,6 +12,7 @@ import {
 } from '@/lib/audit/admin-activity-url';
 
 import { ADMIN_ROUTES } from '@/lib/routes';
+import { resolveAdminOwnerClientsPath } from '@/lib/clients/admin-clients-paths';
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
 
 import {
@@ -57,6 +58,31 @@ export default async function AdminPharmacyOwnersFilteredPage({
     params,
     searchParams,
   ]);
+
+  if (/^[a-f0-9]{24}$/i.test(ownerId) && filters[0] === 'clients') {
+    const resolved = resolveAdminOwnerClientsPath(ownerId, filters.slice(1));
+
+    if (resolved.kind !== 'registry') notFound();
+
+    const incoming = `/admin/pharmacy-owners/${ownerId}/${filters.join('/')}`;
+
+    if (incoming !== resolved.canonicalPath || Object.keys(query).length)
+      redirect(resolved.canonicalPath);
+
+    return (
+      <AdminPermissionGate permission={ADMIN_PERMISSIONS.pharmacyOwners.view}>
+        <AdminPermissionGate permission={ADMIN_PERMISSIONS.clients.view}>
+          <PharmacyOwnerDetailsPageContent
+            ownerId={ownerId}
+            initialState={{ tab: 'clients' }}
+            initialPharmaciesState={parseAdminPharmacyOwnerPharmaciesSearchParams(
+              {}
+            )}
+          />
+        </AdminPermissionGate>
+      </AdminPermissionGate>
+    );
+  }
 
   if (/^[a-f0-9]{24}$/i.test(ownerId) && filters[0] === 'products') {
     const segments = filters.slice(1);

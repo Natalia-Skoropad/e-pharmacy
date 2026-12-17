@@ -19,6 +19,7 @@ import {
 import {
   resolveAdminClientsPath,
   buildAdminClientDetailPath,
+  resolveAdminOwnerClientsPath,
 } from '@/lib/clients/admin-clients-paths';
 
 import { ADMIN_ROUTES } from '@/lib/routes';
@@ -118,6 +119,25 @@ export function getAdminBreadcrumbsByPathname(
 
     const parts = suffix ? suffix.split('/') : [];
     const ownerId = parts[0];
+
+    // The scoped registry has stricter filters than the other owner tabs.
+    // Resolve it exactly as its route does before exposing a detail breadcrumb.
+    if (ownerId && parts[1] === 'clients') {
+      const route = resolveAdminOwnerClientsPath(ownerId, parts.slice(2));
+
+      if (route.kind !== 'registry') return [{ label: 'Pharmacy Owners' }];
+
+      const canonicalOwnerId = ownerId.toLowerCase();
+
+      return [
+        { label: 'Pharmacy Owners', href: ADMIN_ROUTES.PHARMACY_OWNERS },
+        {
+          label: currentDetailLabel ?? `Owner #${canonicalOwnerId}`,
+          href: `${ADMIN_ROUTES.PHARMACY_OWNERS}/${canonicalOwnerId}`,
+        },
+        { label: 'Clients' },
+      ];
+    }
 
     const ownerTabs: Readonly<Record<string, string>> = {
       statistics: 'Statistics',

@@ -89,7 +89,7 @@ test('Stage 14.7 exact scope covers legacy owner-scoped moderation and pharmacy-
 
   assert.match(
     auditRead,
-    /scopeFilter: Record<string, unknown> = \{\s*\.\.\.buildAdminAuditVisibilityFilter\(\),\s*\.\.\.\(constraints.length/
+    /scopeFilter: Record<string, unknown> = \{\s*\.\.\.buildAdminAuditVisibilityFilter\(clientVisibility\),\s*\.\.\.\(constraints.length/
   );
 
   assert.match(

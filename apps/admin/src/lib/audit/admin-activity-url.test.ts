@@ -503,3 +503,38 @@ test('Global Admin Clients activity filters exclude private Pharmacy comments', 
     'client'
   );
 });
+
+//===================================================================
+
+test('Settings Clients audit supports exactly the five Admin event filters', () => {
+  for (const [slug, action] of [
+    ['client-account-created', 'client.account.created'],
+    ['client-profile-updated', 'client.profile.updated'],
+    ['client-status-changed', 'client.status.changed'],
+    ['client-admin-comment-created', 'client.adminComment.created'],
+    ['client-admin-comment-deleted', 'client.adminComment.deleted'],
+  ] as const) {
+    const state = parseAdminActivityUrl([
+      'section-clients',
+      `change-type-${slug}`,
+    ]);
+
+    assert.equal(state.section, 'clients');
+    assert.equal(state.action, action);
+
+    const url = buildAdminActivityUrl(state);
+
+    assert.deepEqual(parseAdminActivityUrl(url.split('/').slice(4)), state);
+  }
+
+  for (const slug of [
+    'client-comment-created',
+    'client-comment-deleted',
+    'product-created',
+  ]) {
+    assert.equal(
+      parseAdminActivityUrl(['section-clients', `change-type-${slug}`]).action,
+      ''
+    );
+  }
+});
