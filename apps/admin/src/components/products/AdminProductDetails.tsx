@@ -123,6 +123,7 @@ function ProductDetailResource({
     tab === 'comments' ||
     tab === 'statistics' ||
     tab === 'pharmacies' ||
+    tab === 'clients' ||
     (tab === 'activity' && mayViewActivity)
   ) {
     const detail = resource?.detail;

@@ -25,7 +25,7 @@ import { TableImagePreview } from '@e-pharmacy/ui/media';
 import { PaginationView } from '@e-pharmacy/ui/navigation';
 import { FilterDrawer } from '@e-pharmacy/ui/overlays';
 import { FiltersButton, TextActionButton } from '@e-pharmacy/ui/primitives';
-import { StatusBadge } from '@e-pharmacy/ui/statistics';
+import { ProductStatusBadges, StatusBadge } from '@e-pharmacy/ui/statistics';
 import { ProductRequestCategoryLabel } from '@e-pharmacy/ui/cabinet';
 
 import {
@@ -222,7 +222,7 @@ export function AdminClientProductsTab({
       },
       {
         key: 'name',
-        width: '170px',
+        width: '160px',
         title: <TableHeaderTitle parts={['Product', 'name']} />,
         render: (item) => link(item, item.name),
       },
@@ -265,7 +265,11 @@ export function AdminClientProductsTab({
 
         render: (item) =>
           item.currentStatus ? (
-            <StatusBadge {...PRODUCT_STATUS_PRESENTATION[item.currentStatus]} />
+            <ProductStatusBadges
+              status={item.currentStatus}
+              presentation={PRODUCT_STATUS_PRESENTATION[item.currentStatus]}
+              hasUnpublishedChanges={item.hasUnpublishedChanges}
+            />
           ) : (
             '—'
           ),

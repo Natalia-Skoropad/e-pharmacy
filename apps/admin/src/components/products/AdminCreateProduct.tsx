@@ -141,6 +141,11 @@ import {
   canViewAdminProductPharmacies,
 } from './AdminProductPharmaciesTab';
 
+import {
+  AdminProductClientsTab,
+  canViewAdminProductClients,
+} from './AdminProductClientsTab';
+
 import css from './AdminCreateProduct.module.css';
 
 //===================================================================
@@ -174,7 +179,8 @@ function productEditorTabs(
   isDetail: boolean,
   mayViewActivity: boolean,
   mayViewStatistics: boolean,
-  mayViewPharmacies: boolean
+  mayViewPharmacies: boolean,
+  mayViewClients: boolean
 ): TabItem<ProductDetailTab>[] {
   if (!isDetail) return tabs;
 
@@ -207,11 +213,15 @@ function productEditorTabs(
         ]
       : []),
 
-    {
-      value: 'clients',
-      label: 'Clients',
-      icon: <Users size={17} aria-hidden="true" />,
-    },
+    ...(mayViewClients
+      ? [
+          {
+            value: 'clients' as const,
+            label: 'Clients',
+            icon: <Users size={17} aria-hidden="true" />,
+          },
+        ]
+      : []),
     {
       value: 'related-orders',
       label: 'Related orders',
@@ -302,8 +312,7 @@ const productSections = {
 
   clients: {
     title: 'Clients',
-    description:
-      'Product clients will be available after the Clients section is implemented.',
+    description: 'Review clients who successfully purchased this product.',
     icon: Users,
     loadingTitle: 'Loading product',
     loadingDescription: 'The product is being loaded.',
@@ -445,6 +454,7 @@ export function AdminProductDetailLoading({
   const { access } = useAdminAuthorization();
   const mayViewStatistics = canViewAdminProductStatistics(access);
   const mayViewPharmacies = canViewAdminProductPharmacies(access);
+  const mayViewClients = canViewAdminProductClients(access);
 
   const tab =
     resolveAdminProductDetailRoute(pathname.split('/').slice(3))?.tab ??
@@ -485,7 +495,8 @@ export function AdminProductDetailLoading({
             true,
             mayViewActivity,
             mayViewStatistics,
-            mayViewPharmacies
+            mayViewPharmacies,
+            mayViewClients
           )}
           activeValue={tab}
           ariaLabel="Product editor sections"
@@ -658,6 +669,7 @@ export function AdminProductEditor({
   const { access } = useAdminAuthorization();
   const mayViewStatistics = canViewAdminProductStatistics(access);
   const mayViewPharmacies = canViewAdminProductPharmacies(access);
+  const mayViewClients = canViewAdminProductClients(access);
 
   const [createTab, setCreateTab] =
     useState<Exclude<ProductEditorTab, 'note-for-admin'>>('product-data');
@@ -1552,7 +1564,8 @@ export function AdminProductEditor({
             Boolean(productId),
             mayViewActivity,
             mayViewStatistics,
-            mayViewPharmacies
+            mayViewPharmacies,
+            mayViewClients
           )}
           activeValue={tab}
           ariaLabel="Product editor sections"
@@ -1583,6 +1596,10 @@ export function AdminProductEditor({
           <TabPanel idBase="admin-product-editor" value={tab} activeValue={tab}>
             <AdminProductPharmaciesTab productId={productId} />
           </TabPanel>
+        ) : productId && tab === 'clients' && reloadState !== 'error' ? (
+          <TabPanel idBase="admin-product-editor" value={tab} activeValue={tab}>
+            <AdminProductClientsTab productId={productId} />
+          </TabPanel>
         ) : sourceLoading || reloadState === 'loading' ? (
           <ProductSectionState tab={tab} />
         ) : reloadState === 'error' ? (
@@ -1594,19 +1611,14 @@ export function AdminProductEditor({
             }}
             onRetry={onReload}
           />
-        ) : detail &&
-          (tab === 'clients' ||
-            tab === 'related-orders' ||
-            tab === 'reviews') ? (
+        ) : detail && (tab === 'related-orders' || tab === 'reviews') ? (
           <TabPanel idBase="admin-product-editor" value={tab} activeValue={tab}>
             <ProductEditorSection titleId="product-deferred-title">
               <ProfileSectionHeader
                 title={productSections[tab].title}
                 titleId="product-deferred-title"
                 icon={
-                  tab === 'clients' ? (
-                    <Users size={21} />
-                  ) : tab === 'reviews' ? (
+                  tab === 'reviews' ? (
                     <Star size={21} />
                   ) : (
                     <ClipboardList size={21} />

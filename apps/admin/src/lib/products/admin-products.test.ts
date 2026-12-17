@@ -46,6 +46,10 @@ import {
   buildAdminProductDetailPath,
   buildAdminProductSalesPath,
   buildAdminProductPharmaciesPath,
+  buildAdminProductClientsPath,
+  parseAdminProductClientsPath,
+  countAdminProductClientFilters,
+  DEFAULT_ADMIN_PRODUCT_CLIENTS_ROUTE,
   parseAdminProductPharmaciesPath,
   DEFAULT_ADMIN_PRODUCT_PHARMACIES_ROUTE,
   countAdminProductPharmacyFilters,
@@ -1485,7 +1489,7 @@ test('saved product loading keeps the canonical tabs and header visible and uses
 
   assert.match(
     shell,
-    /items=\{productEditorTabs\(\s*true,\s*mayViewActivity,\s*mayViewStatistics,\s*mayViewPharmacies,?\s*\)\}/
+    /items=\{productEditorTabs\(\s*true,\s*mayViewActivity,\s*mayViewStatistics,\s*mayViewPharmacies,\s*mayViewClients,?\s*\)\}/
   );
 
   assert.match(resource, /resourceProductId=\{productId\}/);
@@ -1500,7 +1504,7 @@ test('saved product loading keeps the canonical tabs and header visible and uses
 
   assert.match(
     editor,
-    /items=\{productEditorTabs\(\s*Boolean\(productId\),\s*mayViewActivity,\s*mayViewStatistics,\s*mayViewPharmacies,?\s*\)\}/
+    /items=\{productEditorTabs\(\s*Boolean\(productId\),\s*mayViewActivity,\s*mayViewStatistics,\s*mayViewPharmacies,\s*mayViewClients,?\s*\)\}/
   );
 
   for (const label of [
@@ -2196,4 +2200,149 @@ test('product reactivation uses the same green accent confirmation as activation
   );
 
   assert.doesNotMatch(actions, /tone=\{action === 'reactivate'/);
+});
+
+//===============================================================
+
+test('Product Clients canonical URL validates owner scope, dates, pagination and product identity', () => {
+  const base = `${root}/${productId}/clients`;
+  const path = `${base}/owner-id-${categoryId}/pharmacy-id-${pharmacyId}/client-id-${productId}/status-blocked/date-from-2026-01-01/date-to-2026-02-01/page-3/per-page-50`;
+  const state = parseAdminProductClientsPath(segments(path).slice(2));
+
+  assert.equal(buildAdminProductClientsPath(productId, state), path);
+  assert.equal(countAdminProductClientFilters(state), 5);
+
+  assert.deepEqual(resolveAdminProductDetailRoute(segments(path)), {
+    id: productId,
+    tab: 'clients',
+  });
+
+  assert.equal(isAdminProductSameTabPath(productId, 'clients', path), true);
+  assert.equal(isAdminProductSameTabPath(productId, 'pharmacies', path), false);
+
+  assert.equal(
+    buildAdminProductClientsPath(
+      productId,
+      DEFAULT_ADMIN_PRODUCT_CLIENTS_ROUTE
+    ),
+    base
+  );
+
+  assert.equal(
+    buildAdminProductClientsPath(
+      productId,
+
+      parseAdminProductClientsPath([
+        'page-1',
+        'per-page-20',
+        `owner-id-${categoryId.toUpperCase()}`,
+      ])
+    ),
+    `${base}/owner-id-${categoryId}`
+  );
+
+  for (const invalid of [
+    [`pharmacy-id-${pharmacyId}`],
+    ['owner-id-invalid'],
+    ['client-id-invalid'],
+    ['status-walk-in'],
+    ['date-from-2026-02-30'],
+    ['date-from-2026-02-01', 'date-to-2026-01-01'],
+    ['per-page-30'],
+    ['page-1000001'],
+    ['page-2', 'page-3'],
+    ['page-0'],
+    ['product-id-other'],
+    ['successful-orders-other'],
+    ['unknown-filter'],
+  ]) {
+    assert.throws(() => parseAdminProductClientsPath(invalid));
+
+    assert.equal(
+      resolveAdminProductDetailRoute([productId, 'clients', ...invalid]),
+      null
+    );
+  }
+});
+
+//===============================================================
+
+test('Product Clients uses guarded buyer reads, shared table and scoped canonical filters', async () => {
+  const read = (path: string) =>
+    readFile(new URL(path, import.meta.url), 'utf8');
+
+  const [tab, editor, resource, search, table, shared, drawer, page] =
+    await Promise.all([
+      read('../../components/products/AdminProductClientsTab.tsx'),
+      read('../../components/products/AdminCreateProduct.tsx'),
+      read('../../components/products/AdminProductDetails.tsx'),
+      read('../../components/clients/AdminClientSearch/AdminClientSearch.tsx'),
+      read('../../components/clients/AdminClientsTable/AdminClientsTable.tsx'),
+
+      read(
+        '../../../../../packages/ui/src/cabinet/ClientRegistryTable/ClientRegistryTable.tsx'
+      ),
+
+      read(
+        '../../components/clients/AdminClientsFiltersDrawer/AdminClientsFiltersDrawer.tsx'
+      ),
+
+      read('../../app/admin/products/[...filters]/page.tsx'),
+    ]);
+
+  for (const permission of [
+    'products',
+    'clients',
+    'pharmacyOwners',
+    'pharmacies',
+  ])
+    assert.ok(tab.includes(`ADMIN_PERMISSIONS.${permission}.view`));
+
+  assert.match(tab, /user\?\.id && canViewAdminProductClients\(access\)/);
+
+  assert.match(
+    tab,
+    /getAdminProductClients\(productId, state, \{ signal: controller.signal \}\)/
+  );
+
+  assert.match(tab, /controller\.abort\(\)/);
+  assert.match(tab, /response.page !== state.page/);
+  assert.match(tab, /<AdminClientsTable productScoped/);
+  assert.match(tab, /<AdminClientSearch[\s\S]*?productId=\{productId\}/);
+
+  assert.match(
+    search,
+    /getAdminProductClientOptions\(productId, params, options\)/
+  );
+
+  assert.match(tab, /disabled=\{!ownerId\}/);
+
+  assert.match(
+    tab,
+    /ownerId: value \|\| undefined,\s*pharmacyId: undefined,\s*clientId: undefined/
+  );
+
+  assert.match(tab, /<RowsPerPageSelect/);
+  assert.match(tab, /<PaginationView/);
+  assert.match(tab, /availableFirstOrderDates/);
+  assert.match(tab, /<AdminClientsFiltersDrawer productScoped/);
+  assert.match(tab, /resetHref=\{buildAdminProductClientsPath/);
+  assert.match(drawer, /!productScoped \? \(/);
+
+  assert.match(
+    table,
+    /getAddedDate=\{productScoped \? getFirstOrderDate : getAddedDate\}/
+  );
+
+  assert.match(table, /buildAdminClientDetailPath\(client.id\)/);
+  assert.match(shared, /getLastOrderDate/);
+  assert.match(shared, /showProductQuantity/);
+  assert.match(editor, /\.\.\.\(mayViewClients/);
+  assert.match(editor, /<AdminProductClientsTab productId=\{productId\}/);
+  assert.match(resource, /tab === 'clients' \|\|/);
+
+  assert.match(
+    page,
+    /detail.tab === 'clients'[\s\S]*?buildAdminProductClientsPath/
+  );
 });

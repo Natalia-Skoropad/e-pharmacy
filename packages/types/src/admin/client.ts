@@ -50,6 +50,34 @@ export type AdminClientOptionsQuery = Pick<
 
 //===================================================================
 
+export type AdminProductClientRow = AdminClientRow &
+  Readonly<{
+    productQuantity: number;
+    lastOrderAt: string;
+  }>;
+
+//===================================================================
+
+export type AdminProductClientsResponse = Omit<
+  AdminClientRegistryResponse,
+  'items' | 'earliestCreatedAt' | 'availableClientAddedDates'
+> &
+  ApiPaginationResponse<AdminProductClientRow> &
+  Readonly<{
+    earliestFirstOrderDate: string | null;
+    availableFirstOrderDates: readonly string[];
+  }>;
+
+//===================================================================
+
+export type AdminProductClientsQuery = Omit<
+  AdminClientRegistryQuery,
+  'createdFrom' | 'createdTo' | 'successfulOrders'
+> &
+  Readonly<{ firstOrderFrom?: string; firstOrderTo?: string }>;
+
+//===================================================================
+
 export type AdminClientRegistryResponse =
   ApiPaginationResponse<AdminClientRow> &
     Readonly<{

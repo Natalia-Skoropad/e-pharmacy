@@ -100,6 +100,33 @@ export const adminClientListQuerySchema = z.preprocess(
 
 //===============================================================
 
+export const adminProductClientsQuerySchema = z.preprocess(
+  normalizePaginationQuery,
+  z
+    .strictObject({
+      ...selectionFields,
+
+      firstOrderFrom: dateQuerySchema,
+      firstOrderTo: dateQuerySchema,
+      status: z.enum(['active', 'blocked']).optional(),
+    })
+
+    .refine(validScope, 'Select an owner before filtering by pharmacy.')
+
+    .refine(
+      (query) => isDateRangeOrdered(query.firstOrderFrom, query.firstOrderTo),
+      'Start date must be earlier than or equal to end date.'
+    )
+);
+
+//===============================================================
+
+export type AdminProductClientsQuery = z.infer<
+  typeof adminProductClientsQuerySchema
+>;
+
+//===============================================================
+
 export const adminClientOptionsQuerySchema = z.preprocess(
   normalizePaginationQuery,
   z

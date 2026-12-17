@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import mongoose, { Types } from 'mongoose';
 
+import { Product } from '../../models/catalog/product.model';
 import { Order } from '../../models/orders/order.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { User } from '../../models/accounts/user.model';
@@ -11,6 +12,7 @@ import { ADMIN_PERMISSIONS } from '../../constants/admin/access/admin-permission
 
 import {
   adminClientListQuerySchema,
+  adminProductClientsQuerySchema,
   adminClientOptionsQuerySchema,
   adminClientPharmaciesQuerySchema,
   adminClientProductsQuerySchema,
@@ -23,6 +25,8 @@ import { getTestProductCategoryId } from '../catalog/__tests__/product-category-
 
 import {
   listAdminClientsService,
+  listAdminProductClientsService,
+  listAdminProductClientOptionsService,
   listAdminClientOptionsService,
   getAdminClientDetailService,
   getAdminClientOrderStatisticsService,
@@ -71,6 +75,7 @@ test(
     const defaultB = new Types.ObjectId();
     const removedPharmacy = new Types.ObjectId();
     const withoutOrders = new Types.ObjectId();
+    const repeatedProductId = new Types.ObjectId();
     const ids = [a, b, foreign, removedPharmacy];
 
     const users = [
@@ -155,8 +160,6 @@ test(
           defaultClientPharmacyId: b,
         },
       ]);
-
-      const repeatedProductId = new Types.ObjectId();
 
       const placeOrder = (
         pharmacyId: Types.ObjectId,
@@ -498,7 +501,7 @@ test(
       );
 
       assert.ok(
-        allProducts.items.every((row) => !('hasUnpublishedChanges' in row))
+        allProducts.items.every((row) => row.hasUnpublishedChanges === false)
       );
 
       const ownerProducts = await getAdminClientProductsService(
@@ -801,8 +804,291 @@ test(
           rejected: { count: 0, amount: 0 },
         }
       );
+      // Stage 16.13: use an actual global product after the historical
+      // missing-product assertions above. Include a multi-line order,
+      // a removed pharmacy, Walk-in sale and a rejected matching order.
+      await Product.create({
+        _id: repeatedProductId,
+        name: 'Product Clients fixture',
+        article: `BUYERS-${suffix}`,
+        categoryId,
+        status: 'active',
+        inStock: true,
+      });
+
+      const mixed = placeOrder(b, sharedClient, 40, 'MIXED', repeatedProductId);
+
+      const second = placeOrder(
+        b,
+        sharedClient,
+        25,
+        'MIXED2',
+        repeatedProductId
+      );
+
+      const unrelated = placeOrder(b, sharedClient, 999, 'OTHER');
+
+      await Order.insertMany([
+        {
+          ...mixed,
+          items: [...mixed.items, ...second.items, ...unrelated.items],
+          totalItems: 3,
+          totalPrice: 1064,
+          createdAt: new Date('2026-07-10T21:30:00Z'), // 11 July in Kyiv
+        },
+        {
+          ...placeOrder(
+            removedPharmacy,
+            sharedClient,
+            80,
+            'BUYREM',
+            repeatedProductId
+          ),
+
+          createdAt: new Date('2026-07-13T12:00:00Z'),
+        },
+        {
+          ...placeOrder(a, defaultA, 20, 'BUYWALK', repeatedProductId),
+          createdAt: new Date('2026-07-12T12:00:00Z'),
+        },
+        {
+          ...placeOrder(a, withoutOrders, 80, 'BUYREJECT', repeatedProductId),
+          status: 'rejected',
+          successfulAt: undefined,
+        },
+      ]);
+
+      // Set the existing matching fixture timestamps after the earlier
+      // registry assertions. The calendar and last-order checks are deterministic.
+      await Order.collection.updateOne(
+        { orderNumber: `CL-${suffix}-A1` },
+        { $set: { createdAt: new Date('2026-07-12T10:00:00Z') } }
+      );
+
+      await Order.collection.updateOne(
+        { orderNumber: `CL-${suffix}-F2` },
+        { $set: { createdAt: new Date('2026-07-14T10:00:00Z') } }
+      );
+
+      const productId = String(repeatedProductId);
+
+      const buyers = await listAdminProductClientsService(
+        productId,
+        adminProductClientsQuerySchema.parse({ page: 99 })
+      );
+
+      assert.equal(buyers.page, 1);
+      assert.equal(buyers.total, 2);
+      assert.deepEqual(buyers.statistics, { total: 2, active: 2, blocked: 0 });
+
+      const buyer = buyers.items.find((row) => row.id === String(sharedClient));
+
+      assert.equal(buyer?.successfulOrdersCount, 4);
+      assert.equal(buyer?.successfulOrdersAmount, 745);
+      assert.equal(buyer?.productQuantity, 5);
+      assert.equal(buyer?.firstOrderAt, '2026-07-10T21:30:00.000Z');
+      assert.equal(buyer?.lastOrderAt, '2026-07-14T10:00:00.000Z');
+      assert.equal(buyers.earliestFirstOrderDate, '2026-07-11');
+
+      assert.deepEqual(buyers.availableFirstOrderDates, [
+        '2026-07-11',
+        '2026-07-12',
+      ]);
+
+      assert.equal(
+        buyers.items.find((row) => row.id === String(defaultA))?.isDefault,
+        true
+      );
+
+      const ownerBuyers = await listAdminProductClientsService(
+        productId,
+
+        adminProductClientsQuerySchema.parse({
+          ownerId: String(ownerId),
+          clientId: String(sharedClient),
+        })
+      );
+
+      assert.equal(ownerBuyers.total, 1);
+      assert.equal(ownerBuyers.items[0]?.successfulOrdersCount, 2);
+      assert.equal(ownerBuyers.items[0]?.successfulOrdersAmount, 165);
+      assert.equal(ownerBuyers.items[0]?.productQuantity, 3);
+
+      const pharmacyBuyers = await listAdminProductClientsService(
+        productId,
+
+        adminProductClientsQuerySchema.parse({
+          ownerId: String(ownerId),
+          pharmacyId: String(b),
+        })
+      );
+
+      assert.equal(pharmacyBuyers.total, 1);
+      assert.equal(pharmacyBuyers.items[0]?.successfulOrdersAmount, 65);
+      assert.equal(pharmacyBuyers.items[0]?.productQuantity, 2);
+
+      const buyerOptions = await listAdminProductClientOptionsService(
+        productId,
+
+        adminClientOptionsQuerySchema.parse({
+          ownerId: String(ownerId),
+          pharmacyId: String(b),
+        })
+      );
+
+      assert.deepEqual(
+        buyerOptions.items.map((row) => row.id),
+        [String(sharedClient)]
+      );
+
+      assert.ok(!Object.hasOwn(buyerOptions.items[0]!, 'email'));
+
+      const filteredBuyers = await listAdminProductClientsService(
+        productId,
+        adminProductClientsQuerySchema.parse({ firstOrderTo: '2000-01-01' })
+      );
+
+      assert.equal(filteredBuyers.total, 0);
+
+      assert.deepEqual(
+        filteredBuyers.availableFirstOrderDates,
+        buyers.availableFirstOrderDates
+      );
+
+      await assert.rejects(
+        listAdminProductClientsService(
+          productId,
+
+          adminProductClientsQuerySchema.parse({
+            ownerId: String(ownerId),
+            pharmacyId: String(foreign),
+          })
+        ),
+
+        (error: unknown) => (error as HttpError).status === 400
+      );
+
+      await assert.rejects(
+        listAdminProductClientOptionsService(
+          String(new Types.ObjectId()),
+          adminClientOptionsQuerySchema.parse({})
+        ),
+
+        (error: unknown) => (error as HttpError).status === 404
+      );
+
+      const kyivDay = await listAdminProductClientsService(
+        productId,
+
+        adminProductClientsQuerySchema.parse({
+          firstOrderFrom: '2026-07-11',
+          firstOrderTo: '2026-07-11',
+        })
+      );
+
+      assert.deepEqual(
+        kyivDay.items.map((row) => row.id),
+        [String(sharedClient)]
+      );
+
+      // The first-order filter selects buyers, not individual order lines.
+      assert.equal(kyivDay.items[0]?.successfulOrdersAmount, 745);
+      assert.deepEqual(kyivDay.statistics, buyers.statistics);
+
+      const emptyOwnerQuery = {
+        ownerId: String(new Types.ObjectId()),
+        page: 99,
+      };
+
+      const emptyOwner = await listAdminProductClientsService(
+        productId,
+        adminProductClientsQuerySchema.parse(emptyOwnerQuery)
+      );
+
+      assert.deepEqual(emptyOwner.items, []);
+      assert.equal(emptyOwner.page, 1);
+      assert.equal(emptyOwner.totalPages, 0);
+
+      assert.deepEqual(emptyOwner.statistics, {
+        total: 0,
+        active: 0,
+        blocked: 0,
+      });
+
+      assert.equal(emptyOwner.earliestFirstOrderDate, null);
+      assert.deepEqual(emptyOwner.availableFirstOrderDates, []);
+
+      const emptyOptions = await listAdminProductClientOptionsService(
+        productId,
+        adminClientOptionsQuerySchema.parse(emptyOwnerQuery)
+      );
+
+      assert.deepEqual(emptyOptions.items, []);
+      assert.equal(emptyOptions.total, 0);
+      assert.equal(emptyOptions.page, 1);
+
+      const wrongScopeOption = await listAdminProductClientOptionsService(
+        productId,
+
+        adminClientOptionsQuerySchema.parse({
+          ownerId: String(ownerId),
+          pharmacyId: String(b),
+          clientId: String(defaultA),
+        })
+      );
+
+      assert.equal(wrongScopeOption.total, 0);
+
+      await assert.rejects(
+        listAdminProductClientsService(
+          String(new Types.ObjectId()),
+          adminProductClientsQuerySchema.parse({})
+        ),
+
+        (error: unknown) => (error as HttpError).status === 404
+      );
+
+      // An existing blocked client remains a buyer after a historical sale.
+      // This adds a successful fixture only after the no-sale assertions.
+      await Order.create({
+        ...placeOrder(a, withoutOrders, 35, 'BUYBLOCKED', repeatedProductId),
+        createdAt: new Date('2026-07-15T12:00:00Z'),
+      });
+
+      const blockedBuyers = await listAdminProductClientsService(
+        productId,
+        adminProductClientsQuerySchema.parse({ status: 'blocked' })
+      );
+
+      assert.deepEqual(
+        blockedBuyers.items.map((row) => row.id),
+        [String(withoutOrders)]
+      );
+
+      assert.equal(blockedBuyers.items[0]?.successfulOrdersAmount, 35);
+
+      assert.deepEqual(blockedBuyers.statistics, {
+        total: 3,
+        active: 2,
+        blocked: 1,
+      });
+
+      assert.deepEqual(blockedBuyers.availableFirstOrderDates, ['2026-07-15']);
+
+      await Product.updateOne(
+        { _id: repeatedProductId },
+        { $set: { status: 'blocked' } }
+      );
+
+      const blockedProductBuyers = await listAdminProductClientsService(
+        productId,
+        adminProductClientsQuerySchema.parse({})
+      );
+
+      assert.equal(blockedProductBuyers.total, buyers.total + 1);
     } finally {
       await Order.deleteMany({ pharmacyId: { $in: ids } });
+      await Product.deleteOne({ _id: repeatedProductId });
       await User.deleteMany({ _id: { $in: users } });
       await Pharmacy.deleteMany({ _id: { $in: ids } });
       await mongoose.disconnect();

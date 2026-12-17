@@ -527,7 +527,7 @@ test('Client activity routes require both Clients and Audit view permissions', a
   assert.equal(
     [
       ...controller.matchAll(
-        /hasAdminPermission\(_req\.adminAuthorization, ADMIN_PERMISSIONS\.clients\.view\)/g
+        /hasAdminPermission\(\s*_req\.adminAuthorization,\s*ADMIN_PERMISSIONS\.clients\.view\s*\)/g
       ),
     ].length,
     3
@@ -558,4 +558,41 @@ test('Client activity writers derive scope from persisted client identity', asyn
   assert.match(comments, /scopeEntityId: String\(createdComment\.clientId\)/);
   assert.match(comments, /scopeEntityId: String\(comment\.clientId\)/);
   assert.doesNotMatch(status + comments, /scopeEntityId: clientId[,\n]/);
+});
+
+//=================================================================================
+
+test('Product Clients and buyer options are read-only and require all related view permissions', async () => {
+  const source = await readFile(
+    path.join(ROOT_DIR, 'routes/admin/admin.routes.ts'),
+    'utf8'
+  );
+
+  for (const [suffix, schema] of [
+    ['clients', 'adminProductClientsQuerySchema'],
+    ['client-options', 'adminClientOptionsQuerySchema'],
+  ]) {
+    const index = source.indexOf(`'/products/:productId/${suffix}'`);
+
+    assert.ok(index > source.indexOf('adminRoutes.use('));
+
+    const definition = source.slice(index, source.indexOf(');', index));
+
+    for (const operation of [
+      'canViewClients',
+      'canViewOwners',
+      'canViewPharmacies',
+    ])
+      assert.ok(
+        definition.includes(`requireAdminProductOperation('${operation}')`)
+      );
+
+    assert.ok(definition.includes(schema));
+    assert.match(definition, /params: adminProductParamsSchema/);
+  }
+
+  assert.doesNotMatch(
+    source,
+    /\.(?:post|patch|put|delete)\(\s*['"]\/products\/:productId\/(?:clients|client-options)['"]/
+  );
 });

@@ -194,18 +194,6 @@
   }
 }
 
-@media only screen and (min-width: 1440px) {
-  .detailsGrid {
-    grid-template-columns: minmax(280px, 0.44fr) minmax(0, 0.56fr);
-    align-items: stretch;
-  }
-
-  .visualCard,
-  .imageFrame {
-    min-height: 420px;
-  }
-}
-
 /* Status dropdown must not be clipped by the header card. */
 .contentCard:first-child {
   overflow: visible;
@@ -242,4 +230,16 @@
 .commentDangerConfirmButton {
   background-color: var(--color-error) !important;
   border-color: var(--color-error) !important;
+}
+
+@media only screen and (min-width: 1440px) {
+  .detailsGrid {
+    grid-template-columns: minmax(280px, 0.44fr) minmax(0, 0.56fr);
+    align-items: stretch;
+  }
+
+  .visualCard,
+  .imageFrame {
+    min-height: 420px;
+  }
 }

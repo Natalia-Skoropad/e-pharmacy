@@ -35,6 +35,8 @@ type AdminClientsFiltersState = Readonly<{
 type AdminClientsFiltersDrawerProps = Readonly<{
   filters: AdminClientsFiltersState;
   hasActiveFilters: boolean;
+  productScoped?: boolean;
+  resetHref?: string;
   minDate?: string | null;
   maxDate?: string | null;
   availableDates?: readonly string[];
@@ -107,6 +109,8 @@ const SUCCESSFUL_ORDERS_OPTIONS: Array<SelectOption<string>> = [
 export function AdminClientsFiltersDrawer({
   filters,
   hasActiveFilters,
+  productScoped = false,
+  resetHref,
   minDate,
   maxDate,
   availableDates,
@@ -119,7 +123,10 @@ export function AdminClientsFiltersDrawer({
       id="admin-clients-filters-panel"
       eyebrow="Clients"
       hasActiveFilters={hasActiveFilters}
-      resetHref={buildAdminClientsPath({ perPage: filters.perPage, page: 1 })}
+      resetHref={
+        resetHref ??
+        buildAdminClientsPath({ perPage: filters.perPage, page: 1 })
+      }
       onClose={onClose}
       onReset={() => {
         onReset();
@@ -128,7 +135,7 @@ export function AdminClientsFiltersDrawer({
     >
       <DateFilter
         id="admin-clients-created-date-filter"
-        label="Client added"
+        label={productScoped ? 'First order date' : 'Client added'}
         minDate={minDate ?? undefined}
         maxDate={maxDate ?? getBusinessCalendarDate() ?? undefined}
         availableDates={availableDates}
@@ -169,27 +176,29 @@ export function AdminClientsFiltersDrawer({
         }
       />
 
-      <SelectField
-        id="admin-clients-successful-orders"
-        label="Successful orders"
-        value={filters.successfulOrders ?? 'all'}
-        options={SUCCESSFUL_ORDERS_OPTIONS}
-        isActive={Boolean(filters.successfulOrders)}
-        onChange={(successfulOrders) =>
-          onChange({
-            ...filters,
+      {!productScoped ? (
+        <SelectField
+          id="admin-clients-successful-orders"
+          label="Successful orders"
+          value={filters.successfulOrders ?? 'all'}
+          options={SUCCESSFUL_ORDERS_OPTIONS}
+          isActive={Boolean(filters.successfulOrders)}
+          onChange={(successfulOrders) =>
+            onChange({
+              ...filters,
 
-            successfulOrders:
-              successfulOrders === 'repeat' ||
-              successfulOrders === 'successful' ||
-              successfulOrders === 'other'
-                ? successfulOrders
-                : undefined,
+              successfulOrders:
+                successfulOrders === 'repeat' ||
+                successfulOrders === 'successful' ||
+                successfulOrders === 'other'
+                  ? successfulOrders
+                  : undefined,
 
-            page: 1,
-          })
-        }
-      />
+              page: 1,
+            })
+          }
+        />
+      ) : null}
     </FilterDrawer>
   );
 }

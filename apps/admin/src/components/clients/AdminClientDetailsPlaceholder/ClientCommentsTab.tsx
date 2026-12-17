@@ -208,14 +208,12 @@ export function ClientCommentsTab({
         description="Private Admin notes about this client. Clients and pharmacies cannot see these comments."
         icon={<MessageSquareText size={22} />}
         action={
-          snapshot && !snapshot.error ? (
-            <CountLabel
-              shown={items.length}
-              total={comments.length}
-              label="comments"
-              fullWidthOnMobile
-            />
-          ) : null
+          <CountLabel
+            shown={items.length}
+            total={comments.length}
+            label="comments"
+            fullWidthOnMobile
+          />
         }
       />
 

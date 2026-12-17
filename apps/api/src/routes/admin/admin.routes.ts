@@ -43,6 +43,8 @@ import {
   getAdminProductDetail,
   getAdminProductSales,
   getAdminProductPharmacies,
+  getAdminProductClients,
+  getAdminProductClientOptions,
 } from '../../controllers/admin/admin-product-read.controller';
 
 import {
@@ -277,6 +279,7 @@ import {
 import {
   adminClientStatusSchema,
   adminClientListQuerySchema,
+  adminProductClientsQuerySchema,
   adminClientOptionsQuerySchema,
   adminClientParamsSchema,
   adminClientSalesQuerySchema,
@@ -551,6 +554,38 @@ adminRoutes.get(
   requireAdminProductOperation('canCreateFromRequest'),
   validate({ params: productRequestParamsSchema, query: emptyQuerySchema }),
   ctrlWrapper(getProductSource)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/products/:productId/clients',
+  requireAdminProductOperation('canViewClients'),
+  requireAdminProductOperation('canViewOwners'),
+  requireAdminProductOperation('canViewPharmacies'),
+
+  validate({
+    params: adminProductParamsSchema,
+    query: adminProductClientsQuerySchema,
+  }),
+
+  ctrlWrapper(getAdminProductClients)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/products/:productId/client-options',
+  requireAdminProductOperation('canViewClients'),
+  requireAdminProductOperation('canViewOwners'),
+  requireAdminProductOperation('canViewPharmacies'),
+
+  validate({
+    params: adminProductParamsSchema,
+    query: adminClientOptionsQuerySchema,
+  }),
+
+  ctrlWrapper(getAdminProductClientOptions)
 );
 
 //=================================================================================

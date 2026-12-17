@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Search, UsersRound } from 'lucide-react';
 
 import type { AdminClientOption } from '@e-pharmacy/types/admin';
@@ -16,13 +16,16 @@ import { formatInitials } from '@e-pharmacy/ui/data-display';
 import { TableImagePreview } from '@e-pharmacy/ui/media';
 import { InfoTooltip } from '@e-pharmacy/ui/overlays';
 
+import { getAdminProductClientOptions } from '@/lib/api/browser/admin-products.api';
 import { getAdminClientOptions } from '@/lib/api/browser/admin-clients.api';
+
 import { getAdminClientDisplayName } from '@/lib/clients/client-display-name';
 
 //===================================================================
 
 type AdminClientSearchProps = Readonly<{
   value: string;
+  productId?: string;
   ownerId?: string;
   pharmacyId?: string;
   onChange: (clientId: string) => void;
@@ -64,6 +67,7 @@ function toOption(client: AdminClientOption): SearchableSelectOption<string> {
 
 export function AdminClientSearch({
   value,
+  productId,
   ownerId,
   pharmacyId,
   onChange,
@@ -77,11 +81,22 @@ export function AdminClientSearch({
     client: AdminClientOption | null;
   }> | null>(null);
 
+  const loadOptions = useCallback(
+    (
+      params: Parameters<typeof getAdminClientOptions>[0],
+      options: Parameters<typeof getAdminClientOptions>[1]
+    ) =>
+      productId
+        ? getAdminProductClientOptions(productId, params, options)
+        : getAdminClientOptions(params, options),
+    [productId]
+  );
+
   useEffect(() => {
     const controller = new AbortController();
     const currentQuery = debouncedQuery;
 
-    void getAdminClientOptions(
+    void loadOptions(
       {
         ...(ownerId ? { ownerId } : {}),
         ...(pharmacyId ? { pharmacyId } : {}),
@@ -112,14 +127,14 @@ export function AdminClientSearch({
       });
 
     return () => controller.abort();
-  }, [debouncedQuery, ownerId, pharmacyId]);
+  }, [debouncedQuery, ownerId, pharmacyId, loadOptions]);
 
   useEffect(() => {
     if (!value || selected?.id === value || !isValidObjectId(value)) return;
 
     const controller = new AbortController();
 
-    void getAdminClientOptions(
+    void loadOptions(
       {
         ...(ownerId ? { ownerId } : {}),
         ...(pharmacyId ? { pharmacyId } : {}),
@@ -143,7 +158,7 @@ export function AdminClientSearch({
       });
 
     return () => controller.abort();
-  }, [ownerId, pharmacyId, selected?.id, value]);
+  }, [ownerId, pharmacyId, loadOptions, selected?.id, value]);
 
   const suggestionsReady =
     suggestions?.query === debouncedQuery && debouncedQuery === query.trim();

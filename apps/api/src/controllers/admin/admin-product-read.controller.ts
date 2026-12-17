@@ -2,6 +2,7 @@ import type { Request } from 'express';
 
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 import type { ValidatedResponse } from '../../types/http/validated-request';
+import { sendSuccessResponse } from '../../utils/http/apiResponse';
 
 import type {
   AdminProductReadQuery,
@@ -10,7 +11,15 @@ import type {
   AdminProductStatisticsQuery,
 } from '../../schemas/catalog/admin-product-read.schema';
 
-import { sendSuccessResponse } from '../../utils/http/apiResponse';
+import type {
+  AdminProductClientsQuery,
+  AdminClientOptionsQuery,
+} from '../../schemas/clients/admin-client-read.schema';
+
+import {
+  listAdminProductClientsService,
+  listAdminProductClientOptionsService,
+} from '../../services/admin/clients/admin-client-read.service';
 
 import {
   assertAdminProductOperation,
@@ -169,6 +178,51 @@ export async function getAdminProductPharmacies(
   assertScopeAccess(req, query);
 
   const data = await getAdminProductPharmaciesService(params.productId, query);
+
+  res.setHeader('Cache-Control', 'no-store');
+  sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
+}
+
+//=================================================================================
+
+export async function getAdminProductClients(
+  req: Request,
+
+  res: ValidatedResponse<
+    unknown,
+    { productId: string },
+    AdminProductClientsQuery
+  >
+) {
+  const { params, query } = res.locals.validated;
+
+  assertScopeAccess(req, query);
+
+  const data = await listAdminProductClientsService(params.productId, query);
+
+  res.setHeader('Cache-Control', 'no-store');
+  sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
+}
+
+//=================================================================================
+
+export async function getAdminProductClientOptions(
+  req: Request,
+
+  res: ValidatedResponse<
+    unknown,
+    { productId: string },
+    AdminClientOptionsQuery
+  >
+) {
+  const { params, query } = res.locals.validated;
+
+  assertScopeAccess(req, query);
+
+  const data = await listAdminProductClientOptionsService(
+    params.productId,
+    query
+  );
 
   res.setHeader('Cache-Control', 'no-store');
   sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });

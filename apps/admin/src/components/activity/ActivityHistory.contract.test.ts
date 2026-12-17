@@ -154,7 +154,6 @@ test('activity actor identity links employees and pharmacy owners to their canon
 
   assert.match(actorDetailsSource, /function ActivityActorDetails/);
   assert.match(actorDetailsSource, /export function ActivityEmployeeDetails/);
-
   assert.match(ownerPageSource, /ADMIN_PERMISSIONS\.pharmacyOwners\.view/);
   assert.match(ownerPageSource, /PharmacyOwnerDetailsPageContent/);
   assert.doesNotMatch(ownerPageSource, /ActivityPharmacyOwnerDetails/);
@@ -329,5 +328,8 @@ test('Client activity uses only client-scoped reads and mounts behind both permi
   assert.match(client, /activeTab === 'activity' && canViewActivity/);
   assert.match(client, /scopeClientId=\{clientId\}/);
   assert.match(drawer, /ADMIN_CLIENT_ACTIVITY_ACTIONS.some/);
-  assert.match(drawer, /disabled=\{!clientScoped && !filters.section\}/);
+  assert.match(drawer, /clientScoped\s*\? 'clients'/);
+  assert.doesNotMatch(drawer, /!clientScoped && \(/);
+  assert.match(drawer, /id="admin-audit-section-filter"/);
+  assert.match(drawer, /disabled=\{!filters\.section\}/);
 });

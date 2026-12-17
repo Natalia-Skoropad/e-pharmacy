@@ -214,12 +214,14 @@ function normalizeActivityFilters(
   if (context.clientScoped) {
     return {
       ...state,
-      section: '',
+      section: state.section === 'clients' ? 'clients' : '',
 
       action:
-        ADMIN_CLIENT_ACTIVITY_ACTIONS.find(
-          (action) => action === state.action
-        ) ?? '',
+        state.section === 'clients'
+          ? (ADMIN_CLIENT_ACTIVITY_ACTIONS.find(
+              (action) => action === state.action
+            ) ?? '')
+          : '',
 
       changeType: '',
 
@@ -516,6 +518,15 @@ export function parseActivityUrl(
     ) {
       next.section = 'products';
     }
+
+    // Older client-scoped URLs omitted their section. Keep them readable.
+    if (
+      context.clientScoped &&
+      !segments.some((segment) => segment.startsWith('section-')) &&
+      ADMIN_CLIENT_ACTIVITY_ACTIONS.some((action) => action === next.action)
+    ) {
+      next.section = 'clients';
+    }
   }
 
   return normalizeActivityFilters(next, context);
@@ -540,6 +551,7 @@ export function buildActivityUrl(
 
   // Both entity sections precede their exact action.
   if (
+    (context.clientScoped && state.section === 'clients') ||
     (context.productScoped && state.section === 'products') ||
     state.section === 'productRequests' ||
     state.section === 'pharmacies' ||
@@ -566,6 +578,7 @@ export function buildActivityUrl(
 
   if (
     state.section &&
+    !(context.clientScoped && state.section === 'clients') &&
     !(context.productScoped && state.section === 'products') &&
     state.section !== 'productRequests' &&
     state.section !== 'pharmacies' &&

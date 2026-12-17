@@ -781,3 +781,17 @@ test('order rejection source prefers the snapshot and only known legacy actor ro
   assert.equal(getAuditOrderRejectionSource(undefined), undefined);
   assert.equal(getAuditOrderRejectionSource('unknown', 'client'), undefined);
 });
+
+//===================================================================
+
+test('Client registration and profile edit use the approved audit colors', () => {
+  assert.equal(
+    getAdminAuditChangeTone({ action: 'client.account.created' }),
+    'success'
+  );
+
+  assert.equal(
+    getAdminAuditChangeTone({ action: 'client.profile.updated' }),
+    'pending'
+  );
+});

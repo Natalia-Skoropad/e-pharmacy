@@ -94,6 +94,7 @@ export {
 
 export {
   parseAdminClientRegistryResponse,
+  parseAdminProductClientsResponse,
   parseAdminClientOptionsResponse,
   parseAdminClientDetailResponse,
   parseAdminClientCommentsResponse,

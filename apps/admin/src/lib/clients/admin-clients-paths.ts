@@ -204,7 +204,7 @@ export function parseAdminClientActivitySegments(
         : segment.replace(/^employee-id-/, 'actor-id-');
 
     const prefix = normalized.replace(
-      /^(date-from|date-to|change-type|changed-by|actor-id|page|per-page)-.*$/,
+      /^(date-from|date-to|section|change-type|changed-by|actor-id|page|per-page)-.*$/,
       '$1'
     );
 

@@ -7,8 +7,9 @@ import {
 
 import clsx from 'clsx';
 
-import FormFieldLayout, { FormFieldError } from './FormFieldLayout';
 import type { BaseFieldProps } from '../types';
+
+import FormFieldLayout, { FormFieldError } from './FormFieldLayout';
 
 import css from './FormField.module.css';
 
@@ -53,6 +54,9 @@ export type TextInputControlProps = SharedControlProps & {
   autoComplete?: HTMLInputAutoCompleteAttribute;
   inputMode?: 'text' | 'email' | 'tel' | 'numeric';
   pattern?: string;
+
+  /** Normalize the complete input before length validation; do not truncate a formatted paste. */
+  normalizeValue?: (value: string) => string;
   onChange: ChangeEventHandler<HTMLInputElement>;
 };
 
@@ -76,6 +80,7 @@ export function TextInputControl({
   ariaDescribedBy,
   type = 'text',
   inputMode,
+  normalizeValue,
   onChange,
 }: TextInputControlProps) {
   const hasError = Boolean(isTouched && error);
@@ -109,12 +114,21 @@ export function TextInputControl({
           placeholder={placeholder}
           autoComplete={autoComplete}
           inputMode={type === 'email' ? 'email' : inputMode}
-          maxLength={maxLength}
+          maxLength={normalizeValue ? undefined : maxLength}
           aria-required={required}
           disabled={disabled}
           aria-invalid={hasError || undefined}
           aria-describedby={describedBy}
-          onChange={onChange}
+          onChange={(event) => {
+            if (normalizeValue) {
+              const value = normalizeValue(event.currentTarget.value);
+
+              if (value !== event.currentTarget.value)
+                event.currentTarget.value = value;
+            }
+
+            onChange(event);
+          }}
         />
         {typeof maxLength === 'number' ? (
           <span className={css.inputCounter} aria-hidden="true">
@@ -195,6 +209,7 @@ export function TextareaControl({
           aria-describedby={describedBy}
           onChange={onChange}
         />
+
         {typeof maxLength === 'number' ? (
           <span className={css.textareaCounter} aria-hidden="true">
             {value.length}/{maxLength}

@@ -233,16 +233,18 @@ export function ActivityFiltersDrawer({
   });
 
   const sectionOptions =
-    productScoped || productRequestScoped || pharmacyScoped
+    clientScoped || productScoped || productRequestScoped || pharmacyScoped
       ? SECTION_OPTIONS.filter(
           (option) =>
             !option.value ||
             option.value ===
-              (productScoped
-                ? 'products'
-                : productRequestScoped
-                  ? 'productRequests'
-                  : 'pharmacies')
+              (clientScoped
+                ? 'clients'
+                : productScoped
+                  ? 'products'
+                  : productRequestScoped
+                    ? 'productRequests'
+                    : 'pharmacies')
         )
       : availableSections
         ? [
@@ -266,7 +268,7 @@ export function ActivityFiltersDrawer({
       : undefined;
 
   const actionOptions: Array<SelectOption<ActivityHistoryFilters['action']>> =
-    clientScoped || (cabinetLabel === 'Admin' && filters.section === 'clients')
+    cabinetLabel === 'Admin' && filters.section === 'clients'
       ? ACTION_OPTIONS.filter(
           (option) =>
             !option.value ||
@@ -374,49 +376,47 @@ export function ActivityFiltersDrawer({
         }
       />
 
-      {!clientScoped && (
-        <div className={css.sectionFilter}>
-          <span className={css.help}>
-            <InfoTooltip
-              label="How activity filters work"
-              title="Choose a section first"
-              icon={<History size={19} />}
-              escapeOverflow
-              items={[
-                {
-                  title: 'Select a section',
-                  description:
-                    'Change type becomes available after you choose a section.',
-                  icon: <MapPinned size={17} />,
-                },
-                {
-                  title: 'Narrow the changes',
-                  description:
-                    'Available change types are specific to the selected section.',
-                  icon: <Search size={17} />,
-                },
-              ]}
-            />
-          </span>
-
-          <SelectField
-            id="admin-audit-section-filter"
-            label="Section name"
-            value={filters.section}
-            options={sectionOptions}
-            isActive={Boolean(filters.section)}
-            onChange={(section) =>
-              onChange({ ...filters, section, action: '', changeType: '' })
-            }
+      <div className={css.sectionFilter}>
+        <span className={css.help}>
+          <InfoTooltip
+            label="How activity filters work"
+            title="Choose a section first"
+            icon={<History size={19} />}
+            escapeOverflow
+            items={[
+              {
+                title: 'Select a section',
+                description:
+                  'Change type becomes available after you choose a section.',
+                icon: <MapPinned size={17} />,
+              },
+              {
+                title: 'Narrow the changes',
+                description:
+                  'Available change types are specific to the selected section.',
+                icon: <Search size={17} />,
+              },
+            ]}
           />
-        </div>
-      )}
+        </span>
+
+        <SelectField
+          id="admin-audit-section-filter"
+          label="Section name"
+          value={filters.section}
+          options={sectionOptions}
+          isActive={Boolean(filters.section)}
+          onChange={(section) =>
+            onChange({ ...filters, section, action: '', changeType: '' })
+          }
+        />
+      </div>
 
       <SelectField
         id="admin-audit-action-filter"
         label="Change type"
         value={filters.action}
-        disabled={!clientScoped && !filters.section}
+        disabled={!filters.section}
         options={actionOptions}
         isActive={Boolean(filters.action)}
         onChange={(action) => onChange({ ...filters, action, changeType: '' })}

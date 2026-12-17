@@ -10,18 +10,18 @@ import {
 } from '../shared/errors';
 
 import {
-  buildBankNameError,
-  buildBankRecipientNameError,
-  buildPharmacyNameError,
-} from '../pharmacy/pharmacy-field-errors';
-
-import {
   normalizePhoneInput,
   normalizeEmail,
   normalizeIban,
   normalizeLatinTextInput,
   validateNormalizedPhone,
 } from '../shared/sanitizers';
+
+import {
+  buildBankNameError,
+  buildBankRecipientNameError,
+  buildPharmacyNameError,
+} from '../pharmacy/pharmacy-field-errors';
 
 //=============================================================================
 
@@ -53,6 +53,13 @@ test('IBAN normalization removes spaces and uppercases the value', () => {
 
 test('phone input normalization removes presentation formatting only', () => {
   assert.equal(normalizePhoneInput('+380 50 123 45 67'), '+380501234567');
+  assert.equal(normalizePhoneInput('+380 67 000 42 16'), '+380670004216');
+
+  assert.equal(
+    normalizePhoneInput('+380\u00a067\u202f000 42 16'),
+    '+380670004216'
+  );
+
   assert.equal(normalizePhoneInput('380 (50) 123-45-67'), '+380501234567');
   assert.equal(validateNormalizedPhone('+380501234567'), true);
 });
@@ -85,7 +92,6 @@ test('domain name validators accept English and reject Cyrillic', () => {
   assert.equal(buildPharmacyNameError('Health Pharmacy'), '');
   assert.equal(buildBankRecipientNameError('Health Pharmacy LLC'), '');
   assert.equal(buildBankNameError('Example Bank'), '');
-
   assert.notEqual(buildUserNameError('Наталія'), '');
   assert.notEqual(buildPharmacyNameError('Аптека'), '');
   assert.notEqual(buildBankRecipientNameError('ТОВ Аптека'), '');

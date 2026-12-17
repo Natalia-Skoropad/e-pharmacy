@@ -124,6 +124,7 @@ type KnownAuditStatus = keyof typeof STATUS_PRESENTATION_BY_VALUE;
 //===================================================================
 
 const CREATE_ACTIONS: ReadonlySet<AdminAuditAction> = new Set([
+  'client.account.created',
   'product.created',
   'pharmacy.created',
   'productRequest.created',
@@ -181,6 +182,7 @@ const DELETE_ACTIONS: ReadonlySet<AdminAuditAction> = new Set([
 //===================================================================
 
 const UPDATE_ACTIONS: ReadonlySet<AdminAuditAction> = new Set([
+  'client.profile.updated',
   'product.updated',
   'product.published',
   'pharmacy.corrections.requested',

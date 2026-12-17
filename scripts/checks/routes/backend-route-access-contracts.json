@@ -597,6 +597,18 @@
     }
   },
   {
+    "backend": "/admin/products/:productId/clients",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/products/:productId/client-options",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
     "backend": "/admin/products/:productId/pharmacies",
     "methods": {
       "GET": "private"

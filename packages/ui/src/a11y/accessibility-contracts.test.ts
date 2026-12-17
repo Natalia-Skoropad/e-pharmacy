@@ -343,3 +343,37 @@ test('product publication badge is neutral, active-only and supports stacked and
   assert.match(styles, /\.inline\s*\{[\s\S]*flex-wrap: wrap/);
   assert.match(styles, /white-space: normal/);
 });
+
+//===================================================================
+
+test('phone inputs normalize the complete value before length validation', async () => {
+  const phone = await readSource('../forms/PhoneInput/PhoneInput.tsx');
+
+  const control = await readSource(
+    '../forms/FormFieldLayout/FieldControls.tsx'
+  );
+
+  assert.match(phone, /normalizeValue=\{normalizePhoneInput\}/);
+
+  assert.match(
+    control,
+    /maxLength=\{normalizeValue \? undefined : maxLength\}/
+  );
+
+  assert.match(
+    control,
+    /normalizeValue\(event.currentTarget.value\)[\s\S]*onChange\(event\)/
+  );
+});
+
+//===================================================================
+
+test('shared client registry truncates only display addresses after 50 characters', async () => {
+  const table = await readSource(
+    '../cabinet/ClientRegistryTable/ClientRegistryTable.tsx'
+  );
+
+  assert.match(table, /characters.length > 50/);
+  assert.match(table, /title=\{client.address\}/);
+  assert.match(table, /characters.slice\(0, 50\).join\(''\)/);
+});

@@ -367,6 +367,7 @@ test('Client activity URL supports only Admin client actions and scoped filters'
   const segments = [
     'date-from-2026-01-01',
     'date-to-2026-12-31',
+    'section-clients',
     'change-type-client-admin-comment-created',
     'changed-by-admin-employee',
     `actor-id-${ownerId}`,
@@ -377,6 +378,7 @@ test('Client activity URL supports only Admin client actions and scoped filters'
   const state = parseAdminClientActivitySegments(segments);
 
   assert.equal(state.action, 'client.adminComment.created');
+  assert.equal(state.section, 'clients');
   assert.equal(state.actorType, 'employee');
   assert.equal(state.ownerUserId, '');
 
@@ -403,7 +405,26 @@ test('Client activity URL supports only Admin client actions and scoped filters'
     `${base}/${clientId}/activity`
   );
 
+  const legacy = parseAdminClientActivitySegments([
+    'change-type-client-admin-comment-created',
+  ]);
+
+  assert.equal(legacy.section, 'clients');
+  assert.equal(legacy.action, 'client.adminComment.created');
+
+  assert.equal(
+    buildAdminClientActivityPath(clientId, legacy),
+    `${base}/${clientId}/activity/section-clients/change-type-client-admin-comment-created`
+  );
+
+  assert.equal(
+    parseAdminClientActivitySegments(['section-clients']).section,
+    'clients'
+  );
+
   for (const invalid of [
+    ['section-clients', 'section-clients'],
+    ['section-pharmacies', 'change-type-client-admin-comment-created'],
     ['change-type-client-comment-created'],
     ['change-type-pharmacy-created'],
     ['changed-by-pharmacy-employee'],

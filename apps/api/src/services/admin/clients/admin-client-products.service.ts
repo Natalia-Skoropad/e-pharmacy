@@ -147,6 +147,7 @@ export async function getAdminClientProductsService(
       ordersCount: row.ordersCount,
       currentProductExists: row.currentProductExists,
       currentStatus: row.currentStatus,
+      hasUnpublishedChanges: row.hasUnpublishedChanges === true,
     })),
 
     total,

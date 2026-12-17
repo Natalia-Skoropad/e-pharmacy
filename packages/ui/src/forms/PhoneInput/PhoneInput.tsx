@@ -1,3 +1,5 @@
+import { normalizePhoneInput } from '@e-pharmacy/validation/auth';
+
 import { TextInputControl } from '../FormFieldLayout/FieldControls';
 import type { TextFieldProps } from '../types';
 
@@ -17,6 +19,7 @@ function PhoneInput({
       autoComplete={autoComplete}
       type="tel"
       inputMode="tel"
+      normalizeValue={normalizePhoneInput}
     />
   );
 }

@@ -10,6 +10,7 @@ import { parseAdminProductAccess } from './admin-product-access-parser';
 
 import {
   parseAdminClientRegistryResponse,
+  parseAdminProductClientsResponse,
   parseAdminClientOptionsResponse,
   parseAdminClientDetailResponse,
   parseAdminClientCommentsResponse,
@@ -1803,6 +1804,93 @@ test('Admin Clients parse zero-order accounts, scoped independent statistics and
 
   assert.deepEqual(parseAdminClientRegistryResponse(registry), registry);
 
+  const buyer = {
+    ...row,
+    firstOrderAt: '2026-12-02T12:00:00.000Z',
+    lastOrderAt: '2026-12-03T12:00:00.000Z',
+    successfulOrdersCount: 2,
+    successfulOrdersAmount: 60,
+    productQuantity: 3,
+  };
+
+  const {
+    earliestCreatedAt: _earliestCreatedAt,
+
+    availableClientAddedDates: _availableClientAddedDates,
+    ...baseRegistry
+  } = registry;
+
+  const productRegistry = {
+    ...baseRegistry,
+    items: [buyer],
+    earliestFirstOrderDate: '2026-12-02',
+    availableFirstOrderDates: ['2026-12-02'],
+  };
+
+  assert.deepEqual(
+    parseAdminProductClientsResponse(productRegistry),
+    productRegistry
+  );
+
+  for (const item of [
+    { ...buyer, productQuantity: undefined },
+    { ...buyer, productQuantity: 1 },
+    { ...buyer, lastOrderAt: '2026-12-01T12:00:00.000Z' },
+    { ...buyer, successfulOrdersCount: 0 },
+    { ...buyer, firstOrderAt: null },
+  ])
+    assert.throws(() =>
+      parseAdminProductClientsResponse({ ...productRegistry, items: [item] })
+    );
+
+  // Buyer-only constraints must not change the normal Clients registry.
+  for (const invalid of [
+    { ...productRegistry, perPage: 30 },
+    {
+      ...productRegistry,
+      total: 2,
+      items: [buyer, { ...buyer, id: buyer.id.toUpperCase() }],
+    },
+    { ...productRegistry, earliestFirstOrderDate: null },
+    { ...productRegistry, availableFirstOrderDates: [] },
+    { ...productRegistry, availableFirstOrderDates: ['2026-12-01'] },
+    {
+      ...productRegistry,
+      availableFirstOrderDates: ['2026-12-03', '2026-12-02'],
+    },
+  ])
+    assert.throws(() => parseAdminProductClientsResponse(invalid));
+
+  const noBuyers = {
+    ...productRegistry,
+    items: [],
+    total: 0,
+    totalPages: 0,
+    statistics: { total: 0, active: 0, blocked: 0 },
+    earliestFirstOrderDate: null,
+    availableFirstOrderDates: [],
+  };
+
+  assert.deepEqual(parseAdminProductClientsResponse(noBuyers), noBuyers);
+
+  assert.throws(() =>
+    parseAdminProductClientsResponse({
+      ...noBuyers,
+      earliestFirstOrderDate: '2026-12-02',
+    })
+  );
+
+  // A table-only status/date filter may yield no rows without changing the scope totals.
+  const filtered = {
+    ...productRegistry,
+    items: [],
+    total: 0,
+    totalPages: 0,
+    availableFirstOrderDates: [],
+  };
+
+  assert.deepEqual(parseAdminProductClientsResponse(filtered), filtered);
+
   const option = {
     id: row.id,
     name: row.name,
@@ -1939,6 +2027,21 @@ test('Admin client purchased products validate historical snapshots, status and 
 
   assert.deepEqual(parseAdminClientProductsResponse(response), response);
 
+  const withDraft = parseAdminClientProductsResponse({
+    ...response,
+
+    items: [
+      {
+        ...item,
+        currentProductExists: true,
+        currentStatus: 'active',
+        hasUnpublishedChanges: true,
+      },
+    ],
+  });
+
+  assert.equal(withDraft.items[0]?.hasUnpublishedChanges, true);
+
   const statuses: ProductStatus[] = ['new', 'active', 'blocked'];
 
   for (const status of statuses) {
@@ -1957,6 +2060,8 @@ test('Admin client purchased products validate historical snapshots, status and 
     { ...item, quantity: -1 },
     { ...item, productId: 'bad' },
     { ...item, currentStatus: 'unknown' },
+    { ...item, hasUnpublishedChanges: true },
+    { ...item, hasUnpublishedChanges: 'true' },
   ]) {
     assert.throws(() =>
       parseAdminClientProductsResponse({ ...response, items: [invalid] })

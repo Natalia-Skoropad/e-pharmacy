@@ -1630,6 +1630,22 @@
   },
   {
     "app": "admin",
+    "route": "/admin/products/[productId]/clients",
+    "backend": "/admin/products/:productId/clients",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/products/[productId]/client-options",
+    "backend": "/admin/products/:productId/client-options",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
     "route": "/admin/products/[productId]/pharmacies",
     "backend": "/admin/products/:productId/pharmacies",
     "methods": {

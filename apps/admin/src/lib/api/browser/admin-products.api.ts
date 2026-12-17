@@ -14,6 +14,8 @@ import {
   parseAdminProductStatistics,
   parseAdminProductSales,
   parseAdminProductPharmacies,
+  parseAdminProductClientsResponse,
+  parseAdminClientOptionsResponse,
   parseAdminProductDetail,
   parseAdminProductStatusResponse,
   parseApiResponseData,
@@ -27,6 +29,11 @@ import type {
   AdminProductCreatePayload,
   AdminProductDraftPayload,
 } from '@e-pharmacy/types/products';
+
+import type {
+  AdminProductClientsQuery,
+  AdminClientOptionsQuery,
+} from '@e-pharmacy/types/admin';
 
 import { requestProductNavigationRefresh } from '@/lib/products/product-navigation-refresh';
 import { requestProductRequestNavigationRefresh } from '@/lib/product-requests/product-request-navigation-refresh';
@@ -376,5 +383,43 @@ export async function getAdminProductPharmacies(
     ),
 
     parseAdminProductPharmacies
+  );
+}
+
+//===============================================================
+
+export async function getAdminProductClients(
+  id: string,
+  params: AdminProductClientsQuery = {},
+  options?: ReadOptions
+) {
+  if (!isValidObjectId(id)) throw new TypeError('Invalid product ID.');
+
+  return parseApiResponseData(
+    await localApiRequest(
+      appendQueryParams(adminApiRoutes.products.clients(id), params),
+      { signal: options?.signal }
+    ),
+
+    parseAdminProductClientsResponse
+  );
+}
+
+//===============================================================
+
+export async function getAdminProductClientOptions(
+  id: string,
+  params: AdminClientOptionsQuery = {},
+  options?: ReadOptions
+) {
+  if (!isValidObjectId(id)) throw new TypeError('Invalid product ID.');
+
+  return parseApiResponseData(
+    await localApiRequest(
+      appendQueryParams(adminApiRoutes.products.clientOptions(id), params),
+      { signal: options?.signal }
+    ),
+
+    parseAdminClientOptionsResponse
   );
 }

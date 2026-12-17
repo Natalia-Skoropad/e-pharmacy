@@ -5,6 +5,8 @@ import type {
   AdminClientOptionsResponse,
   AdminClientRegistryResponse,
   AdminClientRow,
+  AdminProductClientRow,
+  AdminProductClientsResponse,
 } from '@e-pharmacy/types/admin';
 
 import type { ProductStatus } from '@e-pharmacy/types/products';
@@ -155,13 +157,14 @@ function row(value: unknown): AdminClientRow {
 
 //===================================================================
 
-export function parseAdminClientRegistryResponse(
-  value: unknown
-): AdminClientRegistryResponse {
+function parseRegistry<T extends AdminClientRow>(
+  value: unknown,
+  normalizeItem: (value: unknown) => T
+) {
   const raw = record(value);
 
   const pagination = requirePaginatedResponse(
-    normalizePaginatedResponse(raw, { normalizeItem: row })
+    normalizePaginatedResponse(raw, { normalizeItem })
   );
 
   const stats = record(raw.statistics);
@@ -197,6 +200,71 @@ export function parseAdminClientRegistryResponse(
       raw.earliestCreatedAt === null
         ? null
         : calendarDate(raw.earliestCreatedAt),
+  };
+}
+
+//===================================================================
+
+export function parseAdminClientRegistryResponse(
+  value: unknown
+): AdminClientRegistryResponse {
+  return parseRegistry(value, row);
+}
+
+//===================================================================
+
+export function parseAdminProductClientsResponse(
+  value: unknown
+): AdminProductClientsResponse {
+  const raw = record(value);
+
+  const { earliestCreatedAt, availableClientAddedDates, ...result } =
+    parseRegistry(
+      {
+        ...raw,
+        earliestCreatedAt: raw.earliestFirstOrderDate,
+        availableClientAddedDates: raw.availableFirstOrderDates,
+      },
+
+      (value): AdminProductClientRow => {
+        const result = row(value);
+        const item = record(value);
+        const productQuantity = count(item.productQuantity);
+        const lastOrderAt = date(item.lastOrderAt);
+
+        if (
+          !result.firstOrderAt ||
+          result.successfulOrdersCount < 1 ||
+          productQuantity < result.successfulOrdersCount ||
+          lastOrderAt < result.firstOrderAt
+        )
+          return invalid();
+
+        return { ...result, productQuantity, lastOrderAt };
+      }
+    );
+
+  // Product buyers have exactly one row per account and a closed page-size
+  // contract. Do not render misleading duplicate buyers or invalid statistics.
+  if (
+    ![20, 50, 100].includes(result.perPage) ||
+    new Set(result.items.map((item) => item.id.toLowerCase())).size !==
+      result.items.length ||
+    (result.statistics.total === 0) !== (earliestCreatedAt === null) ||
+    (result.total > 0 && availableClientAddedDates.length === 0) ||
+    availableClientAddedDates.some(
+      (day, index) =>
+        earliestCreatedAt === null ||
+        day < earliestCreatedAt ||
+        (index > 0 && day <= availableClientAddedDates[index - 1]!)
+    )
+  )
+    return invalid();
+
+  return {
+    ...result,
+    earliestFirstOrderDate: earliestCreatedAt,
+    availableFirstOrderDates: availableClientAddedDates,
   };
 }
 
@@ -289,6 +357,13 @@ export function parseAdminClientProductsResponse(value: unknown) {
 
         if (exists !== (status !== null)) return invalid();
 
+        const hasUnpublishedChanges =
+          item.hasUnpublishedChanges === undefined
+            ? undefined
+            : bool(item.hasUnpublishedChanges);
+
+        if (hasUnpublishedChanges && status !== 'active') return invalid();
+
         const productId = id(item.productId);
 
         if (id(item.id) !== productId) return invalid();
@@ -311,6 +386,10 @@ export function parseAdminClientProductsResponse(value: unknown) {
           ordersCount: count(item.ordersCount),
           currentProductExists: exists,
           currentStatus: status,
+
+          ...(hasUnpublishedChanges === undefined
+            ? {}
+            : { hasUnpublishedChanges }),
         };
       },
     })
@@ -367,6 +446,7 @@ function parseAdminClientComment(
     author: {
       userId: id(author.userId),
       displayName,
+
       ...(typeof pictureUrl === 'string' ? { pictureUrl } : {}),
     },
   };

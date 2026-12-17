@@ -941,19 +941,21 @@ export function ActivityHistory({
           : undefined
       }
       availableSections={
-        scopeProductId
-          ? ['products']
-          : scopeOrderId
-            ? ['orders']
-            : isScoped
-              ? data?.availableSections
-              : ADMIN_AUDIT_SECTIONS.filter(
-                  (section) =>
-                    section !== 'profile' &&
-                    section !== 'ownProducts' &&
-                    (canViewOrders || section !== 'orders') &&
-                    (canViewClients || section !== 'clients')
-                )
+        scopeClientId
+          ? ['clients']
+          : scopeProductId
+            ? ['products']
+            : scopeOrderId
+              ? ['orders']
+              : isScoped
+                ? data?.availableSections
+                : ADMIN_AUDIT_SECTIONS.filter(
+                    (section) =>
+                      section !== 'profile' &&
+                      section !== 'ownProducts' &&
+                      (canViewOrders || section !== 'orders') &&
+                      (canViewClients || section !== 'clients')
+                  )
       }
       selectedAuditId={selectedAuditId}
       details={details}

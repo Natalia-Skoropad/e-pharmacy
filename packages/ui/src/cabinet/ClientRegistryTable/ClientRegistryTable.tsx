@@ -44,6 +44,8 @@ type ClientRegistryTableProps<T extends RegistryRow> = Readonly<{
   emptyMessage: string;
   isLoading?: boolean;
   showProductQuantity?: boolean;
+  getLastOrderDate?: (client: T) => string | null;
+  addedDateLabel?: readonly [string, string];
   getAddedDate: (client: T) => string | null;
   getClientHref: (client: T) => string;
   getImageSrc: (client: T) => string | undefined;
@@ -69,6 +71,8 @@ export function ClientRegistryTable<T extends RegistryRow>({
   emptyMessage,
   isLoading = false,
   showProductQuantity = false,
+  getLastOrderDate,
+  addedDateLabel,
   getAddedDate,
   getClientHref,
   getImageSrc,
@@ -79,7 +83,11 @@ export function ClientRegistryTable<T extends RegistryRow>({
     return [
       {
         key: 'firstOrderAt',
-        title: <TableHeaderTitle parts={['Client', 'added']} />,
+
+        title: (
+          <TableHeaderTitle parts={addedDateLabel ?? ['Client', 'added']} />
+        ),
+
         render: (client) => <AddedDate value={getAddedDate(client)} />,
         width: '60px',
       },
@@ -138,7 +146,20 @@ export function ClientRegistryTable<T extends RegistryRow>({
       {
         key: 'address',
         title: <TableHeaderTitle parts={['Client', 'address']} />,
-        render: (client) => client.address || '—',
+
+        render: (client) => {
+          if (!client.address) return '—';
+
+          const characters = Array.from(client.address);
+
+          return characters.length > 50 ? (
+            <span className={css.breakableText} title={client.address}>
+              {characters.slice(0, 50).join('')}…
+            </span>
+          ) : (
+            <span className={css.breakableText}>{client.address}</span>
+          );
+        },
       },
       {
         key: 'successfulOrdersCount',
@@ -197,6 +218,19 @@ export function ClientRegistryTable<T extends RegistryRow>({
         title: <TableHeaderTitle parts={['Orders', 'amount, ₴']} />,
         render: (client) => formatAmount(client.successfulOrdersAmount) ?? '—',
       },
+
+      ...(getLastOrderDate
+        ? [
+            {
+              key: 'lastOrderAt',
+              title: <TableHeaderTitle parts={['Last order', 'date']} />,
+
+              render: (client: T) => (
+                <AddedDate value={getLastOrderDate(client)} />
+              ),
+            } satisfies DataTableColumn<T>,
+          ]
+        : []),
       {
         key: 'status',
         title: <TableHeaderTitle parts={['Client', 'status']} />,
@@ -208,6 +242,8 @@ export function ClientRegistryTable<T extends RegistryRow>({
     ];
   }, [
     showProductQuantity,
+    getLastOrderDate,
+    addedDateLabel,
     getAddedDate,
     getClientHref,
     getImageSrc,
@@ -221,7 +257,7 @@ export function ClientRegistryTable<T extends RegistryRow>({
       items={clients}
       getItemKey={(client) => client.id}
       isLoading={isLoading}
-      minWidth={960}
+      minWidth={getLastOrderDate ? 1100 : 960}
       labels={{
         loading: 'Loading clients...',
         empty: emptyMessage,

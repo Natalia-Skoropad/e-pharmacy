@@ -14,6 +14,8 @@ import {
   buildAdminProductDetailPath,
   buildAdminProductSalesPath,
   buildAdminProductPharmaciesPath,
+  buildAdminProductClientsPath,
+  parseAdminProductClientsPath,
   parseAdminProductPharmaciesPath,
   parseAdminProductSalesPath,
   parseAdminProductsPath,
@@ -47,18 +49,23 @@ export default async function FilteredAdminProductsPage({
               detail.id,
               parseAdminProductPharmaciesPath(segments.slice(2))
             )
-          : detail.tab === 'activity' && segments.length > 2
-            ? buildActivityUrl(
-                parseActivityUrl(segments.slice(2), {
-                  cabinet: 'Admin',
-                  productScoped: true,
-                }),
-
-                base,
-                true,
-                { cabinet: 'Admin', productScoped: true }
+          : detail.tab === 'clients'
+            ? buildAdminProductClientsPath(
+                detail.id,
+                parseAdminProductClientsPath(segments.slice(2))
               )
-            : base;
+            : detail.tab === 'activity' && segments.length > 2
+              ? buildActivityUrl(
+                  parseActivityUrl(segments.slice(2), {
+                    cabinet: 'Admin',
+                    productScoped: true,
+                  }),
+
+                  base,
+                  true,
+                  { cabinet: 'Admin', productScoped: true }
+                )
+              : base;
 
     if (canonical !== `${ADMIN_ROUTES.PRODUCTS}/${segments.join('/')}`)
       redirect(canonical);

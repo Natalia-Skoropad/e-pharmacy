@@ -5,12 +5,14 @@ import { HTTP_STATUS } from '../../../constants/http/httpStatus';
 
 import { User } from '../../../models/accounts/user.model';
 import { Order } from '../../../models/orders/order.model';
+import { Product } from '../../../models/catalog/product.model';
 import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
 
 import type {
   AdminClientSalesQuery,
   AdminClientListQuery,
   AdminClientOptionsQuery,
+  AdminProductClientsQuery,
 } from '../../../schemas/clients/admin-client-read.schema';
 
 import type { AdminAuthorization } from '../../../types/admin/access/admin-access';
@@ -60,6 +62,8 @@ type ClientRow = {
   pharmacyName: string | null;
   successfulOrdersCount: number;
   successfulOrdersAmount: number;
+  productQuantity?: number;
+  lastOrderAt?: Date;
 };
 
 //===================================================================
@@ -136,8 +140,19 @@ async function resolveScope(query: {
 function accountStages(
   scope: Scope,
   mode: 'metrics' | 'options',
-  clientId?: string
+  clientId?: string,
+  productId?: Types.ObjectId
 ): PipelineStage[] {
+  // An owner with no current pharmacies has no product buyers. Avoid an
+  // order lookup for every client in that case; never widen to global scope.
+  if (
+    productId &&
+    scope.kind === 'pharmacies' &&
+    scope.pharmacyIds.length === 0
+  ) {
+    return [{ $match: { _id: { $in: [] } } }];
+  }
+
   const stages: PipelineStage[] = [
     {
       $match: {
@@ -165,7 +180,7 @@ function accountStages(
     { $set: { isDefault: { $eq: ['$isDefaultPharmacyClient', true] } } },
   ];
 
-  if (mode === 'metrics' || scope.kind === 'pharmacies') {
+  if (mode === 'metrics' || scope.kind === 'pharmacies' || productId) {
     const pipeline: NonNullable<PipelineStage.Lookup['$lookup']['pipeline']> =
       [];
 
@@ -173,7 +188,35 @@ function accountStages(
       pipeline.push({ $match: { pharmacyId: { $in: scope.pharmacyIds } } });
     }
 
+    if (productId) {
+      pipeline.push({
+        $match: { status: 'successful', 'items.productId': productId },
+      });
+    }
+
     if (mode === 'metrics') {
+      if (productId) {
+        pipeline.push(
+          {
+            $set: {
+              matchingProductItems: {
+                $filter: {
+                  input: '$items',
+                  as: 'item',
+                  cond: { $eq: ['$$item.productId', productId] },
+                },
+              },
+            },
+          },
+          {
+            $set: {
+              productOrderAmount: { $sum: '$matchingProductItems.totalPrice' },
+              productOrderQuantity: { $sum: '$matchingProductItems.quantity' },
+            },
+          }
+        );
+      }
+
       pipeline.push({
         $group: {
           _id: null,
@@ -184,10 +227,19 @@ function accountStages(
           },
 
           successfulOrdersAmount: {
-            $sum: {
-              $cond: [{ $eq: ['$status', 'successful'] }, '$totalPrice', 0],
-            },
+            $sum: productId
+              ? '$productOrderAmount'
+              : {
+                  $cond: [{ $eq: ['$status', 'successful'] }, '$totalPrice', 0],
+                },
           },
+
+          ...(productId
+            ? {
+                productQuantity: { $sum: '$productOrderQuantity' },
+                lastOrderAt: { $max: '$createdAt' },
+              }
+            : {}),
         },
       });
     } else {
@@ -205,7 +257,10 @@ function accountStages(
     });
   }
 
-  if (scope.kind === 'pharmacies') {
+  if (productId) {
+    // Actual buyers only: never include a Walk-in account without a sale.
+    stages.push({ $match: { 'orderMetrics.0': { $exists: true } } });
+  } else if (scope.kind === 'pharmacies') {
     stages.push({
       $match: {
         $or: [
@@ -285,6 +340,15 @@ function accountStages(
           ],
         },
 
+        ...(productId && mode === 'metrics'
+          ? {
+              productQuantity: {
+                $arrayElemAt: ['$orderMetrics.productQuantity', 0],
+              },
+              lastOrderAt: { $arrayElemAt: ['$orderMetrics.lastOrderAt', 0] },
+            }
+          : {}),
+
         successfulOrdersAmount: {
           $ifNull: [
             { $arrayElemAt: ['$orderMetrics.successfulOrdersAmount', 0] },
@@ -332,7 +396,8 @@ function selectionStages(
 
 function filterStages(
   query: AdminClientListQuery,
-  includeDate = true
+  includeDate = true,
+  dateField: 'createdAt' | 'firstOrderAt' = 'createdAt'
 ): PipelineStage.FacetPipelineStage[] {
   const stages = selectionStages(query);
   const match: Record<string, unknown> = {};
@@ -348,7 +413,7 @@ function filterStages(
   if (query.successfulOrders === 'other') match.successfulOrdersCount = 0;
 
   if (includeDate && (query.createdFrom || query.createdTo)) {
-    match.createdAt = {
+    match[dateField] = {
       ...(query.createdFrom
         ? { $gte: getStartOfBusinessDay(query.createdFrom) }
         : {}),
@@ -390,6 +455,13 @@ function serializeRow(row: ClientRow) {
     pharmacyName: row.pharmacyName,
     successfulOrdersCount: row.successfulOrdersCount,
     successfulOrdersAmount: row.successfulOrdersAmount,
+
+    ...(row.productQuantity !== undefined
+      ? {
+          productQuantity: row.productQuantity,
+          lastOrderAt: row.lastOrderAt?.toISOString(),
+        }
+      : {}),
   };
 }
 
@@ -403,10 +475,19 @@ function pageFor(total: number, perPage: number, requested: number) {
 
 //===================================================================
 
-export async function listAdminClientsService(query: AdminClientListQuery) {
+export async function listAdminClientsService(
+  query: AdminClientListQuery,
+  productId?: Types.ObjectId
+) {
   const scope = await resolveScope(query);
-  const filters = filterStages(query);
-  const base = accountStages(scope, 'metrics');
+  const dateField = productId ? 'firstOrderAt' : 'createdAt';
+  const dateExpression = `$${dateField}`;
+  const filters = filterStages(query, true, dateField);
+  const base = accountStages(scope, 'metrics', undefined, productId);
+
+  const rowSort: PipelineStage.Sort['$sort'] = productId
+    ? { firstOrderAt: -1, id: 1 }
+    : sort;
 
   const load = async (page: number) => {
     const [result] = await User.aggregate<RegistryFacet>([
@@ -416,7 +497,8 @@ export async function listAdminClientsService(query: AdminClientListQuery) {
         $facet: {
           items: [
             ...filters,
-            { $sort: sort },
+
+            { $sort: rowSort },
             { $skip: (page - 1) * query.perPage },
             { $limit: query.perPage },
           ],
@@ -437,15 +519,15 @@ export async function listAdminClientsService(query: AdminClientListQuery) {
                   $sum: { $cond: [{ $eq: ['$status', 'blocked'] }, 1, 0] },
                 },
 
-                earliestCreatedAt: { $min: '$createdAt' },
+                earliestCreatedAt: { $min: dateExpression },
               },
             },
           ],
 
           dates: [
-            ...filterStages(query, false),
+            ...filterStages(query, false, dateField),
 
-            { $match: { createdAt: { $type: 'date' } } },
+            { $match: { [dateField]: { $type: 'date' } } },
             {
               $group: {
                 _id: null,
@@ -454,7 +536,7 @@ export async function listAdminClientsService(query: AdminClientListQuery) {
                   $addToSet: {
                     $dateToString: {
                       format: '%Y-%m-%d',
-                      date: '$createdAt',
+                      date: dateExpression,
                       timezone: 'Europe/Kyiv',
                     },
                   },
@@ -517,12 +599,13 @@ export async function listAdminClientsService(query: AdminClientListQuery) {
 //===================================================================
 
 export async function listAdminClientOptionsService(
-  query: AdminClientOptionsQuery
+  query: AdminClientOptionsQuery,
+  productId?: Types.ObjectId
 ) {
   const scope = await resolveScope(query);
 
   const base = [
-    ...accountStages(scope, 'options', query.clientId),
+    ...accountStages(scope, 'options', query.clientId, productId),
     ...selectionStages(query),
   ];
 
@@ -637,5 +720,54 @@ export async function getAdminClientSalesStatisticsService(
     scope.kind === 'global' ? null : scope.pharmacyIds.map(String),
     query,
     clientId
+  );
+}
+
+//===================================================================
+
+async function requireExistingProduct(productId: string) {
+  const id = new Types.ObjectId(productId);
+
+  if (!(await Product.exists({ _id: id }))) {
+    throw httpError(HTTP_STATUS.NOT_FOUND, 'Product not found.');
+  }
+
+  return id;
+}
+
+//===================================================================
+
+// Product identity is fixed by the route, never by a registry query.
+export async function listAdminProductClientsService(
+  productId: string,
+  query: AdminProductClientsQuery
+) {
+  const { firstOrderFrom, firstOrderTo, ...filters } = query;
+
+  const { earliestCreatedAt, availableClientAddedDates, ...result } =
+    await listAdminClientsService(
+      { ...filters, createdFrom: firstOrderFrom, createdTo: firstOrderTo },
+
+      await requireExistingProduct(productId)
+    );
+
+  return {
+    ...result,
+
+    earliestFirstOrderDate: earliestCreatedAt,
+    availableFirstOrderDates: availableClientAddedDates,
+  };
+}
+
+//===================================================================
+
+export async function listAdminProductClientOptionsService(
+  productId: string,
+  query: AdminClientOptionsQuery
+) {
+  return listAdminClientOptionsService(
+    query,
+
+    await requireExistingProduct(productId)
   );
 }

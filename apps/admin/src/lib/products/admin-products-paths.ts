@@ -3,6 +3,7 @@ import type {
   ProductStatus,
 } from '@e-pharmacy/types/products';
 
+import type { AdminProductClientsQuery } from '@e-pharmacy/types/admin';
 import type { PharmacyStatus } from '@e-pharmacy/types/pharmacies';
 
 import {
@@ -388,6 +389,7 @@ export function resolveAdminProductDetailRoute(segments: readonly string[]) {
     (rawTab !== 'activity' &&
       rawTab !== 'statistics' &&
       rawTab !== 'pharmacies' &&
+      rawTab !== 'clients' &&
       segments.length > 2) ||
     !Object.prototype.hasOwnProperty.call(PRODUCT_DETAIL_TAB_LABELS, rawTab)
   )
@@ -425,6 +427,14 @@ export function resolveAdminProductDetailRoute(segments: readonly string[]) {
   if (rawTab === 'pharmacies') {
     try {
       parseAdminProductPharmaciesPath(segments.slice(2));
+    } catch {
+      return null;
+    }
+  }
+
+  if (rawTab === 'clients') {
+    try {
+      parseAdminProductClientsPath(segments.slice(2));
     } catch {
       return null;
     }
@@ -512,10 +522,12 @@ export function buildAdminProductSalesPath(
   if (state.ownerId && !isValidObjectId(state.ownerId))
     throw new TypeError('Invalid owner filter');
 
+  const { ownerId, ...period } = state;
+
   return buildSalesChartPath(
-    state.ownerId ? `${base}/owner-id-${state.ownerId.toLowerCase()}` : base,
-    state,
-    { allowPharmacy: Boolean(state.ownerId) }
+    ownerId ? `${base}/owner-id-${ownerId.toLowerCase()}` : base,
+    period,
+    { allowPharmacy: Boolean(ownerId) }
   );
 }
 
@@ -703,4 +715,137 @@ export function buildAdminProductPharmaciesPath(
   parseAdminProductPharmaciesPath(segments);
 
   return segments.length ? `${base}/${segments.join('/')}` : base;
+}
+
+//===============================================================
+
+export type AdminProductClientsRouteState = Omit<
+  AdminProductClientsQuery,
+  'search' | 'page' | 'perPage'
+> &
+  ProductPagination;
+
+//===============================================================
+
+export const DEFAULT_ADMIN_PRODUCT_CLIENTS_ROUTE: AdminProductClientsRouteState =
+  DEFAULT_PRODUCT_PAGINATION;
+
+//===============================================================
+
+export function countAdminProductClientFilters(
+  state: AdminProductClientsRouteState
+) {
+  return [
+    state.ownerId,
+    state.pharmacyId,
+    state.clientId,
+    state.status,
+    state.firstOrderFrom || state.firstOrderTo,
+  ].filter(Boolean).length;
+}
+
+//===============================================================
+
+export function parseAdminProductClientsPath(
+  segments: readonly string[]
+): AdminProductClientsRouteState {
+  const result: {
+    -readonly [K in keyof AdminProductClientsRouteState]: AdminProductClientsRouteState[K];
+  } = {
+    ...DEFAULT_ADMIN_PRODUCT_CLIENTS_ROUTE,
+  };
+
+  const seen = new Set<string>();
+
+  for (const segment of segments) {
+    const match =
+      /^(owner-id|pharmacy-id|client-id|status|date-from|date-to|per-page|page)-(.+)$/.exec(
+        segment
+      );
+
+    if (!match || seen.has(match[1]!))
+      throw new TypeError('Invalid product client filter');
+
+    const field = match[1]!;
+    const value = match[2]!;
+
+    seen.add(field);
+
+    switch (field) {
+      case 'owner-id':
+      case 'pharmacy-id':
+      case 'client-id': {
+        if (!isValidObjectId(value))
+          throw new TypeError('Invalid product client scope');
+
+        const key =
+          field === 'owner-id'
+            ? 'ownerId'
+            : field === 'pharmacy-id'
+              ? 'pharmacyId'
+              : 'clientId';
+
+        result[key] = value.toLowerCase();
+        break;
+      }
+      case 'status':
+        if (value !== 'active' && value !== 'blocked')
+          throw new TypeError('Invalid client status');
+
+        result.status = value;
+        break;
+      case 'date-from':
+      case 'date-to':
+        if (!isDateParam(value))
+          throw new TypeError('Invalid first order date');
+
+        result[field === 'date-from' ? 'firstOrderFrom' : 'firstOrderTo'] =
+          value;
+        break;
+      case 'page':
+        if (!/^[1-9]\d*$/.test(value) || Number(value) > 1000000)
+          throw new TypeError('Invalid page');
+
+        result.page = Number(value);
+        break;
+      case 'per-page':
+        if (value !== '20' && value !== '50' && value !== '100')
+          throw new TypeError('Invalid page size');
+
+        result.perPage = Number(value) as ProductPagination['perPage'];
+        break;
+    }
+  }
+
+  if (
+    (result.pharmacyId && !result.ownerId) ||
+    !isDateRangeValid({ from: result.firstOrderFrom, to: result.firstOrderTo })
+  )
+    throw new TypeError('Invalid product client filters');
+
+  return result;
+}
+
+//===============================================================
+
+export function buildAdminProductClientsPath(
+  productId: string,
+  state: AdminProductClientsRouteState
+) {
+  const base = buildAdminProductDetailPath(productId, 'clients');
+
+  const segments = [
+    state.ownerId && `owner-id-${state.ownerId.toLowerCase()}`,
+    state.pharmacyId && `pharmacy-id-${state.pharmacyId.toLowerCase()}`,
+    state.clientId && `client-id-${state.clientId.toLowerCase()}`,
+    state.status && `status-${state.status}`,
+    state.firstOrderFrom && `date-from-${state.firstOrderFrom}`,
+    state.firstOrderTo && `date-to-${state.firstOrderTo}`,
+    state.page !== 1 && `page-${state.page}`,
+    state.perPage !== 20 && `per-page-${state.perPage}`,
+  ].filter((segment): segment is string => Boolean(segment));
+
+  parseAdminProductClientsPath(segments);
+
+  return [base, ...segments].join('/');
 }

@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-
 import mongoose, { Types } from 'mongoose';
 
-import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
+import { adminClientProductsQuerySchema } from '../../schemas/clients/admin-client-read.schema';
 
 import { Order } from '../../models/orders/order.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { Product } from '../../models/catalog/product.model';
 import { User } from '../../models/accounts/user.model';
 
+import { getAdminClientProductsService } from '../admin/clients/admin-client-products.service';
 import { getTestProductCategoryId } from '../catalog/__tests__/product-category-test.helper';
+import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
 
 import { getClientsService } from './client-registry.service';
 import { getClientPurchasedProductsService } from './client-purchases.service';
@@ -415,6 +416,47 @@ test(
       assert.equal(currentItem.currentProductExists, true);
       assert.equal(currentItem.currentStatus, 'active');
 
+      // The global publication marker is identical in both cabinets. Neither
+      // historical row exposes the private working copy itself.
+      await Product.updateOne(
+        { _id: productId },
+        {
+          $set: {
+            pendingPublication: {
+              name: 'Unpublished test name',
+              article: `NEW-${suffix}`,
+              categoryId: beautyCategoryId,
+              brand: null,
+              series: null,
+              manufacturer: null,
+              releaseForm: null,
+              activeIngredients: null,
+              activeIngredientCount: null,
+              description: null,
+              productImage: null,
+            },
+          },
+        }
+      );
+
+      const adminQuery = adminClientProductsQuerySchema.parse({});
+
+      const adminWithDraft = await getAdminClientProductsService(
+        clientId.toString(),
+        adminQuery
+      );
+
+      const pharmacyWithDraft = await getClientPurchasedProductsService(
+        ownerId.toString(),
+        clientId.toString(),
+        { page: 1, perPage: 20 }
+      );
+
+      assert.equal(adminWithDraft.items[0]?.hasUnpublishedChanges, true);
+      assert.equal(pharmacyWithDraft.items[0]?.hasUnpublishedChanges, true);
+      assert.equal(adminWithDraft.items[0]?.name, 'Aspirin 100');
+      assert.ok(!('pendingPublication' in adminWithDraft.items[0]!));
+
       await Product.updateOne(
         { _id: productId },
         { $set: { status: 'blocked' } }
@@ -441,6 +483,13 @@ test(
       assert.equal(blockedItem.photoUrl, 'https://example.com/historical.jpg');
       assert.equal(blockedItem.currentProductExists, true);
       assert.equal(blockedItem.currentStatus, 'blocked');
+
+      const adminBlocked = await getAdminClientProductsService(
+        clientId.toString(),
+        adminQuery
+      );
+
+      assert.equal(adminBlocked.items[0]?.hasUnpublishedChanges, false);
 
       await Product.deleteOne({ _id: productId });
 
@@ -488,7 +537,6 @@ test(
     await mongoose.connect(getTestMongoUri());
 
     const medicineCategoryId = await getTestProductCategoryId();
-
     const ownerId = new Types.ObjectId();
     const pharmacyId = new Types.ObjectId();
     const clientId = new Types.ObjectId();
@@ -590,8 +638,8 @@ test(
       // not the date of every later order of the same product.
       const noMatchingFirstOrders = await getClientPurchasedProductsService(
         ownerId.toString(),
-
         clientId.toString(),
+
         {
           page: 1,
           perPage: 20,

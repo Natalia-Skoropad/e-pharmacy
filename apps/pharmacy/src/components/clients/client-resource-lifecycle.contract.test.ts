@@ -236,6 +236,7 @@ test('client route pages fail closed for malformed entity ids before rendering d
 
   for (const source of [catchAllSource, detailSource]) {
     assert.match(source, /resolveClientsRoute\(/);
+
     assert.match(
       source,
       /if \(route\.kind === 'invalid'\) \{\s*notFound\(\);\s*\}/
@@ -336,9 +337,8 @@ test('registry count labels remain visible during loading and client names wrap'
 
   assert.match(pharmacies, /shown=\{data\?\.items\.length \?\? 0\}/);
   assert.match(products, /minWidth=\{980\}/);
-
-  for (const source of [pharmacies, table])
-    assert.match(source, /minWidth=\{960\}/);
+  assert.match(pharmacies, /minWidth=\{960\}/);
+  assert.match(table, /minWidth=\{getLastOrderDate \? 1100 : 960\}/);
 
   assert.match(
     table,

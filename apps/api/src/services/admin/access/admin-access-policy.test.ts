@@ -243,6 +243,50 @@ test('Admin Products uses exact combined rights and fails closed', () => {
   assert.equal(moderatedRights.canViewOrders, false);
   assert.equal(moderatedRights.canViewReviews, false);
 
+  // Both product buyer endpoints compose these three operations. Removing
+  // any one of the four required view permissions must deny the request.
+  const buyerPermissions = [
+    products.view,
+    ADMIN_PERMISSIONS.clients.view,
+    ADMIN_PERMISSIONS.pharmacyOwners.view,
+    pharmacies.view,
+  ];
+
+  const buyerOperations = [
+    'canViewClients',
+    'canViewOwners',
+    'canViewPharmacies',
+  ] as const;
+
+  const assertBuyerAccess = (authorization: AdminAuthorization | null) => {
+    for (const operation of buyerOperations) {
+      assertAdminProductOperation(authorization, operation);
+    }
+  };
+
+  assert.doesNotThrow(() =>
+    assertBuyerAccess(access('buyer-reader', buyerPermissions))
+  );
+
+  for (const missing of buyerPermissions) {
+    assert.equal(
+      getErrorCode(() =>
+        assertBuyerAccess(
+          access(
+            'restricted-buyer-reader',
+            buyerPermissions.filter((permission) => permission !== missing)
+          )
+        )
+      ),
+      'ADMIN_PERMISSION_DENIED'
+    );
+  }
+
+  assert.equal(
+    getErrorCode(() => assertBuyerAccess(null)),
+    'ADMIN_PERMISSION_DENIED'
+  );
+
   const withoutRequestView = access('no-request-view', [
     products.view,
     products.create,

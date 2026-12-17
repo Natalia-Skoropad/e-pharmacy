@@ -137,3 +137,41 @@ test('Admin client sales reuse historical aggregation without widening empty own
   assert.match(sales, /status: 'successful'/);
   assert.match(sales, /amount: \{ \$sum: '\$items.totalPrice' \}/);
 });
+
+//===================================================================
+
+test('Admin Product Clients restrict matching orders before grouping and keep global registry unchanged', () => {
+  const source = read('services/admin/clients/admin-client-read.service.ts');
+
+  assert.match(source, /status: 'successful', 'items.productId': productId/);
+  assert.match(source, /cond: \{ \$eq: \['\$\$item.productId', productId\] \}/);
+
+  assert.match(
+    source,
+    /productOrderAmount: \{ \$sum: '\$matchingProductItems.totalPrice' \}/
+  );
+
+  assert.match(
+    source,
+    /productOrderQuantity: \{ \$sum: '\$matchingProductItems.quantity' \}/
+  );
+
+  assert.match(source, /lastOrderAt: \{ \$max: '\$createdAt' \}/);
+
+  assert.match(
+    source,
+    /if \(productId\) \{[\s\S]*?stages.push\(\{ \$match: \{ 'orderMetrics.0': \{ \$exists: true \} \} \}\)/
+  );
+
+  assert.match(
+    source,
+    /const dateField = productId \? 'firstOrderAt' : 'createdAt'/
+  );
+
+  assert.match(source, /Product.exists\(\{ _id: id \}\)/);
+
+  assert.match(
+    source,
+    /if \(productId && scope.kind === 'pharmacies' && scope.pharmacyIds.length === 0\) \{\s*return \[\{ \$match: \{ _id: \{ \$in: \[\] \} \} \}\]/
+  );
+});

@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import {
   adminClientListQuerySchema,
+  adminProductClientsQuerySchema,
   adminClientOptionsQuerySchema,
   adminClientParamsSchema,
   adminClientStatusSchema,
@@ -361,4 +362,43 @@ test('Admin client products accept strict owner and grouped purchase filters', (
       adminClientProductsQuerySchema.safeParse(invalid).success,
       false
     );
+});
+
+//===============================================================
+
+test('Admin Product Clients accepts first purchase dates but not registry or product identity overrides', () => {
+  const ownerId = 'a'.repeat(24);
+  const pharmacyId = 'b'.repeat(24);
+
+  assert.deepEqual(
+    adminProductClientsQuerySchema.parse({
+      ownerId,
+      pharmacyId,
+      firstOrderFrom: '2026-01-01',
+      perPage: '50',
+    }),
+
+    { ownerId, pharmacyId, firstOrderFrom: '2026-01-01', page: 1, perPage: 50 }
+  );
+
+  for (const query of [
+    { pharmacyId },
+    { productId: ownerId },
+    { createdFrom: '2026-01-01' },
+    { firstOrderFrom: '2026-02-30' },
+    { firstOrderFrom: '2026-02-02', firstOrderTo: '2026-02-01' },
+    { status: 'new' },
+    { perPage: 30 },
+    { page: 0 },
+    { successfulOrders: 'other' },
+  ])
+    assert.equal(
+      adminProductClientsQuerySchema.safeParse(query).success,
+      false
+    );
+
+  assert.equal(
+    adminClientOptionsQuerySchema.safeParse({ productId: ownerId }).success,
+    false
+  );
 });
