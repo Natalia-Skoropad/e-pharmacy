@@ -1,0 +1,1185 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
+import test from 'node:test';
+import mongoose, { Types } from 'mongoose';
+
+import { app } from '../../../app';
+import { env } from '../../../config/env';
+
+import { ADMIN_PERMISSIONS } from '../../../constants/admin/access/admin-permissions';
+
+import { User } from '../../../models/accounts/user.model';
+import { Session } from '../../../models/accounts/session.model';
+
+import { AdminAccess } from '../../../models/admin/access/adminAccess.model';
+import { Product } from '../../../models/catalog/product.model';
+import { Order } from '../../../models/orders/order.model';
+import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
+
+import type { AdminAuthorization } from '../../../types/admin/access/admin-access';
+import type { UserRole } from '../../../types/accounts/user';
+import type { OrderStatus } from '../../../types/orders/order';
+
+import { signToken } from '../../../utils/auth/jwt';
+
+import {
+  buildAdminOrderListMatches,
+  buildAdminOrderRowsPipeline,
+  buildAdminOrderStatisticsPipeline,
+  buildAdminOrderDatesPipeline,
+} from './admin-order-list-query';
+
+import {
+  buildAdminOrderOptionCandidates,
+  buildAdminOrderOptionPage,
+} from './admin-order-options-query';
+
+import { resolveAdminOrderListScope } from './admin-order-scope';
+import { listAdminOrdersService } from './admin-order-list.service';
+import { listAdminOrderOptionsService } from './admin-order-options.service';
+
+//===============================================================
+
+// The production URI is never used. Raw fixture inserts intentionally cover
+// persisted historical snapshots, deleted references and duplicate item lines.
+const mongoUri = process.env.E_PHARMACY_TEST_MONGODB_URI;
+
+//===============================================================
+
+const id = () => new Types.ObjectId();
+const str = (value: Types.ObjectId) => value.toHexString();
+
+//===============================================================
+
+function summarizeExplain(value: unknown): unknown[] {
+  const result: unknown[] = [];
+
+  function visit(node: unknown) {
+    if (!node || typeof node !== 'object') return;
+
+    if (Array.isArray(node)) {
+      node.forEach(visit);
+      return;
+    }
+
+    const record = node as Record<string, unknown>;
+
+    // Only numeric metrics and plan/index names, never query values or fixtures.
+    const summary: Record<string, string | number> = {};
+
+    for (const key of [
+      'stage',
+      'indexName',
+      'nReturned',
+      'totalDocsExamined',
+      'totalKeysExamined',
+      'executionTimeMillis',
+      'executionTimeMillisEstimate',
+    ]) {
+      const field = record[key];
+
+      if (typeof field === 'string' || typeof field === 'number')
+        summary[key] = field;
+    }
+
+    if (Object.keys(summary).length) result.push(summary);
+
+    Object.values(record).forEach(visit);
+  }
+
+  visit(value);
+
+  return result;
+}
+
+//===============================================================
+
+test(
+  'Stage 17.4.3: Admin Orders real MongoDB scopes, options, HTTP authorization and explain',
+  { skip: !mongoUri },
+  async (t) => {
+    await mongoose.connect(mongoUri!, {
+      autoIndex: false,
+      autoCreate: false,
+      serverSelectionTimeoutMS: 10000,
+    });
+
+    const a = id(),
+      b = id(),
+      pager = id(),
+      emptyOwner = id();
+
+    const a1 = id(),
+      a2 = id(),
+      a3 = id(),
+      b1 = id(),
+      pPage = id(),
+      deletedPharmacy = id();
+
+    const c1 = id(),
+      c2 = id(),
+      walk = id(),
+      emptyWalk = id(),
+      emptyClient = id(),
+      pagingClient = id(),
+      deletedClient = id();
+
+    const product = id(),
+      otherProduct = id(),
+      pagingProduct = id();
+
+    const admin = id(),
+      limited = id(),
+      denied = id();
+
+    const o1 = id(),
+      o2 = id(),
+      o3 = id(),
+      o4 = id(),
+      o5 = id(),
+      o6 = id();
+
+    const pagingOrders = Array.from({ length: 21 }, () => id());
+    const fixtureKey = str(o1);
+
+    const userIds = [
+      a,
+      b,
+      pager,
+      emptyOwner,
+      c1,
+      c2,
+      walk,
+      emptyWalk,
+      emptyClient,
+      pagingClient,
+      admin,
+      limited,
+      denied,
+    ];
+
+    const pharmacyIds = [a1, a2, a3, b1, pPage];
+    const productIds = [product, otherProduct, pagingProduct];
+    const orderIds = [o1, o2, o3, o4, o5, o6, ...pagingOrders];
+    const adminIds = [admin, limited, denied];
+
+    const sessionIds = new Map(
+      [admin, limited, denied, b, c2].map((user) => [str(user), id()])
+    );
+
+    const now = new Date();
+
+    const full: AdminAuthorization = {
+      userId: str(admin),
+      status: 'active',
+      isPlatformOwner: true,
+      permissions: [],
+    };
+
+    const restricted: AdminAuthorization = {
+      userId: str(limited),
+      status: 'active',
+      isPlatformOwner: false,
+      permissions: [ADMIN_PERMISSIONS.orders.view],
+    };
+
+    const ownerScope = { scope: 'owner', scopeId: str(a) };
+    const productScope = { scope: 'product', scopeId: str(product) };
+    const common = { scope: 'global' };
+    const snapshotName = 'Historical pharmacy';
+    const clientSecret = `private-contact-${fixtureKey}@example.com`;
+    const managerSecret = `manager-only-${fixtureKey}`;
+    const publicComment = `client-note-[.*]-${fixtureKey}`;
+
+    const user = (
+      userId: Types.ObjectId,
+      role: UserRole,
+      name: string,
+      data = {}
+    ) => ({
+      _id: userId,
+      role,
+      name,
+      status: 'active',
+      email: `audit-${str(userId)}@example.com`,
+
+      // Random suffix for unique phone index, no actual contact or credentials.
+      phone: `+${BigInt('0x' + str(userId))
+        .toString()
+        .slice(-15)}`,
+
+      password: 'integration-fixture-only',
+      createdAt: now,
+      updatedAt: now,
+
+      ...data,
+    });
+
+    const pharmacy = (
+      _id: Types.ObjectId,
+      ownerId: Types.ObjectId,
+      name: string,
+      status = 'active'
+    ) => ({
+      _id,
+      ownerId,
+      name,
+      status,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const item = (
+      productId: Types.ObjectId,
+      quantity: number,
+      unitPrice: number
+    ) => ({
+      productId,
+      quantity,
+      unitPrice,
+      totalPrice: quantity * unitPrice,
+    });
+
+    const order = (
+      _id: Types.ObjectId,
+      pharmacyId: Types.ObjectId,
+      userId: Types.ObjectId,
+      status: OrderStatus,
+      createdAt: string,
+      items: ReturnType<typeof item>[],
+      data = {}
+    ) => ({
+      _id,
+      pharmacyId,
+      userId,
+      status,
+      orderNumber: `AUDIT-${str(_id)}`,
+      createdAt: new Date(createdAt),
+      updatedAt: new Date(createdAt),
+      items,
+      totalItems: items.reduce((sum, entry) => sum + entry.quantity, 0),
+      totalPrice: items.reduce((sum, entry) => sum + entry.totalPrice, 0),
+      paymentMethod: 'cash',
+      delivery: { method: 'pickup' },
+      createdByType: 'manager',
+      currency: 'UAH',
+
+      clientSnapshot: {
+        name: 'Historical client',
+        isDefaultPharmacyClient: false,
+        email: clientSecret,
+      },
+
+      pharmacySnapshot: {
+        name: snapshotName,
+        imageUrl: 'https://example.com/pharmacy.png',
+        bankDetails: { iban: managerSecret },
+      },
+
+      managerComment: managerSecret,
+
+      ...data,
+    });
+
+    const orderDocs = [
+      order(
+        o1,
+        a1,
+        c1,
+        'new',
+        '2026-12-11T22:15:00Z',
+        [item(product, 1, 100), item(otherProduct, 1, 50)],
+        { comment: publicComment }
+      ),
+
+      order(o2, a1, c1, 'in_progress', '2026-12-11T22:15:00Z', [
+        item(product, 1, 80),
+        item(product, 2, 60),
+      ]),
+
+      order(
+        o3,
+        a2,
+        c2,
+        'successful',
+        '2026-12-13T12:00:00Z',
+
+        [item(otherProduct, 3, 100)],
+
+        {
+          paymentMethod: 'bank_transfer',
+          createdByType: 'client',
+          delivery: { method: 'postal_delivery' },
+        }
+      ),
+
+      order(
+        o4,
+        b1,
+        walk,
+        'rejected',
+        '2026-12-14T12:00:00Z',
+
+        [item(product, 1, 80), item(otherProduct, 1, 20)],
+
+        {
+          clientSnapshot: { name: 'Walk-in', isDefaultPharmacyClient: true },
+
+          pharmacySnapshot: {
+            name: 'Saved B pharmacy',
+            imageUrl: 'https://example.com/walk.png',
+          },
+        }
+      ),
+
+      order(o5, deletedPharmacy, c1, 'successful', '2026-12-15T12:00:00Z', [
+        item(product, 2, 60),
+        item(otherProduct, 1, 30),
+      ]),
+
+      order(o6, b1, deletedClient, 'successful', '2026-12-16T12:00:00Z', [
+        item(product, 1, 60),
+        item(otherProduct, 1, 40),
+      ]),
+
+      ...pagingOrders.map((orderId) =>
+        order(orderId, pPage, pagingClient, 'new', '2026-12-17T12:00:00Z', [
+          item(pagingProduct, 1, 10),
+        ])
+      ),
+    ];
+
+    // Never drop a database or collection. Cleanup only fixture IDs, even if
+    // setup or a subtest fails. The DB name guard also prevents accidental writes
+    // if the dedicated test URI points at an ordinary application database.
+    let safeToClean = false;
+
+    try {
+      assert.match(
+        mongoose.connection.name,
+        /(?:^|[-_])(test|tests|integration)(?:$|[-_])/i,
+        'Use a dedicated test/integration database'
+      );
+
+      safeToClean = true;
+
+      await User.collection.insertMany([
+        user(a, 'pharmacy', 'Blocked owner', { status: 'blocked' }),
+        user(b, 'pharmacy', 'Other owner'),
+        user(pager, 'pharmacy', 'Paging owner'),
+        user(emptyOwner, 'pharmacy', 'Empty owner'),
+        user(c1, 'client', 'Current name', { status: 'blocked' }),
+        user(c2, 'client', 'Other client'),
+
+        user(walk, 'client', 'Walk-in', {
+          isDefaultPharmacyClient: true,
+          defaultClientPharmacyId: b1,
+        }),
+
+        user(emptyWalk, 'client', 'Walk-in', {
+          isDefaultPharmacyClient: true,
+          defaultClientPharmacyId: a3,
+        }),
+
+        user(emptyClient, 'client', 'Empty client'),
+        user(pagingClient, 'client', 'Paging client'),
+        user(admin, 'admin', 'Platform owner'),
+        user(limited, 'admin', 'Orders only'),
+        user(denied, 'admin', 'No permissions'),
+      ]);
+
+      await Pharmacy.collection.insertMany([
+        pharmacy(a1, a, 'Current pharmacy', 'blocked'),
+        pharmacy(a2, a, 'Second pharmacy'),
+        pharmacy(a3, a, 'Empty pharmacy'),
+        pharmacy(b1, b, 'Other pharmacy'),
+        pharmacy(pPage, pager, 'Paging pharmacy'),
+      ]);
+
+      await Product.collection.insertMany(
+        productIds.map((_id) => ({
+          _id,
+          name: 'Fixture product',
+          article: `AUDIT-${str(_id)}`,
+          status: 'active',
+          createdAt: now,
+          updatedAt: now,
+        }))
+      );
+
+      await Order.collection.insertMany(orderDocs);
+
+      await AdminAccess.collection.insertMany(
+        adminIds.map((userId) => ({
+          userId,
+          status: 'active',
+          isPlatformOwner: userId.equals(admin),
+          permissions: userId.equals(limited) ? ['orders.view'] : [],
+          createdAt: now,
+          updatedAt: now,
+        }))
+      );
+
+      await Session.collection.insertMany(
+        [admin, limited, denied, b, c2].map((userId) => ({
+          _id: sessionIds.get(str(userId))!,
+          userId,
+          refreshTokenHash: str(id()),
+
+          roleAtLogin: userId.equals(b)
+            ? 'pharmacy'
+            : userId.equals(c2)
+              ? 'client'
+              : 'admin',
+
+          expiresAt: new Date(now.getTime() + 3600000),
+          absoluteExpiresAt: new Date(now.getTime() + 3600000),
+          lastUsedAt: now,
+          createdAt: now,
+          updatedAt: now,
+        }))
+      );
+
+      await t.test(
+        'real list aggregates: owner, pharmacy, client, orphan and blocked history',
+        async () => {
+          const result = await listAdminOrdersService(full, ownerScope);
+
+          assert.equal(result.total, 3);
+
+          assert.deepEqual(
+            result.items.map((row) => row.id),
+            [str(o3), str(o2), str(o1)]
+          );
+
+          assert.deepEqual(result.statistics, {
+            new: { count: 1, amount: 150 },
+            in_progress: { count: 1, amount: 200 },
+            successful: { count: 1, amount: 300 },
+            rejected: { count: 0, amount: 0 },
+          });
+
+          assert.deepEqual(result.availableOrderDates, [
+            '2026-12-12',
+            '2026-12-13',
+          ]);
+
+          assert.equal(result.earliestCreatedAt, '2026-12-12');
+          assert.equal(result.items[2]?.owner?.id, str(a));
+          assert.equal(result.items[2]?.client.name, 'Historical client');
+          assert.equal(result.items[2]?.client.canOpen, true);
+          assert.equal(result.items[2]?.pharmacy.name, snapshotName);
+          assert.equal(result.items[2]?.clientComment, publicComment);
+          assert.ok(!JSON.stringify(result).includes(managerSecret));
+          assert.ok(!JSON.stringify(result).includes(clientSecret));
+
+          const fixed = await listAdminOrdersService(full, {
+            scope: 'pharmacy',
+            scopeId: str(a1),
+          });
+
+          assert.equal(fixed.total, 2);
+
+          const byClient = await listAdminOrdersService(full, {
+            scope: 'client',
+            scopeId: str(c1),
+          });
+
+          assert.equal(byClient.total, 3);
+
+          const orphan = byClient.items.find((row) => row.id === str(o5));
+
+          assert.equal(orphan?.owner, null);
+          assert.equal(orphan?.pharmacy.exists, false);
+          assert.equal(orphan?.pharmacy.canOpen, false);
+          assert.equal(orphan?.pharmacy.name, snapshotName);
+
+          const missingClient = await listAdminOrdersService(full, {
+            ...common,
+            orderId: str(o6),
+          });
+
+          assert.equal(missingClient.total, 1);
+          assert.equal(missingClient.items[0]?.client.exists, false);
+          assert.equal(missingClient.items[0]?.client.canOpen, false);
+
+          const walkIn = await listAdminOrdersService(full, {
+            ...common,
+            orderId: str(o4),
+          });
+
+          assert.equal(walkIn.items[0]?.client.name, 'Walk-in client');
+
+          assert.equal(
+            walkIn.items[0]?.client.photoUrl,
+            'https://example.com/walk.png'
+          );
+
+          const noOwner = await listAdminOrdersService(full, {
+            ...common,
+            ownerId: str(id()),
+          });
+
+          assert.equal(noOwner.total, 0);
+          assert.equal(noOwner.totalPages, 0);
+          assert.deepEqual(noOwner.availableOrderDates, []);
+        }
+      );
+
+      await t.test(
+        'status and method filters, business-day edges, exact number, real product sums',
+        async () => {
+          const result = await listAdminOrdersService(full, {
+            ...ownerScope,
+
+            dateFrom: '2026-12-12',
+            dateTo: '2026-12-12',
+            status: 'in_progress',
+          });
+
+          assert.equal(result.total, 1);
+          assert.equal(result.items[0]?.id, str(o2));
+          assert.deepEqual(result.statistics.new, { count: 1, amount: 150 });
+
+          assert.deepEqual(result.statistics.in_progress, {
+            count: 1,
+            amount: 200,
+          });
+
+          assert.deepEqual(result.statistics.successful, {
+            count: 0,
+            amount: 0,
+          });
+
+          assert.deepEqual(result.availableOrderDates, [
+            '2026-12-12',
+            '2026-12-13',
+          ]);
+
+          const byMethod = await listAdminOrdersService(full, {
+            ...ownerScope,
+            deliveryMethod: 'postal_delivery',
+            paymentMethod: 'bank_transfer',
+            createdByType: 'client',
+          });
+
+          assert.deepEqual(
+            byMethod.items.map((row) => row.id),
+            [str(o3)]
+          );
+
+          const byNumber = await listAdminOrdersService(full, {
+            ...ownerScope,
+            orderNumber: `audit-${str(o1)}`,
+          });
+
+          assert.deepEqual(
+            byNumber.items.map((row) => row.id),
+            [str(o1)]
+          );
+
+          const productResult = await listAdminOrdersService(
+            full,
+            productScope
+          );
+
+          assert.equal(productResult.total, 5);
+
+          assert.deepEqual(productResult.statistics, {
+            new: { count: 1, amount: 100 },
+            in_progress: { count: 1, amount: 200 },
+            successful: { count: 2, amount: 180 },
+            rejected: { count: 1, amount: 80 },
+          });
+
+          assert.deepEqual(
+            productResult.items.find((row) => row.id === str(o2))
+              ?.productSelection,
+
+            {
+              productId: str(product),
+              quantity: 3,
+              amount: 200,
+              unitPrice: null,
+              multipleUnitPrices: true,
+            }
+          );
+
+          assert.deepEqual(
+            productResult.items.find((row) => row.id === str(o1))
+              ?.productSelection,
+
+            {
+              productId: str(product),
+              quantity: 1,
+              amount: 100,
+              unitPrice: 100,
+              multipleUnitPrices: false,
+            }
+          );
+
+          const selected = await listAdminOrdersService(full, {
+            ...productScope,
+
+            ownerId: str(b),
+            pharmacyId: str(b1),
+          });
+
+          assert.deepEqual(
+            selected.items.map((row) => row.id),
+            [str(o6), str(o4)]
+          );
+        }
+      );
+
+      await t.test(
+        'actual stable second page and last-page clamp',
+        async () => {
+          const input = { scope: 'pharmacy', scopeId: str(pPage), perPage: 20 };
+          const first = await listAdminOrdersService(full, input);
+
+          const second = await listAdminOrdersService(full, {
+            ...input,
+            page: 2,
+          });
+
+          const clamped = await listAdminOrdersService(full, {
+            ...input,
+            page: 100,
+          });
+
+          assert.equal(first.total, 21);
+          assert.equal(first.totalPages, 2);
+          assert.equal(first.items.length, 20);
+          assert.equal(second.items.length, 1);
+
+          assert.deepEqual(
+            [...first.items, ...second.items].map((row) => row.id),
+
+            pagingOrders.map(str).sort().reverse()
+          );
+
+          assert.equal(clamped.page, 2);
+          assert.deepEqual(clamped.items, second.items);
+        }
+      );
+
+      await t.test(
+        'actual grouped options, dependency scopes, exact restored identity and privacy',
+        async () => {
+          const owners = await listAdminOrderOptionsService(full, {
+            ...productScope,
+            kind: 'owner',
+            ownerId: str(a),
+            clientId: str(c1),
+          });
+
+          assert.deepEqual(
+            owners.items.map((entry) => entry.id).sort(),
+            [str(a), str(b)].sort()
+          );
+
+          const pharmacyPage = await listAdminOrderOptionsService(full, {
+            ...ownerScope,
+
+            kind: 'pharmacy',
+            pharmacyId: str(a1),
+            clientId: str(c1),
+            perPage: 1,
+            page: 99,
+            selectedId: str(a3),
+          });
+
+          assert.equal(pharmacyPage.total, 2);
+          assert.equal(pharmacyPage.page, 2);
+          assert.equal(pharmacyPage.items.length, 1);
+          assert.equal(pharmacyPage.selected?.id, str(a3));
+          assert.ok(!pharmacyPage.items.some((entry) => entry.id === str(a3)));
+
+          const ownersSearch = await listAdminOrderOptionsService(full, {
+            ...common,
+
+            kind: 'owner',
+            search: `audit-${str(a)}@example.com`,
+          });
+
+          assert.deepEqual(
+            ownersSearch.items.map((entry) => entry.id),
+            [str(a)]
+          );
+
+          assert.ok(!JSON.stringify(ownersSearch).includes('@example.com'));
+
+          const hiddenOwnerSearch = await listAdminOrderOptionsService(
+            restricted,
+            { ...common, kind: 'owner', search: `audit-${str(a)}@example.com` }
+          );
+
+          assert.equal(hiddenOwnerSearch.total, 0);
+
+          const clientSearch = await listAdminOrderOptionsService(full, {
+            ...common,
+
+            kind: 'client',
+            ownerId: str(a),
+            pharmacyId: str(a1),
+            search: clientSecret,
+          });
+
+          assert.deepEqual(
+            clientSearch.items.map((entry) => entry.id),
+            [str(c1)]
+          );
+
+          assert.ok(!JSON.stringify(clientSearch).includes(clientSecret));
+
+          const hidden = await listAdminOrderOptionsService(restricted, {
+            ...common,
+
+            kind: 'client',
+            ownerId: str(a),
+            pharmacyId: str(a1),
+            search: clientSecret,
+          });
+
+          assert.equal(hidden.total, 0);
+
+          const clients = await listAdminOrderOptionsService(full, {
+            ...productScope,
+
+            kind: 'client',
+            search: 'Walk-in',
+          });
+
+          assert.deepEqual(clients.items, [
+            {
+              id: str(walk),
+              label: 'Walk-in client (Saved B pharmacy)',
+              photoUrl: 'https://example.com/walk.png',
+            },
+          ]);
+
+          const restored = await listAdminOrderOptionsService(full, {
+            ...ownerScope,
+
+            kind: 'order',
+            search: 'no-match',
+            selectedId: str(o1),
+          });
+
+          assert.equal(restored.total, 0);
+          assert.equal(restored.selected?.id, str(o1));
+
+          const unrelated = await listAdminOrderOptionsService(full, {
+            ...ownerScope,
+
+            kind: 'order',
+            selectedId: str(o4),
+          });
+
+          assert.equal(unrelated.selected, null);
+
+          const literal = await listAdminOrderOptionsService(full, {
+            ...ownerScope,
+
+            kind: 'order',
+            search: '[.*]',
+          });
+
+          assert.deepEqual(
+            literal.items.map((entry) => entry.id),
+            [str(o1)]
+          );
+
+          const privateSearch = await listAdminOrderOptionsService(full, {
+            ...ownerScope,
+
+            kind: 'order',
+            search: managerSecret,
+          });
+
+          assert.equal(privateSearch.total, 0);
+
+          const noOrders = await listAdminOrderOptionsService(full, {
+            ...common,
+
+            kind: 'owner',
+            search: 'no-match',
+            selectedId: str(emptyOwner),
+          });
+
+          assert.equal(noOrders.selected?.id, str(emptyOwner));
+
+          const forbiddenRestore = await listAdminOrderOptionsService(
+            restricted,
+
+            {
+              ...common,
+
+              kind: 'owner',
+              search: 'no-match',
+              selectedId: str(emptyOwner),
+            }
+          );
+
+          assert.equal(forbiddenRestore.selected, null);
+
+          const emptyScopedWalkIn = await listAdminOrderOptionsService(full, {
+            scope: 'pharmacy',
+            scopeId: str(a3),
+            kind: 'client',
+            selectedId: str(emptyWalk),
+          });
+
+          assert.equal(emptyScopedWalkIn.total, 0);
+          assert.equal(emptyScopedWalkIn.selected?.id, str(emptyWalk));
+
+          const unrelatedClient = await listAdminOrderOptionsService(full, {
+            ...productScope,
+
+            kind: 'client',
+            selectedId: str(emptyClient),
+          });
+
+          assert.equal(unrelatedClient.selected, null);
+        }
+      );
+
+      await t.test(
+        'real HTTP authorization, strict scope and legacy mutations',
+        async () => {
+          const server = app.listen(0, '127.0.0.1');
+
+          try {
+            await once(server, 'listening');
+
+            const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+            const token = (userId: Types.ObjectId, role: UserRole = 'admin') =>
+              signToken({
+                userId: str(userId),
+                role,
+                sessionId: str(sessionIds.get(str(userId))!),
+              });
+
+            async function request(
+              path: string,
+              bearer?: string,
+              method = 'GET'
+            ) {
+              const response = await fetch(url + path, {
+                method,
+
+                headers: {
+                  ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+
+                  ...(method !== 'GET'
+                    ? {
+                        Origin: env.TRUSTED_APP_ORIGINS[0]!,
+                        'Content-Type': 'application/json',
+                      }
+                    : {}),
+                },
+
+                ...(method !== 'GET' ? { body: '{}' } : {}),
+              });
+
+              const body: unknown = await response.json();
+
+              return { response, body };
+            }
+
+            const listPath = `/admin/orders?scope=global&orderId=${str(o1)}`;
+            const optionsPath = `/admin/orders/options?scope=global&kind=order&search=${fixtureKey}`;
+
+            for (const endpoint of [listPath, optionsPath]) {
+              assert.equal((await request(endpoint)).response.status, 401);
+
+              assert.equal(
+                (await request(endpoint, token(c2, 'client'))).response.status,
+                403
+              );
+
+              assert.equal(
+                (await request(endpoint, token(b, 'pharmacy'))).response.status,
+                403
+              );
+
+              assert.equal(
+                (await request(endpoint, token(denied))).response.status,
+                403
+              );
+
+              const allowed = await request(endpoint, token(limited));
+
+              assert.equal(allowed.response.status, 200);
+
+              assert.equal(
+                allowed.response.headers.get('cache-control'),
+                'no-store'
+              );
+
+              assert.equal(
+                (allowed.body as { status: string }).status,
+                'success'
+              );
+
+              assert.ok(!JSON.stringify(allowed.body).includes(managerSecret));
+              assert.ok(!JSON.stringify(allowed.body).includes(clientSecret));
+            }
+
+            const minimal = await request(listPath, token(limited));
+
+            const body = minimal.body as {
+              data: Awaited<ReturnType<typeof listAdminOrdersService>>;
+            };
+
+            assert.equal(body.data.items[0]?.owner?.canOpen, false);
+            assert.equal(body.data.items[0]?.pharmacy.canOpen, false);
+            assert.equal(body.data.items[0]?.client.canOpen, false);
+
+            for (const scope of [
+              { name: 'owner', parent: a },
+              { name: 'pharmacy', parent: a1 },
+              { name: 'product', parent: product },
+              { name: 'client', parent: c1 },
+            ]) {
+              for (const [path, extra] of [
+                ['/admin/orders', ''],
+                ['/admin/orders/options', '&kind=order'],
+              ]) {
+                const endpoint = `${path}?scope=${scope.name}&scopeId=${str(scope.parent)}${extra}`;
+
+                assert.equal(
+                  (await request(endpoint, token(limited))).response.status,
+                  403
+                );
+
+                assert.equal(
+                  (await request(endpoint, token(admin))).response.status,
+                  200
+                );
+              }
+            }
+
+            assert.equal(
+              (
+                await request(
+                  '/admin/orders?scope=global&scope=owner',
+                  token(admin)
+                )
+              ).response.status,
+              400
+            );
+
+            assert.equal(
+              (
+                await request(
+                  '/admin/orders?scope=global&orderId=bad',
+                  token(admin)
+                )
+              ).response.status,
+              400
+            );
+
+            assert.equal(
+              (
+                await request(
+                  `/admin/orders?scope=owner&scopeId=${str(c2)}`,
+                  token(admin)
+                )
+              ).response.status,
+              404
+            );
+
+            const forged = `scope=global&ownerId=${str(a)}&pharmacyId=${str(b1)}`;
+
+            assert.equal(
+              (await request('/admin/orders?' + forged, token(admin))).response
+                .status,
+              403
+            );
+
+            assert.equal(
+              (
+                await request(
+                  '/admin/orders/options?' + forged + '&kind=order',
+                  token(admin)
+                )
+              ).response.status,
+              403
+            );
+
+            const before = await Order.collection
+              .find({ _id: { $in: orderIds } })
+              .sort({ _id: 1 })
+              .toArray();
+
+            for (const [method, path] of [
+              ['GET', '/orders'],
+              ['POST', '/orders'],
+              ['POST', '/orders/checkout'],
+              ['PATCH', `/orders/${str(o1)}`],
+              ['PATCH', `/orders/${str(o1)}/status`],
+              ['POST', `/orders/${str(o1)}/cancel`],
+              ['POST', `/orders/${str(o1)}/comments`],
+              ['DELETE', `/orders/${str(o1)}/comments/${str(id())}`],
+            ]) {
+              assert.equal(
+                (await request(path, token(admin), method)).response.status,
+                403
+              );
+            }
+
+            assert.equal(
+              (await request('/admin/orders', token(admin), 'POST')).response
+                .status,
+              404
+            );
+
+            assert.deepEqual(
+              await Order.collection
+                .find({ _id: { $in: orderIds } })
+                .sort({ _id: 1 })
+                .toArray(),
+              before
+            );
+
+            await AdminAccess.updateOne(
+              { userId: limited },
+              { $set: { status: 'revoked' } }
+            );
+
+            assert.equal(
+              (await request(listPath, token(limited))).response.status,
+              403
+            );
+
+            await Session.updateOne(
+              { _id: sessionIds.get(str(admin)) },
+              { $set: { revokedAt: new Date() } }
+            );
+
+            assert.equal(
+              (await request(optionsPath, token(admin))).response.status,
+              401
+            );
+          } finally {
+            await new Promise<void>((resolve, reject) =>
+              server.close((error) => (error ? reject(error) : resolve()))
+            );
+          }
+        }
+      );
+
+      await t.test(
+        'diagnostic executionStats on actual indexes (no synthetic latency threshold)',
+        async (subtest) => {
+          const scope = await resolveAdminOrderListScope(full, {
+            ...productScope,
+            ownerId: str(a),
+            pharmacyId: str(a1),
+          });
+
+          const matches = await buildAdminOrderListMatches(scope);
+
+          const plans = {
+            rows: buildAdminOrderRowsPipeline(
+              matches.rowsMatch,
+              1,
+              20,
+              matches.productId
+            ),
+
+            statistics: buildAdminOrderStatisticsPipeline(
+              matches.statisticsMatch,
+              matches.productId
+            ),
+
+            dates: buildAdminOrderDatesPipeline(matches.datesMatch),
+
+            options: buildAdminOrderOptionPage(
+              buildAdminOrderOptionCandidates(
+                'client',
+                matches.datesMatch,
+                str(a),
+                'Historical',
+                true
+              ),
+              'client',
+              1,
+              50
+            ),
+
+            productRows: buildAdminOrderRowsPipeline(
+              { 'items.productId': product },
+              1,
+              20,
+              product
+            ),
+
+            productStatistics: buildAdminOrderStatisticsPipeline(
+              { 'items.productId': product },
+              product
+            ),
+
+            globalRows: buildAdminOrderRowsPipeline({}, 1, 20),
+            globalStatistics: buildAdminOrderStatisticsPipeline({}),
+            globalDates: buildAdminOrderDatesPipeline({}),
+
+            globalOwnerOptions: buildAdminOrderOptionPage(
+              buildAdminOrderOptionCandidates(
+                'owner',
+                {},
+                undefined,
+                undefined,
+                false
+              ),
+              'owner',
+              1,
+              50
+            ),
+          };
+
+          const indexes = await Order.collection.indexes();
+
+          subtest.diagnostic(
+            `Order indexes: ${JSON.stringify(indexes.map(({ name, key }) => ({ name, key })))}`
+          );
+
+          for (const [name, pipeline] of Object.entries(plans)) {
+            const explain: unknown =
+              await Order.aggregate(pipeline).explain('executionStats');
+
+            assert.ok(explain && typeof explain === 'object');
+
+            const summary = summarizeExplain(explain);
+
+            assert.ok(summary.length, `Missing explain diagnostics: ${name}`);
+            subtest.diagnostic(`${name}: ${JSON.stringify(summary)}`);
+          }
+        }
+      );
+    } finally {
+      try {
+        if (safeToClean) {
+          await Promise.all([
+            Order.deleteMany({ _id: { $in: orderIds } }),
+
+            Session.deleteMany({
+              _id: { $in: Array.from(sessionIds.values()) },
+            }),
+
+            AdminAccess.deleteMany({ userId: { $in: adminIds } }),
+            Product.deleteMany({ _id: { $in: productIds } }),
+            Pharmacy.deleteMany({ _id: { $in: pharmacyIds } }),
+            User.deleteMany({ _id: { $in: userIds } }),
+          ]);
+        }
+      } finally {
+        await mongoose.disconnect();
+      }
+    }
+  }
+);

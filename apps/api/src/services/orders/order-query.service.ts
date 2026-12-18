@@ -182,7 +182,7 @@ function createOrderPharmacySearchCondition(searchValue: string) {
 export async function getOrdersService(
   userId: string,
   query: OrdersQuery,
-  role?: UserRole
+  role: UserRole | undefined
 ): Promise<OrdersResponseDto> {
   assertLegacyOrderRole(role, USER_ROLES.CLIENT, USER_ROLES.PHARMACY);
 
@@ -500,7 +500,7 @@ export async function getOrdersService(
 export async function getOrderByIdService(
   userId: string,
   orderId: string,
-  role?: UserRole
+  role: UserRole | undefined
 ): Promise<{ order: OrderResponseDto }> {
   assertLegacyOrderRole(role, USER_ROLES.CLIENT, USER_ROLES.PHARMACY);
 

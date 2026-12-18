@@ -28,7 +28,7 @@ type FixedScope =
 
 //===============================================================
 
-type EntityFilters = Readonly<{
+export type AdminOrderEntityFilters = Readonly<{
   ownerId?: string;
   pharmacyId?: string;
   productId?: string;
@@ -72,7 +72,7 @@ async function resolveFixedScope(
 function buildEntityFilters(
   query: AdminOrderListQuery | AdminOrderOptionsQuery,
   fixed: FixedScope
-): EntityFilters {
+): AdminOrderEntityFilters {
   return Object.freeze({
     ownerId: fixed.kind === 'owner' ? fixed.id : query.ownerId,
     pharmacyId: fixed.kind === 'pharmacy' ? fixed.id : query.pharmacyId,
@@ -162,7 +162,7 @@ export async function resolveAdminOrderOptionsScope(
   // additionally be order-scoped, including selectedId restore.
   const { kind } = parsed.data;
 
-  const optionEntityFilters: EntityFilters = Object.freeze({
+  const optionEntityFilters: AdminOrderEntityFilters = Object.freeze({
     ownerId: kind === 'owner' ? undefined : entityFilters.ownerId,
 
     pharmacyId:

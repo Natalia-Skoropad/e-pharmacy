@@ -199,7 +199,7 @@ function createSalesPoints({
 export async function getOrderSalesStatisticsService(
   userId: string,
   query: OrderSalesStatisticsQuery,
-  role?: UserRole
+  role: UserRole | undefined
 ): Promise<OrderSalesStatisticsDto> {
   assertLegacyOrderRole(role, USER_ROLES.PHARMACY);
 

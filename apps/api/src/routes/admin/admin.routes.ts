@@ -1,6 +1,11 @@
 import { Router } from 'express';
 
 import {
+  listAdminOrders,
+  listAdminOrderOptions,
+} from '../../controllers/admin/admin-order-read.controller';
+
+import {
   listClientActivity,
   listClientActivityActors,
   getClientActivityDetails,
@@ -292,6 +297,11 @@ import {
   clientAdminCommentParamsSchema,
 } from '../../schemas/clients/client-admin-comment.schema';
 
+import {
+  adminOrderListQuerySchema,
+  adminOrderOptionsQuerySchema,
+} from '../../schemas/admin/orders/admin-order-read.schema';
+
 import { emptyQuerySchema } from '../../schemas/shared/index';
 
 import { ctrlWrapper } from '../../utils/http/ctrlWrapper';
@@ -311,6 +321,26 @@ adminRoutes.use(
 //=================================================================================
 
 adminRoutes.get('/access/me', ctrlWrapper(getCurrentAdminAccess));
+
+//=================================================================================
+
+// Stage 17.4.1: read-only Orders registry in global and fixed scopes.
+adminRoutes.get(
+  '/orders',
+  requireAdminPermission(ADMIN_PERMISSIONS.orders.view),
+  validate({ query: adminOrderListQuerySchema }),
+  ctrlWrapper(listAdminOrders)
+);
+
+//=================================================================================
+
+// Stage 17.4.2: scoped selector options and selected identity restore.
+adminRoutes.get(
+  '/orders/options',
+  requireAdminPermission(ADMIN_PERMISSIONS.orders.view),
+  validate({ query: adminOrderOptionsQuerySchema }),
+  ctrlWrapper(listAdminOrderOptions)
+);
 
 //=================================================================================
 

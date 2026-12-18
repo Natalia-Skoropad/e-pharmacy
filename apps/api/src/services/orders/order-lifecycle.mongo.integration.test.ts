@@ -332,7 +332,8 @@ test(
 
       const historical = await getOrderByIdService(
         fixture.clientUserId.toString(),
-        response.order.id
+        response.order.id,
+        'client'
       );
 
       assert.deepEqual(historical.order.pharmacyLocation, {
@@ -898,7 +899,8 @@ test(
 
       const reloaded = await getOrderByIdService(
         fixture.clientUserId.toString(),
-        checkout.order.id
+        checkout.order.id,
+        'client'
       );
 
       assert.deepEqual(reloaded.order.client, {

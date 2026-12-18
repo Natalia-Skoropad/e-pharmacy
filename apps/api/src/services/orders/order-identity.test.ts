@@ -55,7 +55,7 @@ test('invalid pharmacy order id is rejected instead of resolving the latest phar
 
 //===================================================================
 
-test('Admin cannot use legacy order services, even directly and before any session or lookup', async (t) => {
+test('Admin and missing roles cannot use legacy order services before any session or lookup', async (t) => {
   const id = '507f1f77bcf86cd799439011';
   const actor = { id, role: 'admin' as const };
 
@@ -122,6 +122,9 @@ test('Admin cannot use legacy order services, even directly and before any sessi
     () => getOrdersService(id, { page: 1, perPage: 20 }, 'admin'),
     () => getOrderByIdService(id, id, 'admin'),
     () => getOrderSalesStatisticsService(id, { groupBy: 'month' }, 'admin'),
+    () => getOrdersService(id, { page: 1, perPage: 20 }, undefined),
+    () => getOrderByIdService(id, id, undefined),
+    () => getOrderSalesStatisticsService(id, { groupBy: 'month' }, undefined),
   ];
 
   for (const operation of operations) {
