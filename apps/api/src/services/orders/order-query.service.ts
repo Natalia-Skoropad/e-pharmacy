@@ -8,14 +8,13 @@ import { User } from '../../models/accounts/user.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 
 import { httpError } from '../../utils/http/httpError';
+import { createSafeRegExp } from '../../utils/validation/regexp';
 
 import {
   getEndOfBusinessDay,
   getStartOfBusinessDay,
   getBusinessCalendarDate,
 } from '../../utils/dates/date-range';
-
-import { createSafeRegExp } from '../../utils/validation/regexp';
 
 import type {
   OrdersQuery,
@@ -44,6 +43,7 @@ import {
 
 import {
   assertCanAccessPharmacyOrder,
+  assertLegacyOrderRole,
   getCurrentPharmacyId,
   getOwnerOrderPharmacyIds,
 } from './order-access';
@@ -184,6 +184,8 @@ export async function getOrdersService(
   query: OrdersQuery,
   role?: UserRole
 ): Promise<OrdersResponseDto> {
+  assertLegacyOrderRole(role, USER_ROLES.CLIENT, USER_ROLES.PHARMACY);
+
   const filter: Record<string, unknown> = {};
 
   if (role === USER_ROLES.PHARMACY && query.scope === 'owner') {
@@ -500,6 +502,8 @@ export async function getOrderByIdService(
   orderId: string,
   role?: UserRole
 ): Promise<{ order: OrderResponseDto }> {
+  assertLegacyOrderRole(role, USER_ROLES.CLIENT, USER_ROLES.PHARMACY);
+
   if (!Types.ObjectId.isValid(orderId)) {
     throw httpError(HTTP_STATUS.NOT_FOUND, 'Order was not found');
   }

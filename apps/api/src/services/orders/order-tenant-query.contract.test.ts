@@ -153,3 +153,41 @@ test('order details in a new browser tab resolve their own tenant without wideni
 
   assert.match(access, /pharmacyId: String\(order\.pharmacyId\)/);
 });
+
+//===================================================================
+
+test('legacy Orders router denies Admin before validation and restricts mutations to their owning role', async () => {
+  const routes = await readFile(
+    apiSource('routes', 'orders', 'order.routes.ts'),
+    'utf8'
+  );
+
+  assert.match(
+    routes,
+    /orderRoutes\.use\(\s*authenticate,\s*authorizeRoles\(USER_ROLES\.CLIENT, USER_ROLES\.PHARMACY\)\s*\)/
+  );
+
+  assert.doesNotMatch(routes, /USER_ROLES\.ADMIN/);
+
+  for (const [method, path, role] of [
+    ['post', '/checkout', 'CLIENT'],
+    ['post', '/', 'PHARMACY'],
+    ['get', '/:orderId/comments', 'PHARMACY'],
+    ['post', '/:orderId/comments', 'PHARMACY'],
+    ['delete', '/:orderId/comments/:commentId', 'PHARMACY'],
+    ['post', '/:orderId/cancel', 'CLIENT'],
+    ['patch', '/:orderId', 'PHARMACY'],
+    ['patch', '/:orderId/status', 'PHARMACY'],
+  ] as const) {
+    const registration = routes.split(
+      `orderRoutes.${method}(\n  '${path}',`
+    )[1];
+
+    assert.ok(registration, `${method} ${path} must exist`);
+
+    assert.match(
+      registration,
+      new RegExp(`^\\s*authorizeRoles\\(USER_ROLES\\.${role}\\),`)
+    );
+  }
+});

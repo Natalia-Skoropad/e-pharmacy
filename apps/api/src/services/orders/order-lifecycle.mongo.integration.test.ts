@@ -272,13 +272,16 @@ async function removeFixture(fixture: CheckoutFixture): Promise<void> {
 //===============================================================
 
 async function checkoutFixture(fixture: CheckoutFixture) {
-  return checkoutOrderService(fixture.clientUserId.toString(), {
-    pharmacyId: fixture.pharmacyId.toString(),
-    expectedCartRevision: fixture.revision,
-    groupFingerprint: fixture.groupFingerprint,
-    paymentMethod: 'cash',
-    deliveryMethod: 'pickup',
-  });
+  return checkoutOrderService(
+    { id: fixture.clientUserId.toString(), role: 'client' },
+    {
+      pharmacyId: fixture.pharmacyId.toString(),
+      expectedCartRevision: fixture.revision,
+      groupFingerprint: fixture.groupFingerprint,
+      paymentMethod: 'cash',
+      deliveryMethod: 'pickup',
+    }
+  );
 }
 
 //===============================================================
@@ -820,13 +823,16 @@ test(
       const results = await Promise.allSettled([
         checkoutFixture(first),
 
-        checkoutOrderService(secondClientUserId.toString(), {
-          pharmacyId: first.pharmacyId.toString(),
-          expectedCartRevision: secondCartSnapshot.revision,
-          groupFingerprint: secondFingerprint,
-          paymentMethod: 'cash',
-          deliveryMethod: 'pickup',
-        }),
+        checkoutOrderService(
+          { id: secondClientUserId.toString(), role: 'client' },
+          {
+            pharmacyId: first.pharmacyId.toString(),
+            expectedCartRevision: secondCartSnapshot.revision,
+            groupFingerprint: secondFingerprint,
+            paymentMethod: 'cash',
+            deliveryMethod: 'pickup',
+          }
+        ),
       ]);
 
       assert.equal(

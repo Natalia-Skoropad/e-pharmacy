@@ -20,7 +20,12 @@ import type { ProductCategoryReferenceDto } from '../../types/catalog/product-ca
 import type { UserRole } from '../../types/accounts/user';
 
 import { padDatePart } from './order-shared';
-import { getCurrentPharmacyId, getOwnerOrderPharmacyIds } from './order-access';
+
+import {
+  assertLegacyOrderRole,
+  getCurrentPharmacyId,
+  getOwnerOrderPharmacyIds,
+} from './order-access';
 
 //===============================================================
 
@@ -196,6 +201,8 @@ export async function getOrderSalesStatisticsService(
   query: OrderSalesStatisticsQuery,
   role?: UserRole
 ): Promise<OrderSalesStatisticsDto> {
+  assertLegacyOrderRole(role, USER_ROLES.PHARMACY);
+
   if (role === USER_ROLES.PHARMACY && query.scope === 'owner') {
     const pharmacyIds = (await getOwnerOrderPharmacyIds(userId)).map(String);
 

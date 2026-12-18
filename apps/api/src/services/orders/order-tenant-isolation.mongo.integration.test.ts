@@ -1,16 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-
 import mongoose, { Types } from 'mongoose';
-
-import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
 
 import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 import { Order } from '../../models/orders/order.model';
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { Product } from '../../models/catalog/product.model';
-import { ProductOffer } from '../../models/inventory/productOffer.model';
 import { User } from '../../models/accounts/user.model';
+
+import { ProductOffer } from '../../models/inventory/productOffer.model';
+import { StockMovement } from '../../models/inventory/stockMovement.model';
 
 import type { HttpError } from '../../types/http/errors';
 
@@ -18,6 +17,7 @@ import { getAdminAuditLogService } from '../admin/audit/admin-audit-read.service
 import { getOwnerAuditLogService } from '../owners/owner-audit-read.service';
 
 import { getTestProductCategoryId } from '../catalog/__tests__/product-category-test.helper';
+import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
 
 import {
   createOrderManagerCommentService,
@@ -25,7 +25,13 @@ import {
   getOrderManagerCommentsService,
 } from './order-comments.service';
 
-import { getOrderByIdService } from './order-query.service';
+import {
+  getOrderByIdService,
+  getOrdersService,
+  getOwnerOrderOptionsService,
+} from './order-query.service';
+
+import { checkoutOrderService } from './order-checkout.service';
 import { createManagerOrderService } from './order-manager-orders.service';
 
 import {
@@ -94,6 +100,7 @@ test(
     const productId = new Types.ObjectId();
     const offerId = new Types.ObjectId();
     const clientId = new Types.ObjectId();
+    const adminId = new Types.ObjectId();
 
     await seedIntegrationPharmacyActors([ownerA, ownerB]);
 
@@ -173,6 +180,16 @@ test(
     const foreignActor = { id: ownerB.toString(), role: 'pharmacy' as const };
 
     try {
+      await User.create({
+        _id: adminId,
+        role: 'admin',
+        status: 'active',
+        name: 'Order View Admin',
+        email: `tenant-admin-${suffix.toLowerCase()}@example.com`,
+        phone: `+38067${getPhoneSuffix(suffix)}`,
+        password: 'test-password-hash',
+      });
+
       const created = await createManagerOrderService(ownerActor, {
         clientRequestId: 'de84ad81-5eca-4d66-9952-6f68e8d52178',
         clientId: clientId.toString(),
@@ -280,6 +297,124 @@ test(
           text: 'Owner idempotent comment',
           clientRequestId: commentRequestId,
         }
+      );
+
+      // Exercise the actual order services against an existing editable order.
+      // The same role is used for Platform Owner and restricted Admin accounts.
+      const adminActor = { id: adminId.toString(), role: 'admin' as const };
+      const orderId = created.order.id;
+      const beforeOrder = await Order.findById(orderId).lean();
+      const beforeOffer = await ProductOffer.findById(offerId).lean();
+
+      const beforeOrderCount = await Order.countDocuments({
+        pharmacyId: pharmacyA,
+      });
+
+      const beforeMovements = await StockMovement.countDocuments({
+        productOfferId: offerId,
+      });
+
+      const beforeAuditCount = await AdminAuditLog.countDocuments({
+        entityType: 'order',
+        pharmacyId: String(pharmacyA),
+      });
+
+      assert.ok(beforeOrder);
+      assert.ok(beforeOffer);
+
+      for (const operation of [
+        () =>
+          checkoutOrderService(adminActor, {
+            pharmacyId: pharmacyA.toString(),
+            expectedCartRevision: 0,
+            groupFingerprint: 'test',
+            paymentMethod: 'cash',
+            deliveryMethod: 'pickup',
+          }),
+
+        () =>
+          createManagerOrderService(adminActor, {
+            clientRequestId: 'de84ad81-5eca-4d66-9952-6f68e8d52178',
+            clientId: clientId.toString(),
+            items: [{ productOfferId: offerId.toString(), quantity: 1 }],
+            paymentMethod: 'cash',
+            deliveryMethod: 'pickup',
+            comment: '',
+          }),
+
+        () =>
+          updateOrderDetailsService(adminActor, orderId, {
+            items: [{ productOfferId: offerId.toString(), quantity: 2 }],
+            managerComment: 'Forbidden private edit',
+          }),
+
+        () =>
+          updateOrderStatusService(adminActor, orderId, {
+            status: 'successful',
+          }),
+
+        () =>
+          updateOrderStatusService(adminActor, orderId, {
+            status: 'rejected',
+            rejectionReason: 'Forbidden cancellation attempt',
+          }),
+        () =>
+          getOrderManagerCommentsService(adminActor, orderId, {
+            page: 1,
+            perPage: 10,
+          }),
+
+        () =>
+          createOrderManagerCommentService(adminActor, orderId, {
+            text: 'Forbidden comment',
+            clientRequestId: commentRequestId,
+          }),
+
+        () =>
+          deleteOrderManagerCommentService(
+            adminActor,
+            orderId,
+            firstComment.comment.id
+          ),
+
+        () =>
+          getOrdersService(adminActor.id, { page: 1, perPage: 20 }, 'admin'),
+
+        () => getOrderByIdService(adminActor.id, orderId, 'admin'),
+
+        () =>
+          getOwnerOrderOptionsService(adminActor.id, {
+            kind: 'order',
+            page: 1,
+            perPage: 20,
+          }),
+      ]) {
+        await expectHttpStatus(operation, 403);
+      }
+
+      assert.deepEqual(await Order.findById(orderId).lean(), beforeOrder);
+
+      assert.deepEqual(
+        await ProductOffer.findById(offerId).lean(),
+        beforeOffer
+      );
+
+      assert.equal(
+        await Order.countDocuments({ pharmacyId: pharmacyA }),
+        beforeOrderCount
+      );
+
+      assert.equal(
+        await StockMovement.countDocuments({ productOfferId: offerId }),
+        beforeMovements
+      );
+
+      assert.equal(
+        await AdminAuditLog.countDocuments({
+          entityType: 'order',
+          pharmacyId: String(pharmacyA),
+        }),
+        beforeAuditCount
       );
 
       const retriedComment = await createOrderManagerCommentService(
@@ -446,7 +581,11 @@ test(
         ProductOffer.deleteOne({ _id: offerId }),
         Product.deleteOne({ _id: productId }),
         Pharmacy.deleteMany({ _id: { $in: [pharmacyA, pharmacyB] } }),
-        User.deleteMany({ _id: { $in: [ownerA, ownerB, clientId, managerA] } }),
+        StockMovement.deleteMany({ productOfferId: offerId }),
+
+        User.deleteMany({
+          _id: { $in: [ownerA, ownerB, clientId, managerA, adminId] },
+        }),
       ]);
 
       await mongoose.disconnect();

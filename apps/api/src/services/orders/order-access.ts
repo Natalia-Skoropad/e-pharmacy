@@ -5,18 +5,36 @@ import { User } from '../../models/accounts/user.model';
 
 import { USER_ROLES } from '../../constants/auth/auth';
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
+import { API_MESSAGES } from '../../constants/shared/messages';
 import { isPharmacyOperationalStatus } from '../../constants/pharmacies/pharmacy-status';
+
+import { httpError } from '../../utils/http/httpError';
+
+import type { PharmacyEntity } from '../../types/pharmacies/pharmacy';
+import type { UserRole } from '../../types/accounts/user';
 
 import {
   requirePharmacyCapability,
   isPharmacyMembershipMissing,
 } from '../pharmacies/pharmacy-membership.service';
 
-import { httpError } from '../../utils/http/httpError';
-
-import type { PharmacyEntity } from '../../types/pharmacies/pharmacy';
-import type { UserRole } from '../../types/accounts/user';
 import type { OrderDocument } from './order-shared';
+
+//===============================================================
+
+/** Legacy order services are never an Admin read or mutation entry point. */
+export function assertLegacyOrderRole(
+  role: UserRole | undefined,
+  ...allowedRoles: Array<Exclude<UserRole, 'admin'>>
+): void {
+  if (
+    role === undefined ||
+    role === USER_ROLES.ADMIN ||
+    !allowedRoles.some((allowed) => allowed === role)
+  ) {
+    throw httpError(HTTP_STATUS.FORBIDDEN, API_MESSAGES.FORBIDDEN_ROLE);
+  }
+}
 
 //===============================================================
 
@@ -25,15 +43,8 @@ async function getAuthorizedPharmacyOrderStatus(
   order: OrderDocument,
   session?: mongoose.ClientSession,
   capability: 'read_orders' | 'manage_orders' = 'read_orders'
-): Promise<PharmacyEntity['status'] | null> {
-  if (actor.role === USER_ROLES.ADMIN) return null;
-
-  if (actor.role !== USER_ROLES.PHARMACY) {
-    throw httpError(
-      HTTP_STATUS.FORBIDDEN,
-      'Only pharmacy users or admins can access orders.'
-    );
-  }
+): Promise<PharmacyEntity['status']> {
+  assertLegacyOrderRole(actor.role, USER_ROLES.PHARMACY);
 
   const { pharmacy } = await requirePharmacyCapability(actor.id, capability, {
     pharmacyId: String(order.pharmacyId),
@@ -67,7 +78,7 @@ export async function assertCanEditPharmacyOrder(
     'manage_orders'
   );
 
-  if (pharmacyStatus !== null && !isPharmacyOperationalStatus(pharmacyStatus)) {
+  if (!isPharmacyOperationalStatus(pharmacyStatus)) {
     throw httpError(
       HTTP_STATUS.FORBIDDEN,
       'Order changes are unavailable while the pharmacy is not active.'

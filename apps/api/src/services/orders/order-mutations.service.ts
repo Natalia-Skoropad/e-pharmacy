@@ -1,5 +1,6 @@
 import mongoose, { Types } from 'mongoose';
 
+import { USER_ROLES } from '../../constants/auth/auth';
 import { API_MESSAGES } from '../../constants/shared/messages';
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 import { PAYMENT_METHOD_UNAVAILABLE_ERROR_CODE } from '../../constants/orders/order';
@@ -17,17 +18,6 @@ import { User } from '../../models/accounts/user.model';
 
 import { httpError } from '../../utils/http/httpError';
 
-import {
-  commitReservedStock,
-  releaseOfferStock,
-  reserveOfferStock,
-} from '../inventory/stock.service';
-
-import {
-  getProductCategoryReferenceMap,
-  getProductCategoryReferenceOrThrow,
-} from '../catalog/product-category.service';
-
 import type {
   UpdateOrderDetailsInput,
   UpdateOrderStatusInput,
@@ -41,7 +31,19 @@ import type {
 
 import type { UserRole } from '../../types/accounts/user';
 
+import {
+  commitReservedStock,
+  releaseOfferStock,
+  reserveOfferStock,
+} from '../inventory/stock.service';
+
+import {
+  getProductCategoryReferenceMap,
+  getProductCategoryReferenceOrThrow,
+} from '../catalog/product-category.service';
+
 import { hasCompleteBankDetails } from '../pharmacies/bank-details';
+
 import { canTransitionOrderStatus } from './order-status';
 import { appendOrderAudit, snapshotOrder } from './order-audit';
 
@@ -59,7 +61,10 @@ import {
   createOrderItemFromProductOffer,
 } from './order-shared';
 
-import { assertCanEditPharmacyOrder } from './order-access';
+import {
+  assertCanEditPharmacyOrder,
+  assertLegacyOrderRole,
+} from './order-access';
 
 //===============================================================
 
@@ -69,6 +74,8 @@ export async function updateOrderDetailsService(
   input: UpdateOrderDetailsInput,
   requestId?: string
 ): Promise<{ order: OrderResponseDto }> {
+  assertLegacyOrderRole(actor.role, USER_ROLES.PHARMACY);
+
   const session = await mongoose.startSession();
 
   try {
@@ -414,6 +421,9 @@ export async function updateOrderStatusService(
   input: UpdateOrderStatusInput,
   requestId?: string
 ): Promise<{ order: OrderResponseDto }> {
+  // The client branch is used only for cancellation; Admin never reaches the transaction.
+  assertLegacyOrderRole(actor.role, USER_ROLES.CLIENT, USER_ROLES.PHARMACY);
+
   const session = await mongoose.startSession();
 
   try {
@@ -509,7 +519,7 @@ export async function updateOrderStatusService(
         set.rejectedAt = changedAt;
         set.rejectedBy = new Types.ObjectId(actor.id);
 
-        // Preserve only verified provenance. Admin actions are not labelled as a manager.
+        // Preserve verified cancellation provenance.
         if (actor.role === 'pharmacy') set.rejectedByType = 'manager';
         if (actor.role === 'client') set.rejectedByType = 'client';
       }

@@ -50,9 +50,12 @@ export async function checkoutOrder(
   res: ValidatedResponse<CheckoutOrderInput>
 ): Promise<void> {
   const { body } = res.locals.validated;
+  const user = req.user;
+
+  if (!user) return;
 
   const data = await checkoutOrderService(
-    req.user?.id ?? '',
+    { id: user.id, role: user.role },
     body,
     res.locals.requestId
   );

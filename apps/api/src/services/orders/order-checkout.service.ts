@@ -1,5 +1,6 @@
 import mongoose, { Types } from 'mongoose';
 
+import { USER_ROLES } from '../../constants/auth/auth';
 import { API_MESSAGES } from '../../constants/shared/messages';
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 import { STOCK_CHANGED_ERROR_CODE } from '../../constants/inventory/stock';
@@ -21,6 +22,8 @@ import { User } from '../../models/accounts/user.model';
 
 import { httpError } from '../../utils/http/httpError';
 import type { CheckoutOrderInput } from '../../schemas/orders/order.schema';
+
+import type { UserRole } from '../../types/accounts/user';
 
 import type {
   OrderItemEntity,
@@ -55,7 +58,9 @@ import {
   serializeOrder,
 } from './order-shared';
 
+import { assertLegacyOrderRole } from './order-access';
 import { appendOrderAudit, snapshotOrder } from './order-audit';
+
 import { createCheckoutGroupFingerprint } from './checkout-group-fingerprint';
 
 //===============================================================
@@ -161,13 +166,16 @@ function validateCheckoutCartItemsOrThrow({
 //===============================================================
 
 export async function checkoutOrderService(
-  clientUserId: string,
+  actor: { id: string; role: UserRole },
   input: CheckoutOrderInput,
   requestId?: string
 ): Promise<{
   order: OrderResponseDto;
   cart: Awaited<ReturnType<typeof getCartService>>['cart'];
 }> {
+  assertLegacyOrderRole(actor.role, USER_ROLES.CLIENT);
+
+  const clientUserId = actor.id;
   const session = await mongoose.startSession();
 
   try {

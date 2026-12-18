@@ -1,8 +1,10 @@
 import mongoose, { Types } from 'mongoose';
 
+import { USER_ROLES } from '../../constants/auth/auth';
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 import { Order } from '../../models/orders/order.model';
 import { User } from '../../models/accounts/user.model';
+
 import { httpError } from '../../utils/http/httpError';
 
 import type {
@@ -22,6 +24,7 @@ import type { OrderDocument, UserDocument } from './order-shared';
 import {
   assertCanAccessPharmacyOrder,
   assertCanEditPharmacyOrder,
+  assertLegacyOrderRole,
 } from './order-access';
 
 //===============================================================
@@ -110,6 +113,8 @@ export async function getOrderManagerCommentsService(
   orderId: string,
   query: OrderCommentsQuery
 ) {
+  assertLegacyOrderRole(actor.role, USER_ROLES.PHARMACY);
+
   const session = await mongoose.startSession();
 
   try {
@@ -175,6 +180,8 @@ export async function createOrderManagerCommentService(
   input: CreateOrderManagerCommentInput,
   requestId?: string
 ) {
+  assertLegacyOrderRole(actor.role, USER_ROLES.PHARMACY);
+
   const session = await mongoose.startSession();
   const normalizedText = input.text.trim();
 
@@ -276,6 +283,8 @@ export async function deleteOrderManagerCommentService(
   commentId: string,
   requestId?: string
 ) {
+  assertLegacyOrderRole(actor.role, USER_ROLES.PHARMACY);
+
   const session = await mongoose.startSession();
 
   try {

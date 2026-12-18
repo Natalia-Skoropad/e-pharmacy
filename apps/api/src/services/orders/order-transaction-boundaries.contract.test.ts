@@ -26,7 +26,6 @@ test('checkout and pharmacy edits keep cart, order and stock inside Mongo transa
   assert.match(checkoutSource, /Order\.create/);
   assert.match(checkoutSource, /expectedCartRevision/);
   assert.match(checkoutSource, /groupFingerprint/);
-
   assert.match(updateSource, /session\.withTransaction/);
   assert.match(updateSource, /reserveOfferStock/);
   assert.match(updateSource, /releaseOfferStock/);

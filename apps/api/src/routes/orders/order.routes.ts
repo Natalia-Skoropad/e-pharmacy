@@ -44,7 +44,11 @@ export const orderRoutes = Router();
 
 //===============================================================
 
-orderRoutes.use(authenticate);
+// Admin reads belong exclusively to the permission-gated Admin Orders API.
+orderRoutes.use(
+  authenticate,
+  authorizeRoles(USER_ROLES.CLIENT, USER_ROLES.PHARMACY)
+);
 
 //===============================================================
 
@@ -59,6 +63,7 @@ orderRoutes.post(
 
 orderRoutes.post(
   '/',
+  authorizeRoles(USER_ROLES.PHARMACY),
   validate({ body: createManagerOrderSchema }),
   ctrlWrapper(createManagerOrder)
 );
@@ -93,6 +98,7 @@ orderRoutes.get(
 
 orderRoutes.get(
   '/:orderId/comments',
+  authorizeRoles(USER_ROLES.PHARMACY),
   validate({ params: orderParamsSchema, query: orderCommentsQuerySchema }),
   ctrlWrapper(getOrderManagerComments)
 );
@@ -101,6 +107,7 @@ orderRoutes.get(
 
 orderRoutes.post(
   '/:orderId/comments',
+  authorizeRoles(USER_ROLES.PHARMACY),
 
   validate({
     params: orderParamsSchema,
@@ -114,6 +121,7 @@ orderRoutes.post(
 
 orderRoutes.delete(
   '/:orderId/comments/:commentId',
+  authorizeRoles(USER_ROLES.PHARMACY),
   validate({ params: orderCommentParamsSchema }),
   ctrlWrapper(deleteOrderManagerComment)
 );
@@ -139,6 +147,7 @@ orderRoutes.get(
 
 orderRoutes.patch(
   '/:orderId',
+  authorizeRoles(USER_ROLES.PHARMACY),
   validate({ params: orderParamsSchema, body: updateOrderDetailsSchema }),
   ctrlWrapper(updateOrderDetails)
 );
@@ -147,7 +156,7 @@ orderRoutes.patch(
 
 orderRoutes.patch(
   '/:orderId/status',
-  authorizeRoles(USER_ROLES.PHARMACY, USER_ROLES.ADMIN),
+  authorizeRoles(USER_ROLES.PHARMACY),
   validate({ params: orderParamsSchema, body: updateOrderStatusSchema }),
   ctrlWrapper(updateOrderStatus)
 );
