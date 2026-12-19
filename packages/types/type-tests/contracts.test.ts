@@ -3,6 +3,14 @@
 import type { ApiPaginationResponse } from '../src/api';
 
 import type {
+  AdminOrderListQuery,
+  AdminOrderListResponse,
+  AdminOrderOptionsQuery,
+  AdminOrderOptionsResponse,
+  AdminOrderRow,
+} from '../src/admin';
+
+import type {
   CheckoutOrderPayload,
   ClientOrder,
   OrderStatus,
@@ -180,3 +188,79 @@ const invalidGeoLocation: PharmacyLocation = {
 void verificationLocationFromDraft;
 void verificationLocation;
 void invalidGeoLocation;
+
+//===================================================================
+// Admin Order read data is a minimal readonly snapshot, not a mutation DTO.
+
+declare const adminOrder: AdminOrderRow;
+declare const adminOrderList: AdminOrderListResponse;
+declare const adminOrderOptions: AdminOrderOptionsResponse;
+
+const adminOrderQuery: AdminOrderListQuery = {
+  scope: 'owner',
+  scopeId: pharmacyId,
+  perPage: 50,
+};
+
+const adminOrderOptionQuery: AdminOrderOptionsQuery = {
+  scope: 'global',
+  kind: 'owner',
+};
+
+void adminOrderQuery;
+void adminOrderOptionQuery;
+void adminOrder.owner?.canOpen;
+void adminOrder.productSelection?.multipleUnitPrices;
+void adminOrderOptions.selected?.id;
+
+const orderInstant: ISODateTimeString = adminOrder.createdAt;
+
+const availableOrderDate: CalendarDateString | undefined =
+  adminOrderList.availableOrderDates[0];
+
+void orderInstant;
+void availableOrderDate;
+
+const invalidAdminOrderPage: AdminOrderListQuery = {
+  scope: 'global',
+  // @ts-expect-error Orders registry pagination only supports 20, 50, 100.
+  perPage: 25,
+};
+
+void invalidAdminOrderPage;
+
+// @ts-expect-error Scope is required, no implicit global fallback.
+const missingAdminOrderScope: AdminOrderListQuery = { page: 1 };
+
+void missingAdminOrderScope;
+
+// @ts-expect-error Client-order mutation payloads and private fields are not registry fields.
+void adminOrder.managerComment;
+
+// @ts-expect-error No bank details in the registry.
+void adminOrder.bankDetails;
+
+// @ts-expect-error No full item lines in the registry.
+void adminOrder.items;
+
+// @ts-expect-error The real owner may be unavailable.
+const ownerId: string = adminOrder.owner.id;
+
+void ownerId;
+
+// @ts-expect-error Read-only registry snapshots must not be mutated.
+adminOrder.status = 'successful';
+
+// @ts-expect-error Nested relations are readonly.
+adminOrder.pharmacy.canOpen = true;
+
+// @ts-expect-error Statistics counts cannot be overwritten.
+adminOrderList.statistics.new.count = 0;
+
+// @ts-expect-error The list is readonly.
+adminOrderList.items.push(adminOrder);
+
+// @ts-expect-error The selected identity is separate and nullable.
+const selectedId: string = adminOrderOptions.selected.id;
+
+void selectedId;

@@ -89,6 +89,58 @@ test('does not redact ordinary comment queries outside private orders', () => {
 
 //===================================================================
 
+test('Admin Orders list and options redact lookup text, identities and unknown query values', () => {
+  for (const path of [
+    '/admin/orders',
+    '/admin/orders/options',
+    '/api/admin/orders',
+    '/api/admin/orders/options',
+    '/api/admin/orders/options/',
+  ]) {
+    const result = new URL(
+      redactRequestPath(
+        path +
+          '?scope=global&kind=client&search=Private+Name&search=Another+Name' +
+          '&scopeId=parent&ownerId=owner&pharmacyId=pharmacy&clientId=client' +
+          '&orderId=order&orderNumber=ORD-123&selectedId=selected&unknown=private' +
+          '&status=new&page=2&perPage=50'
+      ),
+      'https://example.invalid'
+    );
+
+    for (const key of [
+      'search',
+      'scopeId',
+      'ownerId',
+      'pharmacyId',
+      'clientId',
+      'orderId',
+      'orderNumber',
+      'selectedId',
+      'unknown',
+    ]) {
+      assert.deepEqual(result.searchParams.getAll(key), ['[REDACTED]'], key);
+    }
+
+    for (const [key, value] of [
+      ['scope', 'global'],
+      ['kind', 'client'],
+      ['status', 'new'],
+      ['page', '2'],
+      ['perPage', '50'],
+    ]) {
+      assert.equal(result.searchParams.get(key!), value);
+    }
+  }
+
+  assert.equal(
+    redactRequestPath('/admin/products/options?search=Aspirin'),
+    '/admin/products/options?search=Aspirin'
+  );
+});
+
+//===================================================================
+
 test('transport logging retains cancellations at info level and real failures at error level', (t) => {
   const info = t.mock.method(console, 'info', () => undefined);
   const error = t.mock.method(console, 'error', () => undefined);

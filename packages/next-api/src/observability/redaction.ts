@@ -12,6 +12,8 @@ const SENSITIVE_QUERY_KEYS = new Set([
   'reset_token',
 ]);
 
+//===================================================================
+
 const CLIENT_PII_QUERY_KEYS = new Set([
   'name',
   'clientid',
@@ -22,11 +24,37 @@ const CLIENT_PII_QUERY_KEYS = new Set([
   'address',
 ]);
 
+//===================================================================
+
 const PRIVATE_ORDER_QUERY_KEYS = new Set([
   'client',
   'clientcomment',
   'comment',
 ]);
+
+//===================================================================
+
+// Admin Orders lookups may include client names, order numbers and exact
+// entity identities. Keep only non-identifying filter/paging metadata in
+// transport logs; redact all other values, including unexpected parameters.
+const ADMIN_ORDER_LOGGABLE_QUERY_KEYS = new Set([
+  'scope',
+  'kind',
+  'status',
+  'deliverymethod',
+  'paymentmethod',
+  'createdbytype',
+  'datefrom',
+  'dateto',
+  'page',
+  'perpage',
+]);
+
+//===================================================================
+
+function isAdminOrdersReadPath(pathname: string): boolean {
+  return /^\/(?:api\/)?admin\/orders(?:\/options)?\/?$/.test(pathname);
+}
 
 //===================================================================
 
@@ -47,12 +75,15 @@ export function redactRequestPath(path: string): string {
     const url = new URL(path, 'http://next-api.internal');
     const redactClientPii = isPrivateClientsCollectionPath(url.pathname);
     const redactPrivateOrderText = isPrivateOrdersCollectionPath(url.pathname);
+    const redactAdminOrders = isAdminOrdersReadPath(url.pathname);
 
     url.searchParams.forEach((_value, key) => {
       const normalizedKey = key.toLowerCase();
 
       if (
         SENSITIVE_QUERY_KEYS.has(normalizedKey) ||
+        (redactAdminOrders &&
+          !ADMIN_ORDER_LOGGABLE_QUERY_KEYS.has(normalizedKey)) ||
         (redactClientPii && CLIENT_PII_QUERY_KEYS.has(normalizedKey)) ||
         (redactPrivateOrderText && PRIVATE_ORDER_QUERY_KEYS.has(normalizedKey))
       ) {

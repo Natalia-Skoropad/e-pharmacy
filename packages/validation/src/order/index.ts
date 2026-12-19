@@ -1,5 +1,6 @@
 export * from './order-status-validation';
 export * from './order-validation';
+export * from './admin-order-query-validation';
 
 export {
   hasValidationErrors,

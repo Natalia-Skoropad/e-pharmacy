@@ -33,6 +33,12 @@ import {
   validateProductRequestForm,
 } from '../product-requests';
 
+import {
+  parseAdminOrderListQuery,
+  parseAdminOrderOptionsQuery,
+  parseAdminOrderParams,
+} from '../order/admin-order-query-validation';
+
 //===================================================================
 
 type ContractName =
@@ -132,7 +138,7 @@ function parseContractCase(value: unknown): ContractCase {
 
 //===================================================================
 
-function readContractCases(): ContractCase[] {
+function readContractFixture(): Record<string, unknown> {
   const fixturePath = path.join(
     process.cwd(),
     'src',
@@ -146,7 +152,17 @@ function readContractCases(): ContractCase[] {
     throw new Error('Invalid frontend validation contract fixture');
   }
 
-  return parsed.cases.map(parseContractCase);
+  return parsed;
+}
+
+//===================================================================
+
+function readContractCases(): ContractCase[] {
+  const cases = readContractFixture().cases;
+
+  assert.ok(Array.isArray(cases));
+
+  return cases.map(parseContractCase);
 }
 
 //===================================================================
@@ -301,3 +317,38 @@ for (const contractCase of readContractCases()) {
     }
   });
 }
+
+//===================================================================
+
+test('Frontend Admin Orders strict query and normalization contract matrix', () => {
+  const cases = readContractFixture().adminOrderQueryCases;
+
+  assert.ok(Array.isArray(cases) && cases.length > 0);
+
+  for (const entry of cases) {
+    assert.ok(isRecord(entry));
+    assert.equal(typeof entry.id, 'string');
+
+    assert.ok(
+      entry.kind === 'list' ||
+        entry.kind === 'options' ||
+        entry.kind === 'params'
+    );
+
+    assert.ok(
+      Object.hasOwn(entry, 'input') && Object.hasOwn(entry, 'expected')
+    );
+
+    const result =
+      entry.kind === 'list'
+        ? parseAdminOrderListQuery(entry.input)
+        : entry.kind === 'options'
+          ? parseAdminOrderOptionsQuery(entry.input)
+          : parseAdminOrderParams(entry.input);
+
+    assert.equal(result.success, entry.expected !== null, String(entry.id));
+
+    if (result.success)
+      assert.deepEqual(result.data, entry.expected, String(entry.id));
+  }
+});

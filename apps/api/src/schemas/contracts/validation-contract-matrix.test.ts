@@ -24,6 +24,12 @@ import {
 import { calendarDateSchema } from '../shared/date.schema';
 import { productRequestFormSchema } from '../catalog/product-request.schema';
 
+import {
+  adminOrderListQuerySchema,
+  adminOrderOptionsQuerySchema,
+  adminOrderParamsSchema,
+} from '../admin/orders/admin-order-read.schema';
+
 //===============================================================
 
 type ContractName =
@@ -121,7 +127,9 @@ function parseContractCase(value: unknown): ContractCase {
   };
 }
 
-function readContractCases(): ContractCase[] {
+//===============================================================
+
+function readContractFixture(): Record<string, unknown> {
   const fixturePath = path.join(__dirname, 'validation-contract-cases.json');
 
   const parsed: unknown = JSON.parse(readFileSync(fixturePath, 'utf8'));
@@ -130,7 +138,17 @@ function readContractCases(): ContractCase[] {
     throw new Error('Invalid backend validation contract fixture');
   }
 
-  return parsed.cases.map(parseContractCase);
+  return parsed;
+}
+
+//===============================================================
+
+function readContractCases(): ContractCase[] {
+  const cases = readContractFixture().cases;
+
+  assert.ok(Array.isArray(cases));
+
+  return cases.map(parseContractCase);
 }
 
 //===============================================================
@@ -261,3 +279,38 @@ for (const contractCase of readContractCases()) {
     }
   });
 }
+
+//===============================================================
+
+test('Backend Admin Orders strict query and normalization contract matrix', () => {
+  const cases = readContractFixture().adminOrderQueryCases;
+
+  assert.ok(Array.isArray(cases) && cases.length > 0);
+
+  for (const entry of cases) {
+    assert.ok(isRecord(entry));
+    assert.equal(typeof entry.id, 'string');
+
+    assert.ok(
+      entry.kind === 'list' ||
+        entry.kind === 'options' ||
+        entry.kind === 'params'
+    );
+
+    assert.ok(
+      Object.hasOwn(entry, 'input') && Object.hasOwn(entry, 'expected')
+    );
+
+    const result =
+      entry.kind === 'list'
+        ? adminOrderListQuerySchema.safeParse(entry.input)
+        : entry.kind === 'options'
+          ? adminOrderOptionsQuerySchema.safeParse(entry.input)
+          : adminOrderParamsSchema.safeParse(entry.input);
+
+    assert.equal(result.success, entry.expected !== null, String(entry.id));
+
+    if (result.success)
+      assert.deepEqual(result.data, entry.expected, String(entry.id));
+  }
+});

@@ -195,6 +195,18 @@
     }
   },
   {
+    "backend": "/admin/orders",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/orders/options",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
     "backend": "/admin/audit/:auditLogId/photos/:side",
     "methods": {
       "GET": "private"

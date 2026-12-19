@@ -1010,6 +1010,22 @@
   },
   {
     "app": "admin",
+    "route": "/admin/orders",
+    "backend": "/admin/orders",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/orders/options",
+    "backend": "/admin/orders/options",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
     "route": "/admin/audit/[auditLogId]/photos/[side]",
     "backend": "/admin/audit/:auditLogId/photos/:side",
     "methods": {

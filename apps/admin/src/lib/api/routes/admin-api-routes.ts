@@ -3,6 +3,11 @@ import { localAuthApiRoutes } from '@e-pharmacy/next-api/contracts';
 //===================================================================
 
 export const adminApiRoutes = {
+  orders: {
+    list: '/api/admin/orders',
+    options: '/api/admin/orders/options',
+  },
+
   clients: {
     list: '/api/admin/clients',
 

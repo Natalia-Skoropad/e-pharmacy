@@ -158,3 +158,68 @@ test('Settings accepts exact Clients grants without implying edit or audit acces
 
   assert.equal(canAdmin(updated.access, employees.managePermissions), false);
 });
+
+//===================================================================
+
+test('Orders grants are read-only even for Platform Owner and do not imply parent or audit access', () => {
+  const { orders, pharmacyOwners, pharmacies, products, clients, audit } =
+    ADMIN_PERMISSIONS;
+
+  const employee = parseAdminAccessResponse({
+    access: {
+      status: 'active',
+      isPlatformOwner: false,
+      permissions: [orders.view],
+    },
+  }).access;
+
+  const platformOwner = {
+    status: 'active' as const,
+    isPlatformOwner: true,
+    permissions: [],
+  };
+
+  assert.deepEqual(orders, { view: 'orders.view' });
+  assert.equal(canAdmin(employee, orders.view), true);
+  assert.equal(canAdmin(platformOwner, orders.view), true);
+
+  for (const permission of [
+    pharmacyOwners.view,
+    pharmacies.view,
+    products.view,
+    clients.view,
+    audit.view,
+  ]) {
+    assert.equal(canAdmin(employee, permission), false);
+
+    assert.equal(
+      canAdmin({ ...employee, permissions: [permission] }, orders.view),
+      false
+    );
+  }
+
+  for (const permission of [
+    'orders.create',
+    'orders.edit',
+    'orders.delete',
+    'orders.cancel',
+    'orders.changeStatus',
+    'orders.manageProducts',
+    'orders.comments',
+  ]) {
+    assert.equal(canAdmin(employee, permission), false);
+    assert.equal(canAdmin(platformOwner, permission), false);
+
+    assert.throws(
+      () =>
+        parseAdminAccessResponse({
+          access: {
+            status: 'active',
+            isPlatformOwner: false,
+            permissions: [permission],
+          },
+        }),
+      /unknown permission/i
+    );
+  }
+});

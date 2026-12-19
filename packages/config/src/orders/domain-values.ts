@@ -1,4 +1,10 @@
 import type {
+  AdminOrderListPerPage,
+  AdminOrderOptionKind,
+  AdminOrderScope,
+} from '@e-pharmacy/types/admin';
+
+import type {
   DeliveryMethod,
   OrderCreatedByType,
   OrderStatus,
@@ -59,4 +65,50 @@ type _OrderCreatedByTypesAreExhaustive = Assert<
 
 type _OrderStatusesAreExhaustive = Assert<
   IsExactValueSet<OrderStatus, typeof ORDER_STATUSES>
+>;
+
+//===================================================================
+
+export const ADMIN_ORDER_SCOPES = [
+  'global',
+  'owner',
+  'pharmacy',
+  'product',
+  'client',
+] as const satisfies readonly AdminOrderScope[];
+
+//===================================================================
+
+export const ADMIN_ORDER_OPTION_KINDS = [
+  'owner',
+  'pharmacy',
+  'client',
+  'order',
+] as const satisfies readonly AdminOrderOptionKind[];
+
+//===================================================================
+
+export const ADMIN_ORDER_LIST_PER_PAGE_VALUES = [
+  20, 50, 100,
+] as const satisfies readonly AdminOrderListPerPage[];
+
+//===================================================================
+
+type _AdminOrderScopesAreExhaustive = Assert<
+  IsExactValueSet<AdminOrderScope, typeof ADMIN_ORDER_SCOPES>
+>;
+
+//===================================================================
+
+type _AdminOrderOptionKindsAreExhaustive = Assert<
+  IsExactValueSet<AdminOrderOptionKind, typeof ADMIN_ORDER_OPTION_KINDS>
+>;
+
+//===================================================================
+
+type _AdminOrderListPerPageValuesAreExhaustive = Assert<
+  IsExactValueSet<
+    AdminOrderListPerPage,
+    typeof ADMIN_ORDER_LIST_PER_PAGE_VALUES
+  >
 >;

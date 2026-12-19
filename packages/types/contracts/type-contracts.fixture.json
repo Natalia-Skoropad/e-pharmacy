@@ -47,6 +47,7 @@
 
     "editableBankDetails": {
       "required": [],
+
       "optional": [
         "recipientName",
         "taxId",
@@ -66,6 +67,7 @@
         "receiptEmail",
         "paymentPurpose"
       ],
+
       "optional": []
     },
 
@@ -78,6 +80,7 @@
         "receiptEmail",
         "paymentPurpose"
       ],
+
       "optional": []
     },
 
@@ -234,6 +237,125 @@
         "history",
         "commentsTotal",
         "sourceDraftLocked"
+      ]
+    },
+
+    "adminOrderRelation": {
+      "required": ["id", "name", "exists", "canOpen"],
+      "optional": ["photoUrl"]
+    },
+
+    "adminOrderProductSelection": {
+      "required": [
+        "productId",
+        "quantity",
+        "amount",
+        "unitPrice",
+        "multipleUnitPrices"
+      ],
+
+      "optional": []
+    },
+
+    "adminOrderRow": {
+      "required": [
+        "id",
+        "orderNumber",
+        "createdAt",
+        "status",
+        "createdByType",
+        "paymentMethod",
+        "deliveryMethod",
+        "totalItems",
+        "totalPrice",
+        "currency",
+        "owner",
+        "pharmacy",
+        "client"
+      ],
+
+      "optional": ["clientComment", "rejectedByType", "productSelection"]
+    },
+
+    "adminOrderStatistics": {
+      "required": ["new", "in_progress", "successful", "rejected"],
+      "optional": []
+    },
+
+    "adminOrderListResponse": {
+      "required": [
+        "items",
+        "page",
+        "perPage",
+        "total",
+        "totalPages",
+        "statistics",
+        "earliestCreatedAt",
+        "availableOrderDates"
+      ],
+
+      "optional": []
+    },
+
+    "adminOrderOption": {
+      "required": ["id", "label"],
+      "optional": ["photoUrl"]
+    },
+
+    "adminOrderOptionsResponse": {
+      "required": [
+        "items",
+        "page",
+        "perPage",
+        "total",
+        "totalPages",
+        "selected"
+      ],
+
+      "optional": []
+    },
+
+    "adminOrderListQuery": {
+      "required": ["scope"],
+
+      "optional": [
+        "scopeId",
+        "ownerId",
+        "pharmacyId",
+        "clientId",
+        "orderId",
+        "orderNumber",
+        "dateFrom",
+        "dateTo",
+        "status",
+        "deliveryMethod",
+        "paymentMethod",
+        "createdByType",
+        "page",
+        "perPage"
+      ]
+    },
+
+    "adminOrderOptionsQuery": {
+      "required": ["scope", "kind"],
+
+      "optional": [
+        "scopeId",
+        "ownerId",
+        "pharmacyId",
+        "clientId",
+        "orderId",
+        "orderNumber",
+        "dateFrom",
+        "dateTo",
+        "status",
+        "deliveryMethod",
+        "paymentMethod",
+        "createdByType",
+        "page",
+        "perPage",
+        "search",
+        "selectedId"
       ]
     }
   },

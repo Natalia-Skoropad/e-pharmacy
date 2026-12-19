@@ -20,6 +20,11 @@ export const backendRoutes = {
   },
 
   admin: {
+    orders: {
+      list: '/admin/orders',
+      options: '/admin/orders/options',
+    },
+
     clients: {
       list: '/admin/clients',
       options: '/admin/clients/options',

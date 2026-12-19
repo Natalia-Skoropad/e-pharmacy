@@ -218,6 +218,47 @@ async function assertActualTypeShapes(frontendFixture) {
 
   const frontendContracts = [
     [
+      'adminOrderRelation',
+      'packages/types/src/admin/order.ts',
+      'AdminOrderRelation',
+    ],
+    [
+      'adminOrderProductSelection',
+      'packages/types/src/admin/order.ts',
+      'AdminOrderProductSelection',
+    ],
+    ['adminOrderRow', 'packages/types/src/admin/order.ts', 'AdminOrderRow'],
+    [
+      'adminOrderStatistics',
+      'packages/types/src/admin/order.ts',
+      'AdminOrderStatistics',
+    ],
+    [
+      'adminOrderListResponse',
+      'packages/types/src/admin/order.ts',
+      'AdminOrderListResponse',
+    ],
+    [
+      'adminOrderOption',
+      'packages/types/src/admin/order.ts',
+      'AdminOrderOption',
+    ],
+    [
+      'adminOrderOptionsResponse',
+      'packages/types/src/admin/order.ts',
+      'AdminOrderOptionsResponse',
+    ],
+    [
+      'adminOrderListQuery',
+      'packages/types/src/admin/order.ts',
+      'AdminOrderListQuery',
+    ],
+    [
+      'adminOrderOptionsQuery',
+      'packages/types/src/admin/order.ts',
+      'AdminOrderOptionsQuery',
+    ],
+    [
       'pagination',
       'packages/types/src/api/pagination.ts',
       'ApiPaginationResponse',
@@ -338,6 +379,41 @@ async function assertActualTypeShapes(frontendFixture) {
   }
 
   const backendContracts = [
+    [
+      'adminOrderRelation',
+      'apps/api/src/types/admin/orders/admin-order-read.ts',
+      'AdminOrderRelation',
+    ],
+    [
+      'adminOrderProductSelection',
+      'apps/api/src/types/admin/orders/admin-order-read.ts',
+      'AdminOrderProductSelection',
+    ],
+    [
+      'adminOrderRow',
+      'apps/api/src/types/admin/orders/admin-order-read.ts',
+      'AdminOrderRow',
+    ],
+    [
+      'adminOrderStatistics',
+      'apps/api/src/types/admin/orders/admin-order-read.ts',
+      'AdminOrderStatistics',
+    ],
+    [
+      'adminOrderListResponse',
+      'apps/api/src/types/admin/orders/admin-order-read.ts',
+      'AdminOrderListResponse',
+    ],
+    [
+      'adminOrderOption',
+      'apps/api/src/types/admin/orders/admin-order-read.ts',
+      'AdminOrderOption',
+    ],
+    [
+      'adminOrderOptionsResponse',
+      'apps/api/src/types/admin/orders/admin-order-read.ts',
+      'AdminOrderOptionsResponse',
+    ],
     [
       'pharmacyGeoPoint',
       'apps/api/src/types/pharmacies/pharmacy.ts',

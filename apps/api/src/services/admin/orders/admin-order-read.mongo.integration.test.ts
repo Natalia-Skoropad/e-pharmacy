@@ -263,7 +263,7 @@ test(
       paymentMethod: 'cash',
       delivery: { method: 'pickup' },
       createdByType: 'manager',
-      currency: 'UAH',
+      currency: '₴',
 
       clientSnapshot: {
         name: 'Historical client',
@@ -471,6 +471,7 @@ test(
           assert.equal(result.items[2]?.client.canOpen, true);
           assert.equal(result.items[2]?.pharmacy.name, snapshotName);
           assert.equal(result.items[2]?.clientComment, publicComment);
+          assert.ok(result.items.every((item) => item.currency === '₴'));
           assert.ok(!JSON.stringify(result).includes(managerSecret));
           assert.ok(!JSON.stringify(result).includes(clientSecret));
 

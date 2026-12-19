@@ -463,5 +463,937 @@
       "input": "\u041e\u043f\u0438\u0441 \u043f\u0440\u0435\u043f\u0430\u0440\u0430\u0442\u0443",
       "valid": false
     }
+  ],
+  "adminOrderQueryCases": [
+    {
+      "id": "admin-orders-global-defaults",
+      "kind": "list",
+      "input": {
+        "scope": "global"
+      },
+      "expected": {
+        "scope": "global",
+        "page": 1,
+        "perPage": 20
+      }
+    },
+    {
+      "id": "admin-orders-owner-pharmacy",
+      "kind": "list",
+      "input": {
+        "scope": "owner",
+        "scopeId": "6a4e711a797ba960bd1f4535",
+        "pharmacyId": "6ac75e170642845c5d27fd6c",
+        "page": "2",
+        "perPage": "50"
+      },
+      "expected": {
+        "scope": "owner",
+        "scopeId": "6a4e711a797ba960bd1f4535",
+        "pharmacyId": "6ac75e170642845c5d27fd6c",
+        "page": 2,
+        "perPage": 50
+      }
+    },
+    {
+      "id": "admin-orders-fixed-pharmacy",
+      "kind": "list",
+      "input": {
+        "scope": "pharmacy",
+        "scopeId": "6ac75e170642845c5d27fd6c",
+        "clientId": "6b212c670b3e85206bfd380c"
+      },
+      "expected": {
+        "scope": "pharmacy",
+        "scopeId": "6ac75e170642845c5d27fd6c",
+        "clientId": "6b212c670b3e85206bfd380c",
+        "page": 1,
+        "perPage": 20
+      }
+    },
+    {
+      "id": "admin-orders-fixed-client",
+      "kind": "list",
+      "input": {
+        "scope": "client",
+        "scopeId": "6b212c670b3e85206bfd380c",
+        "ownerId": "6a4e711a797ba960bd1f4535",
+        "pharmacyId": "6ac75e170642845c5d27fd6c",
+        "orderId": "6b229c9571cccf0100f912f2"
+      },
+      "expected": {
+        "scope": "client",
+        "scopeId": "6b212c670b3e85206bfd380c",
+        "ownerId": "6a4e711a797ba960bd1f4535",
+        "pharmacyId": "6ac75e170642845c5d27fd6c",
+        "orderId": "6b229c9571cccf0100f912f2",
+        "page": 1,
+        "perPage": 20
+      }
+    },
+    {
+      "id": "admin-orders-product-filters",
+      "kind": "list",
+      "input": {
+        "scope": "product",
+        "scopeId": "6b1a81e293202fe388fff7b5",
+        "ownerId": "6a4e711a797ba960bd1f4535",
+        "pharmacyId": "6ac75e170642845c5d27fd6c",
+        "status": "successful",
+        "dateFrom": "2026-12-12",
+        "dateTo": "2026-12-16",
+        "perPage": 100
+      },
+      "expected": {
+        "scope": "product",
+        "scopeId": "6b1a81e293202fe388fff7b5",
+        "ownerId": "6a4e711a797ba960bd1f4535",
+        "pharmacyId": "6ac75e170642845c5d27fd6c",
+        "status": "successful",
+        "dateFrom": "2026-12-12",
+        "dateTo": "2026-12-16",
+        "perPage": 100,
+        "page": 1
+      }
+    },
+    {
+      "id": "admin-orders-full-global-filters",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "ownerId": "6A4E711A797BA960BD1F4535",
+        "pharmacyId": " 6ac75e170642845c5d27fd6c ",
+        "clientId": "6b212c670b3e85206bfd380c",
+        "orderId": "6b229c9571cccf0100f912f2",
+        "dateFrom": " 2026-12-12 ",
+        "dateTo": "2026-12-16",
+        "status": "in_progress",
+        "deliveryMethod": "pickup",
+        "paymentMethod": "cash",
+        "createdByType": "manager",
+        "page": "10000"
+      },
+      "expected": {
+        "scope": "global",
+        "ownerId": "6a4e711a797ba960bd1f4535",
+        "pharmacyId": "6ac75e170642845c5d27fd6c",
+        "clientId": "6b212c670b3e85206bfd380c",
+        "orderId": "6b229c9571cccf0100f912f2",
+        "dateFrom": "2026-12-12",
+        "dateTo": "2026-12-16",
+        "status": "in_progress",
+        "deliveryMethod": "pickup",
+        "paymentMethod": "cash",
+        "createdByType": "manager",
+        "page": 10000,
+        "perPage": 20
+      }
+    },
+    {
+      "id": "admin-orders-legacy-number",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "orderNumber": " EP-2026-0001 "
+      },
+      "expected": {
+        "scope": "global",
+        "orderNumber": "EP-2026-0001",
+        "page": 1,
+        "perPage": 20
+      }
+    },
+    {
+      "id": "admin-orders-equal-leap-dates",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "dateFrom": "2024-02-29",
+        "dateTo": "2024-02-29",
+        "status": "rejected",
+        "deliveryMethod": "postal_delivery",
+        "paymentMethod": "bank_transfer",
+        "createdByType": "client"
+      },
+      "expected": {
+        "scope": "global",
+        "dateFrom": "2024-02-29",
+        "dateTo": "2024-02-29",
+        "status": "rejected",
+        "deliveryMethod": "postal_delivery",
+        "paymentMethod": "bank_transfer",
+        "createdByType": "client",
+        "page": 1,
+        "perPage": 20
+      }
+    },
+    {
+      "id": "admin-options-defaults",
+      "kind": "options",
+      "input": {
+        "scope": "global",
+        "kind": "owner"
+      },
+      "expected": {
+        "scope": "global",
+        "kind": "owner",
+        "page": 1,
+        "perPage": 50
+      }
+    },
+    {
+      "id": "admin-options-pharmacy-required-owner",
+      "kind": "options",
+      "input": {
+        "scope": "global",
+        "kind": "pharmacy",
+        "ownerId": "6a4e711a797ba960bd1f4535",
+        "selectedId": "6ac75e170642845c5d27fd6c",
+        "search": "  Pharmacy  ",
+        "page": "3",
+        "perPage": "1"
+      },
+      "expected": {
+        "scope": "global",
+        "kind": "pharmacy",
+        "ownerId": "6a4e711a797ba960bd1f4535",
+        "selectedId": "6ac75e170642845c5d27fd6c",
+        "search": "Pharmacy",
+        "page": 3,
+        "perPage": 1
+      }
+    },
+    {
+      "id": "admin-options-owner-scoped",
+      "kind": "options",
+      "input": {
+        "scope": "owner",
+        "scopeId": "6a4e711a797ba960bd1f4535",
+        "kind": "pharmacy"
+      },
+      "expected": {
+        "scope": "owner",
+        "scopeId": "6a4e711a797ba960bd1f4535",
+        "kind": "pharmacy",
+        "page": 1,
+        "perPage": 50
+      }
+    },
+    {
+      "id": "admin-options-literal-text",
+      "kind": "options",
+      "input": {
+        "scope": "pharmacy",
+        "scopeId": "6ac75e170642845c5d27fd6c",
+        "kind": "client",
+        "search": "[.*](+?)",
+        "selectedId": "6b212c670b3e85206bfd380c"
+      },
+      "expected": {
+        "scope": "pharmacy",
+        "scopeId": "6ac75e170642845c5d27fd6c",
+        "kind": "client",
+        "search": "[.*](+?)",
+        "selectedId": "6b212c670b3e85206bfd380c",
+        "page": 1,
+        "perPage": 50
+      }
+    },
+    {
+      "id": "admin-options-order-exact-restore",
+      "kind": "options",
+      "input": {
+        "scope": "client",
+        "scopeId": "6b212c670b3e85206bfd380c",
+        "kind": "order",
+        "search": "",
+        "selectedId": "6b229c9571cccf0100f912f2"
+      },
+      "expected": {
+        "scope": "client",
+        "scopeId": "6b212c670b3e85206bfd380c",
+        "kind": "order",
+        "search": "",
+        "selectedId": "6b229c9571cccf0100f912f2",
+        "page": 1,
+        "perPage": 50
+      }
+    },
+    {
+      "id": "admin-options-product-owner",
+      "kind": "options",
+      "input": {
+        "scope": "product",
+        "scopeId": "6b1a81e293202fe388fff7b5",
+        "kind": "owner",
+        "search": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "expected": {
+        "scope": "product",
+        "scopeId": "6b1a81e293202fe388fff7b5",
+        "kind": "owner",
+        "search": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "page": 1,
+        "perPage": 50
+      }
+    },
+    {
+      "id": "admin-order-params-id",
+      "kind": "params",
+      "input": {
+        "orderId": " 6B229C9571CCCF0100F912F2 "
+      },
+      "expected": {
+        "orderId": "6b229c9571cccf0100f912f2"
+      }
+    },
+    {
+      "id": "admin-orders-unknown-scope",
+      "kind": "list",
+      "input": {
+        "scope": "all"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-missing-scope",
+      "kind": "list",
+      "input": {
+        "scope": null
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-global-parent",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "scopeId": "6a4e711a797ba960bd1f4535"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-owner-missing-parent",
+      "kind": "list",
+      "input": {
+        "scope": "owner"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-product-missing-parent",
+      "kind": "list",
+      "input": {
+        "scope": "product"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-pharmacy-without-owner",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "pharmacyId": "6ac75e170642845c5d27fd6c"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-owner-override",
+      "kind": "list",
+      "input": {
+        "scope": "owner",
+        "scopeId": "6a4e711a797ba960bd1f4535",
+        "ownerId": "6a4e711a797ba960bd1f4535"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-fixed-pharmacy-owner-override",
+      "kind": "list",
+      "input": {
+        "scope": "pharmacy",
+        "scopeId": "6ac75e170642845c5d27fd6c",
+        "ownerId": "6a4e711a797ba960bd1f4535"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-fixed-pharmacy-override",
+      "kind": "list",
+      "input": {
+        "scope": "pharmacy",
+        "scopeId": "6ac75e170642845c5d27fd6c",
+        "pharmacyId": "6ac75e170642845c5d27fd6c"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-fixed-client-override",
+      "kind": "list",
+      "input": {
+        "scope": "client",
+        "scopeId": "6b212c670b3e85206bfd380c",
+        "clientId": "6b212c670b3e85206bfd380c"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-order-id-number-conflict",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "orderId": "6b229c9571cccf0100f912f2",
+        "orderNumber": "EP-1"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-bad-object-id",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "ownerId": "xyz"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-empty-id",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "ownerId": ""
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-array-id",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "ownerId": ["6a4e711a797ba960bd1f4535", "6a4e711a797ba960bd1f4535"]
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-nested-operator",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "ownerId": {
+          "$ne": null
+        }
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-unknown-admin-field",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "managerComment": "secret"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-operator-key",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "$where": "x"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-unknown-search",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "search": "abc"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-unknown-option-kind",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "kind": "owner"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-bad-number-pattern",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "orderNumber": "EP.*"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-empty-order-number",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "orderNumber": "   "
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-order-number-too-long",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "orderNumber": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-invalid-date",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "dateFrom": "2026-02-29"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-empty-date",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "dateFrom": ""
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-date-time-not-date",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "dateFrom": "2026-12-12T00:00:00.000Z"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-reversed-date-range",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "dateFrom": "2026-12-16",
+        "dateTo": "2026-12-12"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-unknown-status",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "status": "active"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-status-path-slug",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "status": "in-progress"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-unknown-delivery",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "deliveryMethod": "courier"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-unknown-payment",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "paymentMethod": "card"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-unknown-creator",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "createdByType": "admin"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-product-delivery",
+      "kind": "list",
+      "input": {
+        "scope": "product",
+        "scopeId": "6b1a81e293202fe388fff7b5",
+        "deliveryMethod": "pickup"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-product-payment",
+      "kind": "list",
+      "input": {
+        "scope": "product",
+        "scopeId": "6b1a81e293202fe388fff7b5",
+        "paymentMethod": "cash"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-product-creator",
+      "kind": "list",
+      "input": {
+        "scope": "product",
+        "scopeId": "6b1a81e293202fe388fff7b5",
+        "createdByType": "client"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-page-zero",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "page": "0"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-page-large",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "page": "10001"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-page-padded",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "page": "01"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-page-whitespace",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "page": " 1 "
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-page-scientific",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "page": "1e2"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-page-boolean",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "page": true
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-page-fraction",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "page": 1.2
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-page-array",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "page": ["1", "2"]
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-page-overflow",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "page": "99999999999999999999999999999999999"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-per-page-disallowed",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "perPage": "10"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-per-page-empty",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "perPage": ""
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-list-per-page-too-large",
+      "kind": "list",
+      "input": {
+        "scope": "global",
+        "perPage": 101
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-orders-no-scope-key",
+      "kind": "list",
+      "input": {},
+      "expected": null
+    },
+    {
+      "id": "admin-orders-not-record",
+      "kind": "list",
+      "input": [],
+      "expected": null
+    },
+    {
+      "id": "admin-orders-null-input",
+      "kind": "list",
+      "input": null,
+      "expected": null
+    },
+    {
+      "id": "admin-options-missing-kind",
+      "kind": "options",
+      "input": {
+        "scope": "global"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-options-invalid-kind",
+      "kind": "options",
+      "input": {
+        "scope": "global",
+        "kind": "product"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-options-pharmacy-without-owner",
+      "kind": "options",
+      "input": {
+        "scope": "global",
+        "kind": "pharmacy"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-options-fixed-owner-kind-owner",
+      "kind": "options",
+      "input": {
+        "scope": "owner",
+        "scopeId": "6a4e711a797ba960bd1f4535",
+        "kind": "owner"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-options-fixed-pharmacy-kind-owner",
+      "kind": "options",
+      "input": {
+        "scope": "pharmacy",
+        "scopeId": "6ac75e170642845c5d27fd6c",
+        "kind": "owner"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-options-fixed-pharmacy-kind-pharmacy",
+      "kind": "options",
+      "input": {
+        "scope": "pharmacy",
+        "scopeId": "6ac75e170642845c5d27fd6c",
+        "kind": "pharmacy"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-options-fixed-client-kind-client",
+      "kind": "options",
+      "input": {
+        "scope": "client",
+        "scopeId": "6b212c670b3e85206bfd380c",
+        "kind": "client"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-options-fixed-pharmacy-override",
+      "kind": "options",
+      "input": {
+        "scope": "pharmacy",
+        "scopeId": "6ac75e170642845c5d27fd6c",
+        "kind": "client",
+        "pharmacyId": "6ac75e170642845c5d27fd6c"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-options-product-method-filter",
+      "kind": "options",
+      "input": {
+        "scope": "product",
+        "scopeId": "6b1a81e293202fe388fff7b5",
+        "kind": "client",
+        "paymentMethod": "cash"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-options-selected-id-malformed",
+      "kind": "options",
+      "input": {
+        "scope": "global",
+        "kind": "owner",
+        "selectedId": "none"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-options-selected-id-duplicate",
+      "kind": "options",
+      "input": {
+        "scope": "global",
+        "kind": "owner",
+        "selectedId": ["6a4e711a797ba960bd1f4535", "6ac75e170642845c5d27fd6c"]
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-options-search-control",
+      "kind": "options",
+      "input": {
+        "scope": "global",
+        "kind": "order",
+        "search": "\nEP-1"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-options-search-tab",
+      "kind": "options",
+      "input": {
+        "scope": "global",
+        "kind": "order",
+        "search": "x\ty"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-options-search-length",
+      "kind": "options",
+      "input": {
+        "scope": "global",
+        "kind": "owner",
+        "search": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-options-search-array",
+      "kind": "options",
+      "input": {
+        "scope": "global",
+        "kind": "owner",
+        "search": ["x", "y"]
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-options-per-page-limit",
+      "kind": "options",
+      "input": {
+        "scope": "global",
+        "kind": "owner",
+        "perPage": 51
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-options-page-limit",
+      "kind": "options",
+      "input": {
+        "scope": "global",
+        "kind": "owner",
+        "page": 10001
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-options-unknown-field",
+      "kind": "options",
+      "input": {
+        "scope": "global",
+        "kind": "owner",
+        "foo": "bar"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-order-params-invalid",
+      "kind": "params",
+      "input": {
+        "orderId": "bad"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-order-params-missing",
+      "kind": "params",
+      "input": {},
+      "expected": null
+    },
+    {
+      "id": "admin-order-params-extra",
+      "kind": "params",
+      "input": {
+        "orderId": "6b229c9571cccf0100f912f2",
+        "scope": "global"
+      },
+      "expected": null
+    },
+    {
+      "id": "admin-order-params-array",
+      "kind": "params",
+      "input": {
+        "orderId": ["6b229c9571cccf0100f912f2"]
+      },
+      "expected": null
+    }
   ]
 }

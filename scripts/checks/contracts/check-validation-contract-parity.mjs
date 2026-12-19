@@ -244,6 +244,22 @@ const [
 assertUniqueCaseIds(frontendFixture, 'Frontend');
 assertUniqueCaseIds(backendFixture, 'Backend');
 
+assert.ok(
+  Array.isArray(frontendFixture.adminOrderQueryCases) &&
+    frontendFixture.adminOrderQueryCases.length > 0,
+  'Admin Orders query contract cases are required.'
+);
+
+assertUniqueCaseIds(
+  { cases: frontendFixture.adminOrderQueryCases },
+  'Frontend Admin Orders query'
+);
+
+assertUniqueCaseIds(
+  { cases: backendFixture.adminOrderQueryCases },
+  'Backend Admin Orders query'
+);
+
 assert.deepEqual(
   backendFixture,
   frontendFixture,
@@ -388,5 +404,5 @@ assert.equal(
 //===================================================================
 
 console.log(
-  `Validation contract parity check passed (${frontendFixture.cases.length} mirrored cases).`
+  `Validation contract parity check passed (${frontendFixture.cases.length} mirrored scalar cases, ${frontendFixture.adminOrderQueryCases.length} Admin Orders query cases).`
 );
