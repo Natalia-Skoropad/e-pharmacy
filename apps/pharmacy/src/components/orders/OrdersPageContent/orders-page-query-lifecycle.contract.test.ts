@@ -149,7 +149,17 @@ test('related product Orders scopes table, statistics and search options by prod
   );
 
   assert.match(source, /productId=\{relatedProductId\}/);
-  assert.match(table, /key: 'pharmacy'/);
+
+  const sharedTable = await readFile(
+    path.resolve(
+      process.cwd(),
+      '../../packages/ui/src/cabinet/OrderRegistryTable/OrderRegistryTable.tsx'
+    ),
+    'utf8'
+  );
+
+  assert.match(sharedTable, /key: 'pharmacy'/);
+  assert.match(table, /<OrderRegistryTable/);
 
   assert.match(
     table,
@@ -160,7 +170,7 @@ test('related product Orders scopes table, statistics and search options by prod
   assert.match(detail, /activeTab === 'related-orders' && !error/);
   assert.match(client, /<OrdersPageContent embeddedClientId=\{clientId\}/);
 
-  const drawer = await readFile(
+  const adapter = await readFile(
     path.resolve(
       process.cwd(),
       'src/components/orders/OrdersFiltersDrawer/OrdersFiltersDrawer.tsx'
@@ -168,10 +178,22 @@ test('related product Orders scopes table, statistics and search options by prod
     'utf8'
   );
 
+  assert.match(adapter, /<OrderFiltersDrawer/);
+  assert.match(adapter, /\{\.\.\.props\}/);
+  assert.match(adapter, /onChange\(\{ \.\.\.filters, \.\.\.next \}\)/);
+
+  const drawer = await readFile(
+    path.resolve(
+      process.cwd(),
+      '../../packages/ui/src/overlays/OrderFiltersDrawer/OrderFiltersDrawer.tsx'
+    ),
+    'utf8'
+  );
+
   assert.match(source, /id="related-orders-pharmacy-search"/);
   assert.match(source, /relatedProduct=\{Boolean\(relatedProductId\)\}/);
   assert.match(source, /filters\.pharmacyId \? \(/);
-  assert.match(table, /allColumns\.filter/);
+  assert.match(sharedTable, /allColumns\.filter/);
   assert.match(drawer, /!relatedProduct/);
 });
 
@@ -183,15 +205,15 @@ test('product related orders renders a scoped selector, trimmed filters, columns
   const drawer = await readFile(
     path.resolve(
       process.cwd(),
-      'src/components/orders/OrdersFiltersDrawer/OrdersFiltersDrawer.tsx'
+      '../../packages/ui/src/overlays/OrderFiltersDrawer/OrderFiltersDrawer.tsx'
     ),
     'utf8'
   );
 
-  const table = await readFile(
+  const sharedTable = await readFile(
     path.resolve(
       process.cwd(),
-      'src/components/orders/OrdersTable/OrdersTable.tsx'
+      '../../packages/ui/src/cabinet/OrderRegistryTable/OrderRegistryTable.tsx'
     ),
     'utf8'
   );
@@ -208,8 +230,8 @@ test('product related orders renders a scoped selector, trimmed filters, columns
   assert.match(source, /relatedProduct=\{Boolean\(relatedProductId\)\}/);
   assert.match(source, /\{filters\.pharmacyId \? \(/);
   assert.match(drawer, /!relatedProduct/);
-  assert.match(table, /allColumns\.filter/);
-  assert.match(table, /'clientComment'/);
+  assert.match(sharedTable, /allColumns\.filter/);
+  assert.match(sharedTable, /'clientComment'/);
 
   assert.match(
     priceChangeModal,
@@ -263,7 +285,7 @@ test('order registry navigates directly and keeps counts zero until the current 
     /router\.push\(getPharmacyNewOrderPath\(filters\.pharmacyId\)\)/
   );
 
-  assert.match(table, /href=\{getPharmacyOrderPath\(order\.id\)\}/);
+  assert.match(table, /orderHref: getPharmacyOrderPath\(order\.id\)/);
   assert.doesNotMatch(table, /event\.preventDefault|onOpenOrder/);
 
   assert.match(
@@ -276,7 +298,16 @@ test('order registry navigates directly and keeps counts zero until the current 
     /total=\{!isLoading && !isError \? resource\.totalOrders : 0\}/
   );
 
-  assert.match(table, /minWidth=\{960\}/);
+  const sharedTable = await readFile(
+    path.resolve(
+      process.cwd(),
+      '../../packages/ui/src/cabinet/OrderRegistryTable/OrderRegistryTable.tsx'
+    ),
+    'utf8'
+  );
+
+  assert.match(sharedTable, /minWidth=\{showOwner \? 1080 : 960\}/);
+  assert.doesNotMatch(table, /showOwner/);
 });
 
 //===================================================================

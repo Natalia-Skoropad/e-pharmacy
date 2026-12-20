@@ -70,6 +70,7 @@ import type {
 import { ApiError } from '../transport/api-error';
 
 import type { ApiResponseContext } from './api-envelope';
+import { readOrderCalendar } from './order-calendar';
 
 import {
   normalizePaginatedResponse,
@@ -3384,18 +3385,18 @@ export function parseClientOrdersResponse(
     context
   );
 
-  const earliestCreatedAt = requireNullableString(
-    record,
-    'earliestCreatedAt',
-    'client orders response',
-    context
+  const calendar = readOrderCalendar(
+    record.earliestCreatedAt,
+    record.availableOrderDates
   );
+  if (!calendar) {
+    throw invalidDto('Invalid client order dates.', record, context);
+  }
 
   return checked<ClientOrdersResponse>({
     ...pagination,
-
     statistics,
-    earliestCreatedAt,
+    ...calendar,
 
     ...(Array.isArray(record.orderNumberOptions)
       ? {

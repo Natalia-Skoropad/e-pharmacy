@@ -21,6 +21,7 @@ export type FilterDrawerProps = Readonly<{
   closeLabel?: string;
   resetLabel?: string;
   resetHref?: string;
+  resetDisabled?: boolean;
   hasActiveFilters?: boolean;
   isOpen?: boolean;
   onClose: () => void;
@@ -37,6 +38,7 @@ export function FilterDrawer({
   closeLabel = 'Close filters',
   resetLabel = 'Reset filters',
   resetHref,
+  resetDisabled = false,
   hasActiveFilters = false,
   isOpen = true,
   onClose,
@@ -49,6 +51,7 @@ export function FilterDrawer({
   return (
     <ModalRoot>
       <ModalBase
+        id={id}
         isOpen={isOpen}
         labelledBy={titleId}
         className={css.backdrop}
@@ -72,6 +75,7 @@ export function FilterDrawer({
           <ResetFiltersButton
             className={css.resetButton}
             href={resetHref}
+            disabled={resetDisabled}
             label={resetLabel}
             onClick={onReset}
           >

@@ -6,3 +6,4 @@ export * from './MobileOffcanvasBase';
 export * from './ModalBase';
 export * from './ModalRoot';
 export * from './ReasonModal';
+export * from './OrderFiltersDrawer';

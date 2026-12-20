@@ -40,6 +40,7 @@ export type DateFilterProps = Readonly<{
   maxDate?: string;
   availableDates?: readonly string[];
   applyOnSubmit?: boolean;
+  allowEmptyApply?: boolean;
   applyLabel?: string;
   rangeMode?: 'partial' | 'full';
   onChange: (value: DateFilterValue) => void;
@@ -275,6 +276,7 @@ export function DateFilter({
   maxDate = getBusinessCalendarDate() ?? undefined,
   availableDates,
   applyOnSubmit = false,
+  allowEmptyApply = false,
   applyLabel = 'Apply',
   rangeMode = 'partial',
   onChange,
@@ -358,9 +360,11 @@ export function DateFilter({
   const requiresFullRange = rangeMode === 'full';
   const hasAnyDate = Boolean(currentValue.from || currentValue.to);
 
-  const hasRequiredDates = requiresFullRange
-    ? Boolean(currentValue.from && currentValue.to)
-    : hasAnyDate;
+  const hasRequiredDates =
+    (allowEmptyApply && !hasAnyDate) ||
+    (requiresFullRange
+      ? Boolean(currentValue.from && currentValue.to)
+      : hasAnyDate);
 
   const isApplyDisabled =
     disabled ||

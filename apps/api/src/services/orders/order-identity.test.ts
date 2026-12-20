@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import mongoose from 'mongoose';
+import mongoose, { Types, type PipelineStage } from 'mongoose';
 
 import type { HttpError } from '../../types/http/errors';
 import { Order } from '../../models/orders/order.model';
+import { User } from '../../models/accounts/user.model';
 
 import { getOrderByIdService, getOrdersService } from './order-query.service';
 import { checkoutOrderService } from './order-checkout.service';
@@ -138,4 +139,93 @@ test('Admin and missing roles cannot use legacy order services before any sessio
   for (const method of [session, findOne, findById, count, aggregate]) {
     assert.equal(method.mock.callCount(), 0);
   }
+});
+
+//===================================================================
+
+test('client order calendar uses authenticated ObjectId and selected pharmacy, not table filters or pagination', async (t) => {
+  const clientId = new Types.ObjectId();
+  const pharmacyId = new Types.ObjectId();
+  const dates = [{ _id: '2026-12-12' }, { _id: '2026-12-16' }];
+  const dateMatches: unknown[] = [];
+
+  t.mock.method(Order, 'aggregate', async (pipeline: PipelineStage[]) => {
+    const group = pipeline.find((stage) => '$group' in stage);
+
+    if (group && '$group' in group && typeof group.$group._id === 'object') {
+      dateMatches.push(pipeline[0]);
+
+      assert.deepEqual(group.$group._id, {
+        $dateToString: {
+          format: '%Y-%m-%d',
+          date: '$createdAt',
+          timezone: 'Europe/Kyiv',
+        },
+      });
+
+      return dates;
+    }
+
+    return [];
+  });
+
+  t.mock.method(Order, 'countDocuments', async () => 0);
+  t.mock.method(Order, 'distinct', async () => []);
+
+  t.mock.method(Order, 'find', () => ({
+    sort: () => ({
+      skip: () => ({
+        limit: () => ({ lean: async () => [] }),
+      }),
+    }),
+  }));
+
+  t.mock.method(User, 'find', () => ({
+    select: () => ({ lean: async () => [] }),
+  }));
+
+  const result = await getOrdersService(
+    clientId.toString(),
+
+    {
+      page: 3,
+      perPage: 50,
+      pharmacyId: pharmacyId.toString(),
+      dateFrom: '2026-12-13',
+      dateTo: '2026-12-14',
+      status: 'successful',
+      paymentMethod: 'cash',
+      orderNumber: 'other',
+    },
+    'client'
+  );
+
+  assert.deepEqual(dateMatches, [{ $match: { userId: clientId, pharmacyId } }]);
+  assert.equal(result.total, 0);
+  assert.equal(result.earliestCreatedAt, '2026-12-12');
+  assert.deepEqual(result.availableOrderDates, ['2026-12-12', '2026-12-16']);
+
+  await getOrdersService(
+    clientId.toString(),
+    { page: 1, perPage: 20 },
+    'client'
+  );
+
+  assert.deepEqual(dateMatches[1], { $match: { userId: clientId } });
+
+  await assert.rejects(
+    () =>
+      getOrdersService(
+        clientId.toString(),
+
+        {
+          page: 1,
+          perPage: 20,
+          clientId: new Types.ObjectId().toString(),
+        },
+        'client'
+      ),
+
+    (error: unknown) => (error as HttpError).status === 403
+  );
 });

@@ -41,23 +41,38 @@ const isMongoIntegrationRun = matchSuffixes.includes('.integration.test.ts');
 //===================================================================
 
 const defaultMongoTimeoutMs = 180_000;
-const productRequestWorkflowTimeoutMs = 600_000;
 
-//===================================================================
-
-// This file contains the full request-to-product workflow, including media,
-// publication, inventory, concurrency and cleanup against a real database.
-// Node's CLI timeout also applies to the entire file, not just its subtests.
-function getMongoFileTimeout(file) {
-  return path.relative(process.cwd(), file) ===
+// Node's CLI timeout applies to the whole test file, including all
+// sequential scenarios and repeated Mongo connections/cleanup. Keep higher
+// finite budgets only for the measured long-running suites.
+const mongoFileTimeouts = new Map([
+  [
+    path.join(
+      'src',
+      'services',
+      'auth',
+      'auth-lifecycle.mongo.integration.test.ts'
+    ),
+    360_000,
+  ],
+  [
     path.join(
       'src',
       'services',
       'catalog',
       'product-request-workflow.mongo.integration.test.ts'
-    )
-    ? productRequestWorkflowTimeoutMs
-    : defaultMongoTimeoutMs;
+    ),
+    600_000,
+  ],
+]);
+
+//===================================================================
+
+function getMongoFileTimeout(file) {
+  return (
+    mongoFileTimeouts.get(path.relative(process.cwd(), file)) ??
+    defaultMongoTimeoutMs
+  );
 }
 
 //===================================================================
@@ -113,8 +128,8 @@ if (testFiles.length === 0) {
 
   const tsxCliPath = requireFromPackage.resolve('tsx/cli');
 
-  // Keep the sorted order and serial Mongo execution across batches. Only the
-  // long workflow gets a larger file timeout; other files retain their guard.
+  // Keep sorted order and serial Mongo execution across batches. Only the
+  // explicitly listed long suites get larger budgets; all others retain their guard.
   const batches = [];
 
   for (const file of testFiles) {

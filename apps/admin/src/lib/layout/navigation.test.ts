@@ -202,3 +202,33 @@ test('Clients navigation requires view, not edit or audit, and stays active on n
     );
   }
 });
+
+//===================================================================
+
+test('orders navigation respects orders.view on registry and legacy history routes', () => {
+  for (const permissions of [
+    [ADMIN_PERMISSIONS.orders.view],
+    [ADMIN_PERMISSIONS.audit.view],
+    [ADMIN_PERMISSIONS.clients.view],
+  ]) {
+    const items = getAdminNavigationForAccess({
+      status: 'active',
+      isPlatformOwner: false,
+      permissions,
+    });
+
+    const expected =
+      permissions[0] === ADMIN_PERMISSIONS.orders.view ? 'Orders' : null;
+
+    for (const path of [
+      ADMIN_ROUTES.ORDERS,
+      `${ADMIN_ROUTES.ORDERS}/status-in-progress/page-2`,
+      `${ADMIN_ROUTES.ORDERS}/6b229c9571cccf0100f912f2/history`,
+    ]) {
+      assert.equal(
+        getAdminNavigationItemByPathname(path, items)?.label ?? null,
+        expected
+      );
+    }
+  }
+});

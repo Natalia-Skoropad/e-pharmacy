@@ -34,6 +34,7 @@ import {
   parseActiveSessionsResponse,
   parseCurrentPharmacySummaryResponse,
   parseClientOrderDetailsResponse,
+  parseClientOrdersResponse,
   parseFavoriteMutationResponse,
   parseHealthResponse,
   parsePharmaciesResponse,
@@ -773,6 +774,55 @@ test('requires backend-provided typed public slug IDs', () => {
 
     ApiError
   );
+});
+
+//===================================================================
+
+test('client order lists preserve exact calendar days and reject invalid date contracts', () => {
+  const response = {
+    items: [],
+    page: 1,
+    perPage: 20,
+    total: 0,
+    totalPages: 0,
+
+    statistics: {
+      new: { count: 0, amount: 0 },
+      in_progress: { count: 0, amount: 0 },
+      successful: { count: 0, amount: 0 },
+      rejected: { count: 0, amount: 0 },
+    },
+
+    earliestCreatedAt: '2026-12-12',
+    availableOrderDates: ['2026-12-12', '2026-12-16'],
+  };
+
+  // A filtered empty table is not the same as an empty order scope.
+  assert.deepEqual(
+    parseClientOrdersResponse(response).availableOrderDates,
+    response.availableOrderDates
+  );
+
+  assert.deepEqual(
+    parseClientOrdersResponse({
+      ...response,
+      earliestCreatedAt: null,
+      availableOrderDates: [],
+    }).availableOrderDates,
+    []
+  );
+
+  for (const invalid of [
+    { availableOrderDates: undefined },
+    { availableOrderDates: ['2026-12-12', '2026-02-30'] },
+    { availableOrderDates: ['2026-12-12', '2026-12-12'] },
+    { availableOrderDates: ['2026-12-16', '2026-12-12'] },
+    { earliestCreatedAt: null },
+    { earliestCreatedAt: '2026-12-11' },
+    { availableOrderDates: [] },
+  ]) {
+    assert.throws(() => parseClientOrdersResponse({ ...response, ...invalid }));
+  }
 });
 
 //===================================================================

@@ -7,3 +7,4 @@ export * from './PharmacyBlockSourceBadge/PharmacyBlockSourceBadge';
 export * from './OrderRejectionSourceBadge/OrderRejectionSourceBadge';
 export * from './StatusBanner';
 export type * from './status-tone';
+export * from './OrderStatusCards/OrderStatusCards';

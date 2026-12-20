@@ -1,0 +1,93 @@
+.page {
+  display: grid;
+  gap: 20px;
+  width: 100%;
+  min-width: 0;
+}
+
+.card {
+  min-width: 0;
+  display: grid;
+  gap: 20px;
+  padding: 20px;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-card);
+}
+
+.searchGrid,
+.searchGridClient,
+.scopeGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+
+.searchAction {
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+}
+
+.filterButton {
+  width: 100%;
+  min-height: 48px;
+}
+
+.orderStatistics {
+  display: none;
+  min-width: 0;
+}
+
+.toolbar {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.rowsControl {
+  min-width: 0;
+  width: 100%;
+}
+
+.countLabel {
+  justify-self: start;
+  width: 100%;
+}
+
+@media only screen and (min-width: 768px) {
+  .scopeGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+  }
+
+  .searchGrid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 140px;
+    align-items: end;
+  }
+
+  .searchGridClient {
+    grid-template-columns: minmax(0, 1fr) 140px;
+    align-items: end;
+  }
+
+  .orderStatistics {
+    display: block;
+  }
+
+  .toolbar {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: end;
+  }
+
+  .rowsControl {
+    width: auto;
+  }
+
+  .countLabel {
+    justify-self: end;
+    width: unset;
+  }
+}

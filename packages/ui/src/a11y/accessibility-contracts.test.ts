@@ -377,3 +377,35 @@ test('shared client registry truncates only display addresses after 50 character
   assert.match(table, /title=\{client.address\}/);
   assert.match(table, /characters.slice\(0, 50\).join\(''\)/);
 });
+
+//===================================================================
+
+test('order drawer shares labelled controls, real panel ID and clearing applied dates', async () => {
+  const modal = await readSource('../overlays/ModalBase/ModalBase.tsx');
+  const drawer = await readSource('../overlays/FilterDrawer/FilterDrawer.tsx');
+
+  const order = await readSource(
+    '../overlays/OrderFiltersDrawer/OrderFiltersDrawer.tsx'
+  );
+
+  const date = await readSource('../forms/DateFilter/DateFilter.tsx');
+
+  assert.match(modal, /id=\{id\}[\s\S]*role="dialog"/);
+  assert.match(drawer, /<ModalBase\s+id=\{id\}/);
+  assert.match(drawer, /disabled=\{resetDisabled\}/);
+
+  assert.match(
+    order,
+    /label="Order date"[\s\S]*label="Delivery method"[\s\S]*label="Payment method"[\s\S]*label="Order status"[\s\S]*label="Created by"/
+  );
+
+  assert.match(order, /availableDates=\{availableDates\}/);
+  assert.match(order, /key=\{dateContextKey\}/);
+  assert.match(order, /minDate=\{availableDates\[0\]\}/);
+  assert.match(order, /maxDate=\{availableDates.at\(-1\)\}/);
+  assert.match(order, /\ballowEmptyApply\b/);
+  assert.match(order, /disabled=\{isNavigating\}/);
+  assert.match(date, /allowEmptyApply = false/);
+  assert.match(date, /allowEmptyApply && !hasAnyDate/);
+  assert.match(date, /areDatesEqual\(currentValue, value\)/);
+});

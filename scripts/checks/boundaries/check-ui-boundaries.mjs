@@ -144,6 +144,16 @@ for (const file of uiSourceFiles) {
     errors.push(`${formatPath(file)} contains pharmacy domain feature logic`);
   }
 
+  // OrderStatusCards is presentation-only. Its canonical implementation and
+  // public statistics entrypoint are the only shared UI locations.
+  if (
+    /\bOrderStatusCards\b/.test(source) &&
+    !file.includes(`${join('src', 'statistics', 'OrderStatusCards')}${sep}`) &&
+    formatPath(file) !== 'packages/ui/src/statistics/index.ts'
+  ) {
+    errors.push(`${formatPath(file)} duplicates the shared order status cards`);
+  }
+
   // SalesValueChart is a reusable, presentation-only chart shared by Admin and Pharmacy.
   // It is permitted only in the canonical charts package, not elsewhere in shared UI.
   if (

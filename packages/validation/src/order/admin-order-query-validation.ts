@@ -2,6 +2,7 @@ import {
   ADMIN_ORDER_SCOPES,
   ADMIN_ORDER_OPTION_KINDS,
   ADMIN_ORDER_LIST_PER_PAGE_VALUES,
+  ADMIN_ORDER_MAX_PAGE,
   DELIVERY_METHODS,
   ORDER_CREATED_BY_TYPES,
   ORDER_STATUSES,
@@ -71,7 +72,6 @@ const DECIMAL_PATTERN = /^[1-9]\d*$/;
 
 //===================================================================
 
-const MAX_PAGE = 10000;
 const MAX_SEARCH_LENGTH = 80;
 
 //===================================================================
@@ -343,7 +343,14 @@ export function parseAdminOrderListQuery(
 
   const issues: QueryIssue[] = [];
   const query = parseCommon(record.data, issues);
-  const page = decimalValue(record.data, 'page', 1, MAX_PAGE, issues);
+
+  const page = decimalValue(
+    record.data,
+    'page',
+    1,
+    ADMIN_ORDER_MAX_PAGE,
+    issues
+  );
 
   const requestedPerPage = decimalValue(
     record.data,
@@ -398,7 +405,15 @@ export function parseAdminOrderOptionsQuery(
   );
 
   const selectedId = optionalId(record.data, 'selectedId', issues);
-  const page = decimalValue(record.data, 'page', 1, MAX_PAGE, issues);
+
+  const page = decimalValue(
+    record.data,
+    'page',
+    1,
+    ADMIN_ORDER_MAX_PAGE,
+    issues
+  );
+
   const perPage = decimalValue(record.data, 'perPage', 50, 50, issues);
 
   if (query && kind) {

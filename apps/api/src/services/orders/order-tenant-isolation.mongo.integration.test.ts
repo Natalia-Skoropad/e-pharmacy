@@ -12,6 +12,7 @@ import { ProductOffer } from '../../models/inventory/productOffer.model';
 import { StockMovement } from '../../models/inventory/stockMovement.model';
 
 import type { HttpError } from '../../types/http/errors';
+import { getBusinessCalendarDate } from '../../utils/dates/date-range';
 
 import { getAdminAuditLogService } from '../admin/audit/admin-audit-read.service';
 import { getOwnerAuditLogService } from '../owners/owner-audit-read.service';
@@ -198,6 +199,45 @@ test(
         deliveryMethod: 'pickup',
         comment: '',
       });
+
+      // A filtered empty client table keeps the exact days of the selected
+      // pharmacy; other pharmacies and other accounts cannot expose them.
+      const clientCalendar = await getOrdersService(
+        clientId.toString(),
+        {
+          page: 1,
+          perPage: 20,
+          pharmacyId: pharmacyA.toString(),
+          orderNumber: 'nonexistent-order',
+        },
+        'client'
+      );
+
+      const orderDay = getBusinessCalendarDate(
+        new Date(created.order.createdAt)
+      );
+
+      assert.equal(clientCalendar.total, 0);
+      assert.deepEqual(clientCalendar.availableOrderDates, [orderDay]);
+      assert.equal(clientCalendar.earliestCreatedAt, orderDay);
+
+      for (const [accountId, selectedPharmacy] of [
+        [clientId, pharmacyB],
+        [new Types.ObjectId(), pharmacyA],
+      ]) {
+        const emptyCalendar = await getOrdersService(
+          accountId.toString(),
+          {
+            page: 1,
+            perPage: 20,
+            pharmacyId: selectedPharmacy.toString(),
+          },
+          'client'
+        );
+
+        assert.deepEqual(emptyCalendar.availableOrderDates, []);
+        assert.equal(emptyCalendar.earliestCreatedAt, null);
+      }
 
       // The Owner can read the order; a legacy Manager is not granted read_orders.
       const ownerRead = await getOrderByIdService(

@@ -13,7 +13,6 @@ import { createSafeRegExp } from '../../utils/validation/regexp';
 import {
   getEndOfBusinessDay,
   getStartOfBusinessDay,
-  getBusinessCalendarDate,
 } from '../../utils/dates/date-range';
 
 import type {
@@ -235,7 +234,8 @@ export async function getOrdersService(
 
     filter.pharmacyId = pharmacyId;
   } else {
-    filter.userId = userId;
+    // Aggregation does not cast string IDs like Mongoose find queries.
+    filter.userId = new Types.ObjectId(userId);
   }
 
   // The clientId filter is for pharmacy operators. It must never replace the
@@ -285,16 +285,27 @@ export async function getOrdersService(
   }
 
   if (query.pharmacy?.trim()) {
+    const pharmacyCondition = createOrderPharmacySearchCondition(
+      query.pharmacy.trim()
+    );
+
     filter.$and = [
       ...((filter.$and as Record<string, unknown>[] | undefined) ?? []),
-      createOrderPharmacySearchCondition(query.pharmacy.trim()),
+      pharmacyCondition,
     ];
+
+    if (role === USER_ROLES.CLIENT) {
+      earliestDateFilter.$and = [pharmacyCondition];
+    }
   }
 
   // A customer's pharmacy filter may narrow their own orders, never expand
   // the authenticated user scope.
   if (query.pharmacyId && role !== USER_ROLES.PHARMACY) {
-    filter.pharmacyId = new Types.ObjectId(query.pharmacyId);
+    const pharmacyId = new Types.ObjectId(query.pharmacyId);
+
+    filter.pharmacyId = pharmacyId;
+    earliestDateFilter.pharmacyId = pharmacyId;
   }
 
   if (query.clientId && role === USER_ROLES.PHARMACY) {
@@ -364,18 +375,12 @@ export async function getOrdersService(
   const [
     total,
     statistics,
-    earliestOrder,
     pharmacyOptions,
     availableOrderDates,
     orderNumberOptions,
   ] = await Promise.all([
     Order.countDocuments(filter),
     getOrderStatistics(statisticsFilter),
-
-    Order.findOne(earliestDateFilter)
-      .sort({ createdAt: 1 })
-      .select('createdAt')
-      .lean<{ createdAt: Date } | null>(),
 
     role === USER_ROLES.PHARMACY
       ? Promise.resolve(
@@ -487,10 +492,7 @@ export async function getOrdersService(
       ...(snapshot.imageUrl ? { imageUrl: snapshot.imageUrl } : {}),
     })),
 
-    earliestCreatedAt: earliestOrder
-      ? getBusinessCalendarDate(earliestOrder.createdAt)
-      : null,
-
+    earliestCreatedAt: availableOrderDates[0]?._id ?? null,
     availableOrderDates: availableOrderDates.map((row) => row._id),
   };
 }

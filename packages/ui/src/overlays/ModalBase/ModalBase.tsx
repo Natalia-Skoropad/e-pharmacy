@@ -24,6 +24,7 @@ type AccessibleNameProps =
 
 type ModalBaseCommonProps = Readonly<{
   children: ReactNode;
+  id?: string;
   isOpen?: boolean;
   describedBy?: string;
   className?: string;
@@ -45,6 +46,7 @@ export type ModalBaseProps = ModalBaseCommonProps & AccessibleNameProps;
 
 function ModalBase({
   children,
+  id,
   isOpen = true,
   labelledBy,
   ariaLabel,
@@ -90,6 +92,7 @@ function ModalBase({
     >
       <div
         ref={dialogRef}
+        id={id}
         className={clsx(css.dialog, dialogClassName)}
         role="dialog"
         aria-modal="true"

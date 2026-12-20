@@ -15,6 +15,7 @@ export type ClientOrdersResponse = Readonly<
   ApiPaginationResponse<ClientOrder> & {
     statistics: OrderStatisticsCounts;
     earliestCreatedAt: CalendarDateString | null;
+    availableOrderDates: readonly CalendarDateString[];
     orderNumberOptions?: readonly string[];
 
     pharmacyOptions?: readonly Readonly<{

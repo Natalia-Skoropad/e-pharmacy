@@ -319,3 +319,19 @@ test('invalid Owner Clients scopes never produce a loaded detail breadcrumb', ()
     );
   }
 });
+
+//===================================================================
+
+test('order filter paths preserve the Orders registry breadcrumb and legacy history', () => {
+  for (const path of [
+    ADMIN_ROUTES.ORDERS,
+    `${ADMIN_ROUTES.ORDERS}/owner-id-6a4e711a797ba960bd1f4535/pharmacy-id-6ac75e170642845c5d27fd6c`,
+    `${ADMIN_ROUTES.ORDERS}/client-id-6b212c670b3e85206bfd380c/order-id-6b229c9571cccf0100f912f2`,
+    `${ADMIN_ROUTES.ORDERS}/status-in-progress/per-page-50/page-2`,
+    `${ADMIN_ROUTES.ORDERS}/6b229c9571cccf0100f912f2/history`,
+  ]) {
+    assert.deepEqual(getAdminBreadcrumbsByPathname(path), [
+      { label: 'Orders' },
+    ]);
+  }
+});

@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
+import {
+  buildClientOrdersUrl,
+  parseClientOrdersUrl,
+  DEFAULT_CLIENT_ORDERS_URL_STATE,
+} from '@/lib/profile/client-orders-url';
+
 //===================================================================
 
 const read = (relative: string) =>
@@ -37,18 +43,91 @@ test('order number select loads choices across all client orders, not current pa
 
 //===================================================================
 
-test('order method and actor filters have icons; statuses are real badges', () => {
-  assert.match(profile, /deliveryMethod === 'pickup'/);
-  assert.match(profile, /<Truck size=\{16\}/);
-  assert.match(profile, /paymentMethod === 'cash'/);
-  assert.match(profile, /<Landmark size=\{16\}/);
-  assert.match(profile, /createdByType === 'client'/);
-  assert.match(profile, /<UserCog size=\{16\}/);
+test('client order filters delegate icon and badge presentation to the same shared drawer as both cabinets', () => {
+  const drawer = read(
+    '../../../../../../packages/ui/src/overlays/OrderFiltersDrawer/OrderFiltersDrawer.tsx'
+  );
+
+  const css = read('./ProfilePageContent.module.css');
+
+  assert.match(profile, /<OrderFiltersDrawer\s+idPrefix="profile-orders"/);
+  assert.match(profile, /presentation=\{ORDER_DRAWER_PRESENTATION\}/);
+  assert.match(profile, /statusPresentation: ORDER_STATUS_PRESENTATION/);
 
   assert.match(
     profile,
-    /content: <StatusBadge \{\.\.\.ORDER_STATUS_PRESENTATION\[status\]\} \/>/
+    /availableDates=\{currentOrdersCalendar\?\.dates \?\? \[\]\}/
   );
+
+  assert.doesNotMatch(
+    profile,
+    /<FilterDrawer|<DateFilter|orderFilterOption|DELIVERY_METHOD_OPTIONS/
+  );
+
+  assert.doesNotMatch(css, /\.orderFilterOption|\.orderFilterIcon/);
+  assert.match(css, /\.orderNumberIcon/);
+  assert.match(drawer, /value === 'pickup'/);
+  assert.match(drawer, /<Truck size=\{16\}/);
+  assert.match(drawer, /value === 'cash'/);
+  assert.match(drawer, /<Landmark size=\{16\}/);
+  assert.match(drawer, /value === 'client'/);
+  assert.match(drawer, /<UserCog size=\{16\}/);
+
+  assert.match(
+    drawer,
+    /<StatusBadge \{\.\.\.presentation.statusPresentation\[value\]\} \/>/
+  );
+});
+
+//===================================================================
+
+test('shared drawer adapter preserves client search selections, canonical URL, pagination and Reset', () => {
+  const selected = {
+    ...DEFAULT_CLIENT_ORDERS_URL_STATE,
+    pharmacy: '6ac75e170642845c5d27fd6c',
+    orderNumber: 'EP-123',
+    status: 'in_progress',
+    deliveryMethod: 'pickup',
+    date: { from: '2026-12-12', to: '2026-12-16' },
+    page: 3,
+    perPage: 50,
+  } as const;
+
+  const next = { ...selected, paymentMethod: 'cash' as const, page: 1 };
+  const path = buildClientOrdersUrl(next);
+
+  assert.equal(
+    path,
+    '/profile/orders/pharmacy-id-6ac75e170642845c5d27fd6c/order-number-EP-123/delivery-pickup/payment-cash/status-in-progress/date-from-2026-12-12/date-to-2026-12-16/per-page-50'
+  );
+
+  assert.deepEqual(
+    parseClientOrdersUrl(path.slice('/profile/orders/'.length).split('/')),
+    next
+  );
+
+  const reset = buildClientOrdersUrl({
+    ...DEFAULT_CLIENT_ORDERS_URL_STATE,
+    perPage: selected.perPage,
+  });
+
+  assert.equal(reset, '/profile/orders/per-page-50');
+
+  assert.match(
+    profile,
+    /handleOrdersFiltersChange\(\{\s*\.\.\.ordersFilters,\s*\.\.\.next,/
+  );
+
+  assert.match(profile, /onReset=\{resetOrdersFilters\}/);
+  assert.match(profile, /setOrdersFilters\(DEFAULT_CLIENT_ORDERS_FILTERS\)/);
+  assert.match(profile, /setOrdersCurrentPage\(1\)/);
+  assert.match(profile, /perPage: ordersRowsPerPage/);
+  assert.match(profile, /dates: response.availableOrderDates/);
+  assert.match(profile, /dateContextKey=\{ordersDateScope\}/);
+  assert.match(profile, /ordersCalendar\?\.scope === ordersDateScope/);
+  assert.match(profile, /title="Order dates could not be loaded"/);
+  assert.match(profile, /title="Loading order dates"/);
+  assert.doesNotMatch(profile, /ordersEarliestCreatedAt/);
 });
 
 //===================================================================

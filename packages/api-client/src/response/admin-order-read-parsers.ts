@@ -8,14 +8,12 @@ import type {
   AdminOrderStatistics,
 } from '@e-pharmacy/types/admin';
 
-import type {
-  CalendarDateString,
-  ISODateTimeString,
-} from '@e-pharmacy/types/primitives';
+import type { ISODateTimeString } from '@e-pharmacy/types/primitives';
 
 import { ApiError } from '../transport/api-error';
 
 import { normalizePaginatedResponse } from './pagination';
+import { readOrderCalendar } from './order-calendar';
 
 //===================================================================
 
@@ -91,21 +89,6 @@ function date(value: unknown): ISODateTimeString {
 
   return Number.isFinite(parsed.getTime()) && parsed.toISOString() === result
     ? (result as ISODateTimeString)
-    : invalid();
-}
-
-//===================================================================
-
-function calendarDate(value: unknown): CalendarDateString {
-  const result = text(value);
-
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(result)) return invalid();
-
-  const parsed = new Date(`${result}T00:00:00.000Z`);
-
-  return Number.isFinite(parsed.getTime()) &&
-    parsed.toISOString().slice(0, 10) === result
-    ? (result as CalendarDateString)
     : invalid();
 }
 
@@ -263,26 +246,18 @@ export function parseAdminOrderListResponse(
   )
     return invalid();
 
-  const availableOrderDates = raw.availableOrderDates.map(calendarDate);
+  // An empty filtered table may legitimately retain nonzero calendar days.
+  const calendar = readOrderCalendar(
+    raw.earliestCreatedAt,
+    raw.availableOrderDates
+  );
 
-  const earliestCreatedAt =
-    raw.earliestCreatedAt === null ? null : calendarDate(raw.earliestCreatedAt);
-
-  // The date calendar is broader than the filtered table; an empty table
-  // may legitimately retain dates and nonzero statistics.
-  if (
-    earliestCreatedAt !== (availableOrderDates[0] ?? null) ||
-    availableOrderDates.some(
-      (day, index) => index > 0 && day <= availableOrderDates[index - 1]!
-    )
-  )
-    return invalid();
+  if (!calendar) return invalid();
 
   return {
     ...page,
     statistics: stats,
-    earliestCreatedAt,
-    availableOrderDates,
+    ...calendar,
   };
 }
 

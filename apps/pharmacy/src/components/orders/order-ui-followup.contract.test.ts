@@ -616,7 +616,10 @@ test('order banners distinguish created time and pharmacy, and creation targets 
   );
 
   const table = await readFile(
-    path.join(CURRENT_DIR, 'OrdersTable', 'OrdersTable.tsx'),
+    path.resolve(
+      CURRENT_DIR,
+      '../../../../../packages/ui/src/cabinet/OrderRegistryTable/OrderRegistryTable.tsx'
+    ),
     'utf8'
   );
 
@@ -631,7 +634,10 @@ test('order banners distinguish created time and pharmacy, and creation targets 
 
 test('related product orders retain the compact client comment column', async () => {
   const source = await readFile(
-    path.join(CURRENT_DIR, 'OrdersTable', 'OrdersTable.tsx'),
+    path.resolve(
+      CURRENT_DIR,
+      '../../../../../packages/ui/src/cabinet/OrderRegistryTable/OrderRegistryTable.tsx'
+    ),
     'utf8'
   );
 
@@ -640,7 +646,7 @@ test('related product orders retain the compact client comment column', async ()
   assert.match(source, /normalized\.slice\(0, 20\)/);
 
   const productExclusions = source
-    .split('if (\n        productId &&')[1]
+    .split('if (\n        productScoped &&')[1]
     ?.split('].includes(key)')[0];
 
   assert.ok(

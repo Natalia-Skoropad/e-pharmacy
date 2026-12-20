@@ -5,12 +5,7 @@ import type { ChangeEvent, ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 
 import {
-  Banknote,
-  Landmark,
-  MapPin,
   Search,
-  Truck,
-  UserCog,
   Building2,
   ChevronDown,
   ClipboardList,
@@ -48,6 +43,10 @@ import {
 } from '@e-pharmacy/ui/primitives';
 
 import { LinkButton, PaginationView, Tabs } from '@e-pharmacy/ui/navigation';
+import { TableImagePreview } from '@e-pharmacy/ui/media';
+import { useToast } from '@e-pharmacy/ui/feedback';
+import { Container } from '@e-pharmacy/ui/layout';
+import { Breadcrumbs } from '@e-pharmacy/ui/navigation';
 
 import {
   CountLabel,
@@ -57,8 +56,6 @@ import {
   TableHeaderTitle,
   type DataTableColumn,
 } from '@e-pharmacy/ui/data-display';
-
-import { TableImagePreview } from '@e-pharmacy/ui/media';
 
 import {
   ActiveSessionsPanel,
@@ -71,21 +68,18 @@ import {
 
 import {
   AddressInput,
-  DateFilter,
   NameInput,
   PhoneInput,
   RowsPerPageSelect,
   SearchableSelect,
-  SelectField,
   type RowsPerPageValue,
-  type SelectOption,
 } from '@e-pharmacy/ui/forms';
 
-import { FilterDrawer } from '@e-pharmacy/ui/overlays';
-import { useToast } from '@e-pharmacy/ui/feedback';
-import { Container } from '@e-pharmacy/ui/layout';
-import { Breadcrumbs } from '@e-pharmacy/ui/navigation';
-import { InfoTooltip } from '@e-pharmacy/ui/overlays';
+import {
+  InfoTooltip,
+  OrderFiltersDrawer,
+  type OrderDrawerPresentation,
+} from '@e-pharmacy/ui/overlays';
 
 import {
   OrderRejectionSourceBadge,
@@ -120,6 +114,8 @@ import {
 } from '@e-pharmacy/validation/files';
 
 import type { ActiveSession, AuthUser } from '@e-pharmacy/types/auth';
+import type { PharmacyCardSummary } from '@e-pharmacy/types/pharmacies';
+import type { ProductCardSummary } from '@e-pharmacy/types/products';
 
 import type {
   ClientOrder,
@@ -128,9 +124,6 @@ import type {
   OrderStatus,
   PaymentMethod,
 } from '@e-pharmacy/types/orders';
-
-import type { PharmacyCardSummary } from '@e-pharmacy/types/pharmacies';
-import type { ProductCardSummary } from '@e-pharmacy/types/products';
 
 import { getClientPasswordChangeErrorMessage } from '@/lib/auth';
 import { PROFILE_TITLE } from '@/lib/seo/metadata-copy';
@@ -240,86 +233,16 @@ const DEFAULT_CLIENT_ORDERS_FILTERS: ClientOrdersFilterState = {
 
 //===================================================================
 
-// Reuse one presentation for all icon-based order filter options.
-function orderFilterOption(label: string, icon: ReactNode) {
-  return (
-    <span className={css.orderFilterOption}>
-      <span className={css.orderFilterIcon} aria-hidden="true">
-        {icon}
-      </span>
-      <span>{label}</span>
-    </span>
-  );
-}
-
-//===================================================================
-
-const DELIVERY_METHOD_OPTIONS: Array<
-  SelectOption<ClientOrdersFilterState['deliveryMethod']>
-> = [
-  { value: 'all', label: 'All' },
-  ...DELIVERY_METHODS.map((deliveryMethod) => ({
-    value: deliveryMethod,
-    label: DELIVERY_METHOD_LABELS[deliveryMethod],
-
-    content: orderFilterOption(
-      DELIVERY_METHOD_LABELS[deliveryMethod],
-      deliveryMethod === 'pickup' ? <MapPin size={16} /> : <Truck size={16} />
-    ),
-  })),
-];
-
-//===================================================================
-
-const PAYMENT_METHOD_OPTIONS: Array<
-  SelectOption<ClientOrdersFilterState['paymentMethod']>
-> = [
-  { value: 'all', label: 'All' },
-  ...PAYMENT_METHODS.map((paymentMethod) => ({
-    value: paymentMethod,
-    label: PAYMENT_METHOD_LABELS[paymentMethod],
-
-    content: orderFilterOption(
-      PAYMENT_METHOD_LABELS[paymentMethod],
-      paymentMethod === 'cash' ? <Banknote size={16} /> : <Landmark size={16} />
-    ),
-  })),
-];
-
-//===================================================================
-
-const ORDER_STATUS_OPTIONS: Array<
-  SelectOption<ClientOrdersFilterState['status']>
-> = [
-  { value: 'all', label: 'All' },
-  ...ORDER_STATUSES.map((status) => ({
-    value: status,
-    label: ORDER_STATUS_PRESENTATION[status].label,
-    content: <StatusBadge {...ORDER_STATUS_PRESENTATION[status]} />,
-  })),
-];
-
-//===================================================================
-
-const ORDER_CREATED_BY_OPTIONS: Array<
-  SelectOption<ClientOrdersFilterState['createdByType']>
-> = [
-  { value: 'all', label: 'All' },
-  ...ORDER_CREATED_BY_TYPES.map((createdByType) => ({
-    value: createdByType,
-    label: ORDER_CREATED_BY_LABELS[createdByType],
-
-    content: orderFilterOption(
-      ORDER_CREATED_BY_LABELS[createdByType],
-
-      createdByType === 'client' ? (
-        <UserRound size={16} />
-      ) : (
-        <UserCog size={16} />
-      )
-    ),
-  })),
-];
+const ORDER_DRAWER_PRESENTATION = {
+  deliveryMethods: DELIVERY_METHODS,
+  deliveryLabels: DELIVERY_METHOD_LABELS,
+  paymentMethods: PAYMENT_METHODS,
+  paymentLabels: PAYMENT_METHOD_LABELS,
+  statuses: ORDER_STATUSES,
+  statusPresentation: ORDER_STATUS_PRESENTATION,
+  createdByTypes: ORDER_CREATED_BY_TYPES,
+  createdByLabels: ORDER_CREATED_BY_LABELS,
+} satisfies OrderDrawerPresentation;
 
 //===================================================================
 
@@ -431,9 +354,17 @@ function AuthenticatedProfilePageContent({
     setOrdersCurrentPage(ordersPathState.page);
   }
 
-  const [ordersEarliestCreatedAt, setOrdersEarliestCreatedAt] = useState<
-    string | null
-  >(null);
+  const [ordersCalendar, setOrdersCalendar] = useState<{
+    scope: string;
+    kind: 'ready' | 'error';
+    dates: readonly string[];
+  } | null>(null);
+
+  // Dates belong to a pharmacy scope, not to the current page or order status.
+  const ordersDateScope = ordersFilters.pharmacy.trim();
+
+  const currentOrdersCalendar =
+    ordersCalendar?.scope === ordersDateScope ? ordersCalendar : null;
 
   const [isOrdersFiltersOpen, setIsOrdersFiltersOpen] = useState(false);
   const [sessions, setSessions] = useState<ActiveSession[]>([]);
@@ -637,6 +568,7 @@ function AuthenticatedProfilePageContent({
             }}
           >
             <StatusBadge {...ORDER_STATUS_PRESENTATION[order.status]} />
+
             <OrderRejectionSourceBadge
               status={order.status}
               rejectedByType={order.rejectedByType}
@@ -880,7 +812,13 @@ function AuthenticatedProfilePageContent({
           setOrderNumberOptions([...(response.orderNumberOptions ?? [])]);
           setOrdersTotal(response.total);
           setOrdersTotalPages(response.totalPages);
-          setOrdersEarliestCreatedAt(response.earliestCreatedAt);
+
+          setOrdersCalendar({
+            scope: ordersDateScope,
+            kind: 'ready',
+            dates: response.availableOrderDates,
+          });
+
           setPharmacyOptions(response.pharmacyOptions ?? []);
           setHasLoadedOrderOptions(true);
         }
@@ -890,7 +828,13 @@ function AuthenticatedProfilePageContent({
           setOrders([]);
           setOrdersTotal(0);
           setOrdersTotalPages(0);
-          setOrdersEarliestCreatedAt(null);
+
+          setOrdersCalendar({
+            scope: ordersDateScope,
+            kind: 'error',
+            dates: [],
+          });
+
           setHasLoadedOrderOptions(true);
         }
       } finally {
@@ -903,7 +847,7 @@ function AuthenticatedProfilePageContent({
     return () => {
       controller.abort();
     };
-  }, [canUseAuthFeatures, ordersQueryParams, ordersRetry]);
+  }, [canUseAuthFeatures, ordersDateScope, ordersQueryParams, ordersRetry]);
 
   useEffect(() => {
     if (!canUseAuthFeatures) return;
@@ -1472,7 +1416,11 @@ function AuthenticatedProfilePageContent({
                       <div className={css.ordersSearchAction}>
                         <FiltersButton
                           activeCount={ordersActiveFiltersCount}
-                          controlsId="profile-orders-filters-panel"
+                          controlsId={
+                            isOrdersFiltersOpen
+                              ? 'profile-orders-filters-panel'
+                              : undefined
+                          }
                           isExpanded={isOrdersFiltersOpen}
                           onClick={() => setIsOrdersFiltersOpen(true)}
                           className={css.ordersFilterButton}
@@ -1549,91 +1497,41 @@ function AuthenticatedProfilePageContent({
                   </div>
 
                   {isOrdersFiltersOpen ? (
-                    <FilterDrawer
-                      id="profile-orders-filters-panel"
-                      eyebrow="Orders"
+                    <OrderFiltersDrawer
+                      idPrefix="profile-orders"
+                      filters={ordersFilters}
+                      presentation={ORDER_DRAWER_PRESENTATION}
                       hasActiveFilters={hasActiveOrdersFilters}
+                      availableDates={currentOrdersCalendar?.dates ?? []}
+                      dateContextKey={ordersDateScope}
+                      dateFeedback={
+                        currentOrdersCalendar?.kind === 'error' &&
+                        !isOrdersLoading ? (
+                          <ProfileResourceState
+                            variant="error"
+                            title="Order dates could not be loaded"
+                            description="Available order dates are temporarily unavailable."
+                            retryLabel="Try again"
+                            onRetry={() => setOrdersRetry((value) => value + 1)}
+                          />
+                        ) : !currentOrdersCalendar ||
+                          currentOrdersCalendar.kind === 'error' ? (
+                          <ProfileResourceState
+                            variant="loading"
+                            title="Loading order dates"
+                            description="Finding dates for the selected orders."
+                          />
+                        ) : undefined
+                      }
+                      onChange={(next) =>
+                        handleOrdersFiltersChange({
+                          ...ordersFilters,
+                          ...next,
+                        })
+                      }
                       onClose={() => setIsOrdersFiltersOpen(false)}
-                      onReset={() => {
-                        resetOrdersFilters();
-                        setIsOrdersFiltersOpen(false);
-                      }}
-                    >
-                      <DateFilter
-                        id="profile-orders-date-filter"
-                        minDate={ordersEarliestCreatedAt ?? undefined}
-                        disabled={!ordersEarliestCreatedAt}
-                        label="Order date"
-                        value={ordersFilters.date}
-                        isActive={Boolean(
-                          ordersFilters.date.from || ordersFilters.date.to
-                        )}
-                        applyOnSubmit
-                        applyLabel="Apply"
-                        onChange={(date) =>
-                          handleOrdersFiltersChange({
-                            ...ordersFilters,
-                            date,
-                          })
-                        }
-                      />
-
-                      <SelectField
-                        id="profile-orders-delivery-method"
-                        label="Delivery method"
-                        value={ordersFilters.deliveryMethod}
-                        options={DELIVERY_METHOD_OPTIONS}
-                        isActive={ordersFilters.deliveryMethod !== 'all'}
-                        onChange={(deliveryMethod) =>
-                          handleOrdersFiltersChange({
-                            ...ordersFilters,
-                            deliveryMethod,
-                          })
-                        }
-                      />
-
-                      <SelectField
-                        id="profile-orders-payment-method"
-                        label="Payment method"
-                        value={ordersFilters.paymentMethod}
-                        options={PAYMENT_METHOD_OPTIONS}
-                        isActive={ordersFilters.paymentMethod !== 'all'}
-                        onChange={(paymentMethod) =>
-                          handleOrdersFiltersChange({
-                            ...ordersFilters,
-                            paymentMethod,
-                          })
-                        }
-                      />
-
-                      <SelectField
-                        id="profile-orders-status"
-                        label="Order status"
-                        value={ordersFilters.status}
-                        options={ORDER_STATUS_OPTIONS}
-                        isActive={ordersFilters.status !== 'all'}
-                        onChange={(status) =>
-                          handleOrdersFiltersChange({
-                            ...ordersFilters,
-                            status,
-                          })
-                        }
-                      />
-
-                      <SelectField
-                        id="profile-orders-created-by"
-                        label="Created by"
-                        value={ordersFilters.createdByType}
-                        options={ORDER_CREATED_BY_OPTIONS}
-                        isActive={ordersFilters.createdByType !== 'all'}
-                        onChange={(createdByType) =>
-                          handleOrdersFiltersChange({
-                            ...ordersFilters,
-                            createdByType,
-                          })
-                        }
-                      />
-                    </FilterDrawer>
+                      onReset={resetOrdersFilters}
+                    />
                   ) : null}
                 </div>
               ) : null}

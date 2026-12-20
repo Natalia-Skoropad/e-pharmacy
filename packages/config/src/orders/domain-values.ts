@@ -94,6 +94,10 @@ export const ADMIN_ORDER_LIST_PER_PAGE_VALUES = [
 
 //===================================================================
 
+export const ADMIN_ORDER_MAX_PAGE = 10000;
+
+//===================================================================
+
 type _AdminOrderScopesAreExhaustive = Assert<
   IsExactValueSet<AdminOrderScope, typeof ADMIN_ORDER_SCOPES>
 >;

@@ -28,9 +28,30 @@ test('keeps pharmacy status badges on typed domain maps', async () => {
       ),
     ]);
 
-  assert.match(orders, /ORDER_STATUS_PRESENTATION\[order\.status\]/);
-  assert.match(orders, /DELIVERY_METHOD_LABELS\[order\.deliveryMethod\]/);
-  assert.match(orders, /PAYMENT_METHOD_LABELS\[order\.paymentMethod\]/);
+  assert.match(orders, /statusPresentation: ORDER_STATUS_PRESENTATION/);
+  assert.match(orders, /deliveryLabels: DELIVERY_METHOD_LABELS/);
+  assert.match(orders, /paymentLabels: PAYMENT_METHOD_LABELS/);
+  assert.match(orders, /createdByLabels: ORDER_CREATED_BY_LABELS/);
+
+  const sharedOrders = await readComponent(
+    '../../../../packages/ui/src/cabinet/OrderRegistryTable/OrderRegistryTable.tsx'
+  );
+
+  assert.match(
+    sharedOrders,
+    /presentation.statusPresentation\[order\.status\]/
+  );
+
+  assert.match(
+    sharedOrders,
+    /presentation.deliveryLabels\[order\.deliveryMethod\]/
+  );
+
+  assert.match(
+    sharedOrders,
+    /presentation.paymentLabels\[order\.paymentMethod\]/
+  );
+
   assert.match(clients, /statusPresentation=\{USER_STATUS_PRESENTATION\}/);
 
   const sharedClients = await readComponent(

@@ -297,8 +297,45 @@ assert.equal(
   'Admin Clients route must exist'
 );
 
+//===================================================================
+
+const adminOrdersPage = await read(
+  'apps',
+  'admin',
+  'src',
+  'app',
+  'admin',
+  'orders',
+  '[[...filters]]',
+  'page.tsx'
+);
+
+assert.match(adminOrdersPage, /AdminPermissionGate/);
+assert.match(adminOrdersPage, /ADMIN_PERMISSIONS\.orders\.view/);
+assert.match(adminOrdersPage, /AdminOrdersPageContent/);
+assert.match(adminOrdersPage, /resolveAdminOrdersPath/);
+assert.match(adminOrdersPage, /notFound\(\)/);
+assert.match(adminOrdersPage, /redirect\(resolved\.canonicalPath\)/);
+
+const legacyOrderHistory = await read(
+  'apps',
+  'admin',
+  'src',
+  'app',
+  'admin',
+  'orders',
+  '[orderId]',
+  'history',
+  '[[...filters]]',
+  'page.tsx'
+);
+
+assert.match(legacyOrderHistory, /ADMIN_PERMISSIONS\.orders\.view/);
+assert.match(legacyOrderHistory, /ADMIN_PERMISSIONS\.audit\.view/);
+
+//===================================================================
+
 for (const futurePage of [
-  ['orders', 'page.tsx'],
   ['reviews', 'pharmacies', 'page.tsx'],
   ['reviews', 'products', 'page.tsx'],
   ['settings', 'employees', 'page.tsx'],
