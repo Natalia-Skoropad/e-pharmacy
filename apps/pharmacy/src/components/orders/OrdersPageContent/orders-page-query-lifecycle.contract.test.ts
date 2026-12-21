@@ -332,3 +332,37 @@ test('embedded order tabs retain the loading table during pathname transitions',
     /if \(!isRegistryPath \|\| \(embedded && !embeddedReady\)\)/
   );
 });
+
+//===================================================================
+
+test('select pharmacy counts as an optional order filter and Reset retains only fixed pharmacy scope', async () => {
+  const source = await readFile(componentPath, 'utf8');
+
+  assert.match(
+    source,
+    /activeFiltersCount = countTrueConditions\(\s*!embedded && Boolean\(filters.pharmacyId\)/
+  );
+
+  assert.match(source, /activeCount=\{activeFiltersCount\}/);
+  assert.match(source, /hasActiveFilters=\{hasActiveFilters\}/);
+
+  assert.match(
+    source,
+    /onReset=\{\(\) =>[\s\S]*?\.\.\.DEFAULT_ORDERS_FILTERS,[\s\S]*?embedded[\s\S]*?embeddedPharmacyId/
+  );
+
+  const table = await readFile(
+    path.resolve(
+      process.cwd(),
+      '../../packages/ui/src/cabinet/OrderRegistryTable/OrderRegistryTable.tsx'
+    ),
+    'utf8'
+  );
+
+  assert.match(
+    table,
+    /key: 'orderNumber'[\s\S]*?width: '130px'[\s\S]*?style=\{\{ \.\.\.breakableNameStyle, maxWidth: '110px' \}\}/
+  );
+
+  assert.match(table, /overflowWrap: 'anywhere'/);
+});

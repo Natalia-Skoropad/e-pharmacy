@@ -9,6 +9,7 @@ import {
 
 import {
   adminAuditDetailsQuerySchema,
+  adminAuditActorsQuerySchema,
   adminAuditListQuerySchema,
   adminClientActivityQuerySchema,
 } from './admin-audit.schema';
@@ -190,4 +191,58 @@ test('client activity accepts all five authorized event types', () => {
       action
     );
   }
+});
+
+//===============================================================
+
+test('order audit list/actors/details accept exact scope and reject scope switching', () => {
+  const orderId = '507f1f77bcf86cd799439011';
+  const other = '507f1f77bcf86cd799439012';
+
+  assert.equal(
+    adminAuditListQuerySchema.safeParse({
+      orderId,
+      section: 'orders',
+      action: 'order.updated',
+      page: 2,
+      perPage: 50,
+    }).success,
+    true
+  );
+
+  for (const extra of [
+    { ownerUserId: other },
+    { scopeEntityType: 'pharmacyOwner', scopeEntityId: other },
+    { entityType: 'pharmacy' },
+    { entityId: other },
+    { section: 'clients' },
+    { action: 'product.updated' },
+    { page: 10001 },
+    { changeType: 'status' },
+  ])
+    assert.equal(
+      adminAuditListQuerySchema.safeParse({ orderId, ...extra }).success,
+      false
+    );
+
+  assert.equal(
+    adminAuditActorsQuerySchema.safeParse({ orderId }).success,
+    true
+  );
+
+  for (const extra of [
+    { ownerOptions: 'true' },
+    { scopeOwnerId: other },
+    { ownerUserId: other },
+  ])
+    assert.equal(
+      adminAuditActorsQuerySchema.safeParse({ orderId, ...extra }).success,
+      false
+    );
+
+  assert.equal(
+    adminAuditDetailsQuerySchema.safeParse({ orderId, scopeOwnerId: other })
+      .success,
+    false
+  );
 });

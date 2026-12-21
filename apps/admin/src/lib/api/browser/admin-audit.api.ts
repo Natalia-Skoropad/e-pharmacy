@@ -1,7 +1,7 @@
 import 'client-only';
 
 import { parseApiResponseData } from '@e-pharmacy/api-client/response';
-import { appendQueryParams } from '@e-pharmacy/api-client/transport';
+import { ApiError, appendQueryParams } from '@e-pharmacy/api-client/transport';
 import { localApiRequest } from '@e-pharmacy/next-api/browser';
 
 import {
@@ -11,6 +11,7 @@ import {
   type AdminAuditActorsResponse,
   type AdminAuditDetailsResponse,
   type AdminAuditListResponse,
+  type AdminAuditListItem,
   type AdminAuditQueryParams,
 } from '@e-pharmacy/validation/audit';
 
@@ -20,17 +21,46 @@ import { adminApiRoutes as ADMIN_API_ROUTES } from '@/lib/api/routes/admin-api-r
 
 //===================================================================
 
+function matchesOrderScope(item: AdminAuditListItem, orderId: string): boolean {
+  return (
+    item.section === 'orders' &&
+    item.entityType === 'order' &&
+    item.entityId === orderId.toLowerCase()
+  );
+}
+
+//===================================================================
+
+function invalidScopeResponse(path: string): never {
+  throw new ApiError('Unexpected activity scope.', {
+    transportCode: 'INVALID_RESPONSE',
+    method: 'GET',
+    url: path,
+  });
+}
+
+//===================================================================
+
 export async function getAdminAuditLogs(
   params: AdminAuditQueryParams = {},
   options?: Readonly<{ signal?: AbortSignal }>
 ): Promise<AdminAuditListResponse> {
   const path = appendQueryParams(ADMIN_API_ROUTES.audit.list, params);
 
-  return parseApiResponseData(
-    await localApiRequest(path, { signal: options?.signal }),
+  const result = parseApiResponseData(
+    await localApiRequest(path, { signal: options?.signal, cache: 'no-store' }),
+
     parseAdminAuditListResponse,
     { url: path, method: 'GET' }
   );
+
+  if (
+    params.orderId &&
+    result.items.some((item) => !matchesOrderScope(item, params.orderId!))
+  )
+    return invalidScopeResponse(path);
+
+  return result;
 }
 
 //===================================================================
@@ -50,7 +80,8 @@ export async function getAdminAuditActors(
   });
 
   return parseApiResponseData(
-    await localApiRequest(path, { signal: options?.signal }),
+    await localApiRequest(path, { signal: options?.signal, cache: 'no-store' }),
+
     parseAdminAuditActorsResponse,
     { url: path, method: 'GET' }
   );
@@ -72,11 +103,21 @@ export async function getAdminAuditLogDetails(
     scopeOwnerId: options?.scopeOwnerId,
   });
 
-  return parseApiResponseData(
-    await localApiRequest(path, { signal: options?.signal }),
+  const result = parseApiResponseData(
+    await localApiRequest(path, { signal: options?.signal, cache: 'no-store' }),
+
     parseAdminAuditDetailsResponse,
     { url: path, method: 'GET' }
   );
+
+  if (
+    options?.orderId &&
+    (result.auditLog.id !== auditLogId ||
+      !matchesOrderScope(result.auditLog, options.orderId))
+  )
+    return invalidScopeResponse(path);
+
+  return result;
 }
 
 //===================================================================
@@ -98,6 +139,7 @@ export async function getAdminAuditOwnerOptions(
 
   return parseApiResponseData(
     await localApiRequest(path, { signal: options?.signal }),
+
     parseAdminPharmacyOwnerOptionsResponse,
     { url: path, method: 'GET' }
   );

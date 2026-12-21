@@ -12,6 +12,7 @@ import { ADMIN_PERMISSIONS } from '../../../constants/admin/access/admin-permiss
 import { User } from '../../../models/accounts/user.model';
 import { Session } from '../../../models/accounts/session.model';
 
+import { AdminAuditLog } from '../../../models/audit/adminAuditLog.model';
 import { AdminAccess } from '../../../models/admin/access/adminAccess.model';
 import { Product } from '../../../models/catalog/product.model';
 import { Order } from '../../../models/orders/order.model';
@@ -37,6 +38,7 @@ import {
 
 import { resolveAdminOrderListScope } from './admin-order-scope';
 import { listAdminOrdersService } from './admin-order-list.service';
+import { getAdminOrderDetailService } from './admin-order-detail.service';
 import { listAdminOrderOptionsService } from './admin-order-options.service';
 
 //===============================================================
@@ -131,7 +133,9 @@ test(
 
     const admin = id(),
       limited = id(),
-      denied = id();
+      denied = id(),
+      auditOnly = id(),
+      orderAuditor = id();
 
     const o1 = id(),
       o2 = id(),
@@ -142,6 +146,7 @@ test(
 
     const pagingOrders = Array.from({ length: 21 }, () => id());
     const fixtureKey = str(o1);
+    const auditIds = [id(), id(), id()];
 
     const userIds = [
       a,
@@ -157,15 +162,17 @@ test(
       admin,
       limited,
       denied,
+      auditOnly,
+      orderAuditor,
     ];
 
     const pharmacyIds = [a1, a2, a3, b1, pPage];
     const productIds = [product, otherProduct, pagingProduct];
     const orderIds = [o1, o2, o3, o4, o5, o6, ...pagingOrders];
-    const adminIds = [admin, limited, denied];
+    const adminIds = [admin, limited, denied, auditOnly, orderAuditor];
 
     const sessionIds = new Map(
-      [admin, limited, denied, b, c2].map((user) => [str(user), id()])
+      [...adminIds, b, c2].map((user) => [str(user), id()])
     );
 
     const now = new Date();
@@ -236,6 +243,14 @@ test(
       unitPrice: number
     ) => ({
       productId,
+
+      productSnapshot: {
+        name: 'Historical product',
+        article: 'OLD-ARTICLE',
+        categoryNameSnapshot: 'Historical category',
+        categorySlugSnapshot: 'historical-category',
+      },
+
       quantity,
       unitPrice,
       totalPrice: quantity * unitPrice,
@@ -310,7 +325,16 @@ test(
         {
           paymentMethod: 'bank_transfer',
           createdByType: 'client',
-          delivery: { method: 'postal_delivery' },
+
+          delivery: {
+            method: 'postal_delivery',
+
+            details: {
+              recipientName: 'Recorded recipient',
+              recipientPhone: '+380000000001',
+              address: 'Recorded delivery address',
+            },
+          },
         }
       ),
 
@@ -387,6 +411,8 @@ test(
         user(admin, 'admin', 'Platform owner'),
         user(limited, 'admin', 'Orders only'),
         user(denied, 'admin', 'No permissions'),
+        user(auditOnly, 'admin', 'Audit only'),
+        user(orderAuditor, 'admin', 'Order auditor'),
       ]);
 
       await Pharmacy.collection.insertMany([
@@ -410,19 +436,94 @@ test(
 
       await Order.collection.insertMany(orderDocs);
 
+      const baseAudit = {
+        section: 'orders',
+        entityType: 'order',
+        scopeEntityType: 'pharmacyOwner',
+        scopeEntityId: str(a),
+        pharmacyId: str(a1),
+        entityLabelSnapshot: 'Historical order',
+        before: {},
+        after: {},
+        changedFields: [],
+        createdAt: now,
+      };
+
+      await AdminAuditLog.collection.insertMany([
+        {
+          ...baseAudit,
+          _id: auditIds[0],
+          actorUserId: a,
+          actorNameSnapshot: 'Historical author',
+          entityId: str(o1),
+          action: 'order.status.changed',
+          before: { orderStatus: 'in_progress' },
+
+          after: {
+            orderStatus: 'rejected',
+            rejectionReason: 'Recorded reason',
+            rejectedByType: 'manager',
+            managerComment: managerSecret,
+            bankDetails: { iban: managerSecret },
+          },
+
+          reason: 'Recorded reason',
+
+          changedFields: [
+            'orderStatus',
+            'rejectionReason',
+            'rejectedByType',
+            'managerComment',
+            'bankDetails',
+          ],
+
+          requestId: str(auditIds[0]!),
+        },
+        {
+          ...baseAudit,
+          _id: auditIds[1],
+          actorUserId: a,
+          actorNameSnapshot: 'Historical author',
+          entityId: str(o1),
+          action: 'order.comment.created',
+          after: { orderId: str(o1), text: managerSecret },
+          changedFields: ['text'],
+          requestId: str(auditIds[1]!),
+        },
+        {
+          ...baseAudit,
+          _id: auditIds[2],
+          actorUserId: b,
+          actorNameSnapshot: 'Unrelated author',
+          entityId: str(o2),
+          action: 'order.created',
+          after: { orderStatus: 'new' },
+          changedFields: ['orderStatus'],
+          requestId: str(auditIds[2]!),
+        },
+      ]);
+
       await AdminAccess.collection.insertMany(
         adminIds.map((userId) => ({
           userId,
           status: 'active',
           isPlatformOwner: userId.equals(admin),
-          permissions: userId.equals(limited) ? ['orders.view'] : [],
+
+          permissions: userId.equals(limited)
+            ? ['orders.view']
+            : userId.equals(auditOnly)
+              ? ['audit.view']
+              : userId.equals(orderAuditor)
+                ? ['orders.view', 'audit.view']
+                : [],
+
           createdAt: now,
           updatedAt: now,
         }))
       );
 
       await Session.collection.insertMany(
-        [admin, limited, denied, b, c2].map((userId) => ({
+        [...adminIds, b, c2].map((userId) => ({
           _id: sessionIds.get(str(userId))!,
           userId,
           refreshTokenHash: str(id()),
@@ -894,7 +995,15 @@ test(
             const listPath = `/admin/orders?scope=global&orderId=${str(o1)}`;
             const optionsPath = `/admin/orders/options?scope=global&kind=order&search=${fixtureKey}`;
 
-            for (const endpoint of [listPath, optionsPath]) {
+            const detailPath = `/admin/orders/${str(o1)}`;
+
+            for (const endpoint of [
+              listPath,
+              optionsPath,
+              detailPath,
+              detailPath + '/delivery',
+              detailPath + '/payment',
+            ]) {
               assert.equal((await request(endpoint)).response.status, 401);
 
               assert.equal(
@@ -929,6 +1038,231 @@ test(
               assert.ok(!JSON.stringify(allowed.body).includes(managerSecret));
               assert.ok(!JSON.stringify(allowed.body).includes(clientSecret));
             }
+
+            const detailResponse = await request(detailPath, token(limited));
+
+            const detail = (
+              detailResponse.body as {
+                data: Awaited<ReturnType<typeof getAdminOrderDetailService>>;
+              }
+            ).data;
+
+            assert.equal(detail.id, str(o1));
+            assert.equal(detail.clientComment, publicComment);
+            assert.equal(detail.items.length, 2);
+            assert.equal(detail.items[0]?.name, 'Historical product');
+            assert.equal(detail.items[0]?.unitPrice, 100);
+            assert.equal(detail.items[0]?.canOpen, false);
+            assert.equal(detail.client.canOpen, false);
+            assert.equal(detail.pharmacy.canOpen, false);
+            assert.equal(detail.owner?.canOpen, false);
+
+            const unrestricted = (await request(detailPath, token(admin)))
+              .body as {
+              data: Awaited<ReturnType<typeof getAdminOrderDetailService>>;
+            };
+
+            assert.equal(unrestricted.data.items[0]?.canOpen, true);
+
+            assert.equal(
+              (await request('/admin/orders/bad', token(admin))).response
+                .status,
+              400
+            );
+
+            assert.equal(
+              (await request(`/admin/orders/${str(id())}`, token(admin)))
+                .response.status,
+              404
+            );
+
+            assert.equal(
+              (await request(detailPath + '?ownerId=' + str(a), token(admin)))
+                .response.status,
+              400
+            );
+
+            assert.equal(
+              (await request(detailPath, token(admin), 'PATCH')).response
+                .status,
+              404
+            );
+
+            const postal = await request(
+              `/admin/orders/${str(o3)}/delivery`,
+              token(limited)
+            );
+
+            assert.equal(postal.response.status, 200);
+
+            assert.deepEqual((postal.body as { data: unknown }).data, {
+              id: str(o3),
+              method: 'postal_delivery',
+
+              recipient: {
+                name: 'Recorded recipient',
+                phone: '+380000000001',
+                address: 'Recorded delivery address',
+              },
+            });
+
+            const paymentPath = `/admin/orders/${str(o3)}/payment`;
+            const restricted = await request(paymentPath, token(limited));
+
+            assert.deepEqual((restricted.body as { data: unknown }).data, {
+              id: str(o3),
+              method: 'bank_transfer',
+              bankDetailsState: 'restricted',
+            });
+
+            assert.ok(!JSON.stringify(restricted.body).includes(managerSecret));
+
+            const bank = await request(paymentPath, token(admin));
+
+            assert.deepEqual((bank.body as { data: unknown }).data, {
+              id: str(o3),
+              method: 'bank_transfer',
+              bankDetailsState: 'available',
+              bankDetails: { iban: managerSecret },
+            });
+
+            for (const suffix of ['delivery', 'payment']) {
+              const endpoint = detailPath + '/' + suffix;
+
+              assert.equal(
+                (await request(endpoint + '?ownerId=forged', token(admin)))
+                  .response.status,
+                400
+              );
+
+              assert.equal(
+                (await request(`/admin/orders/bad/${suffix}`, token(admin)))
+                  .response.status,
+                400
+              );
+
+              assert.equal(
+                (
+                  await request(
+                    `/admin/orders/${str(id())}/${suffix}`,
+                    token(admin)
+                  )
+                ).response.status,
+                404
+              );
+
+              assert.equal(
+                (await request(endpoint, token(admin), 'PATCH')).response
+                  .status,
+                404
+              );
+            }
+
+            // Existing shared audit endpoints enforce both permissions and exact order scope.
+            const historyPath = `/admin/audit?orderId=${str(o1)}`;
+            const actorPath = `/admin/audit/actors?orderId=${str(o1)}`;
+            const changePath = `/admin/audit/${str(auditIds[0]!)}?orderId=${str(o1)}`;
+
+            for (const endpoint of [historyPath, actorPath, changePath]) {
+              for (const actor of [limited, auditOnly, denied]) {
+                assert.equal(
+                  (await request(endpoint, token(actor))).response.status,
+                  403
+                );
+              }
+
+              const allowed = await request(endpoint, token(orderAuditor));
+
+              assert.equal(allowed.response.status, 200);
+
+              assert.equal(
+                allowed.response.headers.get('cache-control'),
+                'no-store'
+              );
+
+              assert.ok(!JSON.stringify(allowed.body).includes(managerSecret));
+            }
+
+            const history = (await request(historyPath, token(orderAuditor)))
+              .body as {
+              data: {
+                items: { entityId: string; id: string }[];
+                total: number;
+              };
+            };
+
+            assert.equal(history.data.total, 2);
+
+            assert.ok(
+              history.data.items.every((entry) => entry.entityId === str(o1))
+            );
+
+            const filteredHistory = await request(
+              historyPath +
+                '&section=orders&action=order.status.changed&perPage=50',
+              token(orderAuditor)
+            );
+
+            assert.equal(
+              (filteredHistory.body as { data: { total: number } }).data.total,
+              1
+            );
+
+            const authors = (await request(actorPath, token(orderAuditor)))
+              .body as { data: { items: { id: string }[] } };
+
+            assert.deepEqual(
+              authors.data.items.map((actor) => actor.id),
+              [str(a)]
+            );
+
+            const comment = await request(
+              `/admin/audit/${str(auditIds[1]!)}?orderId=${str(o1)}`,
+              token(orderAuditor)
+            );
+
+            assert.ok(JSON.stringify(comment.body).includes('Private comment'));
+            assert.ok(!JSON.stringify(comment.body).includes(managerSecret));
+
+            assert.equal(
+              (
+                await request(
+                  `/admin/audit/${str(auditIds[2]!)}?orderId=${str(o1)}`,
+                  token(orderAuditor)
+                )
+              ).response.status,
+              404
+            );
+
+            assert.equal(
+              (
+                await request(
+                  actorPath + '&ownerOptions=true',
+                  token(orderAuditor)
+                )
+              ).response.status,
+              400
+            );
+
+            const hidden = await request(
+              '/admin/audit?section=orders',
+              token(auditOnly)
+            );
+
+            assert.equal(
+              (hidden.body as { data: { total: number } }).data.total,
+              0
+            );
+
+            assert.equal(
+              (
+                await request(
+                  `/admin/audit/${str(auditIds[0]!)}`,
+                  token(auditOnly)
+                )
+              ).response.status,
+              404
+            );
 
             const minimal = await request(listPath, token(limited));
 
@@ -1167,6 +1501,7 @@ test(
         if (safeToClean) {
           await Promise.all([
             Order.deleteMany({ _id: { $in: orderIds } }),
+            AdminAuditLog.deleteMany({ _id: { $in: auditIds } }),
 
             Session.deleteMany({
               _id: { $in: Array.from(sessionIds.values()) },

@@ -147,10 +147,14 @@ export function OrderRegistryTable({
       {
         key: 'orderNumber',
         title: <TableHeaderTitle parts={['Order', 'number']} />,
-
         width: '130px',
+
         render: (order) => (
-          <TextActionButton href={order.orderHref} prefetch={false}>
+          <TextActionButton
+            href={order.orderHref}
+            prefetch={false}
+            style={{ ...breakableNameStyle, maxWidth: '110px' }}
+          >
             {order.orderNumber}
           </TextActionButton>
         ),

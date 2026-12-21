@@ -19,8 +19,10 @@ export {
 
 import { isValidObjectId } from '@e-pharmacy/validation/url';
 
-import { ADMIN_ROUTES } from '@/lib/routes';
+import { buildAdminOrderHistoryPath } from '@/lib/orders/admin-orders-paths';
 import { buildAdminClientDetailPath } from '@/lib/clients/admin-clients-paths';
+
+import { ADMIN_ROUTES } from '@/lib/routes';
 
 //===================================================================
 
@@ -139,7 +141,8 @@ export function getAdminAuditPageLocation(
       section,
       entityId: id,
       label: item.entityLabelSnapshot,
-      href: `/admin/orders/${encodeURIComponent(id)}/history`,
+
+      ...(isValidObjectId(id) ? { href: buildAdminOrderHistoryPath(id) } : {}),
     };
 
   // A deleted entity retains its historical name, not a dead detail link.

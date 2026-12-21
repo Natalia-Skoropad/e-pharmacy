@@ -3,6 +3,9 @@ import { Router } from 'express';
 import {
   listAdminOrders,
   listAdminOrderOptions,
+  getAdminOrderDetail,
+  getAdminOrderDelivery,
+  getAdminOrderPayment,
 } from '../../controllers/admin/admin-order-read.controller';
 
 import {
@@ -300,6 +303,7 @@ import {
 import {
   adminOrderListQuerySchema,
   adminOrderOptionsQuerySchema,
+  adminOrderParamsSchema,
 } from '../../schemas/admin/orders/admin-order-read.schema';
 
 import { emptyQuerySchema } from '../../schemas/shared/index';
@@ -340,6 +344,34 @@ adminRoutes.get(
   requireAdminPermission(ADMIN_PERMISSIONS.orders.view),
   validate({ query: adminOrderOptionsQuerySchema }),
   ctrlWrapper(listAdminOrderOptions)
+);
+
+//=================================================================================
+
+// Stage 17.9.1: read-only order detail and historical product lines.
+adminRoutes.get(
+  '/orders/:orderId',
+  requireAdminPermission(ADMIN_PERMISSIONS.orders.view),
+  validate({ params: adminOrderParamsSchema, query: emptyQuerySchema }),
+  ctrlWrapper(getAdminOrderDetail)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/orders/:orderId/delivery',
+  requireAdminPermission(ADMIN_PERMISSIONS.orders.view),
+  validate({ params: adminOrderParamsSchema, query: emptyQuerySchema }),
+  ctrlWrapper(getAdminOrderDelivery)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/orders/:orderId/payment',
+  requireAdminPermission(ADMIN_PERMISSIONS.orders.view),
+  validate({ params: adminOrderParamsSchema, query: emptyQuerySchema }),
+  ctrlWrapper(getAdminOrderPayment)
 );
 
 //=================================================================================

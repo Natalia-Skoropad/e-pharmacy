@@ -63,6 +63,8 @@ import {
   getAdminPharmacyComments,
 } from '@/lib/api/browser/admin-pharmacy-detail.api';
 
+import { buildAdminOrderHistoryPath } from '@/lib/orders/admin-orders-paths';
+
 import { buildAdminClientActivityPath } from '@/lib/clients/admin-clients-paths';
 import { getAdminClientDisplayName } from '@/lib/clients/client-display-name';
 
@@ -188,8 +190,14 @@ export function ActivityHistory({
   const [syncedInitialStateKey, setSyncedInitialStateKey] =
     useState(initialStateKey);
 
+  const {
+    page: initialPage,
+    perPage: initialPerPage,
+    ...initialFilters
+  } = initialState;
+
   const scopedInitialFilters: ActivityHistoryFilters = {
-    ...initialState,
+    ...initialFilters,
 
     actorType:
       initialState.actorType === 'pharmacyOwner'
@@ -206,12 +214,8 @@ export function ActivityHistory({
   const [filters, setFilters] =
     useState<ActivityHistoryFilters>(scopedInitialFilters);
 
-  const [page, setPage] = useState(initialState.page);
-
-  const [perPage, setPerPage] = useState<RowsPerPageValue>(
-    initialState.perPage
-  );
-
+  const [page, setPage] = useState(initialPage);
+  const [perPage, setPerPage] = useState<RowsPerPageValue>(initialPerPage);
   const [data, setData] = useState<AdminAuditListResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
@@ -328,11 +332,22 @@ export function ActivityHistory({
   // This preserves the open filters drawer without a cascading effect update.
   if (syncedInitialStateKey !== initialStateKey) {
     setSyncedInitialStateKey(initialStateKey);
-    setFilters(scopedInitialFilters);
-    setPage(initialState.page);
-    setPerPage(initialState.perPage);
 
-    if (scopeRequestId || scopeProductId || scopeClientId) {
+    const filtersChanged = (
+      Object.keys(scopedInitialFilters) as (keyof ActivityHistoryFilters)[]
+    ).some((key) => filters[key] !== scopedInitialFilters[key]);
+
+    const pageChanged = page !== initialPage || perPage !== initialPerPage;
+
+    if (filtersChanged) setFilters(scopedInitialFilters);
+
+    setPage(initialPage);
+    setPerPage(initialPerPage);
+
+    if (
+      (scopeRequestId || scopeProductId || scopeClientId || scopeOrderId) &&
+      (filtersChanged || pageChanged)
+    ) {
       setIsLoading(true);
       setListError(null);
     }
@@ -343,6 +358,21 @@ export function ActivityHistory({
     nextPage: number,
     nextPerPage: RowsPerPageValue
   ) => {
+    if (scopeOrderId) {
+      window.history.replaceState(
+        null,
+        '',
+
+        buildAdminOrderHistoryPath(scopeOrderId, {
+          ...nextFilters,
+          page: nextPage,
+          perPage: nextPerPage,
+        })
+      );
+
+      return;
+    }
+
     if (scopeClientId) {
       window.history.replaceState(
         null,
@@ -389,15 +419,13 @@ export function ActivityHistory({
     const filterSuffix = globalUrl.slice(ADMIN_ROUTES.SETTINGS_ACTIVITY.length);
 
     router.replace(
-      scopeOrderId
-        ? `/admin/orders/${scopeOrderId}/history${filterSuffix}`
-        : scopeRequestId
-          ? `/admin/product-requests/${scopeRequestId}/activity${filterSuffix}`
-          : scopePharmacyId
-            ? `${buildAdminPharmacyDetailUrl(scopePharmacyId, 'activity')}${filterSuffix}`
-            : scopeOwnerId
-              ? `/admin/pharmacy-owners/${scopeOwnerId}/activity${filterSuffix}`
-              : globalUrl,
+      scopeRequestId
+        ? `/admin/product-requests/${scopeRequestId}/activity${filterSuffix}`
+        : scopePharmacyId
+          ? `${buildAdminPharmacyDetailUrl(scopePharmacyId, 'activity')}${filterSuffix}`
+          : scopeOwnerId
+            ? `/admin/pharmacy-owners/${scopeOwnerId}/activity${filterSuffix}`
+            : globalUrl,
       { scroll: false }
     );
   };
@@ -548,6 +576,7 @@ export function ActivityHistory({
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
+        if (scopeOrderId) setData(null);
 
         setListError(getErrorMessage(error));
       })
@@ -767,6 +796,7 @@ export function ActivityHistory({
         if (!location?.href) return location;
 
         if (
+          (location.section === 'orders' && !canViewOrders) ||
           (location.section === 'clients' &&
             (!canViewClients || clientPagePreview?.id !== location.entityId)) ||
           (location.section === 'products' &&
@@ -791,6 +821,7 @@ export function ActivityHistory({
       productPagePreview?.id,
       clientPagePreview?.id,
       canViewClients,
+      canViewOrders,
     ]
   );
 

@@ -1,4 +1,5 @@
 import type { ApiPaginationResponse } from '../api';
+import type { ProductCategorySnapshot } from '../reference-data';
 
 import type {
   Currency,
@@ -113,6 +114,33 @@ export type AdminOrderRow = Readonly<{
 
 //===================================================================
 
+// Historical product line, independent of the current pharmacy offer.
+export type AdminOrderDetailItem = Readonly<{
+  id: string;
+  productId: EntityId;
+  name: string;
+  article: string;
+  imageUrl?: string;
+  category?: ProductCategorySnapshot;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  exists: boolean;
+  canOpen: boolean;
+}>;
+
+//===================================================================
+
+export type AdminOrderDetailResponse = Omit<AdminOrderRow, 'productSelection'> &
+  Readonly<{
+    items: readonly AdminOrderDetailItem[];
+    rejectionReason?: string;
+    rejectionReasonCode?: string;
+    rejectedAt?: ISODateTimeString;
+  }>;
+
+//===================================================================
+
 export type AdminOrderStatistics = Readonly<
   Record<OrderStatus, Readonly<{ count: number; amount: number }>>
 >;
@@ -142,3 +170,51 @@ export type AdminOrderOptionsResponse =
       // Exact restored identity is separate from the paginated candidate list.
       selected: AdminOrderOption | null;
     }>;
+
+//===================================================================
+
+/** Historical order delivery snapshot. No current client profile fallback. */
+export type AdminOrderDeliveryResponse = Readonly<{
+  id: string;
+  method: DeliveryMethod;
+
+  recipient?: Readonly<{
+    name?: string;
+    phone?: string;
+    address?: string;
+  }>;
+
+  pickup?: Readonly<{
+    phone?: string;
+    email?: string;
+    workingHours?: string;
+    address?: string;
+  }>;
+}>;
+
+//===================================================================
+
+export type AdminOrderBankDetails = Readonly<{
+  recipientName?: string;
+  taxId?: string;
+  iban?: string;
+  bankName?: string;
+  paymentPurpose?: string;
+  receiptEmail?: string;
+}>;
+
+//===================================================================
+
+/** Restricted is independent of whether a saved bank snapshot exists. */
+export type AdminOrderPaymentResponse = Readonly<{
+  id: string;
+  method: PaymentMethod;
+
+  bankDetailsState:
+    | 'not_applicable'
+    | 'restricted'
+    | 'unavailable'
+    | 'available';
+
+  bankDetails?: AdminOrderBankDetails;
+}>;

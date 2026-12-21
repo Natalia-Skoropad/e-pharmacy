@@ -335,3 +335,57 @@ test('order filter paths preserve the Orders registry breadcrumb and legacy hist
     ]);
   }
 });
+
+//===================================================================
+
+test('Admin order detail breadcrumbs show the loaded order number and canonical tab', () => {
+  const id = '6b229c9571cccf0100f912f2';
+  const root = ADMIN_ROUTES.ORDERS;
+  const base = `${root}/details/order-id-${id}`;
+
+  assert.deepEqual(getAdminBreadcrumbsByPathname(base), [
+    { label: 'Orders', href: root },
+    { label: `Order #${id}` },
+  ]);
+
+  for (const [tab, label] of [
+    ['delivery-method', 'Delivery method'],
+    ['payment-method', 'Payment method'],
+    ['history', 'Order history'],
+  ]) {
+    assert.deepEqual(
+      getAdminBreadcrumbsByPathname(`${base}/${tab}`, 'Order EP-123'),
+      [
+        { label: 'Orders', href: root },
+        { label: 'Order EP-123', href: base },
+        { label },
+      ]
+    );
+  }
+
+  assert.deepEqual(
+    getAdminBreadcrumbsByPathname(`${base}/comments`, 'Wrong order'),
+    [{ label: 'Orders' }]
+  );
+});
+
+//===================================================================
+
+test('filtered history keeps the canonical detail breadcrumb', () => {
+  const id = '6b229c9571cccf0100f912f2';
+  const root = ADMIN_ROUTES.ORDERS;
+  const base = `${root}/details/order-id-${id}`;
+
+  assert.deepEqual(
+    getAdminBreadcrumbsByPathname(
+      base +
+        '/history/section-orders/change-type-order-updated/page-2/per-page-50',
+      'Order EP-123'
+    ),
+    [
+      { label: 'Orders', href: root },
+      { label: 'Order EP-123', href: base },
+      { label: 'Order history' },
+    ]
+  );
+});

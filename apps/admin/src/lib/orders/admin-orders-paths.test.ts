@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { DEFAULT_ACTIVITY_URL_STATE } from '@e-pharmacy/validation/audit';
 import type { AdminOrderListQuery } from '@e-pharmacy/types/admin';
 
 import {
@@ -13,6 +14,10 @@ import {
 import {
   buildAdminOrderStatusPath,
   buildAdminOrderDetailPath,
+  buildAdminOrderHistoryPath,
+  resolveAdminOrderLegacyHistoryPath,
+  resolveAdminOrderDetailPath,
+  resolveAdminOrderDetailPathname,
   buildAdminOrdersPagePath,
   buildAdminOrdersPerPagePath,
   buildAdminOrdersPath,
@@ -737,4 +742,145 @@ test('page size and page navigation preserve all filters and fixed scope', () =>
 
   assert.throws(() => buildAdminOrderDetailPath('bad'));
   assert.throws(() => buildAdminOrdersPagePath(combinedQuery, 10001));
+});
+
+//===================================================================
+
+test('order details and four canonical tabs are independent of global filters and legacy history', () => {
+  const base = `/admin/orders/details/order-id-${orderId}`;
+
+  for (const tab of [
+    'products',
+    'delivery-method',
+    'payment-method',
+    'history',
+  ] as const) {
+    const path = tab === 'products' ? base : `${base}/${tab}`;
+
+    assert.equal(buildAdminOrderDetailPath(orderId.toUpperCase(), tab), path);
+
+    assert.deepEqual(resolveAdminOrderDetailPathname(path), {
+      orderId,
+      tab,
+
+      ...(tab === 'history'
+        ? { historyState: DEFAULT_ACTIVITY_URL_STATE }
+        : {}),
+
+      canonicalPath: path,
+    });
+  }
+
+  assert.deepEqual(
+    resolveAdminOrderDetailPath([
+      `ORDER-ID-${orderId.toUpperCase()}`,
+      'products',
+    ]),
+    { orderId, tab: 'products', canonicalPath: base }
+  );
+
+  assert.equal(
+    resolveAdminOrderDetailPathname(`/admin/orders/${orderId}/history`),
+    null
+  );
+
+  for (const segments of [
+    [],
+    [orderId],
+    ['order-id-invalid'],
+    [`order-id-${orderId}`, 'comments'],
+    [`order-id-${orderId}`, 'status-new'],
+    [`order-id-${orderId}`, 'delivery-method', 'page-2'],
+    [`order-id-${orderId}`, 'constructor'],
+    [`order-id-${orderId}`, ''],
+    [`order-id-${orderId}?scope=global`],
+  ]) {
+    assert.equal(resolveAdminOrderDetailPath(segments), null);
+  }
+
+  assert.equal(
+    resolveAdminOrdersPath(['details', `order-id-${orderId}`]).kind,
+    'invalid'
+  );
+
+  assert.equal(
+    resolveAdminOrderDetailPathname(`${base}?pharmacyId=${pharmacyId}`),
+    null
+  );
+});
+
+//===================================================================
+
+test('history path restores scoped filters and pagination, normalizes legacy links without changing the order', () => {
+  const state = {
+    ...DEFAULT_ACTIVITY_URL_STATE,
+    section: 'orders',
+    action: 'order.status.changed',
+    employeeUserId: clientId,
+    dateFrom: '2026-12-12',
+    dateTo: '2026-12-16',
+    page: 2,
+    perPage: 50,
+  } as const;
+
+  const base = buildAdminOrderDetailPath(orderId, 'history');
+
+  const suffix = [
+    'date-from-2026-12-12',
+    'date-to-2026-12-16',
+    'section-orders',
+    'change-type-order-status-changed',
+    `actor-id-${clientId}`,
+    'page-2',
+    'per-page-50',
+  ];
+
+  assert.equal(
+    buildAdminOrderHistoryPath(orderId, state),
+    [base, ...suffix].join('/')
+  );
+
+  assert.deepEqual(
+    resolveAdminOrderDetailPathname([base, ...suffix].join('/')),
+    {
+      orderId,
+      tab: 'history',
+      historyState: state,
+      canonicalPath: [base, ...suffix].join('/'),
+    }
+  );
+
+  assert.equal(
+    resolveAdminOrderLegacyHistoryPath(orderId.toUpperCase(), suffix),
+    [base, ...suffix].join('/')
+  );
+
+  assert.equal(resolveAdminOrderLegacyHistoryPath('invalid', suffix), null);
+
+  assert.equal(
+    resolveAdminOrderLegacyHistoryPath(orderId, [
+      'change-type-order-updated',
+      `owner-id-${ownerId}`,
+      'page-10001',
+      'changed-by-admin-employee',
+    ]),
+    base + '/section-orders/change-type-order-updated'
+  );
+
+  assert.equal(
+    resolveAdminOrderLegacyHistoryPath(orderId, [
+      'section-products',
+      'change-type-product-updated',
+    ]),
+    base
+  );
+
+  assert.equal(
+    resolveAdminOrderDetailPath([
+      `order-id-${orderId}`,
+      'history',
+      `order-id-${ownerId}`,
+    ])?.orderId,
+    orderId
+  );
 });

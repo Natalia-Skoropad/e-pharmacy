@@ -62,7 +62,11 @@ import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
 
 import { ADMIN_ROUTES } from '@/lib/routes';
 
-import { AdminClientsList } from '@/components/clients/AdminClientsList/AdminClientsList';
+import {
+  AdminClientsList,
+  AdminScopedClientsLoading,
+} from '@/components/clients/AdminClientsList/AdminClientsList';
+
 import { AdminScopedProductsTable } from '@/components/products/AdminScopedProductsTable';
 
 import { PharmacyInformationTab } from './PharmacyInformationTab';
@@ -566,7 +570,9 @@ export function PharmacyDetailsPageContent({
                 pharmacyId={pharmacyId}
               />
             ) : isLoading ? (
-              activeTab === 'clients' ? null : (
+              activeTab === 'clients' && canViewClients ? (
+                <AdminScopedClientsLoading pharmacyId={pharmacyId} />
+              ) : (
                 <ProfileResourceState
                   variant="loading"
                   title="Loading pharmacy details"

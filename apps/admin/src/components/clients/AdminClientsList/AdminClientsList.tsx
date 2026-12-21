@@ -12,7 +12,13 @@ import type {
 } from '@e-pharmacy/types/admin';
 
 import { CountLabel } from '@e-pharmacy/ui/data-display';
-import { RowsPerPageSelect, type RowsPerPageValue } from '@e-pharmacy/ui/forms';
+
+import {
+  RowsPerPageSelect,
+  SearchableSelect,
+  type RowsPerPageValue,
+} from '@e-pharmacy/ui/forms';
+
 import { PageHeader } from '@e-pharmacy/ui/layout';
 import { PaginationView } from '@e-pharmacy/ui/navigation';
 import { InfoTooltip } from '@e-pharmacy/ui/overlays';
@@ -134,6 +140,146 @@ function toScopeQuery(filters: RegistryFilters): AdminClientRegistryQuery {
     page: 1,
     perPage: 20,
   };
+}
+
+//===================================================================
+
+function AdminScopedClientsHeading({
+  pharmacyScoped,
+}: Readonly<{ pharmacyScoped: boolean }>) {
+  return (
+    <ProfileSectionHeader
+      title="Clients"
+      titleId="admin-clients-page-title"
+      description={
+        pharmacyScoped
+          ? 'Review clients associated with this pharmacy.'
+          : 'Review clients associated with this pharmacy owner and their pharmacies.'
+      }
+      icon={<Users size={23} aria-hidden="true" />}
+    />
+  );
+}
+
+//===================================================================
+
+// The outer detail page must confirm parent identity before any client reads.
+// Render the same registry layout immediately, with non-interactive controls.
+export function AdminScopedClientsLoading(
+  scope: Readonly<
+    | { ownerId: string; pharmacyId?: never }
+    | { ownerId?: never; pharmacyId: string }
+  >
+) {
+  const pathname = usePathname();
+  const pharmacyScoped = scope.pharmacyId !== undefined;
+
+  const base =
+    scope.pharmacyId !== undefined
+      ? buildAdminPharmacyClientsPath(scope.pharmacyId)
+      : buildAdminOwnerClientsPath(scope.ownerId);
+
+  const segments = pathname.slice(base.length).split('/').filter(Boolean);
+
+  const resolved =
+    scope.pharmacyId !== undefined
+      ? resolveAdminPharmacyClientsPath(scope.pharmacyId, segments)
+      : resolveAdminOwnerClientsPath(scope.ownerId, segments);
+
+  const perPage =
+    resolved.kind === 'registry' ? (resolved.filters.perPage ?? 20) : 20;
+
+  return (
+    <div
+      className={css.page}
+      aria-labelledby="admin-clients-page-title"
+      aria-busy="true"
+    >
+      <section className={css.card} aria-labelledby="admin-clients-page-title">
+        <AdminScopedClientsHeading pharmacyScoped={pharmacyScoped} />
+
+        {!pharmacyScoped ? (
+          <div className={css.fixedScopeGrid}>
+            <SearchableSelect
+              id="admin-scoped-clients-pharmacy-loading"
+              label="Select pharmacy"
+              value=""
+              options={[]}
+              isLoading
+              disabled
+              onChange={() => {}}
+            />
+          </div>
+        ) : null}
+
+        <div className={css.statisticsBlock}>
+          <StatsLoadingSkeleton
+            count={3}
+            columns={3}
+            tabletColumns={2}
+            label="Loading client status statistics"
+          />
+        </div>
+      </section>
+
+      <section
+        className={css.card}
+        aria-labelledby="admin-clients-search-title"
+      >
+        <h2 className={css.visuallyHidden} id="admin-clients-search-title">
+          Clients search
+        </h2>
+
+        <div className={css.searchGrid}>
+          <SearchableSelect
+            id="admin-clients-search"
+            label="Client search"
+            value=""
+            options={[]}
+            isLoading
+            disabled
+            onChange={() => {}}
+          />
+
+          <div className={css.searchAction}>
+            <FiltersButton
+              activeCount={0}
+              disabled
+              className={css.filterButton}
+              onClick={() => {}}
+            />
+          </div>
+        </div>
+      </section>
+
+      <section className={css.card} aria-label="Clients table">
+        <div className={css.toolbar}>
+          <div className={css.rowsControl}>
+            <RowsPerPageSelect
+              id="admin-clients-rows-per-page"
+              value={perPage as RowsPerPageValue}
+              disabled
+              onChange={() => {}}
+            />
+          </div>
+
+          <CountLabel
+            className={css.countLabel}
+            shown={0}
+            total={0}
+            label="clients"
+            fullWidthOnMobile
+          />
+        </div>
+
+        <AdminClientsTable
+          clients={[]}
+          isLoading
+          emptyMessage="No clients found yet."
+        />
+      </section>
+    </div>
+  );
 }
 
 //===================================================================
@@ -351,15 +497,8 @@ export function AdminClientsList({
     <Container className={css.page} aria-labelledby="admin-clients-page-title">
       <section className={css.card} aria-labelledby="admin-clients-page-title">
         {scopeOwnerId ? (
-          <ProfileSectionHeader
-            title="Clients"
-            titleId="admin-clients-page-title"
-            description={
-              scopePharmacyId
-                ? 'Review clients associated with this pharmacy.'
-                : 'Review clients associated with this pharmacy owner and their pharmacies.'
-            }
-            icon={<Users size={23} aria-hidden="true" />}
+          <AdminScopedClientsHeading
+            pharmacyScoped={Boolean(scopePharmacyId)}
           />
         ) : (
           <PageHeader

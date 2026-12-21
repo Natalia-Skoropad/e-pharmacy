@@ -109,11 +109,60 @@ function redactClientAccountAudit(log: LeanAuditLog): LeanAuditLog {
 
 //===============================================================
 
+// Historic Mixed snapshots may predate the audit writer's field validation.
+// Orders expose only the recorded order-change fields, never raw bank
+// details, private manager notes or nested model data. Comment events keep
+// their existing projection and masking.
+function redactAdminOrderAudit(log: LeanAuditLog): LeanAuditLog {
+  if (
+    log.entityType !== ADMIN_AUDIT_ENTITY_TYPES.ORDER ||
+    log.action.startsWith('order.comment.')
+  )
+    return log;
+
+  const fields = new Set([
+    'deliveryMethod',
+    'paymentMethod',
+    'orderStatus',
+    'status',
+    'rejectionReason',
+    'rejectedByType',
+  ]);
+
+  const snapshot = (value: Record<string, AdminAuditValue>) =>
+    Object.fromEntries(
+      Object.entries(value ?? {}).filter(([key, item]) =>
+        /^orderProducts(?:\.\d+)?$/.test(key)
+          ? Array.isArray(item) &&
+            item.every((entry) => typeof entry === 'string')
+          : fields.has(key) && (item === null || typeof item === 'string')
+      )
+    );
+
+  const before = snapshot(log.before);
+  const after = snapshot(log.after);
+
+  return {
+    ...log,
+    before,
+    after,
+
+    changedFields: log.changedFields.filter(
+      (key) => Object.hasOwn(before, key) || Object.hasOwn(after, key)
+    ),
+
+    reason: log.action === 'order.status.changed' ? log.reason : undefined,
+  };
+}
+
+//===============================================================
+
 export function serializeAuditListItem(
   log: LeanAuditLog,
   audience: 'admin' | 'owner' = 'admin'
 ): AdminAuditListItemDto {
   log = redactClientAccountAudit(log);
+  if (audience === 'admin') log = redactAdminOrderAudit(log);
   const action = normalizeStoredAdminAuditAction(log.action);
 
   if (!action) {
@@ -268,6 +317,8 @@ export function serializeAuditDetails(
   audience: 'admin' | 'owner' = 'admin'
 ): AdminAuditDetailsDto {
   log = redactClientAccountAudit(log);
+
+  if (audience === 'admin') log = redactAdminOrderAudit(log);
 
   const comment = projectCommentAudit(log, audience);
 

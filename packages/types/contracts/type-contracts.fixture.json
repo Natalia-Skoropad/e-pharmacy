@@ -277,6 +277,72 @@
       "optional": ["clientComment", "rejectedByType", "productSelection"]
     },
 
+    "adminOrderDetailItem": {
+      "required": [
+        "id",
+        "productId",
+        "name",
+        "article",
+        "quantity",
+        "unitPrice",
+        "totalPrice",
+        "exists",
+        "canOpen"
+      ],
+
+      "optional": ["imageUrl", "category"]
+    },
+
+    "adminOrderDetailResponse": {
+      "required": [
+        "id",
+        "orderNumber",
+        "createdAt",
+        "status",
+        "createdByType",
+        "paymentMethod",
+        "deliveryMethod",
+        "totalItems",
+        "totalPrice",
+        "currency",
+        "owner",
+        "pharmacy",
+        "client",
+        "items"
+      ],
+
+      "optional": [
+        "clientComment",
+        "rejectedByType",
+        "rejectionReason",
+        "rejectionReasonCode",
+        "rejectedAt"
+      ]
+    },
+
+    "adminOrderDeliveryResponse": {
+      "required": ["id", "method"],
+      "optional": ["recipient", "pickup"]
+    },
+
+    "adminOrderBankDetails": {
+      "required": [],
+
+      "optional": [
+        "recipientName",
+        "taxId",
+        "iban",
+        "bankName",
+        "paymentPurpose",
+        "receiptEmail"
+      ]
+    },
+
+    "adminOrderPaymentResponse": {
+      "required": ["id", "method", "bankDetailsState"],
+      "optional": ["bankDetails"]
+    },
+
     "adminOrderStatistics": {
       "required": ["new", "in_progress", "successful", "rejected"],
       "optional": []

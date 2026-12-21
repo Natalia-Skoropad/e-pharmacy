@@ -176,7 +176,7 @@ test('pharmacy Clients uses the shared registry, both permissions and immutable 
 
   assert.match(
     shell,
-    /isLoading \? \(\s*activeTab === 'clients' \? null : \([\s\S]*?title="Loading pharmacy details"/
+    /isLoading \? \(\s*activeTab === 'clients' && canViewClients \? \(\s*<AdminScopedClientsLoading pharmacyId=\{pharmacyId\} \/>/
   );
 
   assert.match(

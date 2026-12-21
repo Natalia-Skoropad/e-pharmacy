@@ -23,6 +23,9 @@ export const backendRoutes = {
     orders: {
       list: '/admin/orders',
       options: '/admin/orders/options',
+      details: (id: EntityId) => `/admin/orders/${segment(id)}`,
+      delivery: (id: EntityId) => `/admin/orders/${segment(id)}/delivery`,
+      payment: (id: EntityId) => `/admin/orders/${segment(id)}/payment`,
     },
 
     clients: {

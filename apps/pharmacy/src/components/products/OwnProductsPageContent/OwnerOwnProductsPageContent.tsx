@@ -301,6 +301,7 @@ function OwnerOwnProductsPageContent({
   ]);
 
   const activeFiltersCount = countTrueConditions(
+    !embeddedPharmacyId && Boolean(filters.pharmacyId),
     Boolean(filters.productId),
     Boolean(filters.name.trim()),
     Boolean(filters.article.trim()),
@@ -321,7 +322,7 @@ function OwnerOwnProductsPageContent({
   const resetFilters = () =>
     navigate({
       ...DEFAULT_OWN_PRODUCTS_FILTERS,
-      pharmacyId: filters.pharmacyId,
+      ...(embeddedPharmacyId ? { pharmacyId: embeddedPharmacyId } : {}),
     });
 
   const statisticHref = (key: OwnProductStatisticsKey) => {

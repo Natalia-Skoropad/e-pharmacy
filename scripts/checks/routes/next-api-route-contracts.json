@@ -1018,6 +1018,30 @@
   },
   {
     "app": "admin",
+    "route": "/admin/orders/[orderId]",
+    "backend": "/admin/orders/:orderId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/orders/[orderId]/delivery",
+    "backend": "/admin/orders/:orderId/delivery",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/orders/[orderId]/payment",
+    "backend": "/admin/orders/:orderId/payment",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
     "route": "/admin/orders/options",
     "backend": "/admin/orders/options",
     "methods": {

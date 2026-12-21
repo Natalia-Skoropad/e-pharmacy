@@ -16,6 +16,9 @@ import {
 
 import * as listRoute from '@/app/api/admin/orders/route';
 import * as optionsRoute from '@/app/api/admin/orders/options/route';
+import * as detailRoute from '@/app/api/admin/orders/[orderId]/route';
+import * as deliveryRoute from '@/app/api/admin/orders/[orderId]/delivery/route';
+import * as paymentRoute from '@/app/api/admin/orders/[orderId]/payment/route';
 
 import * as browserOrders from '@/lib/api/browser/admin-orders.api';
 import { adminApiRoutes } from '@/lib/api/routes/admin-api-routes';
@@ -302,7 +305,10 @@ test('Admin read methods preserve transport errors and expose no mutations', asy
   }, routes);
 
   assert.deepEqual(Object.keys(client).sort(), [
+    'getAdminOrderDelivery',
+    'getAdminOrderDetail',
     'getAdminOrderOptions',
+    'getAdminOrderPayment',
     'getAdminOrders',
   ]);
 
@@ -493,7 +499,13 @@ async function withOrdersBff(
             ? listRoute.GET
             : url.pathname === routes.options
               ? optionsRoute.GET
-              : assert.fail('Unexpected local Orders route');
+              : url.pathname === routes.details(orderId)
+                ? detailRoute.GET
+                : url.pathname === routes.delivery(orderId)
+                  ? deliveryRoute.GET
+                  : url.pathname === routes.payment(orderId)
+                    ? paymentRoute.GET
+                    : assert.fail('Unexpected local Orders route');
 
         const headers = new Headers(init?.headers);
 
@@ -506,7 +518,7 @@ async function withOrdersBff(
             signal: init?.signal ?? undefined,
           }),
 
-          { params: Promise.resolve({}) }
+          { params: Promise.resolve({ orderId }) }
         );
 
         localCalls.push({
@@ -558,22 +570,46 @@ function upstreamJson(data: unknown, status = 200) {
 
 //===================================================================
 
-test('Admin Orders expose exactly two private GET handlers and browser read methods', () => {
-  assert.deepEqual(routes, {
-    list: '/api/admin/orders',
-    options: '/api/admin/orders/options',
-  });
+test('Admin Orders expose exactly five private GET handlers and browser read methods', () => {
+  assert.deepEqual(Object.keys(routes).sort(), [
+    'delivery',
+    'details',
+    'list',
+    'options',
+    'payment',
+  ]);
 
-  assert.deepEqual(apiRoutes.admin.orders, {
-    list: '/admin/orders',
-    options: '/admin/orders/options',
-  });
+  assert.equal(routes.list, '/api/admin/orders');
+  assert.equal(routes.options, '/api/admin/orders/options');
+  assert.equal(routes.details(orderId), `/api/admin/orders/${orderId}`);
+
+  assert.deepEqual(Object.keys(apiRoutes.admin.orders).sort(), [
+    'delivery',
+    'details',
+    'list',
+    'options',
+    'payment',
+  ]);
+
+  assert.equal(apiRoutes.admin.orders.list, '/admin/orders');
+  assert.equal(apiRoutes.admin.orders.options, '/admin/orders/options');
+
+  assert.equal(
+    apiRoutes.admin.orders.details(orderId),
+    `/admin/orders/${orderId}`
+  );
 
   assert.deepEqual(Object.keys(listRoute), ['GET']);
   assert.deepEqual(Object.keys(optionsRoute), ['GET']);
+  assert.deepEqual(Object.keys(detailRoute), ['GET']);
+  assert.deepEqual(Object.keys(deliveryRoute), ['GET']);
+  assert.deepEqual(Object.keys(paymentRoute), ['GET']);
 
   assert.deepEqual(Object.keys(browserOrders).sort(), [
+    'getAdminOrderDelivery',
+    'getAdminOrderDetail',
     'getAdminOrderOptions',
+    'getAdminOrderPayment',
     'getAdminOrders',
   ]);
 });
@@ -716,9 +752,18 @@ test('Admin Orders BFF preserves upstream denials, never converts them into an e
           expected
         );
 
+        await assert.rejects(
+          browserOrders.getAdminOrderDetail(orderId),
+          expected
+        );
+
         assert.deepEqual(
           backendCalls.map(({ url }) => url.pathname),
-          [apiRoutes.admin.orders.list, apiRoutes.admin.orders.options]
+          [
+            apiRoutes.admin.orders.list,
+            apiRoutes.admin.orders.options,
+            apiRoutes.admin.orders.details(orderId),
+          ]
         );
 
         for (const { init } of backendCalls) {
@@ -728,7 +773,7 @@ test('Admin Orders BFF preserves upstream denials, never converts them into an e
           );
         }
 
-        assert.equal(localCalls.length, 2);
+        assert.equal(localCalls.length, 3);
 
         for (const call of localCalls) {
           assert.equal(call.status, status);
@@ -861,92 +906,325 @@ test('Admin Orders browser methods fail closed on invalid DTOs and BFF rejects m
 //===================================================================
 
 test('Admin Orders session refresh rechecks permission on the same GET and never authorizes a denied retry', async () => {
-  await withOrdersBff(
-    ({ url, init }) => {
-      if (url.pathname === apiRoutes.auth.refresh) {
-        return upstreamJson(
-          success({
-            tokens: {
-              accessToken: 'renewed-access',
-              refreshToken: 'renewed-refresh',
-              accessTokenExpiresIn: 900,
-              refreshTokenExpiresIn: 2592000,
-            },
-          })
+  for (const [read, path] of [
+    [
+      () => browserOrders.getAdminOrders({ scope: 'owner', scopeId: ownerId }),
+      apiRoutes.admin.orders.list,
+    ],
+    [
+      () => browserOrders.getAdminOrderDetail(orderId),
+      apiRoutes.admin.orders.details(orderId),
+    ],
+  ] as const) {
+    await withOrdersBff(
+      ({ url, init }) => {
+        if (url.pathname === apiRoutes.auth.refresh) {
+          return upstreamJson(
+            success({
+              tokens: {
+                accessToken: 'renewed-access',
+                refreshToken: 'renewed-refresh',
+                accessTokenExpiresIn: 900,
+                refreshTokenExpiresIn: 2592000,
+              },
+            })
+          );
+        }
+
+        const cookie = new Headers(init?.headers).get('cookie');
+
+        return cookie === accessCookie
+          ? upstreamJson(
+              {
+                status: 'error',
+                message: 'Session expired',
+                code: 'AUTH_SESSION_INVALID',
+              },
+              401
+            )
+          : upstreamJson(
+              {
+                status: 'error',
+                message: 'Permission denied',
+                code: 'ADMIN_PERMISSION_DENIED',
+              },
+              403
+            );
+      },
+
+      async ({ backendCalls, localCalls }) => {
+        await assert.rejects(
+          read(),
+
+          (error: unknown) =>
+            error instanceof ApiError &&
+            error.httpStatus === 403 &&
+            error.backendCode === 'ADMIN_PERMISSION_DENIED'
+        );
+
+        assert.deepEqual(
+          backendCalls.map(({ url, init }) => [url.pathname, init?.method]),
+          [
+            [path, 'GET'],
+            [apiRoutes.auth.refresh, 'POST'],
+            [path, 'GET'],
+          ]
+        );
+
+        assert.equal(backendCalls[0]?.url.search, backendCalls[2]?.url.search);
+        assert.equal(backendCalls[1]?.url.search, '');
+
+        const refreshHeaders = new Headers(backendCalls[1]?.init?.headers);
+
+        assert.equal(refreshHeaders.get('cookie'), refreshCookie);
+
+        assert.equal(
+          refreshHeaders.get('x-e-pharmacy-bff-secret'),
+          trustedSecret
+        );
+
+        assert.equal(refreshHeaders.get('x-e-pharmacy-auth-proxy'), 'next-bff');
+
+        const retryHeaders = new Headers(backendCalls[2]?.init?.headers);
+
+        assert.equal(
+          retryHeaders.get('cookie'),
+          `${ACCESS_TOKEN_COOKIE_NAME}=renewed-access`
+        );
+
+        assert.equal(retryHeaders.get('x-e-pharmacy-bff-secret'), null);
+        assert.equal(localCalls.length, 1);
+        assert.equal(localCalls[0]?.status, 403);
+        assert.equal(localCalls[0]?.headers.get('cache-control'), 'no-store');
+
+        assert.ok(
+          localCalls[0]?.headers
+            .get('set-cookie')
+            ?.includes(ACCESS_TOKEN_COOKIE_NAME)
         );
       }
+    );
+  }
+});
 
-      const cookie = new Headers(init?.headers).get('cookie');
+//===================================================================
 
-      return cookie === accessCookie
-        ? upstreamJson(
-            {
-              status: 'error',
-              message: 'Session expired',
-              code: 'AUTH_SESSION_INVALID',
-            },
-            401
-          )
-        : upstreamJson(
-            {
-              status: 'error',
-              message: 'Permission denied',
-              code: 'ADMIN_PERMISSION_DENIED',
-            },
-            403
-          );
+const detail = {
+  id: orderId,
+  orderNumber: 'ORD-123',
+  status: 'new',
+  createdAt: '2026-12-18T20:00:00.000Z',
+  createdByType: 'client',
+  paymentMethod: 'cash',
+  deliveryMethod: 'pickup',
+  totalItems: 1,
+  totalPrice: 15,
+  currency: '₴',
+  owner: null,
+  pharmacy: { id: pharmacyId, name: 'Pharmacy', exists: true, canOpen: true },
+  client: { id: ownerId, name: 'Client', exists: false, canOpen: false },
+
+  items: [
+    {
+      id: `${orderId}-line-1`,
+      productId: ownerId,
+      name: 'Historical product',
+      article: 'OLD-ARTICLE',
+      quantity: 1,
+      unitPrice: 15,
+      totalPrice: 15,
+      exists: false,
+      canOpen: false,
     },
+  ],
+};
 
+//===================================================================
+
+test('Admin detail client normalizes IDs, forwards the signal and rejects invalid requests and mismatched responses', async () => {
+  const client = recorder(success(detail));
+  const { signal } = new AbortController();
+
+  assert.deepEqual(
+    await client.getAdminOrderDetail(orderId.toUpperCase(), { signal }),
+    detail
+  );
+
+  assert.deepEqual(client.calls, [
+    {
+      path: routes.details(orderId),
+      init: { method: 'GET', cache: 'no-store', signal },
+    },
+  ]);
+
+  for (const id of ['', 'invalid', '../options', `${orderId}?scope=global`]) {
+    await assert.rejects(
+      client.getAdminOrderDetail(id),
+      InvalidQueryParameterError
+    );
+  }
+
+  assert.equal(client.calls.length, 1);
+
+  for (const value of [
+    { ...detail, id: ownerId },
+    { ...detail, items: null },
+  ]) {
+    await assert.rejects(
+      recorder(success(value)).getAdminOrderDetail(orderId),
+
+      (error: unknown) =>
+        error instanceof ApiError && error.transportCode === 'INVALID_RESPONSE'
+    );
+  }
+});
+
+//===================================================================
+
+test('Admin detail browser uses the private GET only, with no query and a no-store response', async () => {
+  await withOrdersBff(
+    () => upstreamJson(success(detail)),
     async ({ backendCalls, localCalls }) => {
-      await assert.rejects(
-        browserOrders.getAdminOrders({ scope: 'owner', scopeId: ownerId }),
-
-        (error: unknown) =>
-          error instanceof ApiError &&
-          error.httpStatus === 403 &&
-          error.backendCode === 'ADMIN_PERMISSION_DENIED'
-      );
-
       assert.deepEqual(
-        backendCalls.map(({ url, init }) => [url.pathname, init?.method]),
-        [
-          [apiRoutes.admin.orders.list, 'GET'],
-          [apiRoutes.auth.refresh, 'POST'],
-          [apiRoutes.admin.orders.list, 'GET'],
-        ]
+        await browserOrders.getAdminOrderDetail(orderId.toUpperCase()),
+        detail
       );
 
-      assert.equal(backendCalls[0]?.url.search, backendCalls[2]?.url.search);
-      assert.equal(backendCalls[1]?.url.search, '');
-
-      const refreshHeaders = new Headers(backendCalls[1]?.init?.headers);
-
-      assert.equal(refreshHeaders.get('cookie'), refreshCookie);
-
-      assert.equal(
-        refreshHeaders.get('x-e-pharmacy-bff-secret'),
-        trustedSecret
-      );
-
-      assert.equal(refreshHeaders.get('x-e-pharmacy-auth-proxy'), 'next-bff');
-
-      const retryHeaders = new Headers(backendCalls[2]?.init?.headers);
-
-      assert.equal(
-        retryHeaders.get('cookie'),
-        `${ACCESS_TOKEN_COOKIE_NAME}=renewed-access`
-      );
-
-      assert.equal(retryHeaders.get('x-e-pharmacy-bff-secret'), null);
+      assert.equal(backendCalls.length, 1);
       assert.equal(localCalls.length, 1);
-      assert.equal(localCalls[0]?.status, 403);
-      assert.equal(localCalls[0]?.headers.get('cache-control'), 'no-store');
 
-      assert.ok(
-        localCalls[0]?.headers
-          .get('set-cookie')
-          ?.includes(ACCESS_TOKEN_COOKIE_NAME)
-      );
+      const { url, init } = backendCalls[0]!;
+
+      assert.equal(url.pathname, apiRoutes.admin.orders.details(orderId));
+      assert.equal(url.search, '');
+      assert.equal(init?.method, 'GET');
+      assert.equal(init?.body, undefined);
+      assert.equal(init?.cache, 'no-store');
+      assert.equal(new Headers(init?.headers).get('cookie'), accessCookie);
+      assert.equal(localCalls[0]?.path, routes.details(orderId));
+      assert.equal(localCalls[0]?.headers.get('cache-control'), 'no-store');
+      assert.equal(localCalls[0]?.headers.get('set-cookie'), null);
+      assert.equal(localCalls[0]?.headers.get('location'), null);
     }
   );
+});
+
+//===================================================================
+
+test('Admin detail BFF rejects invalid path parameters and forwards unexpected query fields for backend validation', async () => {
+  await withOrdersBff(
+    () => upstreamJson({ status: 'error', message: 'Invalid query' }, 400),
+
+    async ({ backendCalls }) => {
+      for (const invalidId of ['bad-id', '%2Foptions', 'options']) {
+        const res = await detailRoute.GET(
+          new NextRequest(browserOrigin + routes.details(orderId)),
+          { params: Promise.resolve({ orderId: invalidId }) }
+        );
+
+        assert.equal(res.status, 400);
+        assert.equal(res.headers.get('cache-control'), 'no-store');
+      }
+
+      assert.equal(backendCalls.length, 0);
+
+      const response = await detailRoute.GET(
+        new NextRequest(
+          browserOrigin +
+            routes.details(orderId) +
+            '?ownerId=forged&orderId=forged',
+          {
+            headers: {
+              cookie: accessCookie,
+              authorization: 'Bearer forged',
+              'x-admin-permission': 'orders.edit',
+              'x-e-pharmacy-bff-secret': 'forged',
+            },
+          }
+        ),
+        { params: Promise.resolve({ orderId: orderId.toUpperCase() }) }
+      );
+
+      assert.equal(response.status, 400);
+      assert.equal(backendCalls.length, 1);
+
+      const { url, init } = backendCalls[0]!;
+
+      assert.equal(url.pathname, apiRoutes.admin.orders.details(orderId));
+      assert.equal(url.search, '?ownerId=forged&orderId=forged');
+
+      const headers = new Headers(init?.headers);
+
+      assert.equal(headers.get('authorization'), null);
+      assert.equal(headers.get('x-admin-permission'), null);
+      assert.equal(headers.get('x-e-pharmacy-bff-secret'), null);
+    }
+  );
+});
+
+//===================================================================
+
+test('browser method resources use only their active private GET and reject mismatched IDs', async () => {
+  const delivery = {
+    id: orderId,
+    method: 'postal_delivery',
+    recipient: { name: 'Saved recipient' },
+  };
+
+  const payment = {
+    id: orderId,
+    method: 'bank_transfer',
+    bankDetailsState: 'restricted',
+  };
+
+  for (const [payload, method, route, backendPath] of [
+    [
+      delivery,
+      'getAdminOrderDelivery',
+      routes.delivery,
+      apiRoutes.admin.orders.delivery,
+    ],
+    [
+      payment,
+      'getAdminOrderPayment',
+      routes.payment,
+      apiRoutes.admin.orders.payment,
+    ],
+  ] as const) {
+    const signal = new AbortController().signal;
+    const client = recorder(success(payload));
+
+    assert.deepEqual(
+      await client[method](orderId.toUpperCase(), { signal }),
+      payload
+    );
+
+    assert.deepEqual(client.calls, [
+      {
+        path: route(orderId),
+        init: { method: 'GET', cache: 'no-store', signal },
+      },
+    ]);
+
+    await assert.rejects(client[method]('bad-id'), InvalidQueryParameterError);
+
+    await assert.rejects(
+      recorder(success({ ...payload, id: ownerId }))[method](orderId),
+      ApiError
+    );
+
+    await withOrdersBff(
+      () => upstreamJson(success(payload)),
+
+      async ({ backendCalls, localCalls }) => {
+        assert.deepEqual(await browserOrders[method](orderId), payload);
+        assert.equal(backendCalls.length, 1);
+        assert.equal(backendCalls[0]?.url.pathname, backendPath(orderId));
+        assert.equal(backendCalls[0]?.init?.method, 'GET');
+        assert.equal(backendCalls[0]?.init?.cache, 'no-store');
+        assert.equal(localCalls[0]?.path, route(orderId));
+        assert.equal(localCalls[0]?.headers.get('cache-control'), 'no-store');
+      }
+    );
+  }
 });

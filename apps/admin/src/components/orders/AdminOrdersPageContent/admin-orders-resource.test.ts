@@ -3,13 +3,22 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { ApiError } from '@e-pharmacy/api-client/transport';
-import { parseAdminOrderListResponse } from '@e-pharmacy/api-client/response';
+
+import {
+  parseAdminOrderDetailResponse,
+  parseAdminOrderListResponse,
+} from '@e-pharmacy/api-client/response';
 
 import type { AdminOrderListResponse } from '@e-pharmacy/types/admin';
 
 import type { AdminOrdersRouteQuery } from '@/lib/orders/admin-orders-paths';
 
 import { toAdminOrderTableRow } from './admin-order-table-row';
+
+import {
+  getAdminOrderDetailCurrentResult,
+  loadAdminOrderDetailResource,
+} from '../AdminOrderDetailsPageContent/admin-order-detail-resource';
 
 import {
   getAdminOrderDatesResource,
@@ -635,4 +644,149 @@ test('table uses current list snapshot for rows, count and pagination, never ano
     description:
       'The server returned an unexpected orders response. Please try again.',
   });
+});
+
+//===================================================================
+
+test('detail resource reads exactly one validated snapshot and never publishes stale or aborted data', async () => {
+  const orderId = 'a'.repeat(24);
+  const otherId = 'b'.repeat(24);
+
+  const relation = {
+    id: otherId,
+    name: 'Historical name',
+    exists: false,
+    canOpen: false,
+  };
+
+  const detail = parseAdminOrderDetailResponse({
+    id: orderId,
+    orderNumber: 'EP-123',
+    createdAt: '2026-12-16T16:13:41.000Z',
+    status: 'successful',
+    createdByType: 'client',
+    deliveryMethod: 'pickup',
+    paymentMethod: 'cash',
+    totalItems: 3,
+    totalPrice: 45,
+    currency: '₴',
+    owner: null,
+    pharmacy: relation,
+    client: relation,
+
+    items: [
+      {
+        id: `${orderId}-line-1`,
+        productId: otherId,
+        name: 'Historical product',
+        article: 'ARTICLE',
+        quantity: 3,
+        unitPrice: 15,
+        totalPrice: 45,
+        exists: false,
+        canOpen: false,
+      },
+    ],
+  });
+
+  const controller = new AbortController();
+  const { signal } = controller;
+
+  let reads = 0;
+
+  const read = async (id: string, options: { signal: AbortSignal }) => {
+    reads++;
+    assert.equal(id, orderId);
+    assert.equal(options.signal, signal);
+
+    return detail;
+  };
+
+  const result = await loadAdminOrderDetailResource(orderId, signal, read);
+
+  assert.deepEqual(result, { kind: 'success', data: detail });
+  assert.equal(reads, 1);
+
+  if (result.kind !== 'success') assert.fail('Expected a successful detail');
+
+  const snapshot = { orderId, retry: 0, result };
+
+  assert.equal(getAdminOrderDetailCurrentResult(snapshot, orderId, 0), result);
+  assert.equal(getAdminOrderDetailCurrentResult(snapshot, otherId, 0), null);
+  assert.equal(getAdminOrderDetailCurrentResult(snapshot, orderId, 1), null);
+
+  assert.equal(
+    (await loadAdminOrderDetailResource(otherId, signal, async () => detail))
+      .kind,
+    'error'
+  );
+
+  const aborted = await loadAdminOrderDetailResource(
+    orderId,
+    signal,
+
+    async () => {
+      controller.abort();
+      return detail;
+    }
+  );
+
+  assert.deepEqual(aborted, { kind: 'aborted' });
+
+  assert.deepEqual(await loadAdminOrderDetailResource(orderId, signal, read), {
+    kind: 'aborted',
+  });
+
+  assert.equal(reads, 1);
+});
+
+//===================================================================
+
+test('detail errors distinguish access, not-found and transient failures without exposing response data', async () => {
+  for (const [httpStatus, title, canRetry] of [
+    [401, 'Session expired', false],
+    [403, 'Permission required', false],
+    [404, 'Order not found', false],
+    [400, 'Order not found', false],
+    [503, 'Could not load order details', true],
+  ] as const) {
+    const result = await loadAdminOrderDetailResource(
+      'a'.repeat(24),
+      new AbortController().signal,
+
+      async () => {
+        throw new ApiError('Private backend payload', { httpStatus });
+      }
+    );
+
+    assert.equal(result.kind, 'error');
+
+    if (result.kind !== 'error') assert.fail('Expected a detail error');
+
+    assert.equal(result.title, title);
+    assert.equal(result.canRetry, canRetry);
+    assert.doesNotMatch(result.description, /Private backend payload/);
+  }
+
+  for (const transportCode of [
+    'NETWORK_ERROR',
+    'TIMEOUT',
+    'INVALID_RESPONSE',
+  ] as const) {
+    const result = await loadAdminOrderDetailResource(
+      'a'.repeat(24),
+      new AbortController().signal,
+
+      async () => {
+        throw new ApiError('private', { transportCode });
+      }
+    );
+
+    assert.equal(result.kind, 'error');
+
+    if (result.kind !== 'error') assert.fail('Expected a detail error');
+
+    assert.equal(result.canRetry, true);
+    assert.doesNotMatch(result.description, /private/);
+  }
 });

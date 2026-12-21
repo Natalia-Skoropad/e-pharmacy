@@ -111,6 +111,26 @@ export const adminAuditListQuerySchema = z
       });
     }
 
+    if (
+      query.orderId &&
+      (query.page > 10000 ||
+        query.ownerUserId ||
+        query.scopeEntityId ||
+        query.scopeEntityType ||
+        (query.entityType && query.entityType !== 'order') ||
+        (query.entityId &&
+          query.entityId.toLowerCase() !== query.orderId.toLowerCase()) ||
+        (query.section && query.section !== 'orders') ||
+        (query.action && !query.action.startsWith('order.')) ||
+        query.changeType)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['orderId'],
+        message: 'Invalid order history scope or filter.',
+      });
+    }
+
     if (Boolean(query.scopeEntityType) !== Boolean(query.scopeEntityId)) {
       context.addIssue({
         code: 'custom',
@@ -157,16 +177,29 @@ export const adminClientActivityQuerySchema = z
 
 //===============================================================
 
-export const adminAuditActorsQuerySchema = z.object({
-  scopeOwnerId: mongoIdSchema.optional(),
-  ownerUserId: mongoIdSchema.optional(),
-  orderId: mongoIdSchema.optional(),
-  actorUserId: mongoIdSchema.optional(),
-  ownerOptions: z.literal('true').optional(),
-  search: z.string().trim().max(120).optional(),
-  page: z.coerce.number().int().min(1).max(10000).default(1),
-  limit: z.coerce.number().int().min(1).max(50).default(20),
-});
+export const adminAuditActorsQuerySchema = z
+  .object({
+    scopeOwnerId: mongoIdSchema.optional(),
+    ownerUserId: mongoIdSchema.optional(),
+    orderId: mongoIdSchema.optional(),
+    actorUserId: mongoIdSchema.optional(),
+    ownerOptions: z.literal('true').optional(),
+    search: z.string().trim().max(120).optional(),
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    limit: z.coerce.number().int().min(1).max(50).default(20),
+  })
+
+  .refine(
+    (query) =>
+      !(
+        query.orderId &&
+        (query.scopeOwnerId || query.ownerUserId || query.ownerOptions)
+      ),
+    {
+      path: ['orderId'],
+      message: 'Select only one activity scope.',
+    }
+  );
 
 //===============================================================
 

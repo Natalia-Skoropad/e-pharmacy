@@ -201,6 +201,24 @@
     }
   },
   {
+    "backend": "/admin/orders/:orderId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/orders/:orderId/delivery",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/orders/:orderId/payment",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
     "backend": "/admin/orders/options",
     "methods": {
       "GET": "private"

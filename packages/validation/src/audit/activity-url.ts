@@ -324,14 +324,37 @@ function normalizeActivityFilters(
     };
   }
 
-  if (section === 'orders') {
+  if (context.orderScoped || section === 'orders') {
+    const action =
+      context.orderScoped && state.section && state.section !== 'orders'
+        ? ''
+        : (ORDER_ACTIVITY_ACTIONS.find((action) => action === state.action) ??
+          '');
+
     return {
       ...normalized,
-      section,
+      section: context.orderScoped && action ? 'orders' : section,
       changeType: '',
+      action,
 
-      action:
-        ORDER_ACTIVITY_ACTIONS.find((action) => action === state.action) ?? '',
+      ...(context.orderScoped
+        ? {
+            actorType:
+              normalized.actorType === 'pharmacyEmployee' ||
+              normalized.actorType === 'client'
+                ? normalized.actorType
+                : '',
+
+            employeeUserId: normalized.employeeUserId.toLowerCase(),
+
+            page:
+              Number.isSafeInteger(state.page) &&
+              state.page >= 1 &&
+              state.page <= 10000
+                ? state.page
+                : 1,
+          }
+        : {}),
     };
   }
 

@@ -1,4 +1,7 @@
 import type {
+  AdminOrderDetailResponse,
+  AdminOrderDeliveryResponse,
+  AdminOrderPaymentResponse,
   AdminOrderListQuery,
   AdminOrderListResponse,
   AdminOrderOptionsQuery,
@@ -7,6 +10,7 @@ import type {
 
 import {
   parseAdminOrderListQuery,
+  parseAdminOrderParams,
   parseAdminOrderOptionsQuery,
 } from '@e-pharmacy/validation/order';
 
@@ -18,6 +22,9 @@ import {
 
 import {
   parseApiResponseData,
+  parseAdminOrderDetailResponse,
+  parseAdminOrderDeliveryResponse,
+  parseAdminOrderPaymentResponse,
   parseAdminOrderListResponse,
   parseAdminOrderOptionsResponse,
 } from '@e-pharmacy/api-client/response';
@@ -39,7 +46,13 @@ type ReadRequest = (
 
 //===================================================================
 
-type ReadRoutes = Readonly<{ list: string; options: string }>;
+type ReadRoutes = Readonly<{
+  list: string;
+  options: string;
+  details: (id: string) => string;
+  delivery: (id: string) => string;
+  payment: (id: string) => string;
+}>;
 
 //===================================================================
 
@@ -178,5 +191,76 @@ export function createAdminOrderReadClient(
     return result;
   }
 
-  return { getAdminOrders, getAdminOrderOptions };
+  async function readOrderResource<T extends { id: string }>(
+    orderId: string,
+    route: (id: string) => string,
+    parse: (value: unknown) => T,
+    options?: ReadOptions
+  ): Promise<T> {
+    const parsed = parseAdminOrderParams({ orderId });
+
+    if (!parsed.success)
+      throw new InvalidQueryParameterError('Invalid Admin Order ID.');
+
+    const path = route(parsed.data.orderId);
+
+    const result = parseApiResponseData(
+      await request(path, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: options?.signal,
+      }),
+
+      parse,
+      { url: path, method: 'GET' }
+    );
+
+    if (result.id !== parsed.data.orderId) return invalidResponse(path);
+
+    return result;
+  }
+
+  function getAdminOrderDetail(
+    orderId: string,
+    options?: ReadOptions
+  ): Promise<AdminOrderDetailResponse> {
+    return readOrderResource(
+      orderId,
+      routes.details,
+      parseAdminOrderDetailResponse,
+      options
+    );
+  }
+
+  function getAdminOrderDelivery(
+    orderId: string,
+    options?: ReadOptions
+  ): Promise<AdminOrderDeliveryResponse> {
+    return readOrderResource(
+      orderId,
+      routes.delivery,
+      parseAdminOrderDeliveryResponse,
+      options
+    );
+  }
+
+  function getAdminOrderPayment(
+    orderId: string,
+    options?: ReadOptions
+  ): Promise<AdminOrderPaymentResponse> {
+    return readOrderResource(
+      orderId,
+      routes.payment,
+      parseAdminOrderPaymentResponse,
+      options
+    );
+  }
+
+  return {
+    getAdminOrders,
+    getAdminOrderOptions,
+    getAdminOrderDetail,
+    getAdminOrderDelivery,
+    getAdminOrderPayment,
+  };
 }

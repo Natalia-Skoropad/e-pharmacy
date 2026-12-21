@@ -330,8 +330,57 @@ const legacyOrderHistory = await read(
   'page.tsx'
 );
 
-assert.match(legacyOrderHistory, /ADMIN_PERMISSIONS\.orders\.view/);
-assert.match(legacyOrderHistory, /ADMIN_PERMISSIONS\.audit\.view/);
+//===================================================================
+
+// The legacy route redirects only; authorization is on the single canonical
+// detail surface and its independently permissioned audit endpoints.
+assert.match(
+  legacyOrderHistory,
+  /resolveAdminOrderLegacyHistoryPath\(orderId, filters\)/
+);
+
+assert.match(legacyOrderHistory, /redirect\(canonical\)/);
+assert.doesNotMatch(legacyOrderHistory, /<ActivityHistory|fetch\(/);
+
+const orderDetailPage = await read(
+  'apps',
+  'admin',
+  'src',
+  'app',
+  'admin',
+  'orders',
+  'details',
+  '[orderSegment]',
+  '[[...tab]]',
+  'page.tsx'
+);
+
+assert.match(
+  orderDetailPage,
+  /<AdminPermissionGate permission=\{ADMIN_PERMISSIONS\.orders\.view\}>/
+);
+
+const orderDetailsContent = await read(
+  'apps',
+  'admin',
+  'src',
+  'components',
+  'orders',
+  'AdminOrderDetailsPageContent',
+  'AdminOrderDetailsPageContent.tsx'
+);
+
+assert.match(
+  orderDetailsContent,
+  /canAdmin\(access, ADMIN_PERMISSIONS\.orders\.view\)\s*&&\s*canAdmin\(access, ADMIN_PERMISSIONS\.audit\.view\)/
+);
+
+assert.match(orderDetailsContent, /activeTab === 'history' && canViewHistory/);
+
+assert.match(
+  orderDetailsContent,
+  /<ActivityHistory[\s\S]*?scopeOrderId=\{orderId\}/
+);
 
 //===================================================================
 

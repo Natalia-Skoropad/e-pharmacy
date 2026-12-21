@@ -1,10 +1,14 @@
 import { Types } from 'mongoose';
 
+import { HTTP_STATUS } from '../../../constants/http/httpStatus';
+import { httpError } from '../../../utils/http/httpError';
+
 import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
 import { ProductRequest } from '../../../models/catalog/productRequest.model';
 
 import {
   ADMIN_AUDIT_ACTIONS,
+  ADMIN_AUDIT_ACTION_VALUES,
   ADMIN_AUDIT_ENTITY_TYPES,
   ADMIN_AUDIT_SECTIONS,
   type AdminAuditEntityType,
@@ -68,10 +72,26 @@ export function buildAdminClientAuditScopeFilter(
 
 // Private Pharmacy comments must not enter Admin list, detail or actor queries.
 export function buildAdminAuditVisibilityFilter(
-  includeClients = false
+  includeClients = false,
+  includeOrders = true
 ): Record<string, unknown> {
   return {
     $nor: [
+      ...(!includeOrders
+        ? [
+            { section: ADMIN_AUDIT_SECTIONS.ORDERS },
+            { scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES.ORDER },
+            { entityType: ADMIN_AUDIT_ENTITY_TYPES.ORDER },
+            {
+              action: {
+                $in: ADMIN_AUDIT_ACTION_VALUES.filter((action) =>
+                  action.startsWith('order.')
+                ),
+              },
+            },
+          ]
+        : []),
+
       { entityType: ADMIN_AUDIT_ENTITY_TYPES.PRODUCT_REQUEST_PHARMACY_COMMENT },
       { entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_PRIVATE_COMMENT },
       { entityType: ADMIN_AUDIT_ENTITY_TYPES.CLIENT_COMMENT },
@@ -257,6 +277,18 @@ export type ExactAuditScope = Readonly<
 
 //===============================================================
 
+// Explicit order history requests require orders.view in addition to the
+// audit.view route guard. Global Settings reads retain their redaction filter.
+export function assertOrderAuditScopeAccess(
+  scope: object | undefined,
+  includeOrders: boolean
+): void {
+  if (scope && 'orderId' in scope && !includeOrders)
+    throw httpError(HTTP_STATUS.FORBIDDEN, 'Admin permission is required.');
+}
+
+//===============================================================
+
 export function buildExactAuditScopeFilter(scope: ExactAuditScope) {
   if ('clientId' in scope)
     return buildAdminClientAuditScopeFilter(scope.clientId);
@@ -300,6 +332,12 @@ export function buildExactAuditScopeFilter(scope: ExactAuditScope) {
           section: 'orders',
           entityType: 'order',
           entityId: scope.orderId.toLowerCase(),
+
+          action: {
+            $in: ADMIN_AUDIT_ACTION_VALUES.filter((action) =>
+              action.startsWith('order.')
+            ),
+          },
         };
 }
 

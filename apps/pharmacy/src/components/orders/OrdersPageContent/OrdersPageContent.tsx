@@ -326,6 +326,7 @@ function OrdersPageContent({
     pharmacyStatus === 'active' || pharmacyStatus === 'on_moderation';
 
   const activeFiltersCount = countTrueConditions(
+    !embedded && Boolean(filters.pharmacyId),
     Boolean(filters.date.from || filters.date.to),
     !embeddedClientId && Boolean(filters.clientId),
     Boolean(filters.orderId || filters.orderNumber),
@@ -587,7 +588,10 @@ function OrdersPageContent({
           onReset={() =>
             navigate({
               ...DEFAULT_ORDERS_FILTERS,
-              pharmacyId: filters.pharmacyId,
+
+              ...(embedded
+                ? { pharmacyId: embeddedPharmacyId ?? filters.pharmacyId }
+                : {}),
             })
           }
         />

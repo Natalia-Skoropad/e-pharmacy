@@ -379,3 +379,28 @@ test('Client cross-module links require current cabinet permissions as well as d
 
   assert.match(registry, /buildAdminClientDetailPath\(client.id\)/);
 });
+
+//===================================================================
+
+test('order history uses the same shared activity UI, exact scope for list/actors/details and canonical URL navigation', async () => {
+  const source = await read('./ActivityHistory.tsx');
+
+  assert.match(
+    source,
+    /if \(scopeOrderId\) \{[\s\S]*?window\.history\.replaceState[\s\S]*?buildAdminOrderHistoryPath\(scopeOrderId/
+  );
+
+  assert.match(source, /scopeOrderId \? \{ orderId: scopeOrderId \}/);
+
+  assert.match(
+    source,
+    /getAdminAuditLogDetails\(selectedAuditId, \{\s*orderId: scopeOrderId/
+  );
+
+  assert.match(source, /<ActivityHistoryView/);
+
+  assert.doesNotMatch(
+    source,
+    /\x60\/admin\/orders\/\$\{scopeOrderId\}\/history/
+  );
+});

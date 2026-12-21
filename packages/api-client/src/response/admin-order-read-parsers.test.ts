@@ -6,6 +6,9 @@ import { ApiError } from '../transport/api-error';
 import { parseApiResponseData } from './api-response';
 
 import {
+  parseAdminOrderDetailResponse,
+  parseAdminOrderDeliveryResponse,
+  parseAdminOrderPaymentResponse,
   parseAdminOrderListResponse,
   parseAdminOrderOptionsResponse,
 } from './admin-order-read-parsers';
@@ -299,4 +302,209 @@ test('Admin options reject malformed candidates, selected identity and paging', 
       JSON.stringify(patch)
     );
   }
+});
+
+//===================================================================
+
+const detailLine = {
+  id: 'c'.repeat(24),
+  productId: otherId,
+  name: 'Historical product',
+  article: 'OLD-ARTICLE',
+  imageUrl: '/old-photo',
+  category: { name: 'Old category', slug: 'old-category', icon: 'pill' },
+  quantity: 2,
+  unitPrice: 11,
+  totalPrice: 21,
+  exists: false,
+  canOpen: false,
+};
+
+const detail = {
+  ...row,
+  items: [detailLine],
+};
+
+//===================================================================
+
+test('Admin detail keeps historical snapshots, duplicate products and legacy line keys; strips private fields at every level', () => {
+  const legacy = {
+    ...detailLine,
+    id: `${id}-line-2`,
+    exists: true,
+    canOpen: true,
+  };
+
+  const rejected = {
+    ...detail,
+    status: 'rejected',
+    rejectedByType: 'manager',
+    rejectionReason: 'Historical reason',
+    rejectionReasonCode: 'other',
+    rejectedAt: '2026-12-19T00:00:00.000Z',
+    items: [detailLine, legacy],
+  };
+
+  assert.deepEqual(
+    parseAdminOrderDetailResponse({
+      ...rejected,
+
+      id: id.toUpperCase(),
+      productSelection: null,
+      managerComment: 'private',
+      bankDetails: { private: true },
+      delivery: { phone: 'private' },
+      client: { ...row.client, email: 'private' },
+
+      items: [
+        {
+          ...detailLine,
+          id: detailLine.id.toUpperCase(),
+          productId: detailLine.productId.toUpperCase(),
+          category: { ...detailLine.category, internal: 'private' },
+          productOfferId: id,
+          stock: 99,
+          currentPrice: 999,
+        },
+        legacy,
+      ],
+    }),
+    rejected
+  );
+
+  const withoutCategory = { ...detailLine, category: undefined };
+
+  assert.equal(
+    parseAdminOrderDetailResponse({ ...detail, items: [withoutCategory] })
+      .items[0]?.category,
+    undefined
+  );
+});
+
+//===================================================================
+
+test('Admin detail fails closed on invalid lines, permissions, rejection metadata and duplicate keys', () => {
+  for (const patch of [
+    { items: null },
+    { items: [] },
+    { items: [detailLine, { ...detailLine, id: detailLine.id.toUpperCase() }] },
+    { id: 'invalid' },
+    { rejectionReason: 'unexpected' },
+    { status: 'rejected', rejectionReasonCode: 42 },
+    { status: 'rejected', rejectedAt: 'invalid' },
+    { pharmacy: { ...relation, canOpen: true } },
+  ]) {
+    assert.throws(
+      () => parseAdminOrderDetailResponse({ ...detail, ...patch }),
+      invalid
+    );
+  }
+
+  for (const patch of [
+    { id: `${otherId}-line-1` },
+    { id: `${id}-line-2` },
+    { productId: 'invalid' },
+    { name: '' },
+    { article: null },
+    { imageUrl: 42 },
+    { quantity: 0 },
+    { quantity: 1.5 },
+    { unitPrice: -1 },
+    { totalPrice: Infinity },
+    { exists: false, canOpen: true },
+    { canOpen: 'true' },
+    { category: { name: 'No slug' } },
+    { category: { ...detailLine.category, id: 'invalid' } },
+    { category: { ...detailLine.category, icon: 1 } },
+  ]) {
+    assert.throws(
+      () =>
+        parseAdminOrderDetailResponse({
+          ...detail,
+          items: [{ ...detailLine, ...patch }],
+        }),
+      invalid
+    );
+  }
+});
+
+//===================================================================
+
+test('Admin method parsers preserve only applicable snapshot fields and reject invalid states', () => {
+  assert.deepEqual(
+    parseAdminOrderDeliveryResponse({
+      id,
+      method: 'postal_delivery',
+
+      recipient: {
+        name: 'Saved name',
+        address: 'Saved address',
+        private: 'SECRET',
+      },
+
+      private: 'SECRET',
+    }),
+    {
+      id,
+      method: 'postal_delivery',
+      recipient: { name: 'Saved name', address: 'Saved address' },
+    }
+  );
+
+  assert.deepEqual(
+    parseAdminOrderDeliveryResponse({ id, method: 'pickup', pickup: {} }),
+    { id, method: 'pickup', pickup: {} }
+  );
+
+  for (const value of [
+    { id, method: 'pickup', recipient: {}, pickup: {} },
+    { id, method: 'postal_delivery', recipient: { phone: 123 } },
+    { id, method: 'postal_delivery', recipient: {}, pickup: {} },
+    { id, method: 'postal_delivery' },
+  ])
+    assert.throws(() => parseAdminOrderDeliveryResponse(value), ApiError);
+
+  const bank = {
+    id,
+    method: 'bank_transfer',
+    bankDetailsState: 'available',
+    bankDetails: { iban: 'SAVED', private: 'SECRET' },
+  };
+
+  assert.deepEqual(parseAdminOrderPaymentResponse(bank), {
+    ...bank,
+    bankDetails: { iban: 'SAVED' },
+  });
+
+  for (const bankDetailsState of ['restricted', 'unavailable'])
+    assert.deepEqual(
+      parseAdminOrderPaymentResponse({
+        id,
+        method: 'bank_transfer',
+        bankDetailsState,
+      }),
+
+      { id, method: 'bank_transfer', bankDetailsState }
+    );
+
+  assert.deepEqual(
+    parseAdminOrderPaymentResponse({
+      id,
+      method: 'cash',
+      bankDetailsState: 'not_applicable',
+    }),
+
+    { id, method: 'cash', bankDetailsState: 'not_applicable' }
+  );
+
+  for (const invalid of [
+    { ...bank, bankDetailsState: 'restricted' },
+    { ...bank, method: 'cash' },
+    { ...bank, bankDetails: {} },
+    { ...bank, bankDetails: { iban: 42 } },
+    { id, method: 'cash', bankDetailsState: 'restricted' },
+    { id, method: 'bank_transfer', bankDetailsState: 'available' },
+    { id, method: 'bank_transfer', bankDetailsState: 'not_applicable' },
+  ])
+    assert.throws(() => parseAdminOrderPaymentResponse(invalid), ApiError);
 });

@@ -7,5 +7,10 @@ import { adminApiRoutes } from '@/lib/api/routes/admin-api-routes';
 
 //===================================================================
 
-export const { getAdminOrders, getAdminOrderOptions } =
-  createAdminOrderReadClient(localApiRequest, adminApiRoutes.orders);
+export const {
+  getAdminOrders,
+  getAdminOrderOptions,
+  getAdminOrderDetail,
+  getAdminOrderDelivery,
+  getAdminOrderPayment,
+} = createAdminOrderReadClient(localApiRequest, adminApiRoutes.orders);

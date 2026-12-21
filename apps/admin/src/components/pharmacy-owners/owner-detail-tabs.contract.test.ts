@@ -298,8 +298,27 @@ test('owner Clients uses the existing permission-gated registry with immutable o
     detail.indexOf("activeTab === 'product-requests' ? (")
   );
 
-  assert.match(clientsPanel, /: isLoading \? null : \(/);
+  assert.match(
+    clientsPanel,
+    /: isLoading \? \(\s*<AdminScopedClientsLoading ownerId=\{ownerId\} \/>/
+  );
+
   assert.doesNotMatch(clientsPanel, /variant="loading"|Loading owner details/);
+
+  const loading = registry.slice(
+    registry.indexOf('export function AdminScopedClientsLoading'),
+    registry.indexOf('export function AdminClientsList(')
+  );
+
+  assert.match(loading, /<StatsLoadingSkeleton/);
+  assert.match(loading, /<SearchableSelect[\s\S]*?isLoading[\s\S]*?disabled/);
+  assert.match(loading, /<CountLabel[\s\S]*?shown=\{0\}[\s\S]*?total=\{0\}/);
+  assert.match(loading, /<AdminClientsTable\s+clients=\{\[\]\}\s+isLoading/);
+
+  assert.doesNotMatch(
+    loading,
+    /getAdminClients\(|getAdminClientOptions\(|<AdminClientSearch|<PharmacySearch|<ProfileResourceState/
+  );
 
   assert.match(
     detail,

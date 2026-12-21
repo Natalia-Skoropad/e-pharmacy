@@ -6,6 +6,13 @@ export const adminApiRoutes = {
   orders: {
     list: '/api/admin/orders',
     options: '/api/admin/orders/options',
+    details: (id: string) => `/api/admin/orders/${encodeURIComponent(id)}`,
+
+    delivery: (id: string) =>
+      `/api/admin/orders/${encodeURIComponent(id)}/delivery`,
+
+    payment: (id: string) =>
+      `/api/admin/orders/${encodeURIComponent(id)}/payment`,
   },
 
   clients: {

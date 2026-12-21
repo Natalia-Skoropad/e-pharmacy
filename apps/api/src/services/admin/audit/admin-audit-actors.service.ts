@@ -23,6 +23,7 @@ import { buildIdAwareSearchConditions } from '../owners/admin-pharmacy-owner-fil
 import {
   applyAuditSectionFilter,
   buildExactAuditScopeFilter,
+  assertOrderAuditScopeAccess,
   buildAdminAuditVisibilityFilter,
   buildAdminAuditOwnerFilter,
   type ExactAuditScope,
@@ -39,6 +40,7 @@ export async function listAdminAuditActorsService(
   includeOrders = true,
   includeClients = false
 ): Promise<AdminAuditActorsResponseDto> {
+  assertOrderAuditScopeAccess(exactScope, includeOrders);
   // Derive the allowed IDs from the exact pharmacy scope first. Resolve their
   // profiles using the same global audit context as /admin/settings/activity,
   // so role, photo and status don't depend on which action was logged here.
@@ -47,10 +49,9 @@ export async function listAdminAuditActorsService(
 
   const visibility = {
     ...buildAdminAuditVisibilityFilter(
-      exactScope ? clientScope : includeClients
+      exactScope ? clientScope : includeClients,
+      includeOrders
     ),
-
-    ...(!includeOrders ? { entityType: { $ne: 'order' } } : {}),
   };
 
   if (exactScope) {
@@ -364,8 +365,7 @@ export async function listAdminAuditOwnerOptionsService(
   includeOrders = true
 ) {
   const match = {
-    ...buildAdminAuditVisibilityFilter(),
-    ...(!includeOrders ? { entityType: { $ne: 'order' } } : {}),
+    ...buildAdminAuditVisibilityFilter(false, includeOrders),
 
     ...(query.actorUserId
       ? { actorUserId: new Types.ObjectId(query.actorUserId) }

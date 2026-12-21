@@ -1,0 +1,459 @@
+.page {
+  display: grid;
+  gap: 20px;
+  width: 100%;
+  min-width: 0;
+}
+
+.contentCard {
+  min-width: 0;
+  padding: 14px;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-card);
+}
+
+.headerCard {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.titleBlock {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.titleBlock h1 {
+  font-size: var(--fz-24);
+  overflow-wrap: anywhere;
+}
+
+.selectedClient {
+  display: flex;
+  min-width: 0;
+}
+
+.relationBadge {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-start;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 5px 10px;
+  color: var(--color-text-primary);
+  text-align: left;
+  text-decoration: none;
+  background-color: var(--color-background);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  transition: var(--transition-base);
+}
+
+.relationBadge > span:last-child {
+  display: grid;
+  min-width: 0;
+  max-width: 220px;
+}
+
+.relationBadge small {
+  font-size: var(--fz-12);
+  color: var(--color-text-secondary);
+}
+
+.relationBadge strong {
+  font-size: var(--fz-14);
+  overflow-wrap: anywhere;
+}
+
+a.relationBadge:hover,
+a.relationBadge:focus-visible {
+  color: var(--color-accent);
+  background-color: var(--color-accent-light);
+  border-color: var(--color-accent-border-hover);
+  box-shadow: var(--shadow-accent-ring);
+}
+
+.orderHeaderMeta {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  min-width: 0;
+  font-size: var(--fz-13);
+  color: var(--color-text-secondary);
+}
+
+.orderHeaderMeta svg {
+  flex: 0 0 auto;
+  color: var(--color-accent);
+}
+
+.rejectionReason {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  font-size: var(--fz-14);
+  line-height: var(--lh-base);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  background-color: var(--color-error-soft);
+  border: 1px solid var(--color-error-border);
+  border-radius: var(--radius-lg);
+}
+
+.tabsWrap {
+  margin-bottom: 18px;
+}
+
+.tabPanel,
+.itemsList {
+  min-width: 0;
+}
+
+.productsGrid {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  align-items: start;
+}
+
+.itemsList {
+  display: grid;
+  gap: 14px;
+}
+
+.itemCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+  padding: 16px;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+}
+
+.itemImageWrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 220px;
+  overflow: hidden;
+  color: var(--color-accent);
+  background-color: var(--color-background-soft);
+  border-radius: var(--radius-lg);
+}
+
+.itemImage {
+  object-fit: cover;
+}
+
+.itemContent {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  align-content: start;
+}
+
+.itemProductInfo {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.itemCategory {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  margin-bottom: 6px;
+  font-size: var(--fz-12);
+  font-weight: var(--fw-medium);
+  line-height: 1.3;
+  color: var(--color-accent);
+  text-transform: uppercase;
+  letter-spacing: var(--ls-wide);
+  overflow-wrap: anywhere;
+}
+
+.itemCategory svg {
+  flex-shrink: 0;
+}
+
+.itemTitle {
+  font-size: var(--fz-18);
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-heading);
+  color: var(--color-text-primary);
+}
+
+.itemArticle {
+  margin-top: 6px;
+  font-size: var(--fz-13);
+  color: var(--color-text-secondary);
+}
+
+.itemPrices {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+}
+
+.itemPrices div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.itemPrices dt,
+.itemPrices dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.totalPriceRow {
+  font-size: var(--fz-16);
+  font-weight: var(--fw-bold);
+  color: var(--color-text-primary);
+}
+
+.unitPriceRow {
+  font-size: var(--fz-14);
+  font-weight: var(--fw-medium);
+  color: var(--color-text-secondary);
+}
+
+.quantityBlock {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  align-self: end;
+  justify-self: start;
+  padding: 8px 14px;
+  font-size: var(--fz-14);
+  color: var(--color-text-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+}
+
+.quantityBlock dd {
+  margin: 0;
+  font-weight: var(--fw-bold);
+  color: var(--color-text-primary);
+}
+
+.itemActions {
+  display: flex;
+  align-items: end;
+}
+
+.itemActions a {
+  width: 100%;
+}
+
+.orderSummary {
+  display: grid;
+  gap: 18px;
+  align-self: start;
+  min-width: 0;
+  padding: 20px;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-card);
+}
+
+.summaryTitle {
+  font-size: var(--fz-24);
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-heading);
+  color: var(--color-text-primary);
+}
+
+.summaryListCompact {
+  display: grid;
+  gap: 14px;
+}
+
+.summaryListCompact div {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--color-text-secondary);
+}
+
+.summaryListCompact dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.summaryListCompact dt svg {
+  flex: 0 0 auto;
+  color: var(--color-accent);
+}
+
+.summaryListCompact dd {
+  margin: 0;
+  font-weight: var(--fw-bold);
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.clientComment {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  font-size: var(--fz-14);
+  line-height: var(--lh-base);
+  color: var(--color-text-secondary);
+  background-color: var(--color-accent-light);
+  border: 1px solid var(--color-accent-border-soft);
+  border-radius: var(--radius-lg);
+}
+
+.clientCommentTitle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--color-accent);
+}
+
+.clientComment p {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.additionalTab {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+}
+
+.resourceState {
+  margin-top: 17px;
+}
+
+.errorActions {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.skeletonTitleRow {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.skeletonPulse {
+  display: block;
+  background: linear-gradient(
+    105deg,
+    var(--color-accent-light),
+    var(--color-background-soft),
+    var(--color-accent-light)
+  );
+  background-size: 220% 100%;
+  animation: order-skeleton-loading 1.4s ease-in-out infinite;
+  border-radius: var(--radius-lg);
+}
+
+.skeletonTitleIcon {
+  flex: 0 0 40px;
+  height: 40px;
+  border-radius: var(--radius-pill);
+}
+
+.skeletonHeading {
+  width: min(380px, 75%);
+  height: 26px;
+}
+
+.skeletonBadge {
+  width: 170px;
+  max-width: 100%;
+  height: 46px;
+}
+
+.skeletonBanner {
+  width: 100%;
+  height: 106px;
+}
+
+.skeletonTabs {
+  display: flex;
+  gap: 10px;
+  overflow: hidden;
+  padding: 12px;
+  margin-bottom: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+}
+
+.skeletonTab {
+  flex: 0 0 135px;
+  height: 38px;
+  border-radius: var(--radius-pill);
+}
+
+@keyframes order-skeleton-loading {
+  to {
+    background-position-x: -220%;
+  }
+}
+
+@media only screen and (min-width: 768px) {
+  .itemCard {
+    grid-template-columns: 140px minmax(0, 1fr);
+    gap: 20px;
+    padding: 20px;
+  }
+
+  .itemImageWrap {
+    width: 140px;
+    height: 140px;
+  }
+
+  .itemContent {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 16px;
+    min-height: 140px;
+  }
+
+  .itemActions {
+    justify-content: flex-end;
+  }
+
+  .itemActions a {
+    width: auto;
+  }
+}
+
+/* At the cabinet's actual workspace width the summary sits beside products.
+   A collapsed sidebar and long translated labels must not squeeze the cards. */
+@media only screen and (min-width: 1440px) {
+  .productsGrid {
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 34%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeletonPulse {
+    animation: none;
+  }
+}

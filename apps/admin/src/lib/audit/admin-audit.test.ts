@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { ApiError } from '@e-pharmacy/api-client/transport';
+
 import {
   parseAdminAuditActorsResponse,
   getAdminAuditActorTypeLabel,
@@ -8,6 +10,12 @@ import {
   parseAdminAuditDetailsResponse,
   parseAdminAuditListResponse,
 } from '@e-pharmacy/validation/audit';
+
+import {
+  getAdminAuditLogs,
+  getAdminAuditActors,
+  getAdminAuditLogDetails,
+} from '@/lib/api/browser/admin-audit.api';
 
 import {
   getAdminAuditActionLabel,
@@ -794,4 +802,95 @@ test('Client registration and profile edit use the approved audit colors', () =>
     getAdminAuditChangeTone({ action: 'client.profile.updated' }),
     'pending'
   );
+});
+
+//===================================================================
+
+test('order audit browser reads stay private, scoped and fail closed on mismatched response identity', async (t) => {
+  const orderId = 'a'.repeat(24);
+
+  const orderEvent = {
+    ...item,
+    section: 'orders',
+    entityType: 'order',
+    entityId: orderId,
+    action: 'order.updated',
+    changedFields: ['paymentMethod'],
+  };
+
+  let payload: unknown = {
+    items: [orderEvent],
+    page: 1,
+    perPage: 20,
+    total: 1,
+    totalPages: 1,
+    earliestCreatedAt: '2026-09-24',
+  };
+
+  const paths: string[] = [];
+
+  t.mock.method(
+    globalThis,
+    'fetch',
+
+    async (input: string, init: RequestInit) => {
+      paths.push(String(input));
+      assert.equal(init?.method, 'GET');
+      assert.equal(init?.cache, 'no-store');
+
+      return Response.json({ status: 'success', data: payload });
+    }
+  );
+
+  assert.equal(
+    (await getAdminAuditLogs({ orderId })).items[0]?.entityId,
+    orderId
+  );
+
+  payload = {
+    ...(payload as object),
+    items: [{ ...orderEvent, entityId: 'b'.repeat(24) }],
+  };
+
+  await assert.rejects(
+    getAdminAuditLogs({ orderId }),
+
+    (error) =>
+      error instanceof ApiError && error.transportCode === 'INVALID_RESPONSE'
+  );
+
+  payload = { items: [] };
+  assert.deepEqual((await getAdminAuditActors({ orderId })).items, []);
+
+  payload = {
+    auditLog: {
+      ...orderEvent,
+      before: { paymentMethod: 'Cash' },
+      after: { paymentMethod: 'Bank transfer' },
+    },
+  };
+
+  assert.equal(
+    (await getAdminAuditLogDetails(item.id, { orderId })).auditLog.id,
+    item.id
+  );
+
+  payload = {
+    auditLog: { ...orderEvent, id: 'c'.repeat(24), before: {}, after: {} },
+  };
+
+  await assert.rejects(
+    getAdminAuditLogDetails(item.id, { orderId }),
+
+    (error) =>
+      error instanceof ApiError && error.transportCode === 'INVALID_RESPONSE'
+  );
+
+  assert.deepEqual(paths, [
+    `/api/admin/audit?orderId=${orderId}`,
+    `/api/admin/audit?orderId=${orderId}`,
+    `/api/admin/audit/actors?orderId=${orderId}`,
+    `/api/admin/audit/${item.id}?orderId=${orderId}`,
+    `/api/admin/audit/${item.id}?orderId=${orderId}`,
+  ]);
 });

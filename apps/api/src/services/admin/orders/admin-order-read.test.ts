@@ -43,6 +43,13 @@ import {
 } from './admin-order-list-query';
 
 import { listAdminOrdersService } from './admin-order-list.service';
+import { getAdminOrderDetailService } from './admin-order-detail.service';
+
+import {
+  getAdminOrderDeliveryService,
+  getAdminOrderPaymentService,
+} from './admin-order-methods.service';
+
 import { type AdminOrderRowSource } from './admin-order-row-projection';
 
 import {
@@ -2095,4 +2102,441 @@ test('options service denies invalid/unauthorized scopes before aggregation, pro
     controllerSource,
     /listAdminOrderOptions[\s\S]*?res\.setHeader\('Cache-Control', 'no-store'\)[\s\S]*?listAdminOrderOptionsService\(\s*req\.adminAuthorization,\s*res\.locals\.validated\.query/
   );
+});
+
+//===============================================================
+
+test('admin detail validates permissions and exact ID before database reads, returns 404 for missing order', async (t) => {
+  const query = t.mock.method(Order, 'findById', () => ({
+    select: () => ({ lean: async () => null }),
+  }));
+
+  await assert.rejects(
+    getAdminOrderDetailService(admin([]), { orderId: ORDER }),
+    { status: 403 }
+  );
+
+  await assert.rejects(getAdminOrderDetailService(null, { orderId: ORDER }), {
+    status: 403,
+  });
+
+  await assert.rejects(
+    getAdminOrderDetailService(ordersOnly, { orderId: 'bad' }),
+    { status: 400 }
+  );
+
+  await assert.rejects(
+    getAdminOrderDetailService(ordersOnly, {
+      orderId: ORDER,
+      pharmacyId: PHARMACY,
+    }),
+
+    { status: 400 }
+  );
+
+  assert.equal(query.mock.callCount(), 0);
+
+  await assert.rejects(
+    getAdminOrderDetailService(ordersOnly, { orderId: ORDER }),
+    { status: 404 }
+  );
+
+  assert.equal(query.mock.callCount(), 1);
+
+  const routes = await readFile(
+    path.resolve(process.cwd(), 'src/routes/admin/admin.routes.ts'),
+    'utf8'
+  );
+
+  const controller = await readFile(
+    path.resolve(
+      process.cwd(),
+      'src/controllers/admin/admin-order-read.controller.ts'
+    ),
+    'utf8'
+  );
+
+  assert.ok(
+    routes.indexOf("'/orders/options'") < routes.indexOf("'/orders/:orderId'")
+  );
+
+  assert.match(
+    routes,
+    /adminRoutes\.get\(\s*'\/orders\/:orderId',\s*requireAdminPermission\(ADMIN_PERMISSIONS\.orders\.view\),\s*validate\(\{ params: adminOrderParamsSchema, query: emptyQuerySchema \}\),\s*ctrlWrapper\(getAdminOrderDetail\)/
+  );
+
+  assert.doesNotMatch(
+    routes,
+    /adminRoutes\.(?:post|put|patch|delete|all)\(\s*['"]\/orders\/:orderId/
+  );
+
+  assert.match(
+    controller,
+    /export async function getAdminOrderDetail[\s\S]*?res\.setHeader\('Cache-Control', 'no-store'\)[\s\S]*?getAdminOrderDetailService\(\s*req\.adminAuthorization,\s*res\.locals\.validated\.params/
+  );
+});
+
+//===============================================================
+
+test('admin detail preserves historical product lines and safe related links, omits private and live fields', async (t) => {
+  const { projections } = mockListReads(t, []);
+
+  const snapshot = {
+    name: 'Old product',
+    article: 'OLD-ARTICLE',
+    categoryNameSnapshot: 'Historical category',
+    categorySlugSnapshot: 'historical-category',
+    categoryIconSnapshot: 'tablet',
+    imageUrl: '/historical/product.png',
+    private: 'PRIVATE-PRODUCT',
+  };
+
+  const item = {
+    productId: oid(PRODUCT),
+    productOfferId: oid(OTHER),
+    productSnapshot: snapshot,
+    quantity: 2,
+    unitPrice: 50,
+    totalPrice: 100,
+    stock: 800,
+    currentPrice: 900,
+  };
+
+  const stored = {
+    ...sourceRow({ status: 'rejected', rejectedByType: 'manager' }),
+
+    delivery: {
+      method: 'postal_delivery',
+      details: { recipientPhone: 'PRIVATE-RECIPIENT' },
+    },
+
+    comment: 'Historical client comment',
+    rejectionReason: 'No stock',
+    rejectionReasonCode: 'other',
+    rejectedAt: new Date('2026-12-13T08:00:00Z'),
+    managerComments: ['PRIVATE-MANAGER'],
+    statusHistory: ['PRIVATE-HISTORY'],
+
+    pharmacySnapshot: {
+      name: 'Historical pharmacy',
+      bankDetails: 'PRIVATE-BANK',
+    },
+
+    clientSnapshot: { name: 'Historical client', email: 'PRIVATE-EMAIL' },
+
+    items: [
+      item,
+      { ...item, quantity: 1, unitPrice: 25, totalPrice: 25 },
+      {
+        ...item,
+        productId: oid(OTHER),
+        productSnapshot: { name: 'Deleted product', article: 'DELETED' },
+        quantity: 1,
+        unitPrice: 25,
+        totalPrice: 25,
+      },
+    ],
+  };
+
+  const orderFind = t.mock.method(Order, 'findById', (id: Types.ObjectId) => {
+    assert.equal(String(id), ORDER);
+
+    return {
+      select: (fields: string) => {
+        projections.push(fields);
+
+        return { lean: async () => stored };
+      },
+    };
+  });
+
+  const productFind = t.mock.method(Product, 'find', () =>
+    mockFindResult(
+      [{ _id: oid(PRODUCT), name: 'Current product', price: 999 }],
+      projections
+    )
+  );
+
+  const minimal = await getAdminOrderDetailService(ordersOnly, {
+    orderId: ORDER.toUpperCase(),
+  });
+
+  assert.equal(String(orderFind.mock.calls[0].arguments[0]), ORDER);
+  assert.equal(productFind.mock.callCount(), 1);
+  assert.equal(minimal.client.name, 'Historical client');
+  assert.equal(minimal.client.canOpen, false);
+  assert.equal(minimal.pharmacy.canOpen, false);
+  assert.equal(minimal.owner?.canOpen, false);
+  assert.equal(minimal.clientComment, 'Historical client comment');
+  assert.equal(minimal.rejectionReason, 'No stock');
+  assert.equal(minimal.rejectedAt, '2026-12-13T08:00:00.000Z');
+
+  assert.deepEqual(minimal.items[0], {
+    id: `${ORDER}-line-1`,
+    productId: PRODUCT,
+    name: 'Old product',
+    article: 'OLD-ARTICLE',
+    imageUrl: '/historical/product.png',
+
+    category: {
+      name: 'Historical category',
+      slug: 'historical-category',
+      icon: 'tablet',
+    },
+
+    quantity: 2,
+    unitPrice: 50,
+    totalPrice: 100,
+    exists: true,
+    canOpen: false,
+  });
+
+  assert.equal(minimal.items[1].unitPrice, 25);
+  assert.equal(minimal.items[2].exists, false);
+  assert.equal(minimal.items[2].category, undefined);
+  assert.equal(new Set(minimal.items.map((line) => line.id)).size, 3);
+
+  assert.doesNotMatch(
+    JSON.stringify(minimal),
+    /PRIVATE-|productOfferId|currentPrice|stock":800|managerComments|statusHistory|bankDetails|recipientPhone/
+  );
+
+  assert.doesNotMatch(
+    projections.join(' '),
+    /managerComment|statusHistory|bankDetails|delivery\.details|clientSnapshot\.email|items\.productOfferId|currentPrice/
+  );
+
+  const detail = await getAdminOrderDetailService(full, { orderId: ORDER });
+
+  assert.equal(detail.owner?.canOpen, true);
+  assert.equal(detail.pharmacy.canOpen, true);
+  assert.equal(detail.client.canOpen, true);
+  assert.equal(detail.items[0].canOpen, true);
+  assert.equal(detail.items[2].canOpen, false);
+
+  for (const status of ['new', 'in_progress', 'successful'] as const) {
+    stored.status = status;
+
+    const result = await getAdminOrderDetailService(full, { orderId: ORDER });
+
+    assert.equal(result.status, status);
+    assert.equal(result.rejectionReason, undefined);
+    assert.equal(result.rejectedAt, undefined);
+  }
+});
+
+//===============================================================
+
+test('Admin method resources reject access and invalid IDs before DB reads; missing order is 404', async (t) => {
+  const read = t.mock.method(Order, 'findById', () => ({
+    select: () => ({ lean: async () => null }),
+  }));
+
+  for (const service of [
+    getAdminOrderDeliveryService,
+    getAdminOrderPaymentService,
+  ]) {
+    await assert.rejects(service(null, { orderId: ORDER }), { status: 403 });
+
+    await assert.rejects(service(admin([]), { orderId: ORDER }), {
+      status: 403,
+    });
+
+    await assert.rejects(service(ordersOnly, { orderId: 'bad' }), {
+      status: 400,
+    });
+
+    await assert.rejects(
+      service(ordersOnly, { orderId: ORDER, ownerId: OWNER }),
+      { status: 400 }
+    );
+  }
+
+  assert.equal(read.mock.callCount(), 0);
+
+  for (const service of [
+    getAdminOrderDeliveryService,
+    getAdminOrderPaymentService,
+  ])
+    await assert.rejects(service(ordersOnly, { orderId: ORDER }), {
+      status: 404,
+    });
+
+  assert.equal(read.mock.callCount(), 2);
+});
+
+//===============================================================
+
+test('Admin delivery exposes recorded recipient or pickup business snapshot only', async (t) => {
+  let delivery: unknown = {
+    method: 'postal_delivery',
+
+    details: {
+      recipientName: 'Saved recipient',
+      recipientPhone: 'Saved phone',
+      address: 'Saved address',
+      private: 'SECRET',
+    },
+  };
+
+  const projections: string[] = [];
+
+  t.mock.method(Order, 'findById', () => ({
+    select: (projection: string) => {
+      projections.push(projection);
+
+      return {
+        lean: async () => ({
+          delivery,
+          clientSnapshot: { address: 'CURRENT PROFILE' },
+
+          pharmacySnapshot: {
+            phone: 'Pickup phone',
+            email: 'pickup@example.com',
+            workingHours: 'Saved hours',
+
+            location: {
+              address: 'Saved pickup',
+              settlement: 'Odesa',
+              region: 'Odesa region',
+            },
+
+            bankDetails: { iban: 'SECRET' },
+          },
+        }),
+      };
+    },
+  }));
+
+  const postal = await getAdminOrderDeliveryService(ordersOnly, {
+    orderId: ORDER,
+  });
+
+  assert.deepEqual(postal, {
+    id: ORDER,
+    method: 'postal_delivery',
+
+    recipient: {
+      name: 'Saved recipient',
+      phone: 'Saved phone',
+      address: 'Saved address',
+    },
+  });
+
+  delivery = { method: 'pickup', details: { recipientName: 'SECRET' } };
+
+  assert.deepEqual(
+    await getAdminOrderDeliveryService(ordersOnly, { orderId: ORDER }),
+    {
+      id: ORDER,
+      method: 'pickup',
+
+      pickup: {
+        phone: 'Pickup phone',
+        email: 'pickup@example.com',
+        workingHours: 'Saved hours',
+        address: 'Saved pickup, Odesa, Odesa region',
+      },
+    }
+  );
+
+  delivery = { method: 'postal_delivery' };
+
+  const legacy = await getAdminOrderDeliveryService(full, { orderId: ORDER });
+
+  assert.deepEqual(JSON.parse(JSON.stringify(legacy)), {
+    id: ORDER,
+    method: 'postal_delivery',
+    recipient: {},
+  });
+
+  assert.ok(
+    projections.every(
+      (projection) =>
+        !/clientSnapshot|bankDetails|managerComment|items|\.geo/.test(
+          projection
+        )
+    )
+  );
+});
+
+//===============================================================
+
+test('Admin payment separates cash, restricted, unavailable and available historical bank snapshots', async (t) => {
+  let paymentMethod = 'bank_transfer';
+
+  let bankDetails: unknown = {
+    iban: 'SAVED-IBAN',
+    recipientName: 'Saved pharmacy',
+    receiptEmail: 'receipt@example.com',
+    ignored: 'SECRET',
+    taxId: '',
+  };
+
+  const projections: string[] = [];
+
+  t.mock.method(Order, 'findById', () => ({
+    select: (projection: string) => {
+      projections.push(projection);
+
+      return {
+        lean: async () => ({
+          paymentMethod,
+          pharmacySnapshot: { bankDetails },
+          private: 'SECRET',
+        }),
+      };
+    },
+  }));
+
+  const restricted = {
+    id: ORDER,
+    method: 'bank_transfer',
+    bankDetailsState: 'restricted',
+  };
+
+  assert.deepEqual(
+    await getAdminOrderPaymentService(ordersOnly, { orderId: ORDER }),
+    restricted
+  );
+
+  assert.equal(projections[0], 'paymentMethod');
+
+  assert.deepEqual(
+    await getAdminOrderPaymentService(full, { orderId: ORDER }),
+    {
+      id: ORDER,
+      method: 'bank_transfer',
+      bankDetailsState: 'available',
+
+      bankDetails: {
+        iban: 'SAVED-IBAN',
+        recipientName: 'Saved pharmacy',
+        receiptEmail: 'receipt@example.com',
+      },
+    }
+  );
+
+  assert.ok(projections[1]?.includes('pharmacySnapshot.bankDetails.iban'));
+  assert.doesNotMatch(projections[1]!, /clientSnapshot|managerComment|items/);
+  bankDetails = undefined;
+
+  assert.deepEqual(
+    await getAdminOrderPaymentService(ordersOnly, { orderId: ORDER }),
+    restricted
+  );
+
+  assert.deepEqual(
+    await getAdminOrderPaymentService(full, { orderId: ORDER }),
+    { id: ORDER, method: 'bank_transfer', bankDetailsState: 'unavailable' }
+  );
+
+  paymentMethod = 'cash';
+  bankDetails = { iban: 'SECRET' };
+
+  for (const actor of [ordersOnly, full])
+    assert.deepEqual(
+      await getAdminOrderPaymentService(actor, { orderId: ORDER }),
+      { id: ORDER, method: 'cash', bankDetailsState: 'not_applicable' }
+    );
 });

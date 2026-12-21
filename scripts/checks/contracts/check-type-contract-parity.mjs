@@ -229,6 +229,31 @@ async function assertActualTypeShapes(frontendFixture) {
     ],
     ['adminOrderRow', 'packages/types/src/admin/order.ts', 'AdminOrderRow'],
     [
+      'adminOrderDetailItem',
+      'packages/types/src/admin/order.ts',
+      'AdminOrderDetailItem',
+    ],
+    [
+      'adminOrderDetailResponse',
+      'packages/types/src/admin/order.ts',
+      'AdminOrderDetailResponse',
+    ],
+    [
+      'adminOrderDeliveryResponse',
+      'packages/types/src/admin/order.ts',
+      'AdminOrderDeliveryResponse',
+    ],
+    [
+      'adminOrderBankDetails',
+      'packages/types/src/admin/order.ts',
+      'AdminOrderBankDetails',
+    ],
+    [
+      'adminOrderPaymentResponse',
+      'packages/types/src/admin/order.ts',
+      'AdminOrderPaymentResponse',
+    ],
+    [
       'adminOrderStatistics',
       'packages/types/src/admin/order.ts',
       'AdminOrderStatistics',
@@ -393,6 +418,31 @@ async function assertActualTypeShapes(frontendFixture) {
       'adminOrderRow',
       'apps/api/src/types/admin/orders/admin-order-read.ts',
       'AdminOrderRow',
+    ],
+    [
+      'adminOrderDetailItem',
+      'apps/api/src/types/admin/orders/admin-order-read.ts',
+      'AdminOrderDetailItem',
+    ],
+    [
+      'adminOrderDetailResponse',
+      'apps/api/src/types/admin/orders/admin-order-read.ts',
+      'AdminOrderDetailResponse',
+    ],
+    [
+      'adminOrderDeliveryResponse',
+      'apps/api/src/types/admin/orders/admin-order-read.ts',
+      'AdminOrderDeliveryResponse',
+    ],
+    [
+      'adminOrderBankDetails',
+      'apps/api/src/types/admin/orders/admin-order-read.ts',
+      'AdminOrderBankDetails',
+    ],
+    [
+      'adminOrderPaymentResponse',
+      'apps/api/src/types/admin/orders/admin-order-read.ts',
+      'AdminOrderPaymentResponse',
     ],
     [
       'adminOrderStatistics',

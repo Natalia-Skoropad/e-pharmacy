@@ -299,3 +299,29 @@ test('Client audit links normalize account IDs and reject mismatched or private 
     `/admin/clients/${id}`
   );
 });
+
+//===================================================================
+
+test('Settings audit details open the canonical order history, not a parent owner page', () => {
+  const order = {
+    ...baseAudit,
+    action: 'order.comment.deleted',
+    section: 'orders',
+    entityType: 'order',
+  } as const;
+
+  assert.equal(
+    getAdminAuditPageLocation(order)?.href,
+    `/admin/orders/details/order-id-${order.entityId}/history`
+  );
+
+  assert.equal(
+    getAdminAuditPageLocation({ ...order, entityId: 'invalid' })?.href,
+    undefined
+  );
+
+  assert.equal(
+    getAdminAuditLocation(order).href,
+    '/admin/settings/activity/section-orders'
+  );
+});

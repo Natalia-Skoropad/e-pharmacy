@@ -7,6 +7,7 @@ import type {
 } from '../../orders/order';
 
 import type { CalendarDateString, ISODateTimeString } from '../../shared/date';
+import type { ProductCategorySnapshotDto } from '../../catalog/product-category';
 
 //===============================================================
 
@@ -53,6 +54,35 @@ export type AdminOrderRow = {
 
 //===============================================================
 
+// Snapshot-only product lines. No offer ID, live inventory or current price.
+export type AdminOrderDetailItem = {
+  id: string;
+  productId: string;
+  name: string;
+  article: string;
+  imageUrl?: string;
+  category?: ProductCategorySnapshotDto;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  exists: boolean;
+  canOpen: boolean;
+};
+
+//===============================================================
+
+export type AdminOrderDetailResponse = Omit<
+  AdminOrderRow,
+  'productSelection'
+> & {
+  items: AdminOrderDetailItem[];
+  rejectionReason?: string;
+  rejectionReasonCode?: string;
+  rejectedAt?: ISODateTimeString;
+};
+
+//===============================================================
+
 export type AdminOrderStatistics = Record<
   OrderStatus,
   { count: number; amount: number }
@@ -90,4 +120,52 @@ export type AdminOrderOptionsResponse = {
 
   // Restored identity, independent of search and page. Never injected into items.
   selected: AdminOrderOption | null;
+};
+
+//===================================================================
+
+/** Historical order delivery snapshot. No current client profile fallback. */
+export type AdminOrderDeliveryResponse = {
+  id: string;
+  method: DeliveryMethod;
+
+  recipient?: {
+    name?: string;
+    phone?: string;
+    address?: string;
+  };
+
+  pickup?: {
+    phone?: string;
+    email?: string;
+    workingHours?: string;
+    address?: string;
+  };
+};
+
+//===================================================================
+
+export type AdminOrderBankDetails = {
+  recipientName?: string;
+  taxId?: string;
+  iban?: string;
+  bankName?: string;
+  paymentPurpose?: string;
+  receiptEmail?: string;
+};
+
+//===================================================================
+
+/** Restricted is independent of whether a saved bank snapshot exists. */
+export type AdminOrderPaymentResponse = {
+  id: string;
+  method: PaymentMethod;
+
+  bankDetailsState:
+    | 'not_applicable'
+    | 'restricted'
+    | 'unavailable'
+    | 'available';
+
+  bankDetails?: AdminOrderBankDetails;
 };

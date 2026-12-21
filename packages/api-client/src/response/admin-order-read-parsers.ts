@@ -1,4 +1,9 @@
 import type {
+  AdminOrderBankDetails,
+  AdminOrderDeliveryResponse,
+  AdminOrderPaymentResponse,
+  AdminOrderDetailItem,
+  AdminOrderDetailResponse,
   AdminOrderListResponse,
   AdminOrderOption,
   AdminOrderOptionsResponse,
@@ -131,7 +136,7 @@ function productSelection(value: unknown): AdminOrderProductSelection {
 
 //===================================================================
 
-function row(value: unknown): AdminOrderRow {
+function coreRow(value: unknown): Omit<AdminOrderRow, 'productSelection'> {
   const raw = record(value);
   const owner = raw.owner === null ? null : relation(raw.owner);
   const pharmacy = relation(raw.pharmacy);
@@ -180,10 +185,112 @@ function row(value: unknown): AdminOrderRow {
     owner,
     pharmacy,
     client,
+  };
+}
+
+//===================================================================
+
+function row(value: unknown): AdminOrderRow {
+  const raw = record(value);
+
+  return {
+    ...coreRow(raw),
 
     ...(raw.productSelection === undefined
       ? {}
       : { productSelection: productSelection(raw.productSelection) }),
+  };
+}
+
+//===================================================================
+
+function detailItem(
+  value: unknown,
+  orderId: string,
+  index: number
+): AdminOrderDetailItem {
+  const raw = record(value);
+  const lineId = text(raw.id);
+  const exists = bool(raw.exists);
+  const canOpen = bool(raw.canOpen);
+
+  if (canOpen && !exists) return invalid();
+
+  const category =
+    raw.category === undefined ? undefined : record(raw.category);
+
+  return {
+    id: lineId === `${orderId}-line-${index + 1}` ? lineId : id(lineId),
+    productId: id(raw.productId),
+    name: text(raw.name),
+    article: text(raw.article),
+    quantity: positiveCount(raw.quantity),
+    unitPrice: amount(raw.unitPrice),
+    totalPrice: amount(raw.totalPrice),
+    exists,
+    canOpen,
+
+    ...(raw.imageUrl === undefined ? {} : { imageUrl: text(raw.imageUrl) }),
+
+    ...(category === undefined
+      ? {}
+      : {
+          category: {
+            ...(category.id === undefined ? {} : { id: id(category.id) }),
+
+            name: text(category.name),
+            slug: text(category.slug),
+
+            ...(category.icon === undefined
+              ? {}
+              : { icon: text(category.icon) }),
+          },
+        }),
+  };
+}
+
+//===================================================================
+
+export function parseAdminOrderDetailResponse(
+  value: unknown
+): AdminOrderDetailResponse {
+  const raw = record(value);
+  const order = coreRow(raw);
+
+  if (!Array.isArray(raw.items) || !raw.items.length) return invalid();
+
+  const items = Array.from(raw.items, (item, index) =>
+    detailItem(item, order.id, index)
+  );
+
+  if (new Set(items.map((item) => item.id)).size !== items.length)
+    return invalid();
+
+  // Only rejected orders carry the rejection metadata. Preserve historical
+  // amounts without calculating new totals or requiring live product data.
+  if (
+    order.status !== 'rejected' &&
+    (raw.rejectionReason !== undefined ||
+      raw.rejectionReasonCode !== undefined ||
+      raw.rejectedAt !== undefined)
+  )
+    return invalid();
+
+  return {
+    ...order,
+    items,
+
+    ...(raw.rejectionReason === undefined
+      ? {}
+      : { rejectionReason: text(raw.rejectionReason) }),
+
+    ...(raw.rejectionReasonCode === undefined
+      ? {}
+      : { rejectionReasonCode: text(raw.rejectionReasonCode) }),
+
+    ...(raw.rejectedAt === undefined
+      ? {}
+      : { rejectedAt: date(raw.rejectedAt) }),
   };
 }
 
@@ -292,4 +399,95 @@ export function parseAdminOrderOptionsResponse(
 
     selected: raw.selected === null ? null : option(raw.selected),
   };
+}
+
+//===================================================================
+
+// Explicit property allowlists preserve partial historical snapshots without
+// ever forwarding arbitrary model properties.
+function snapshotFields<K extends string>(
+  value: unknown,
+  fields: readonly K[]
+): Partial<Record<K, string>> {
+  const raw = record(value);
+  const result: Partial<Record<K, string>> = {};
+
+  for (const field of fields) {
+    if (raw[field] !== undefined) result[field] = text(raw[field]);
+  }
+
+  return result;
+}
+
+//===================================================================
+
+export function parseAdminOrderDeliveryResponse(
+  value: unknown
+): AdminOrderDeliveryResponse {
+  const raw = record(value);
+  const base = { id: id(raw.id) };
+  const method = choice(raw.method, ['pickup', 'postal_delivery'] as const);
+
+  if (method === 'pickup') {
+    if (raw.recipient !== undefined) return invalid();
+
+    return {
+      ...base,
+      method,
+
+      pickup: snapshotFields(raw.pickup, [
+        'phone',
+        'email',
+        'workingHours',
+        'address',
+      ]),
+    };
+  }
+
+  if (raw.pickup !== undefined) return invalid();
+
+  return {
+    ...base,
+    method,
+    recipient: snapshotFields(raw.recipient, ['name', 'phone', 'address']),
+  };
+}
+
+//===================================================================
+
+export function parseAdminOrderPaymentResponse(
+  value: unknown
+): AdminOrderPaymentResponse {
+  const raw = record(value);
+  const base = { id: id(raw.id) };
+  const method = choice(raw.method, ['cash', 'bank_transfer'] as const);
+
+  const state = choice(raw.bankDetailsState, [
+    'not_applicable',
+    'restricted',
+    'unavailable',
+    'available',
+  ] as const);
+
+  if (
+    (method === 'cash') !== (state === 'not_applicable') ||
+    (state === 'available') !== (raw.bankDetails !== undefined)
+  )
+    return invalid();
+
+  if (state !== 'available')
+    return { ...base, method, bankDetailsState: state };
+
+  const bankDetails: AdminOrderBankDetails = snapshotFields(raw.bankDetails, [
+    'recipientName',
+    'taxId',
+    'iban',
+    'bankName',
+    'paymentPurpose',
+    'receiptEmail',
+  ]);
+
+  if (!Object.keys(bankDetails).length) return invalid();
+
+  return { ...base, method, bankDetailsState: state, bankDetails };
 }

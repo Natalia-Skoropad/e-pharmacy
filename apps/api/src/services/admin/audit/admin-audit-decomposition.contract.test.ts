@@ -177,12 +177,12 @@ test('S10.9 exact pharmacy audit scope cannot match another pharmacy or an owner
 
   assert.match(
     history,
-    /const constraints = \[\s*exactPharmacyFilter,\s*ownerFilter,[\s\S]*?filter\.\$and = constraints/
+    /const constraints = \[\s*exactPharmacyFilter,\s*ownerFilter,?\s*\]\.filter\(Boolean\);[\s\S]*?filter\.\$and = constraints/
   );
 
   assert.match(
     history,
-    /scopeFilter: Record<string, unknown> = \{\s*\.\.\.buildAdminAuditVisibilityFilter\(clientVisibility\),/
+    /scopeFilter: Record<string, unknown> = \{\s*\.\.\.buildAdminAuditVisibilityFilter\(\s*clientVisibility,\s*includeOrders\s*\),/
   );
 
   assert.match(history, /buildExactAuditScopeFilter\(exactScope\)/);
@@ -194,12 +194,12 @@ test('S10.9 exact pharmacy audit scope cannot match another pharmacy or an owner
 
   assert.match(
     history,
-    /const filter: Record<string, unknown> =\s*buildAdminAuditVisibilityFilter\(clientVisibility\)/
+    /const filter: Record<string, unknown> =\s*buildAdminAuditVisibilityFilter\(\s*clientVisibility,\s*includeOrders\s*\)/
   );
 
   assert.match(
     history,
-    /_id: new Types.ObjectId\(auditLogId\),\s*\.\.\.buildAdminAuditVisibilityFilter\(\s*exactScope \? 'clientId' in exactScope : includeClients\s*\)/
+    /_id: new Types.ObjectId\(auditLogId\),\s*\.\.\.buildAdminAuditVisibilityFilter\(\s*exactScope \? 'clientId' in exactScope : includeClients,\s*includeOrders\s*\)/
   );
 
   assert.match(actors, /\$match: \{\s*\.\.\.visibility/);
@@ -385,6 +385,6 @@ test('global Admin audit gates all client markers before list, facets, actors an
 
   assert.match(
     read('admin-audit-actors.service.ts'),
-    /buildAdminAuditVisibilityFilter\(\s*exactScope \? clientScope : includeClients\s*\)/
+    /buildAdminAuditVisibilityFilter\(\s*exactScope \? clientScope : includeClients,\s*includeOrders\s*\)/
   );
 });

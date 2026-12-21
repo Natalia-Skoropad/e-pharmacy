@@ -186,3 +186,24 @@ test('pharmacy detail shares the canonical owner registry in read-only embedded 
     /addProductToMyPharmacy|removeProductFromMyPharmacy/
   );
 });
+
+//===================================================================
+
+test('selected pharmacy counts as an optional own-products filter and Reset preserves embedded scope only', async () => {
+  const source = await read(
+    'src/components/products/OwnProductsPageContent/OwnerOwnProductsPageContent.tsx'
+  );
+
+  assert.match(
+    source,
+    /activeFiltersCount = countTrueConditions\(\s*!embeddedPharmacyId && Boolean\(filters.pharmacyId\)/
+  );
+
+  assert.match(source, /activeCount=\{activeFiltersCount\}/);
+  assert.match(source, /hasActiveFilters=\{hasActiveFilters\}/);
+
+  assert.match(
+    source,
+    /const resetFilters[\s\S]*?\.\.\.DEFAULT_OWN_PRODUCTS_FILTERS,\s*\.\.\.\(embeddedPharmacyId \? \{ pharmacyId: embeddedPharmacyId \} : \{\}\)/
+  );
+});

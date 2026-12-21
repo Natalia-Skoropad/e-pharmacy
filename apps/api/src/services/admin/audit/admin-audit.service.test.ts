@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { AdminAuditLog } from '../../../models/audit/adminAuditLog.model';
+import { adminAuditListQuerySchema } from '../../../schemas/admin/audit/admin-audit.schema';
+
 import {
   buildOwnerAuditScopeFilter,
   buildOwnerAuditVisibilityFilter,
@@ -13,6 +16,18 @@ import {
   serializeAuditListItem,
   type LeanAuditLog,
 } from './admin-audit-projection';
+
+import {
+  listAdminAuditLogsService,
+  getAdminAuditLogService,
+} from './admin-audit-read.service';
+
+import { listAdminAuditActorsService } from './admin-audit-actors.service';
+
+import {
+  buildAdminAuditVisibilityFilter,
+  buildExactAuditScopeFilter,
+} from './admin-audit-filters';
 
 import { normalizeAdminAuditSnapshot } from './admin-audit-normalization';
 import { snapshotAuditComment } from './comment-audit';
@@ -659,4 +674,124 @@ test('client account audit projection excludes legacy secrets without changing s
   ]);
 
   assert.equal(log.after.refreshToken, 'secret');
+});
+
+//===============================================================
+
+test('order audit scope requires orders.view before list, actor or detail database reads', async (t) => {
+  const orderId = '507f1f77bcf86cd799439011';
+  const scoped = { orderId };
+
+  const reads = [
+    t.mock.method(AdminAuditLog, 'find', () =>
+      assert.fail('denied list DB read')
+    ),
+
+    t.mock.method(AdminAuditLog, 'findOne', () =>
+      assert.fail('denied detail DB read')
+    ),
+
+    t.mock.method(AdminAuditLog, 'countDocuments', () =>
+      assert.fail('denied count')
+    ),
+
+    t.mock.method(AdminAuditLog, 'distinct', () =>
+      assert.fail('denied actor or facet read')
+    ),
+  ];
+
+  await assert.rejects(
+    listAdminAuditLogsService(
+      adminAuditListQuerySchema.parse(scoped),
+      undefined,
+      false
+    ),
+    { status: 403 }
+  );
+
+  await assert.rejects(listAdminAuditActorsService(scoped, false), {
+    status: 403,
+  });
+
+  await assert.rejects(getAdminAuditLogService(orderId, scoped, false), {
+    status: 403,
+  });
+
+  assert.ok(reads.every((read) => read.mock.callCount() === 0));
+
+  const exact = buildExactAuditScopeFilter(scoped);
+
+  assert.equal(exact.entityId, orderId);
+  assert.equal(exact.entityType, 'order');
+  assert.equal(exact.section, 'orders');
+
+  const visibility = JSON.stringify(
+    buildAdminAuditVisibilityFilter(true, false)
+  );
+
+  for (const marker of [
+    '"section":"orders"',
+    '"scopeEntityType":"order"',
+    '"entityType":"order"',
+    'order.comment.created',
+    'order.status.changed',
+  ])
+    assert.ok(visibility.includes(marker), marker);
+});
+
+//===============================================================
+
+test('legacy order audit DTO preserves historical changes and cancellation reason but removes private fields', () => {
+  const audit = {
+    _id: 'audit',
+    actorUserId: 'author',
+    actorNameSnapshot: 'Author',
+    action: 'order.status.changed',
+    section: 'orders',
+    entityType: 'order',
+    entityId: 'order',
+    entityLabelSnapshot: 'Order EP-123',
+
+    before: {
+      orderStatus: 'in_progress',
+      orderProducts: ['Saved product x 2'],
+      managerComment: 'PRIVATE',
+      iban: 'BANK',
+    },
+
+    after: {
+      orderStatus: 'rejected',
+      rejectedByType: 'manager',
+      rejectionReason: 'Recorded reason',
+      managerComments: ['PRIVATE'],
+      bankDetails: { iban: 'BANK' },
+    },
+
+    changedFields: [
+      'orderStatus',
+      'rejectedByType',
+      'rejectionReason',
+      'managerComment',
+      'managerComments',
+      'iban',
+      'bankDetails',
+    ],
+
+    reason: 'Recorded reason',
+    requestId: 'req',
+    createdAt: new Date('2026-12-16T10:00:00Z'),
+  } as unknown as LeanAuditLog;
+
+  const result = serializeAuditDetails(audit);
+
+  assert.equal(result.reason, 'Recorded reason');
+  assert.equal(result.statusAfter, 'rejected');
+  assert.equal(result.after.rejectedByType, 'manager');
+  assert.deepEqual(result.before.orderProducts, ['Saved product x 2']);
+  assert.deepEqual(result.changedFields, ['orderStatus']);
+
+  assert.doesNotMatch(
+    JSON.stringify(result),
+    /PRIVATE|BANK|bankDetails|managerComment|iban/
+  );
 });

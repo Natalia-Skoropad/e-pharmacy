@@ -8,6 +8,7 @@ import type {
 } from '@e-pharmacy/types/admin';
 
 import { createAdminOrderReadClient } from '@/lib/api/admin-orders-read';
+import { adminApiRoutes } from '@/lib/api/routes/admin-api-routes';
 
 import { getAdminOrderScopePresentation } from '@/components/orders/AdminOrderScopeSelect/admin-order-scope-presentation';
 
@@ -216,30 +217,27 @@ test('options request uses exact selected identity independently of the text pag
 
   let calls = 0;
 
-  const client = createAdminOrderReadClient(
-    async (path, options) => {
-      calls++;
+  const client = createAdminOrderReadClient(async (path, options) => {
+    calls++;
 
-      const url = new URL(path, 'https://example.invalid');
+    const url = new URL(path, 'https://example.invalid');
 
-      assert.equal(url.pathname, '/api/admin/orders/options');
-      assert.equal(options.method, 'GET');
-      assert.equal(options.signal, signal);
+    assert.equal(url.pathname, '/api/admin/orders/options');
+    assert.equal(options.method, 'GET');
+    assert.equal(options.signal, signal);
 
-      assert.deepEqual(Object.fromEntries(url.searchParams), {
-        scope: 'global',
-        kind: 'pharmacy',
-        ownerId,
-        selectedId: pharmacyId,
-        search: 'different search',
-        page: '1',
-        perPage: '50',
-      });
+    assert.deepEqual(Object.fromEntries(url.searchParams), {
+      scope: 'global',
+      kind: 'pharmacy',
+      ownerId,
+      selectedId: pharmacyId,
+      search: 'different search',
+      page: '1',
+      perPage: '50',
+    });
 
-      return { status: 'success', data: payload };
-    },
-    { list: '/api/admin/orders', options: '/api/admin/orders/options' }
-  );
+    return { status: 'success', data: payload };
+  }, adminApiRoutes.orders);
 
   assert.deepEqual(
     await loadAdminOrderScopeOptionPage(
@@ -665,35 +663,32 @@ test('both searches use one scoped BFF request with exact restore even when sele
 
     const payload = { ...emptyResponse, selected };
 
-    const client = createAdminOrderReadClient(
-      async (path, options) => {
-        calls++;
+    const client = createAdminOrderReadClient(async (path, options) => {
+      calls++;
 
-        const url = new URL(path, 'https://example.invalid');
+      const url = new URL(path, 'https://example.invalid');
 
-        assert.equal(url.pathname, '/api/admin/orders/options');
-        assert.equal(options.method, 'GET');
-        assert.equal(options.cache, 'no-store');
-        assert.equal(options.signal, signal);
+      assert.equal(url.pathname, '/api/admin/orders/options');
+      assert.equal(options.method, 'GET');
+      assert.equal(options.cache, 'no-store');
+      assert.equal(options.signal, signal);
 
-        assert.deepEqual(Object.fromEntries(url.searchParams), {
-          scope: 'global',
-          kind,
-          ownerId,
-          pharmacyId,
+      assert.deepEqual(Object.fromEntries(url.searchParams), {
+        scope: 'global',
+        kind,
+        ownerId,
+        pharmacyId,
 
-          ...(kind === 'order' ? { clientId } : {}),
+        ...(kind === 'order' ? { clientId } : {}),
 
-          selectedId: selected.id,
-          search: 'test',
-          page: '1',
-          perPage: '50',
-        });
+        selectedId: selected.id,
+        search: 'test',
+        page: '1',
+        perPage: '50',
+      });
 
-        return { status: 'success', data: payload };
-      },
-      { list: '/api/admin/orders', options: '/api/admin/orders/options' }
-    );
+      return { status: 'success', data: payload };
+    }, adminApiRoutes.orders);
 
     assert.deepEqual(
       await loadAdminOrderScopeOptionPage(

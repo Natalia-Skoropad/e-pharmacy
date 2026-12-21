@@ -12,10 +12,27 @@ test('uses resource-oriented backend route builders', () => {
   assert.equal(apiRoutes.admin.accessMe, '/admin/access/me');
   assert.equal(apiRoutes.admin.products.access, '/admin/products/access');
 
-  assert.deepEqual(apiRoutes.admin.orders, {
-    list: '/admin/orders',
-    options: '/admin/orders/options',
-  });
+  assert.deepEqual(Object.keys(apiRoutes.admin.orders).sort(), [
+    'delivery',
+    'details',
+    'list',
+    'options',
+    'payment',
+  ]);
+
+  assert.equal(apiRoutes.admin.orders.list, '/admin/orders');
+  assert.equal(apiRoutes.admin.orders.options, '/admin/orders/options');
+  assert.equal(apiRoutes.admin.orders.details(id), `/admin/orders/${id}`);
+
+  assert.equal(
+    apiRoutes.admin.orders.delivery(id),
+    `/admin/orders/${id}/delivery`
+  );
+
+  assert.equal(
+    apiRoutes.admin.orders.payment(id),
+    `/admin/orders/${id}/payment`
+  );
 
   assert.equal(apiRoutes.admin.clients.list, '/admin/clients');
   assert.equal(apiRoutes.admin.clients.options, '/admin/clients/options');

@@ -45,6 +45,7 @@ import {
   applyAuditSectionFilter,
   buildAdminAuditVisibilityFilter,
   buildExactAuditScopeFilter,
+  assertOrderAuditScopeAccess,
   buildAdminAuditOwnerFilter,
   type ExactAuditScope,
 } from './admin-audit-filters';
@@ -69,12 +70,16 @@ export async function listAdminAuditLogsService(
 ): Promise<AdminAuditListResponseDto> {
   if (!exactScope && query.orderId) exactScope = { orderId: query.orderId };
 
+  assertOrderAuditScopeAccess(exactScope, includeOrders);
+
   const clientVisibility = exactScope
     ? 'clientId' in exactScope
     : includeClients;
 
-  const filter: Record<string, unknown> =
-    buildAdminAuditVisibilityFilter(clientVisibility);
+  const filter: Record<string, unknown> = buildAdminAuditVisibilityFilter(
+    clientVisibility,
+    includeOrders
+  );
 
   const ownerFilter = query.ownerUserId
     ? await buildAdminAuditOwnerFilter(query.ownerUserId)
@@ -149,11 +154,7 @@ export async function listAdminAuditLogsService(
     ? buildExactAuditScopeFilter(exactScope)
     : null;
 
-  const constraints = [
-    exactPharmacyFilter,
-    ownerFilter,
-    ...(!includeOrders ? [{ entityType: { $ne: 'order' } }] : []),
-  ].filter(Boolean);
+  const constraints = [exactPharmacyFilter, ownerFilter].filter(Boolean);
 
   if (constraints.length) filter.$and = constraints;
 
@@ -162,7 +163,7 @@ export async function listAdminAuditLogsService(
   // Keep the calendar bounds and action facets scoped to the selected owner,
   // but independent of pagination and the currently selected filters.
   const scopeFilter: Record<string, unknown> = {
-    ...buildAdminAuditVisibilityFilter(clientVisibility),
+    ...buildAdminAuditVisibilityFilter(clientVisibility, includeOrders),
     ...(constraints.length ? { $and: constraints } : {}),
   };
 
@@ -227,6 +228,8 @@ export async function getAdminAuditLogService(
   includeOrders = true,
   includeClients = false
 ): Promise<AdminAuditDetailsDto> {
+  assertOrderAuditScopeAccess(exactScope, includeOrders);
+
   if (!Types.ObjectId.isValid(auditLogId)) {
     throw httpError(HTTP_STATUS.NOT_FOUND, 'Audit record was not found.');
   }
@@ -235,17 +238,11 @@ export async function getAdminAuditLogService(
     _id: new Types.ObjectId(auditLogId),
 
     ...buildAdminAuditVisibilityFilter(
-      exactScope ? 'clientId' in exactScope : includeClients
+      exactScope ? 'clientId' in exactScope : includeClients,
+      includeOrders
     ),
 
-    ...(exactScope || !includeOrders
-      ? {
-          $and: [
-            ...(exactScope ? [buildExactAuditScopeFilter(exactScope)] : []),
-            ...(!includeOrders ? [{ entityType: { $ne: 'order' } }] : []),
-          ],
-        }
-      : {}),
+    ...(exactScope ? { $and: [buildExactAuditScopeFilter(exactScope)] } : {}),
   }).lean<LeanAuditLog | null>();
 
   if (!auditLog) {

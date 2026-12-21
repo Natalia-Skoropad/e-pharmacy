@@ -84,17 +84,17 @@ test('Stage 14.7 exact scope covers legacy owner-scoped moderation and pharmacy-
 
   assert.match(
     auditRead,
-    /const constraints = \[\s*exactPharmacyFilter,\s*ownerFilter,\s*\.\.\.\(!includeOrders \? \[\{ entityType: \{ \$ne: 'order' \} \}\] : \[\]\),?\s*\]\.filter\(Boolean\);\s*if \(constraints\.length\) filter\.\$and = constraints/
+    /const constraints = \[\s*exactPharmacyFilter,\s*ownerFilter,?\s*\]\.filter\(Boolean\);\s*if \(constraints\.length\) filter\.\$and = constraints/
   );
 
   assert.match(
     auditRead,
-    /scopeFilter: Record<string, unknown> = \{\s*\.\.\.buildAdminAuditVisibilityFilter\(clientVisibility\),\s*\.\.\.\(constraints.length/
+    /scopeFilter: Record<string, unknown> = \{\s*\.\.\.buildAdminAuditVisibilityFilter\(clientVisibility, includeOrders\),\s*\.\.\.\(constraints.length/
   );
 
   assert.match(
     auditRead,
-    /findOne\(\{[\s\S]*?\$and: \[\s*\.\.\.\(exactScope \? \[buildExactAuditScopeFilter\(exactScope\)\] : \[\]\)/
+    /findOne\(\{[\s\S]*?\$and: \[buildExactAuditScopeFilter\(exactScope\)\]/
   );
 
   assert.match(

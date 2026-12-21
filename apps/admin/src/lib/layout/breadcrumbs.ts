@@ -22,6 +22,12 @@ import {
   resolveAdminOwnerClientsPath,
 } from '@/lib/clients/admin-clients-paths';
 
+import {
+  ADMIN_ORDER_DETAIL_TAB_LABELS,
+  buildAdminOrderDetailPath,
+  resolveAdminOrderDetailPathname,
+} from '@/lib/orders/admin-orders-paths';
+
 import { ADMIN_ROUTES } from '@/lib/routes';
 
 //===================================================================
@@ -310,6 +316,31 @@ export function getAdminBreadcrumbsByPathname(
           ? [{ label: REQUEST_TAB_LABELS[tab] }]
           : []),
       ];
+  }
+
+  if (isPathWithinRoute(pathname, ADMIN_ROUTES.ORDERS)) {
+    const detail = resolveAdminOrderDetailPathname(pathname);
+
+    if (detail) {
+      const isProducts = detail.tab === 'products';
+
+      return [
+        { label: 'Orders', href: ADMIN_ROUTES.ORDERS },
+        {
+          label: currentDetailLabel ?? `Order #${detail.orderId}`,
+
+          ...(!isProducts
+            ? { href: buildAdminOrderDetailPath(detail.orderId) }
+            : {}),
+        },
+
+        ...(!isProducts
+          ? [{ label: ADMIN_ORDER_DETAIL_TAB_LABELS[detail.tab] }]
+          : []),
+      ];
+    }
+
+    return [{ label: 'Orders' }];
   }
 
   const route = BREADCRUMB_ROUTES.find((candidate) =>

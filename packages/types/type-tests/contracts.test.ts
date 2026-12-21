@@ -3,6 +3,9 @@
 import type { ApiPaginationResponse } from '../src/api';
 
 import type {
+  AdminOrderDetailResponse,
+  AdminOrderDeliveryResponse,
+  AdminOrderPaymentResponse,
   AdminOrderListQuery,
   AdminOrderListResponse,
   AdminOrderOptionsQuery,
@@ -264,3 +267,45 @@ adminOrderList.items.push(adminOrder);
 const selectedId: string = adminOrderOptions.selected.id;
 
 void selectedId;
+
+//===================================================================
+
+declare const adminOrderDetail: AdminOrderDetailResponse;
+
+void adminOrderDetail.items[0]?.category?.name;
+void adminOrderDetail.items[0]?.canOpen;
+
+// @ts-expect-error Detail rows never expose scoped registry product selection.
+void adminOrderDetail.productSelection;
+
+// @ts-expect-error No private manager comments.
+void adminOrderDetail.managerComment;
+
+// @ts-expect-error No offer IDs.
+void adminOrderDetail.items[0]?.productOfferId;
+
+// @ts-expect-error Historical detail quantities are readonly.
+adminOrderDetail.items[0]!.quantity = 10;
+
+// @ts-expect-error Detail product lines are readonly.
+adminOrderDetail.items.pop();
+
+//===================================================================
+
+declare const adminOrderDelivery: AdminOrderDeliveryResponse;
+declare const adminOrderPayment: AdminOrderPaymentResponse;
+
+// @ts-expect-error Historical recipient fields are readonly.
+adminOrderDelivery.recipient!.address = 'changed';
+
+// @ts-expect-error Historical bank fields are readonly.
+adminOrderPayment.bankDetails!.iban = 'changed';
+
+// @ts-expect-error Core order details cannot expose bank snapshot.
+void adminOrderDetail.bankDetails;
+
+// @ts-expect-error Core order details cannot expose delivery recipient.
+void adminOrderDetail.recipient;
+
+// @ts-expect-error Delivery data never contains current client profiles.
+void adminOrderDelivery.clientSnapshot;

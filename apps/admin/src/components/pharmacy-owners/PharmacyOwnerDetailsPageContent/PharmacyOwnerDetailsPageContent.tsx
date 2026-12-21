@@ -90,7 +90,12 @@ import type { ActivityUrlState } from '@/lib/audit/admin-activity-url';
 import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
 
 import { PharmacySalesChart } from '@/components/pharmacies/PharmacyDetailsPageContent/PharmacySalesChart';
-import { AdminClientsList } from '@/components/clients/AdminClientsList/AdminClientsList';
+
+import {
+  AdminClientsList,
+  AdminScopedClientsLoading,
+} from '@/components/clients/AdminClientsList/AdminClientsList';
+
 import { AdminScopedProductsTable } from '@/components/products/AdminScopedProductsTable';
 import { AdminProductRequestsList } from '@/components/product-requests/AdminProductRequestsList';
 import { AdminPermissionGate } from '@/components/auth/AdminPermissionGate';
@@ -866,7 +871,9 @@ function PharmacyOwnerDetailsPageContent({
                   scopeOwnerId={ownerId}
                   allowPharmacySearch={canViewPharmacies}
                 />
-              ) : isLoading ? null : (
+              ) : isLoading ? (
+                <AdminScopedClientsLoading ownerId={ownerId} />
+              ) : (
                 <ProfileResourceState
                   variant="error"
                   title="Clients are unavailable"
