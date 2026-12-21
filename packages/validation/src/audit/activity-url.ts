@@ -168,13 +168,32 @@ export const PRODUCT_ACTIVITY_ACTIONS = [
 
 //===================================================================
 
-export const ORDER_ACTIVITY_ACTIONS = [
-  'order.created',
-  'order.updated',
-  'order.status.changed',
+const PRIVATE_ORDER_ACTIVITY_ACTIONS = [
   'order.comment.created',
   'order.comment.deleted',
 ] as const satisfies readonly AdminAuditAction[];
+
+//===================================================================
+
+export function isPrivateOrderAuditAction(action: AdminAuditAction): boolean {
+  return PRIVATE_ORDER_ACTIVITY_ACTIONS.some(
+    (privateAction) => privateAction === action
+  );
+}
+
+//===================================================================
+
+export function getOrderActivityActions(
+  context: ActivityUrlContext = {}
+): readonly AdminAuditAction[] {
+  return [
+    'order.created',
+    'order.updated',
+    'order.status.changed',
+
+    ...(context.cabinet === 'Pharmacy' ? PRIVATE_ORDER_ACTIVITY_ACTIONS : []),
+  ];
+}
 
 //===================================================================
 
@@ -328,8 +347,9 @@ function normalizeActivityFilters(
     const action =
       context.orderScoped && state.section && state.section !== 'orders'
         ? ''
-        : (ORDER_ACTIVITY_ACTIONS.find((action) => action === state.action) ??
-          '');
+        : (getOrderActivityActions(context).find(
+            (action) => action === state.action
+          ) ?? '');
 
     return {
       ...normalized,

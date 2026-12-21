@@ -81,6 +81,7 @@ type OrderRegistryTableProps = Readonly<{
   showOwner?: boolean;
   productScoped?: boolean;
   hideClient?: boolean;
+  hideClientComment?: boolean;
 }>;
 
 //===================================================================
@@ -135,6 +136,7 @@ export function OrderRegistryTable({
   showOwner = false,
   productScoped = false,
   hideClient = false,
+  hideClientComment = false,
 }: OrderRegistryTableProps) {
   const columns = useMemo<Array<DataTableColumn<OrderRegistryRow>>>(() => {
     const allColumns: Array<DataTableColumn<OrderRegistryRow>> = [
@@ -147,7 +149,7 @@ export function OrderRegistryTable({
       {
         key: 'orderNumber',
         title: <TableHeaderTitle parts={['Order', 'number']} />,
-        width: '130px',
+        width: '120px',
 
         render: (order) => (
           <TextActionButton
@@ -297,6 +299,8 @@ export function OrderRegistryTable({
       if (hideClient && (key === 'clientPhoto' || key === 'client'))
         return false;
 
+      if (hideClientComment && key === 'clientComment') return false;
+
       if (
         productScoped &&
         ['deliveryMethod', 'paymentMethod', 'createdByType'].includes(key)
@@ -305,7 +309,14 @@ export function OrderRegistryTable({
 
       return true;
     });
-  }, [hideClient, presentation, productScoped, showOwner, showPharmacy]);
+  }, [
+    hideClient,
+    hideClientComment,
+    presentation,
+    productScoped,
+    showOwner,
+    showPharmacy,
+  ]);
 
   return (
     <DataTable
@@ -313,7 +324,7 @@ export function OrderRegistryTable({
       items={orders}
       getItemKey={(order) => order.id}
       isLoading={isLoading}
-      minWidth={showOwner ? 1080 : 960}
+      minWidth={960}
       labels={{
         loading: 'Loading orders...',
         empty: emptyMessage,

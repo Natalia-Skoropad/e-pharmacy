@@ -32,7 +32,7 @@ import {
   getProductRequestActivityActions,
   getOwnerActivityActions,
   getPharmacyActivityActions,
-  ORDER_ACTIVITY_ACTIONS,
+  getOrderActivityActions,
   PRODUCT_ACTIVITY_ACTIONS,
   ADMIN_CLIENT_ACTIVITY_ACTIONS,
 } from '@e-pharmacy/validation/audit';
@@ -262,6 +262,8 @@ export function ActivityFiltersDrawer({
     pharmacyScoped,
   });
 
+  const orderActions = getOrderActivityActions({ cabinet: cabinetLabel });
+
   const ownerActions =
     cabinetLabel === 'Pharmacy'
       ? getOwnerActivityActions(filters.section)
@@ -331,9 +333,7 @@ export function ActivityFiltersDrawer({
                 ? ACTION_OPTIONS.filter(
                     (option) =>
                       !option.value ||
-                      ORDER_ACTIVITY_ACTIONS.some(
-                        (action) => action === option.value
-                      )
+                      orderActions.some((action) => action === option.value)
                   )
                 : ACTION_OPTIONS.filter(
                     (option) =>

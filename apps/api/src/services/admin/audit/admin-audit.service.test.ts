@@ -737,6 +737,20 @@ test('order audit scope requires orders.view before list, actor or detail databa
     'order.status.changed',
   ])
     assert.ok(visibility.includes(marker), marker);
+
+  const orderVisibility = JSON.stringify(
+    buildAdminAuditVisibilityFilter(true, true)
+  );
+
+  for (const action of ['order.comment.created', 'order.comment.deleted'])
+    assert.ok(orderVisibility.includes(action), action);
+
+  for (const action of [
+    'order.created',
+    'order.updated',
+    'order.status.changed',
+  ])
+    assert.ok(!orderVisibility.includes(`"${action}"`), action);
 });
 
 //===============================================================

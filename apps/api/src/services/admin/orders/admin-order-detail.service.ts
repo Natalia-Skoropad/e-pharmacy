@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 
 import { HTTP_STATUS } from '../../../constants/http/httpStatus';
 import { API_MESSAGES } from '../../../constants/shared/messages';
+import { MAX_REVIEW_RATING } from '../../../constants/shared/validation';
 
 import { Order } from '../../../models/orders/order.model';
 import { Product } from '../../../models/catalog/product.model';
@@ -10,6 +11,7 @@ import { adminOrderParamsSchema } from '../../../schemas/admin/orders/admin-orde
 
 import type { AdminAuthorization } from '../../../types/admin/access/admin-access';
 import type { OrderEntity, OrderItemEntity } from '../../../types/orders/order';
+import type { ProductEntity } from '../../../types/catalog/product';
 
 import type {
   AdminOrderDetailItem,
@@ -60,6 +62,8 @@ const DETAIL_PROJECTION = [
   'items.productSnapshot.name',
   'items.productSnapshot.article',
   'items.productSnapshot.imageUrl',
+  'items.productSnapshot.rating',
+  'items.productSnapshot.reviewsCount',
   'items.productSnapshot.categoryId',
   'items.productSnapshot.categoryNameSnapshot',
   'items.productSnapshot.categorySlugSnapshot',
@@ -84,16 +88,55 @@ type DetailSource = Omit<
 
 //===============================================================
 
+type ProductRatingSource = Pick<
+  ProductEntity,
+  'status' | 'rating' | 'reviewsCount'
+> & { _id: Types.ObjectId };
+
+//===============================================================
+
+function readRating(value?: number): number | undefined {
+  return typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= MAX_REVIEW_RATING
+    ? value
+    : undefined;
+}
+
+//===============================================================
+
+function readReviewsCount(value?: number): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+    ? value
+    : undefined;
+}
+
+//===============================================================
+
 function projectItem(
   item: OrderItemEntity,
   index: number,
   orderId: string,
-  existingProducts: ReadonlySet<string>,
+  product: ProductRatingSource | undefined,
   canViewProducts: boolean
 ): AdminOrderDetailItem {
   const snapshot = item.productSnapshot;
   const productId = String(item.productId);
-  const exists = existingProducts.has(productId);
+  const exists = Boolean(product);
+
+  // Match Pharmacy: prefer the saved rating, falling back only to published
+  // product metrics for older lines with missing rating data.
+  const fallback =
+    product?.status === 'active' || product?.status === 'blocked'
+      ? product
+      : undefined;
+
+  const rating = readRating(snapshot.rating) ?? readRating(fallback?.rating);
+
+  const reviewsCount =
+    readReviewsCount(snapshot.reviewsCount) ??
+    readReviewsCount(fallback?.reviewsCount);
 
   return {
     // Legacy lines without a subdocument ID still have a stable, unique read key.
@@ -103,6 +146,8 @@ function projectItem(
     article: snapshot.article,
 
     ...(snapshot.imageUrl ? { imageUrl: snapshot.imageUrl } : {}),
+    ...(rating === undefined ? {} : { rating }),
+    ...(reviewsCount === undefined ? {} : { reviewsCount }),
 
     ...(snapshot.categoryNameSnapshot && snapshot.categorySlugSnapshot
       ? {
@@ -149,8 +194,8 @@ export async function getAdminOrderDetailService(
     throw httpError(HTTP_STATUS.NOT_FOUND, 'Order was not found.');
   }
 
-  // Resolve all product link targets in one minimal read. The snapshot, never
-  // the live product, determines the historical content and monetary values.
+  // Resolve product link targets and optional legacy rating fallbacks in one
+  // minimal read. Historical identity and monetary values stay snapshot-only.
   const productIds = [
     ...new Set(order.items.map((item) => String(item.productId))),
   ];
@@ -171,19 +216,28 @@ export async function getAdminOrderDetailService(
       ? Product.find({
           _id: { $in: productIds.map((id) => new Types.ObjectId(id)) },
         })
-          .select('_id')
-          .lean<Array<{ _id: Types.ObjectId }>>()
+          .select('_id status rating reviewsCount')
+          .lean<ProductRatingSource[]>()
       : [],
   ]);
 
-  const existingProducts = new Set(products.map(({ _id }) => String(_id)));
+  const productsById = new Map(
+    products.map((product) => [String(product._id), product])
+  );
+
   const row = rows[0];
 
   return {
     ...row,
 
     items: order.items.map((item, index) =>
-      projectItem(item, index, row.id, existingProducts, access.canViewProducts)
+      projectItem(
+        item,
+        index,
+        row.id,
+        productsById.get(String(item.productId)),
+        access.canViewProducts
+      )
     ),
 
     ...(order.status === 'rejected' && order.rejectionReason

@@ -290,7 +290,7 @@
         "canOpen"
       ],
 
-      "optional": ["imageUrl", "category"]
+      "optional": ["imageUrl", "category", "rating", "reviewsCount"]
     },
 
     "adminOrderDetailResponse": {

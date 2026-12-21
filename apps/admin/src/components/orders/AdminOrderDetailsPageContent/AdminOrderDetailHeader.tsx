@@ -159,21 +159,6 @@ export function AdminOrderDetailHeader({
           />
         }
       />
-
-      {order.status === 'rejected' &&
-      (order.rejectionReason || order.rejectedAt) ? (
-        <div className={css.rejectionReason}>
-          {order.rejectionReason ? (
-            <p>
-              <strong>Rejection reason:</strong> {order.rejectionReason}
-            </p>
-          ) : null}
-
-          {order.rejectedAt ? (
-            <p>Rejected {formatOrderInstant(order.rejectedAt)}</p>
-          ) : null}
-        </div>
-      ) : null}
     </section>
   );
 }

@@ -124,6 +124,12 @@
   min-width: 0;
 }
 
+.historyTab {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
 .productsGrid {
   display: grid;
   gap: 20px;

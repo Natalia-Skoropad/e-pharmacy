@@ -21,6 +21,7 @@ import {
   MonitorSmartphone,
   Phone,
   ShieldCheck,
+  ShoppingBag,
   UserCog,
   UserRound,
   Users,
@@ -96,6 +97,7 @@ import {
   AdminScopedClientsLoading,
 } from '@/components/clients/AdminClientsList/AdminClientsList';
 
+import { AdminOrdersPageContent } from '@/components/orders/AdminOrdersPageContent/AdminOrdersPageContent';
 import { AdminScopedProductsTable } from '@/components/products/AdminScopedProductsTable';
 import { AdminProductRequestsList } from '@/components/product-requests/AdminProductRequestsList';
 import { AdminPermissionGate } from '@/components/auth/AdminPermissionGate';
@@ -204,6 +206,7 @@ function PharmacyOwnerDetailsPageContent({
   const { access } = useAdminAuthorization();
   const canEditOwner = canAdmin(access, ADMIN_PERMISSIONS.pharmacyOwners.edit);
   const canViewClients = canAdmin(access, ADMIN_PERMISSIONS.clients.view);
+  const canViewOrders = canAdmin(access, ADMIN_PERMISSIONS.orders.view);
   const canViewPharmacies = canAdmin(access, ADMIN_PERMISSIONS.pharmacies.view);
 
   const copyContact = async (value: string, label: string) => {
@@ -370,6 +373,16 @@ function PharmacyOwnerDetailsPageContent({
           },
         ]
       : []),
+
+    ...(canViewOrders
+      ? [
+          {
+            value: 'orders' as const,
+            label: 'Orders',
+            icon: <ShoppingBag size={17} aria-hidden="true" />,
+          },
+        ]
+      : []),
     {
       value: 'product-requests',
       label: 'Product requests',
@@ -398,7 +411,10 @@ function PharmacyOwnerDetailsPageContent({
   ];
 
   const handleTabChange = (nextTab: AdminPharmacyOwnerDetailTab) => {
-    setActiveTab(nextTab);
+    // The Orders registry is driven by its canonical pathname. Keep the
+    // previous panel until the Orders route commits instead of mounting an
+    // empty registry against the previous tab's URL.
+    if (nextTab !== 'orders') setActiveTab(nextTab);
 
     router.replace(
       buildAdminPharmacyOwnerDetailUrl(ownerId, { tab: nextTab }),
@@ -880,6 +896,19 @@ function PharmacyOwnerDetailsPageContent({
                   description="The pharmacy owner details could not be confirmed."
                 />
               )}
+            </AdminPermissionGate>
+          ) : activeTab === 'orders' ? (
+            <AdminPermissionGate
+              permission={ADMIN_PERMISSIONS.orders.view}
+              fallback={
+                <ProfileResourceState
+                  variant="error"
+                  title="Orders are unavailable"
+                  description="You do not have permission to view orders."
+                />
+              }
+            >
+              <AdminOrdersPageContent key={ownerId} scopeOwnerId={ownerId} />
             </AdminPermissionGate>
           ) : activeTab === 'product-requests' ? (
             <AdminPermissionGate

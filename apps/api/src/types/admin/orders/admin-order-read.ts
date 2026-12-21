@@ -54,13 +54,16 @@ export type AdminOrderRow = {
 
 //===============================================================
 
-// Snapshot-only product lines. No offer ID, live inventory or current price.
+// Historical product lines with optional legacy rating fallback.
+// No offer ID, live inventory or current price.
 export type AdminOrderDetailItem = {
   id: string;
   productId: string;
   name: string;
   article: string;
   imageUrl?: string;
+  rating?: number;
+  reviewsCount?: number;
   category?: ProductCategorySnapshotDto;
   quantity: number;
   unitPrice: number;

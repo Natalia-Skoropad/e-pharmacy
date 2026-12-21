@@ -393,56 +393,58 @@ export function AdminOrderMethodTab({
         icon={<Icon size={22} aria-hidden="true" />}
       />
 
-      <section
-        className={css.methodCard}
-        aria-labelledby="admin-order-method-title"
-      >
-        <div className={css.methodGrid}>
-          {isDelivery ? (
-            <MethodOptions
-              name="delivery-method"
-              method={delivery?.method ?? order.deliveryMethod}
-              labels={DELIVERY_METHOD_LABELS}
-            />
-          ) : (
-            <MethodOptions
-              name="payment-method"
-              method={payment?.method ?? order.paymentMethod}
-              labels={PAYMENT_METHOD_LABELS}
-            />
-          )}
-
-          <div className={css.details}>
-            {current?.kind === 'error' ? (
-              <ProfileResourceState
-                variant="error"
-                title={current.title}
-                description={current.description}
-                onRetry={
-                  current.canRetry
-                    ? () => setRetry((value) => value + 1)
-                    : undefined
-                }
-              />
-            ) : isDelivery && delivery ? (
-              <AdminOrderDeliveryContent data={delivery} />
-            ) : !isDelivery && payment ? (
-              <AdminOrderPaymentContent
-                data={payment}
-                canViewBankDetails={canViewBankDetails}
+      {!current ? (
+        <div aria-busy="true">
+          <ProfileResourceState
+            variant="loading"
+            title={`Loading ${title.toLowerCase()}`}
+            description="The order information is being loaded."
+          />
+        </div>
+      ) : (
+        <section
+          className={css.methodCard}
+          aria-labelledby="admin-order-method-title"
+        >
+          <div className={css.methodGrid}>
+            {isDelivery ? (
+              <MethodOptions
+                name="delivery-method"
+                method={delivery?.method ?? order.deliveryMethod}
+                labels={DELIVERY_METHOD_LABELS}
               />
             ) : (
-              <div aria-busy="true">
-                <ProfileResourceState
-                  variant="loading"
-                  title={`Loading ${title.toLowerCase()}`}
-                  description="The order information is being loaded."
-                />
-              </div>
+              <MethodOptions
+                name="payment-method"
+                method={payment?.method ?? order.paymentMethod}
+                labels={PAYMENT_METHOD_LABELS}
+              />
             )}
+
+            <div className={css.details}>
+              {current.kind === 'error' ? (
+                <ProfileResourceState
+                  variant="error"
+                  title={current.title}
+                  description={current.description}
+                  onRetry={
+                    current.canRetry
+                      ? () => setRetry((value) => value + 1)
+                      : undefined
+                  }
+                />
+              ) : isDelivery && delivery ? (
+                <AdminOrderDeliveryContent data={delivery} />
+              ) : !isDelivery && payment ? (
+                <AdminOrderPaymentContent
+                  data={payment}
+                  canViewBankDetails={canViewBankDetails}
+                />
+              ) : null}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
     </section>
   );
 }

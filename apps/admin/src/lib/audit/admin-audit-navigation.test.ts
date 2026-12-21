@@ -305,7 +305,7 @@ test('Client audit links normalize account IDs and reject mismatched or private 
 test('Settings audit details open the canonical order history, not a parent owner page', () => {
   const order = {
     ...baseAudit,
-    action: 'order.comment.deleted',
+    action: 'order.status.changed',
     section: 'orders',
     entityType: 'order',
   } as const;

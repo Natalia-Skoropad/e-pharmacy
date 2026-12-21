@@ -312,6 +312,8 @@ const detailLine = {
   name: 'Historical product',
   article: 'OLD-ARTICLE',
   imageUrl: '/old-photo',
+  rating: 4.5,
+  reviewsCount: 2,
   category: { name: 'Old category', slug: 'old-category', icon: 'pill' },
   quantity: 2,
   unitPrice: 11,
@@ -331,6 +333,8 @@ test('Admin detail keeps historical snapshots, duplicate products and legacy lin
   const legacy = {
     ...detailLine,
     id: `${id}-line-2`,
+    rating: 0,
+    reviewsCount: 0,
     exists: true,
     canOpen: true,
   };
@@ -372,13 +376,21 @@ test('Admin detail keeps historical snapshots, duplicate products and legacy lin
     rejected
   );
 
-  const withoutCategory = { ...detailLine, category: undefined };
+  const legacyLine = {
+    ...detailLine,
+    category: undefined,
+    rating: undefined,
+    reviewsCount: undefined,
+  };
 
-  assert.equal(
-    parseAdminOrderDetailResponse({ ...detail, items: [withoutCategory] })
-      .items[0]?.category,
-    undefined
-  );
+  const parsedLegacy = parseAdminOrderDetailResponse({
+    ...detail,
+    items: [legacyLine],
+  }).items[0];
+
+  assert.equal(parsedLegacy?.category, undefined);
+  assert.equal(parsedLegacy?.rating, undefined);
+  assert.equal(parsedLegacy?.reviewsCount, undefined);
 });
 
 //===================================================================
@@ -407,6 +419,14 @@ test('Admin detail fails closed on invalid lines, permissions, rejection metadat
     { name: '' },
     { article: null },
     { imageUrl: 42 },
+    { rating: -1 },
+    { rating: 5.1 },
+    { rating: NaN },
+    { rating: '4.5' },
+    { reviewsCount: -1 },
+    { reviewsCount: 1.5 },
+    { reviewsCount: Infinity },
+    { reviewsCount: '2' },
     { quantity: 0 },
     { quantity: 1.5 },
     { unitPrice: -1 },

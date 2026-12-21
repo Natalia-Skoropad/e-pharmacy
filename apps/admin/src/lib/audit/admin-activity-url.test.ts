@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   buildActivityUrl,
+  getOrderActivityActions,
   parseActivityUrl,
   PRODUCT_ACTIVITY_ACTIONS,
 } from '@e-pharmacy/validation/audit';
@@ -365,8 +366,6 @@ test('order actions round-trip with the same canonical URLs and independent owne
     ['order.created', 'created'],
     ['order.updated', 'updated'],
     ['order.status.changed', 'status-changed'],
-    ['order.comment.created', 'comment-created'],
-    ['order.comment.deleted', 'comment-deleted'],
   ] as const) {
     for (const scoped of [false, true]) {
       const state: ActivityUrlState = {
@@ -392,6 +391,46 @@ test('order actions round-trip with the same canonical URLs and independent owne
         parseAdminActivityUrl(url.split('/').slice(4), false, false, scoped),
         state
       );
+    }
+  }
+
+  assert.deepEqual(getOrderActivityActions({ cabinet: 'Admin' }), [
+    'order.created',
+    'order.updated',
+    'order.status.changed',
+  ]);
+
+  for (const [action, slug] of [
+    ['order.comment.created', 'comment-created'],
+    ['order.comment.deleted', 'comment-deleted'],
+  ] as const) {
+    const segments = ['section-orders', `change-type-order-${slug}`];
+
+    for (const scoped of [false, true]) {
+      assert.equal(
+        parseAdminActivityUrl(segments, false, false, scoped).action,
+        ''
+      );
+
+      const state: ActivityUrlState = {
+        ...DEFAULT_ACTIVITY_URL_STATE,
+        section: 'orders',
+        action,
+      };
+
+      assert.ok(
+        !buildAdminActivityUrl(state, true, false, false, scoped).includes(
+          'change-type-'
+        )
+      );
+
+      const pharmacyContext = {
+        cabinet: 'Pharmacy',
+        orderScoped: scoped,
+      } as const;
+
+      assert.equal(parseActivityUrl(segments, pharmacyContext).action, action);
+      assert.ok(getOrderActivityActions(pharmacyContext).includes(action));
     }
   }
 

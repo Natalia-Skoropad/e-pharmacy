@@ -1030,6 +1030,8 @@ const detail = {
       productId: ownerId,
       name: 'Historical product',
       article: 'OLD-ARTICLE',
+      rating: 4.5,
+      reviewsCount: 2,
       quantity: 1,
       unitPrice: 15,
       totalPrice: 15,

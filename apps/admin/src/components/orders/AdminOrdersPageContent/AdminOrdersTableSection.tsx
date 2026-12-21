@@ -113,8 +113,9 @@ export function AdminOrdersTableSection({
               ? 'No orders found for the selected filters.'
               : 'No orders yet.'
           }
-          showOwner
+          showOwner={query.scope !== 'owner'}
           showPharmacy
+          hideClientComment
         />
       )}
 

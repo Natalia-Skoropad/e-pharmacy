@@ -439,6 +439,23 @@ test('registry selectors are outside the statistics wrapper and keep independent
   );
 
   assert.equal(pharmacy.unavailableLabel, 'Selected pharmacy unavailable');
+
+  const fixedOwnerPharmacy = getAdminOrderScopePresentation(
+    'pharmacy',
+    true,
+    true
+  );
+
+  assert.deepEqual(
+    fixedOwnerPharmacy.help.map((item) => item.title),
+    ['Search fields', 'Statistics scope']
+  );
+
+  assert.match(
+    fixedOwnerPharmacy.help[1]!.description,
+    /this owner’s pharmacies/
+  );
+
   assert.match(css, /\.scopeGrid\s*\{\s*display:\s*grid/);
   assert.match(css, /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
 });

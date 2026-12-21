@@ -15,7 +15,11 @@ import type { HttpError } from '../../types/http/errors';
 import { getBusinessCalendarDate } from '../../utils/dates/date-range';
 
 import { getAdminAuditLogService } from '../admin/audit/admin-audit-read.service';
-import { getOwnerAuditLogService } from '../owners/owner-audit-read.service';
+
+import {
+  getOwnerAuditLogService,
+  listOwnerAuditLogsService,
+} from '../owners/owner-audit-read.service';
 
 import { getTestProductCategoryId } from '../catalog/__tests__/product-category-test.helper';
 import { seedIntegrationPharmacyActors } from '../__tests__/fixtures/pharmacy-integration-actors.helper';
@@ -550,10 +554,12 @@ test(
         'text',
       ]);
 
-      assert.equal(
-        (await getAdminAuditLogService(String(firstAudit._id))).after.text,
-        'Private comment'
-      );
+      for (const scope of [undefined, { orderId: created.order.id }]) {
+        await expectHttpStatus(
+          () => getAdminAuditLogService(String(firstAudit._id), scope),
+          404
+        );
+      }
 
       await expectHttpStatus(
         () =>
@@ -594,9 +600,45 @@ test(
       assert.equal(deletion.before.text, 'Private deletion snapshot');
       assert.deepEqual(deletion.after, {});
 
-      assert.equal(
-        (await getAdminAuditLogService(String(deletionLog._id))).before.text,
-        'Private comment'
+      for (const scope of [undefined, { orderId: created.order.id }]) {
+        await expectHttpStatus(
+          () => getAdminAuditLogService(String(deletionLog._id), scope),
+          404
+        );
+      }
+
+      const historyQuery = {
+        orderId: created.order.id,
+        page: 1,
+        perPage: 20,
+      } as const;
+
+      for (const [action, auditId] of [
+        ['order.comment.created', String(firstAudit._id)],
+        ['order.comment.deleted', String(deletionLog._id)],
+      ] as const) {
+        const history = await listOwnerAuditLogsService(String(ownerA), {
+          ...historyQuery,
+          action,
+        });
+
+        assert.ok(history.items.some((item) => item.id === auditId));
+        assert.ok(history.availableActions.includes(action));
+      }
+
+      // Preserve the existing capability boundary: a legacy manager has no
+      // read_orders grant, and another owner cannot read this order history.
+      for (const actor of [managerA, ownerB]) {
+        await expectHttpStatus(
+          () => listOwnerAuditLogsService(String(actor), historyQuery),
+          403
+        );
+      }
+
+      await expectHttpStatus(
+        () =>
+          getOwnerAuditLogService(String(ownerB), String(deletionLog._id), {}),
+        404
       );
 
       // The immutable author snapshot survives deleting the account.

@@ -81,7 +81,7 @@ export function HistoryTab({
   );
 
   return (
-    <section className={css.methodCard} aria-labelledby="history-title">
+    <section className={css.historyTab} aria-labelledby="history-title">
       <ProfileSectionHeader
         title="Order history"
         titleId="history-title"

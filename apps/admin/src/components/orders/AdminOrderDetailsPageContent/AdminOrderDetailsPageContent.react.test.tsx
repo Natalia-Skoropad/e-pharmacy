@@ -67,6 +67,8 @@ const detail = parseAdminOrderDetailResponse({
       productId,
       name: 'Historical product',
       article: 'OLD-ARTICLE',
+      rating: 4.5,
+      reviewsCount: 2,
       category: { name: 'Medicine', slug: 'medicine', icon: 'pill' },
       quantity: 3,
       unitPrice: 568,
@@ -127,7 +129,9 @@ test('order detail renders reference header and four tabs, historical line quant
     'Order history',
     'Historical product',
     'Deleted historical product line',
-    'OLD-ARTICLE',
+    'Rating 4.5',
+    '2 reviews',
+    '0 reviews',
     'Medicine',
     'Total amount',
     'Unit price',
@@ -145,7 +149,7 @@ test('order detail renders reference header and four tabs, historical line quant
 
   assert.doesNotMatch(
     html,
-    /Manage order status|Add more products|Remove product|Quantity controls|Order comments|items available|View recorded changes/
+    /OLD-ARTICLE|OLD-2|Article:|Manage order status|Add more products|Remove product|Quantity controls|Order comments|items available|View recorded changes/
   );
 });
 
@@ -196,7 +200,7 @@ test('missing entities or denied permissions produce plain historical content, n
 
 //===================================================================
 
-test('all four statuses are display-only and rejection details use recorded metadata', () => {
+test('all four statuses are display-only and the rejected banner shows the recorded source', () => {
   for (const status of [
     'new',
     'in_progress',
@@ -230,7 +234,7 @@ test('all four statuses are display-only and rejection details use recorded meta
 
     if (status === 'rejected') {
       assert.match(html, /Cancelled by manager/);
-      assert.match(html, /Historical reason/);
+      assert.doesNotMatch(html, /Historical reason/);
     }
   }
 });
@@ -286,8 +290,8 @@ test('secondary tabs mount only selected data; inline history requires permissio
       />
     );
 
-  assert.match(render('delivery-method'), /Pickup from pharmacy/);
-  assert.match(render('payment-method'), /Cash on pickup \/ delivery/);
+  assert.match(render('delivery-method'), /Loading delivery method/);
+  assert.match(render('payment-method'), /Loading payment method/);
 
   assert.doesNotMatch(
     render('payment-method'),

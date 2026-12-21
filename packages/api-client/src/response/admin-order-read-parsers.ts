@@ -219,6 +219,10 @@ function detailItem(
   const category =
     raw.category === undefined ? undefined : record(raw.category);
 
+  const rating = raw.rating === undefined ? undefined : amount(raw.rating);
+
+  if (rating !== undefined && rating > 5) return invalid();
+
   return {
     id: lineId === `${orderId}-line-${index + 1}` ? lineId : id(lineId),
     productId: id(raw.productId),
@@ -231,6 +235,11 @@ function detailItem(
     canOpen,
 
     ...(raw.imageUrl === undefined ? {} : { imageUrl: text(raw.imageUrl) }),
+    ...(rating === undefined ? {} : { rating }),
+
+    ...(raw.reviewsCount === undefined
+      ? {}
+      : { reviewsCount: count(raw.reviewsCount) }),
 
     ...(category === undefined
       ? {}

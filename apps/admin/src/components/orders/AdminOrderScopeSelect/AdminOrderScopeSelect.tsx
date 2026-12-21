@@ -105,7 +105,11 @@ export function AdminOrderScopeSelect({
     initials,
     Icon,
     help,
-  } = getAdminOrderScopePresentation(kind, maySearchProfile);
+  } = getAdminOrderScopePresentation(
+    kind,
+    maySearchProfile,
+    context?.scope === 'owner'
+  );
 
   // Legacy exact-number URLs are filters, not restored entity identities.
   // Never pass the number (or a synthetic UI token) as selectedId.

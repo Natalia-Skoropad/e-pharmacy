@@ -121,6 +121,8 @@ export type AdminOrderDetailItem = Readonly<{
   name: string;
   article: string;
   imageUrl?: string;
+  rating?: number;
+  reviewsCount?: number;
   category?: ProductCategorySnapshot;
   quantity: number;
   unitPrice: number;

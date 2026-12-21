@@ -26,6 +26,7 @@ import {
   ADMIN_ORDER_DETAIL_TAB_LABELS,
   buildAdminOrderDetailPath,
   resolveAdminOrderDetailPathname,
+  resolveAdminOrdersPath,
 } from '@/lib/orders/admin-orders-paths';
 
 import { ADMIN_ROUTES } from '@/lib/routes';
@@ -128,8 +129,14 @@ export function getAdminBreadcrumbsByPathname(
 
     // The scoped registry has stricter filters than the other owner tabs.
     // Resolve it exactly as its route does before exposing a detail breadcrumb.
-    if (ownerId && parts[1] === 'clients') {
-      const route = resolveAdminOwnerClientsPath(ownerId, parts.slice(2));
+    if (ownerId && (parts[1] === 'clients' || parts[1] === 'orders')) {
+      const route =
+        parts[1] === 'clients'
+          ? resolveAdminOwnerClientsPath(ownerId, parts.slice(2))
+          : resolveAdminOrdersPath(parts.slice(2), {
+              scope: 'owner',
+              scopeId: ownerId,
+            });
 
       if (route.kind !== 'registry') return [{ label: 'Pharmacy Owners' }];
 
@@ -141,7 +148,7 @@ export function getAdminBreadcrumbsByPathname(
           label: currentDetailLabel ?? `Owner #${canonicalOwnerId}`,
           href: `${ADMIN_ROUTES.PHARMACY_OWNERS}/${canonicalOwnerId}`,
         },
-        { label: 'Clients' },
+        { label: parts[1] === 'clients' ? 'Clients' : 'Orders' },
       ];
     }
 

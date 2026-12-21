@@ -2188,6 +2188,8 @@ test('admin detail preserves historical product lines and safe related links, om
     categorySlugSnapshot: 'historical-category',
     categoryIconSnapshot: 'tablet',
     imageUrl: '/historical/product.png',
+    rating: 4.2,
+    reviewsCount: 9,
     private: 'PRIVATE-PRODUCT',
   };
 
@@ -2226,7 +2228,19 @@ test('admin detail preserves historical product lines and safe related links, om
 
     items: [
       item,
-      { ...item, quantity: 1, unitPrice: 25, totalPrice: 25 },
+      {
+        ...item,
+
+        productSnapshot: {
+          ...snapshot,
+          rating: undefined,
+          reviewsCount: undefined,
+        },
+
+        quantity: 1,
+        unitPrice: 25,
+        totalPrice: 25,
+      },
       {
         ...item,
         productId: oid(OTHER),
@@ -2252,7 +2266,16 @@ test('admin detail preserves historical product lines and safe related links, om
 
   const productFind = t.mock.method(Product, 'find', () =>
     mockFindResult(
-      [{ _id: oid(PRODUCT), name: 'Current product', price: 999 }],
+      [
+        {
+          _id: oid(PRODUCT),
+          name: 'Current product',
+          status: 'blocked',
+          rating: 4.9,
+          reviewsCount: 20,
+          price: 999,
+        },
+      ],
       projections
     )
   );
@@ -2277,6 +2300,8 @@ test('admin detail preserves historical product lines and safe related links, om
     name: 'Old product',
     article: 'OLD-ARTICLE',
     imageUrl: '/historical/product.png',
+    rating: 4.2,
+    reviewsCount: 9,
 
     category: {
       name: 'Historical category',
@@ -2292,7 +2317,11 @@ test('admin detail preserves historical product lines and safe related links, om
   });
 
   assert.equal(minimal.items[1].unitPrice, 25);
+  assert.equal(minimal.items[1].rating, 4.9);
+  assert.equal(minimal.items[1].reviewsCount, 20);
   assert.equal(minimal.items[2].exists, false);
+  assert.equal(minimal.items[2].rating, undefined);
+  assert.equal(minimal.items[2].reviewsCount, undefined);
   assert.equal(minimal.items[2].category, undefined);
   assert.equal(new Set(minimal.items.map((line) => line.id)).size, 3);
 

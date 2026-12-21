@@ -593,7 +593,7 @@ test('table uses current list snapshot for rows, count and pagination, never ano
 
   assert.match(
     table,
-    /<OrderRegistryTable[\s\S]*?showOwner[\s\S]*?showPharmacy/
+    /<OrderRegistryTable[\s\S]*?showOwner=\{query.scope !== 'owner'\}[\s\S]*?showPharmacy[\s\S]*?hideClientComment/
   );
 
   assert.match(table, /<PaginationView[\s\S]*?currentPage=\{data.page\}/);

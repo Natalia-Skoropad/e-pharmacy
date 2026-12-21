@@ -306,7 +306,7 @@ test('order registry navigates directly and keeps counts zero until the current 
     'utf8'
   );
 
-  assert.match(sharedTable, /minWidth=\{showOwner \? 1080 : 960\}/);
+  assert.match(sharedTable, /minWidth=\{960\}/);
   assert.doesNotMatch(table, /showOwner/);
 });
 
@@ -361,7 +361,7 @@ test('select pharmacy counts as an optional order filter and Reset retains only 
 
   assert.match(
     table,
-    /key: 'orderNumber'[\s\S]*?width: '130px'[\s\S]*?style=\{\{ \.\.\.breakableNameStyle, maxWidth: '110px' \}\}/
+    /key: 'orderNumber'[\s\S]*?width: '120px'[\s\S]*?style=\{\{ \.\.\.breakableNameStyle, maxWidth: '110px' \}\}/
   );
 
   assert.match(table, /overflowWrap: 'anywhere'/);

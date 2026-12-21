@@ -148,6 +148,11 @@ export function buildAdminAuditVisibilityFilter(
             'client.comment.deleted',
             'ownProduct.comment.created',
             'ownProduct.comment.deleted',
+
+            // Order comments share entityType 'order' with public lifecycle
+            // events. Exclude the private actions themselves in every scope.
+            ADMIN_AUDIT_ACTIONS.ORDER_COMMENT_CREATED,
+            ADMIN_AUDIT_ACTIONS.ORDER_COMMENT_DELETED,
             'pharmacyEmployee.created',
             'pharmacyEmployee.updated',
             'pharmacyEmployee.deleted',

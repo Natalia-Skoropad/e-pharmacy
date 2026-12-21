@@ -232,6 +232,61 @@ test('invalid, duplicate and incompatible segments never widen the global query'
 //===================================================================
 
 test('embedded path contracts preserve fixed parent and supported filters', () => {
+  const ownerContext = { scope: 'owner', scopeId: ownerId } as const;
+  const ownerBase = `/admin/pharmacy-owners/${ownerId}/orders`;
+
+  const ownerQuery = {
+    ...ownerContext,
+    pharmacyId,
+    clientId,
+    orderId,
+    status: 'in_progress',
+    page: 2,
+    perPage: 50,
+  } as const;
+
+  const path = buildAdminOrdersPath(ownerQuery);
+
+  assert.deepEqual(resolveAdminOrdersRegistryPathname(path, ownerContext), {
+    kind: 'registry',
+    query: ownerQuery,
+    canonicalPath: path,
+  });
+
+  assert.deepEqual(resolveAdminOrdersRegistryPathname(path), {
+    kind: 'invalid',
+  });
+
+  assert.deepEqual(
+    resolveAdminOrdersRegistryPathname(path, {
+      ...ownerContext,
+      scopeId: clientId,
+    }),
+
+    { kind: 'invalid' }
+  );
+
+  assert.deepEqual(
+    resolveAdminOrdersRegistryPathname(
+      `${ownerBase}/owner-id-${clientId}`,
+      ownerContext
+    ),
+
+    { kind: 'invalid' }
+  );
+
+  assert.equal(countAdminOrderActiveFilters(ownerQuery), 4);
+
+  assert.equal(
+    buildAdminOrdersResetPath(ownerQuery),
+    `${ownerBase}/per-page-50`
+  );
+
+  assert.equal(
+    buildAdminOrderScopeChangePath(ownerQuery, 'pharmacy', ''),
+    `${ownerBase}/status-in-progress/per-page-50`
+  );
+
   for (const [query, segments, base] of [
     [
       { scope: 'owner', scopeId: ownerId, pharmacyId },
@@ -854,6 +909,29 @@ test('history path restores scoped filters and pagination, normalizes legacy lin
     resolveAdminOrderLegacyHistoryPath(orderId.toUpperCase(), suffix),
     [base, ...suffix].join('/')
   );
+
+  for (const slug of ['comment-created', 'comment-deleted']) {
+    const privateSuffix = suffix.map((segment) =>
+      segment === 'change-type-order-status-changed'
+        ? `change-type-order-${slug}`
+        : segment
+    );
+
+    const canonicalPath = [
+      base,
+      ...suffix.filter((segment) => !segment.startsWith('change-type-')),
+    ].join('/');
+
+    assert.deepEqual(
+      resolveAdminOrderDetailPathname([base, ...privateSuffix].join('/')),
+      {
+        orderId,
+        tab: 'history',
+        historyState: { ...state, action: '' },
+        canonicalPath,
+      }
+    );
+  }
 
   assert.equal(resolveAdminOrderLegacyHistoryPath('invalid', suffix), null);
 

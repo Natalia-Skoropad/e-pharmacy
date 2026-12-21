@@ -15,6 +15,7 @@ import type {
   AdminOrderDetailResponse,
 } from '@e-pharmacy/types/admin';
 
+import { RatingSummary } from '@e-pharmacy/ui/data-display';
 import { CategoryIcon } from '@e-pharmacy/ui/forms';
 import { ResponsivePhoto } from '@e-pharmacy/ui/media';
 import { LinkButton } from '@e-pharmacy/ui/navigation';
@@ -84,7 +85,12 @@ function OrderProductCard({
             {item.name}
           </h3>
 
-          <p className={css.itemArticle}>Article: {item.article}</p>
+          <RatingSummary
+            className={css.itemRating}
+            rating={item.rating ?? 0}
+            reviewsCount={item.reviewsCount ?? 0}
+            size="sm"
+          />
         </div>
 
         <dl className={css.itemPrices}>

@@ -169,9 +169,14 @@ export function resolveAdminOrdersPath(
 /** Client-side navigation can retain a mounted registry while a different
  * destination is being resolved. Read only an already-canonical registry URL. */
 export function resolveAdminOrdersRegistryPathname(
-  pathname: string
+  pathname: string,
+  context: OrderRouteScope = { scope: 'global' }
 ): AdminOrdersRouteResolution {
-  const base = ADMIN_ROUTES.ORDERS;
+  const parsed = parseAdminOrderListQuery(context);
+
+  if (!parsed.success) return { kind: 'invalid' };
+
+  const base = getBasePath(parsed.data);
 
   const segments =
     pathname === base
@@ -182,7 +187,7 @@ export function resolveAdminOrdersRegistryPathname(
 
   if (!segments) return { kind: 'invalid' };
 
-  const resolved = resolveAdminOrdersPath(segments);
+  const resolved = resolveAdminOrdersPath(segments, context);
 
   return resolved.kind === 'registry' && resolved.canonicalPath === pathname
     ? resolved

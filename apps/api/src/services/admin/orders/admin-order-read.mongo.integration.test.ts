@@ -20,9 +20,16 @@ import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
 
 import type { AdminAuthorization } from '../../../types/admin/access/admin-access';
 import type { UserRole } from '../../../types/accounts/user';
+
+import type {
+  AdminAuditActorsResponseDto,
+  AdminAuditListResponseDto,
+} from '../../../types/admin/audit/admin-audit';
+
 import type { OrderStatus } from '../../../types/orders/order';
 
 import { signToken } from '../../../utils/auth/jwt';
+import { getBusinessCalendarDate } from '../../../utils/dates/date-range';
 
 import {
   buildAdminOrderListMatches,
@@ -146,7 +153,8 @@ test(
 
     const pagingOrders = Array.from({ length: 21 }, () => id());
     const fixtureKey = str(o1);
-    const auditIds = [id(), id(), id()];
+    const auditIds = [id(), id(), id(), id(), id()];
+    const privateAuthor = id();
 
     const userIds = [
       a,
@@ -240,7 +248,8 @@ test(
     const item = (
       productId: Types.ObjectId,
       quantity: number,
-      unitPrice: number
+      unitPrice: number,
+      metrics?: { rating: number; reviewsCount: number }
     ) => ({
       productId,
 
@@ -249,6 +258,7 @@ test(
         article: 'OLD-ARTICLE',
         categoryNameSnapshot: 'Historical category',
         categorySlugSnapshot: 'historical-category',
+        ...metrics,
       },
 
       quantity,
@@ -304,7 +314,10 @@ test(
         c1,
         'new',
         '2026-12-11T22:15:00Z',
-        [item(product, 1, 100), item(otherProduct, 1, 50)],
+        [
+          item(product, 1, 100, { rating: 0, reviewsCount: 0 }),
+          item(otherProduct, 1, 50),
+        ],
         { comment: publicComment }
       ),
 
@@ -429,6 +442,8 @@ test(
           name: 'Fixture product',
           article: `AUDIT-${str(_id)}`,
           status: 'active',
+          rating: 4.6,
+          reviewsCount: 12,
           createdAt: now,
           updatedAt: now,
         }))
@@ -500,6 +515,30 @@ test(
           after: { orderStatus: 'new' },
           changedFields: ['orderStatus'],
           requestId: str(auditIds[2]!),
+        },
+        {
+          ...baseAudit,
+          _id: auditIds[3],
+          actorUserId: privateAuthor,
+          actorNameSnapshot: 'Deleted private author',
+          entityId: str(o1),
+          action: 'order.comment.deleted',
+          before: { orderId: str(o1), text: managerSecret },
+          changedFields: ['text'],
+          requestId: str(auditIds[3]!),
+          createdAt: new Date(now.getTime() - 86400000),
+        },
+        {
+          ...baseAudit,
+          _id: auditIds[4],
+          actorUserId: privateAuthor,
+          actorNameSnapshot: 'Deleted private author',
+          pharmacyId: str(a2),
+          entityId: str(o3),
+          action: 'order.comment.created',
+          after: { orderId: str(o3), text: managerSecret },
+          changedFields: ['text'],
+          requestId: str(auditIds[4]!),
         },
       ]);
 
@@ -575,6 +614,44 @@ test(
           assert.ok(result.items.every((item) => item.currency === '₴'));
           assert.ok(!JSON.stringify(result).includes(managerSecret));
           assert.ok(!JSON.stringify(result).includes(clientSecret));
+
+          const scopedPharmacy = await listAdminOrdersService(full, {
+            ...ownerScope,
+            pharmacyId: str(a1),
+          });
+
+          assert.equal(scopedPharmacy.total, 2);
+
+          assert.ok(
+            scopedPharmacy.items.every((row) => row.pharmacy.id === str(a1))
+          );
+
+          for (const selection of [
+            { orderId: str(o4) },
+            { clientId: str(walk) },
+          ]) {
+            const foreign = await listAdminOrdersService(full, {
+              ...ownerScope,
+              ...selection,
+            });
+
+            assert.equal(foreign.total, 0);
+            assert.deepEqual(foreign.items, []);
+
+            assert.ok(
+              Object.values(foreign.statistics).every(
+                (group) => group.count === 0 && group.amount === 0
+              )
+            );
+          }
+
+          await assert.rejects(
+            listAdminOrdersService(full, {
+              ...ownerScope,
+              pharmacyId: str(b1),
+            }),
+            { status: 403 }
+          );
 
           const fixed = await listAdminOrdersService(full, {
             scope: 'pharmacy',
@@ -1052,6 +1129,10 @@ test(
             assert.equal(detail.items.length, 2);
             assert.equal(detail.items[0]?.name, 'Historical product');
             assert.equal(detail.items[0]?.unitPrice, 100);
+            assert.equal(detail.items[0]?.rating, 0);
+            assert.equal(detail.items[0]?.reviewsCount, 0);
+            assert.equal(detail.items[1]?.rating, 4.6);
+            assert.equal(detail.items[1]?.reviewsCount, 12);
             assert.equal(detail.items[0]?.canOpen, false);
             assert.equal(detail.client.canOpen, false);
             assert.equal(detail.pharmacy.canOpen, false);
@@ -1183,46 +1264,155 @@ test(
               assert.ok(!JSON.stringify(allowed.body).includes(managerSecret));
             }
 
-            const history = (await request(historyPath, token(orderAuditor)))
-              .body as {
-              data: {
-                items: { entityId: string; id: string }[];
-                total: number;
-              };
+            const readHistory = async (path: string, actor = orderAuditor) => {
+              const result = await request(path, token(actor));
+
+              assert.equal(result.response.status, 200);
+              assert.ok(!JSON.stringify(result.body).includes(managerSecret));
+
+              return (result.body as { data: AdminAuditListResponseDto }).data;
             };
 
-            assert.equal(history.data.total, 2);
+            const history = await readHistory(historyPath);
 
-            assert.ok(
-              history.data.items.every((entry) => entry.entityId === str(o1))
+            assert.equal(history.total, 1);
+            assert.equal(history.totalPages, 1);
+
+            assert.deepEqual(
+              history.items.map((entry) => entry.id),
+              [str(auditIds[0]!)]
             );
 
-            const filteredHistory = await request(
-              historyPath +
-                '&section=orders&action=order.status.changed&perPage=50',
-              token(orderAuditor)
-            );
+            assert.deepEqual(history.availableActions, [
+              'order.status.changed',
+            ]);
+
+            assert.deepEqual(history.availableSections, ['orders']);
 
             assert.equal(
-              (filteredHistory.body as { data: { total: number } }).data.total,
-              1
+              history.earliestCreatedAt,
+              getBusinessCalendarDate(now)
+            );
+
+            const filteredHistory = await readHistory(
+              historyPath +
+                '&section=orders&action=order.status.changed&perPage=50'
+            );
+
+            assert.equal(filteredHistory.total, 1);
+
+            const nextPage = await readHistory(historyPath + '&page=2');
+
+            assert.equal(nextPage.total, 1);
+            assert.equal(nextPage.totalPages, 1);
+            assert.deepEqual(nextPage.items, []);
+
+            const globalOrderPath = `/admin/audit?section=orders&entityType=order&entityId=${str(o1)}`;
+            const globalHistory = await readHistory(globalOrderPath);
+
+            assert.equal(globalHistory.total, 1);
+
+            assert.deepEqual(
+              globalHistory.items.map((entry) => entry.id),
+              [str(auditIds[0]!)]
             );
 
             const authors = (await request(actorPath, token(orderAuditor)))
-              .body as { data: { items: { id: string }[] } };
+              .body as { data: AdminAuditActorsResponseDto };
 
             assert.deepEqual(
               authors.data.items.map((actor) => actor.id),
               [str(a)]
             );
 
-            const comment = await request(
-              `/admin/audit/${str(auditIds[1]!)}?orderId=${str(o1)}`,
+            assert.deepEqual(authors.data.historicalActors ?? [], []);
+
+            const globalAuthors = (
+              await request('/admin/audit/actors', token(orderAuditor))
+            ).body as { data: AdminAuditActorsResponseDto };
+
+            assert.ok(
+              ![
+                ...globalAuthors.data.items,
+                ...(globalAuthors.data.historicalActors ?? []),
+              ].some((actor) => actor.id === str(privateAuthor))
+            );
+
+            const privateOwnerOptions = await request(
+              `/admin/audit/actors?ownerOptions=true&actorUserId=${str(privateAuthor)}`,
               token(orderAuditor)
             );
 
-            assert.ok(JSON.stringify(comment.body).includes('Private comment'));
-            assert.ok(!JSON.stringify(comment.body).includes(managerSecret));
+            assert.equal(privateOwnerOptions.response.status, 200);
+
+            assert.deepEqual(
+              (privateOwnerOptions.body as { data: { items: unknown[] } }).data
+                .items,
+              []
+            );
+
+            for (const [action, auditId] of [
+              ['order.comment.created', auditIds[1]!],
+              ['order.comment.deleted', auditIds[3]!],
+            ] as const) {
+              assert.ok(!globalHistory.availableActions.includes(action));
+
+              // A manually supplied private action must not override visibility,
+              // even for the platform owner or outside the exact order scope.
+              for (const actor of [orderAuditor, admin]) {
+                for (const path of [
+                  historyPath,
+                  globalOrderPath,
+                  `/admin/audit?requestId=${str(auditId)}`,
+                ]) {
+                  const result = await readHistory(
+                    path + `&action=${action}`,
+                    actor
+                  );
+
+                  assert.equal(result.total, 0);
+                  assert.equal(result.totalPages, 0);
+                  assert.deepEqual(result.items, []);
+                  assert.ok(!result.availableActions.includes(action));
+                }
+
+                for (const suffix of ['', `?orderId=${str(o1)}`]) {
+                  const detail = await request(
+                    `/admin/audit/${str(auditId)}${suffix}`,
+                    token(actor)
+                  );
+
+                  assert.equal(detail.response.status, 404);
+                  assert.ok(
+                    !JSON.stringify(detail.body).includes(managerSecret)
+                  );
+                }
+              }
+            }
+
+            const privateOnlyHistory = await readHistory(
+              `/admin/audit?orderId=${str(o3)}`
+            );
+
+            assert.equal(privateOnlyHistory.total, 0);
+            assert.equal(privateOnlyHistory.totalPages, 0);
+            assert.deepEqual(privateOnlyHistory.items, []);
+            assert.deepEqual(privateOnlyHistory.availableActions, []);
+            assert.deepEqual(privateOnlyHistory.availableSections, []);
+            assert.equal(privateOnlyHistory.earliestCreatedAt, null);
+
+            const privateOnlyAuthors = (
+              await request(
+                `/admin/audit/actors?orderId=${str(o3)}`,
+                token(orderAuditor)
+              )
+            ).body as { data: AdminAuditActorsResponseDto };
+
+            assert.deepEqual(privateOnlyAuthors.data.items, []);
+            assert.deepEqual(
+              privateOnlyAuthors.data.historicalActors ?? [],
+              []
+            );
 
             assert.equal(
               (

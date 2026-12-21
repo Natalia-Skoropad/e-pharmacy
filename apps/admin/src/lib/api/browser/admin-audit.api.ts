@@ -5,6 +5,7 @@ import { ApiError, appendQueryParams } from '@e-pharmacy/api-client/transport';
 import { localApiRequest } from '@e-pharmacy/next-api/browser';
 
 import {
+  isPrivateOrderAuditAction,
   parseAdminAuditActorsResponse,
   parseAdminAuditDetailsResponse,
   parseAdminAuditListResponse,
@@ -55,8 +56,10 @@ export async function getAdminAuditLogs(
   );
 
   if (
-    params.orderId &&
-    result.items.some((item) => !matchesOrderScope(item, params.orderId!))
+    result.items.some((item) => isPrivateOrderAuditAction(item.action)) ||
+    result.availableActions?.some(isPrivateOrderAuditAction) ||
+    (params.orderId &&
+      result.items.some((item) => !matchesOrderScope(item, params.orderId!)))
   )
     return invalidScopeResponse(path);
 
@@ -111,9 +114,10 @@ export async function getAdminAuditLogDetails(
   );
 
   if (
-    options?.orderId &&
-    (result.auditLog.id !== auditLogId ||
-      !matchesOrderScope(result.auditLog, options.orderId))
+    isPrivateOrderAuditAction(result.auditLog.action) ||
+    (options?.orderId &&
+      (result.auditLog.id !== auditLogId ||
+        !matchesOrderScope(result.auditLog, options.orderId)))
   )
     return invalidScopeResponse(path);
 

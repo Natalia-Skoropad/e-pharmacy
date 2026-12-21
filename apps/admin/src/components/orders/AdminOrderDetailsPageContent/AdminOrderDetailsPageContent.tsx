@@ -179,10 +179,7 @@ function OrderHistoryTab({
   children?: ReactNode;
 }>) {
   return (
-    <section
-      className={css.additionalTab}
-      aria-labelledby="admin-order-history-title"
-    >
+    <>
       <ProfileSectionHeader
         title={ADMIN_ORDER_DETAIL_TAB_LABELS.history}
         titleId="admin-order-history-title"
@@ -199,7 +196,7 @@ function OrderHistoryTab({
           description="You do not have permission to view order history."
         />
       )}
-    </section>
+    </>
   );
 }
 
@@ -251,7 +248,11 @@ export function AdminOrderDetailsView({
             idBase={TABS_ID}
             value={value}
             activeValue={activeTab}
-            className={css.tabPanel}
+            className={
+              value === 'history' && value === activeTab
+                ? css.historyTab
+                : css.tabPanel
+            }
           >
             {value === activeTab ? (
               value === 'products' ? (

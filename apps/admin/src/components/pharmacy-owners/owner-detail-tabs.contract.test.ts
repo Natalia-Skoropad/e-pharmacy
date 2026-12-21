@@ -189,6 +189,25 @@ test('owner detail adds Products and scoped Product requests directly after Phar
     /<AdminProductRequestsList key=\{ownerId\} scopeOwnerId=\{ownerId\}/
   );
 
+  const route = read(
+    '../../app/admin/pharmacy-owners/[ownerId]/[...filters]/page.tsx'
+  );
+
+  assert.match(
+    detail,
+    /value: 'clients' as const,[\s\S]*?value: 'orders' as const,[\s\S]*?value: 'product-requests',/
+  );
+
+  assert.match(
+    detail,
+    /activeTab === 'orders'[\s\S]*?permission=\{ADMIN_PERMISSIONS.orders.view\}[\s\S]*?<AdminOrdersPageContent key=\{ownerId\} scopeOwnerId=\{ownerId\}/
+  );
+
+  assert.match(
+    route,
+    /filters\[0\] === 'orders'[\s\S]*?resolveAdminOrdersPath\(filters.slice\(1\), \{[\s\S]*?scope: 'owner',[\s\S]*?scopeId: ownerId,[\s\S]*?ADMIN_PERMISSIONS.pharmacyOwners.view[\s\S]*?ADMIN_PERMISSIONS.orders.view/
+  );
+
   assert.match(detail, /permission=\{ADMIN_PERMISSIONS.productRequests.view\}/);
   assert.match(registry, /scopeOwnerId \? \{ ownerId: scopeOwnerId \}/);
   assert.match(registry, /hideOwner=\{Boolean\(scopeOwnerId\)\}/);
@@ -295,7 +314,7 @@ test('owner Clients uses the existing permission-gated registry with immutable o
 
   const clientsPanel = detail.slice(
     detail.indexOf("activeTab === 'clients' ? ("),
-    detail.indexOf("activeTab === 'product-requests' ? (")
+    detail.indexOf("activeTab === 'orders' ? (")
   );
 
   assert.match(

@@ -15,7 +15,11 @@ import { useAuth } from '@e-pharmacy/auth/react';
 import { ORDER_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
 
 import { PageHeader } from '@e-pharmacy/ui/layout';
-import { ProfileResourceState } from '@e-pharmacy/ui/profile';
+
+import {
+  ProfileResourceState,
+  ProfileSectionHeader,
+} from '@e-pharmacy/ui/profile';
 
 import {
   OrderStatusCards,
@@ -51,14 +55,20 @@ import css from './AdminOrdersPageContent.module.css';
 
 //===================================================================
 
-export function AdminOrdersPageContent() {
+export function AdminOrdersPageContent({
+  scopeOwnerId,
+}: Readonly<{ scopeOwnerId?: string }> = {}) {
   const pathname = usePathname();
   const { user, isAuthenticated } = useAuth();
   const { access } = useAdminAuthorization();
 
   const resolved = useMemo(
-    () => resolveAdminOrdersRegistryPathname(pathname),
-    [pathname]
+    () =>
+      resolveAdminOrdersRegistryPathname(
+        pathname,
+        scopeOwnerId ? { scope: 'owner', scopeId: scopeOwnerId } : undefined
+      ),
+    [pathname, scopeOwnerId]
   );
 
   if (resolved.kind !== 'registry' || !user?.id || !isAuthenticated)
@@ -68,6 +78,7 @@ export function AdminOrdersPageContent() {
   // invalidation. Changing the actor or permissions discards the registry;
   // route changes invalidate its current list response independently.
   const actorKey = JSON.stringify([
+    scopeOwnerId,
     user.id,
     user.role,
     user.status,
@@ -147,14 +158,25 @@ function AdminOrdersRegistry({
     return () => controller.abort();
   }, [query, retry]);
 
+  const Container = query.scope === 'owner' ? 'div' : 'main';
+
   return (
-    <main className={css.page} aria-labelledby="admin-orders-page-title">
+    <Container className={css.page} aria-labelledby="admin-orders-page-title">
       <section className={css.card} aria-labelledby="admin-orders-page-title">
-        <PageHeader
-          title="Orders"
-          titleId="admin-orders-page-title"
-          icon={<ShoppingBag size={23} aria-hidden="true" />}
-        />
+        {query.scope === 'owner' ? (
+          <ProfileSectionHeader
+            title="Orders"
+            titleId="admin-orders-page-title"
+            description="Review orders across this pharmacy owner's pharmacies."
+            icon={<ShoppingBag size={23} aria-hidden="true" />}
+          />
+        ) : (
+          <PageHeader
+            title="Orders"
+            titleId="admin-orders-page-title"
+            icon={<ShoppingBag size={23} aria-hidden="true" />}
+          />
+        )}
 
         <AdminOrdersScopeFilters
           query={query}
@@ -188,7 +210,7 @@ function AdminOrdersRegistry({
         onNavigate={navigate}
         onRetry={reload}
       />
-    </main>
+    </Container>
   );
 }
 

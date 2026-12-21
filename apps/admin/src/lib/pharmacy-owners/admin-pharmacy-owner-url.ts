@@ -50,6 +50,7 @@ export const ADMIN_PHARMACY_OWNER_DETAIL_TABS = [
   'pharmacies',
   'products',
   'clients',
+  'orders',
   'product-requests',
   'documents',
   'comments',

@@ -747,7 +747,7 @@ test(
   'pharmacy profile document attachment is status-checked and atomic with the Pharmacy update',
   { skip: shouldSkip },
 
-  async () => {
+  async (context) => {
     await mongoose.connect(getTestMongoUri());
 
     const identity = uniqueIdentity('profile-document-atomicity');
@@ -837,41 +837,52 @@ test(
 
       Pharmacy.findOneAndUpdate = originalFindOneAndUpdate;
 
-      // Mongo TTL cleanup is asynchronous. An expired-but-not-yet-deleted
-      // private upload must be rejected by the selection query itself instead
-      // of being resurrected by unsetting expiresAt during profile save.
-      await PharmacyDocumentFile.updateOne(
+      // Keep the upload alive according to MongoDB's real clock, while
+      // testing an expired upload according to the service's clock.
+      // This prevents the TTL monitor from deleting the fixture between reads.
+      const expiresAt = new Date(Date.now() + 10 * 60_000);
+      const expiryUpdate = await PharmacyDocumentFile.updateOne(
         { _id: uploaded.document.id },
-        { $set: { expiresAt: new Date(Date.now() - 60_000) } }
+        { $set: { expiresAt } }
       );
 
-      await assert.rejects(
-        () =>
-          updateMyPharmacyProfileService(String(user._id), {
-            documents: [{ documentId: uploaded.document.id }],
-            expectedRevision: pharmacy.updatedAt.toISOString(),
-          }),
-        /One or more pharmacy documents are unavailable/
-      );
+      assert.equal(expiryUpdate.matchedCount, 1);
 
-      stored = await PharmacyDocumentFile.findById(uploaded.document.id);
-      assert.ok(stored?.expiresAt);
-      assert.ok(stored.expiresAt.getTime() < Date.now());
-      assert.equal(stored.attachedAt, undefined);
+      context.mock.timers.enable({
+        apis: ['Date'],
+        now: expiresAt.getTime() + 60_000,
+      });
 
-      await assert.rejects(
-        () =>
-          getPrivatePharmacyDocumentContentService(
-            String(user._id),
-            uploaded.document.id
-          ),
-        /Pharmacy document was not found/
-      );
+      try {
+        await assert.rejects(
+          () =>
+            updateMyPharmacyProfileService(String(user._id), {
+              documents: [{ documentId: uploaded.document.id }],
+              expectedRevision: pharmacy.updatedAt.toISOString(),
+            }),
+          /One or more pharmacy documents are unavailable/
+        );
 
-      await PharmacyDocumentFile.updateOne(
-        { _id: uploaded.document.id },
-        { $set: { expiresAt: new Date(Date.now() + 60_000) } }
-      );
+        stored = await PharmacyDocumentFile.findById(uploaded.document.id);
+        assert.ok(stored?.expiresAt);
+        assert.equal(stored.expiresAt.getTime(), expiresAt.getTime());
+        assert.ok(stored.expiresAt.getTime() < Date.now());
+        assert.equal(stored.attachedAt, undefined);
+
+        await assert.rejects(
+          () =>
+            getPrivatePharmacyDocumentContentService(
+              String(user._id),
+              uploaded.document.id
+            ),
+          /Pharmacy document was not found/
+        );
+      } finally {
+        context.mock.timers.reset();
+      }
+
+      // With the real clock restored, the same upload is still valid.
+      assert.ok(expiresAt.getTime() > Date.now());
 
       const saved = await updateMyPharmacyProfileService(String(user._id), {
         documents: [{ documentId: uploaded.document.id }],

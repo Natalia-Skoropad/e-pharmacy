@@ -893,4 +893,39 @@ test('order audit browser reads stay private, scoped and fail closed on mismatch
     `/api/admin/audit/${item.id}?orderId=${orderId}`,
     `/api/admin/audit/${item.id}?orderId=${orderId}`,
   ]);
+
+  for (const action of ['order.comment.created', 'order.comment.deleted']) {
+    const privateEvent = { ...orderEvent, action };
+
+    for (const scope of [{}, { orderId }]) {
+      payload = {
+        items: [privateEvent],
+        page: 1,
+        perPage: 20,
+        total: 1,
+        totalPages: 1,
+        earliestCreatedAt: '2026-09-24',
+      };
+
+      await assert.rejects(getAdminAuditLogs(scope), {
+        transportCode: 'INVALID_RESPONSE',
+      });
+
+      payload = {
+        ...(payload as object),
+        items: [orderEvent],
+        availableActions: [action],
+      };
+
+      await assert.rejects(getAdminAuditLogs(scope), {
+        transportCode: 'INVALID_RESPONSE',
+      });
+
+      payload = { auditLog: { ...privateEvent, before: {}, after: {} } };
+
+      await assert.rejects(getAdminAuditLogDetails(item.id, scope), {
+        transportCode: 'INVALID_RESPONSE',
+      });
+    }
+  }
 });

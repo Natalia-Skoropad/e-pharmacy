@@ -204,6 +204,11 @@ test('owner tabs and sales period paths keep the owner identity', () => {
   const base = `/admin/pharmacy-owners/${OWNER_ID}`;
 
   assert.equal(
+    buildAdminPharmacyOwnerDetailUrl(OWNER_ID, { tab: 'orders' }),
+    `${base}/orders`
+  );
+
+  assert.equal(
     buildAdminPharmacyOwnerDetailUrl(OWNER_ID, { tab: 'products' }),
     `${base}/products`
   );

@@ -51,7 +51,7 @@ export function AdminOrdersScopeFilters({
   };
 
   return (
-    <div className={css.scopeGrid}>
+    <div className={scope === 'owner' ? css.scopeGridOwner : css.scopeGrid}>
       {ownerContext ? (
         <AdminOrderScopeSelect
           key={JSON.stringify([ownerContext, ownerId])}

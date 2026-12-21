@@ -43,7 +43,8 @@ const ownerDependency: HelpItem = {
 
 export function getAdminOrderScopePresentation(
   kind: AdminOrderScopeSelectorKind,
-  maySearchProfile: boolean
+  maySearchProfile: boolean,
+  fixedOwner = false
 ): Presentation {
   switch (kind) {
     case 'owner':
@@ -108,12 +109,13 @@ export function getAdminOrderScopePresentation(
             Icon: Search,
           },
 
-          ownerDependency,
+          ...(fixedOwner ? [] : [ownerDependency]),
           {
             title: 'Statistics scope',
 
-            description:
-              'All pharmacies combines orders across the selected owner’s pharmacies. Select one pharmacy to review only its orders. Changing or clearing a pharmacy resets the client and order filters.',
+            description: fixedOwner
+              ? 'All pharmacies combines orders across this owner’s pharmacies. Select one pharmacy to review only its orders. Changing or clearing a pharmacy resets the client and order filters.'
+              : 'All pharmacies combines orders across the selected owner’s pharmacies. Select one pharmacy to review only its orders. Changing or clearing a pharmacy resets the client and order filters.',
 
             Icon: Building2,
           },

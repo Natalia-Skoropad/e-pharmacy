@@ -12,6 +12,7 @@ import {
 } from '@/lib/audit/admin-activity-url';
 
 import { ADMIN_ROUTES } from '@/lib/routes';
+import { resolveAdminOrdersPath } from '@/lib/orders/admin-orders-paths';
 import { resolveAdminOwnerClientsPath } from '@/lib/clients/admin-clients-paths';
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
 
@@ -75,6 +76,34 @@ export default async function AdminPharmacyOwnersFilteredPage({
           <PharmacyOwnerDetailsPageContent
             ownerId={ownerId}
             initialState={{ tab: 'clients' }}
+            initialPharmaciesState={parseAdminPharmacyOwnerPharmaciesSearchParams(
+              {}
+            )}
+          />
+        </AdminPermissionGate>
+      </AdminPermissionGate>
+    );
+  }
+
+  if (/^[a-f0-9]{24}$/i.test(ownerId) && filters[0] === 'orders') {
+    const resolved = resolveAdminOrdersPath(filters.slice(1), {
+      scope: 'owner',
+      scopeId: ownerId,
+    });
+
+    if (resolved.kind !== 'registry') notFound();
+
+    const incoming = `/admin/pharmacy-owners/${ownerId}/${filters.join('/')}`;
+
+    if (incoming !== resolved.canonicalPath || Object.keys(query).length)
+      redirect(resolved.canonicalPath);
+
+    return (
+      <AdminPermissionGate permission={ADMIN_PERMISSIONS.pharmacyOwners.view}>
+        <AdminPermissionGate permission={ADMIN_PERMISSIONS.orders.view}>
+          <PharmacyOwnerDetailsPageContent
+            ownerId={ownerId}
+            initialState={{ tab: 'orders' }}
             initialPharmaciesState={parseAdminPharmacyOwnerPharmaciesSearchParams(
               {}
             )}

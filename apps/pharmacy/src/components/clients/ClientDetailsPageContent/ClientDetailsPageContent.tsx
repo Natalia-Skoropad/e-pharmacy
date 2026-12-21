@@ -601,6 +601,7 @@ function ClientDetailsPageContentState({
                 description="Review recorded changes to internal client comments."
                 icon={<History size={21} />}
               />
+
               <ScopedCommentActivity clientId={clientId} />
             </>
           ) : null}

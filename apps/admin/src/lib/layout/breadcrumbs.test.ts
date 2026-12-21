@@ -146,8 +146,11 @@ test('admin profile tabs include their active section in breadcrumbs', () => {
 
 test('owner subpages show selected tab with owner name and link to personal details', () => {
   const id = '507f1f77bcf86cd799439011';
+
   for (const [tab, label] of [
     ['pharmacies', 'Linked pharmacies'],
+    ['orders', 'Orders'],
+    ['orders/status-in-progress/page-2', 'Orders'],
     ['comments', 'Comments'],
     ['documents', 'Documents'],
     ['activity', 'Activity history'],
