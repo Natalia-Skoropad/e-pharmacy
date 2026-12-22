@@ -33,6 +33,8 @@ import { OwnerClientSearch } from '@/components/clients/OwnerClientSearch/OwnerC
 import { ClientsFiltersDrawer } from '@/components/clients/ClientsFiltersDrawer/ClientsFiltersDrawer';
 import { OwnedPharmacySearch } from '@/components/pharmacies/OwnedPharmacySearch/OwnedPharmacySearch';
 
+import { OwnProductTabHeading } from './OwnProductTabHeading';
+
 import css from './OwnProductDetailsPageContent.module.css';
 
 //===================================================================
@@ -166,60 +168,66 @@ export function OwnProductClientsTab({
   const handleStatisticHref = (key: ClientStatisticsKey) =>
     buildOwnProductClientsPath(productId, {
       ...route,
+
       status:
         (key !== 'active' && key !== 'blocked') || key === route.status
           ? 'all'
           : key,
+
       page: 1,
     });
 
   return (
     <div className={css.sectionStack}>
-      <div className={css.pharmacySelector}>
-        <OwnedPharmacySearch
-          id="own-product-clients-pharmacy-search"
-          label="Select pharmacy"
-          ownerOnly
-          value={route.pharmacyId}
-          onChange={(pharmacyId) =>
-            router.push(
-              buildOwnProductClientsPath(productId, {
-                ...DEFAULT_OWN_PRODUCT_CLIENTS_ROUTE,
-                pharmacyId,
-              }),
-              { scroll: false }
-            )
-          }
-        />
-      </div>
-
       <section
-        className={`${css.sectionCard} ${css.productClientsStatisticsCard}`}
-        aria-label="Product client statistics"
+        className={css.productRegistryHeader}
+        aria-label="Product clients overview"
       >
-        {isError ? (
-          <ProfileResourceState
-            variant="error"
-            title="Product client statistics could not be loaded"
-            description="Client statistics are temporarily unavailable."
-            onRetry={() => setRetry((value) => value + 1)}
-            sideActionOnDesktop
-            retryLabel="Try again"
+        <OwnProductTabHeading tab="clients" />
+
+        <div className={css.pharmacySelector}>
+          <OwnedPharmacySearch
+            id="own-product-clients-pharmacy-search"
+            label="Select pharmacy"
+            ownerOnly
+            value={route.pharmacyId}
+            onChange={(pharmacyId) =>
+              router.push(
+                buildOwnProductClientsPath(productId, {
+                  ...DEFAULT_OWN_PRODUCT_CLIENTS_ROUTE,
+                  pharmacyId,
+                }),
+                { scroll: false }
+              )
+            }
           />
-        ) : statsCurrent ? (
-          <ClientStatistics
-            counts={statsCurrent}
-            activeKey={activeKey}
-            getStatisticHref={handleStatisticHref}
-          />
-        ) : (
-          <StatsLoadingSkeleton
-            count={3}
-            columns={3}
-            tabletColumns={2}
-            label="Loading product client statistics"
-          />
-        )}
+        </div>
+
+        <div className={css.productClientsStatistics}>
+          {isError ? (
+            <ProfileResourceState
+              variant="error"
+              title="Product client statistics could not be loaded"
+              description="Client statistics are temporarily unavailable."
+              onRetry={() => setRetry((value) => value + 1)}
+              sideActionOnDesktop
+              retryLabel="Try again"
+            />
+          ) : statsCurrent ? (
+            <ClientStatistics
+              counts={statsCurrent}
+              activeKey={activeKey}
+              getStatisticHref={handleStatisticHref}
+            />
+          ) : (
+            <StatsLoadingSkeleton
+              count={3}
+              columns={3}
+              tabletColumns={2}
+              label="Loading product client statistics"
+            />
+          )}
+        </div>
       </section>
 
       <section className={css.sectionCard} aria-label="Search product clients">
@@ -232,6 +240,7 @@ export function OwnProductClientsTab({
             value={route.clientId}
             onChange={(clientId) => navigate({ clientId })}
           />
+
           <div className={css.searchAction}>
             <FiltersButton
               className={css.filterButton}
@@ -254,6 +263,7 @@ export function OwnProductClientsTab({
                 onChange={(perPage) => navigate({ perPage })}
               />
             </div>
+
             {!isError ? (
               <CountLabel
                 className={css.countLabel}

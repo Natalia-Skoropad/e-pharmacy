@@ -12,6 +12,12 @@ import {
 
 import { escapeRegExp } from '../../../utils/validation/regexp';
 
+import {
+  buildOrderStatisticsPipeline,
+  matchingItems,
+  sumItemField,
+} from '../../orders/order-statistics-pipeline';
+
 import type {
   AdminOrderEntityFilters,
   resolveAdminOrderListScope,
@@ -115,26 +121,6 @@ export async function buildAdminOrderListMatches(scope: ResolvedListScope) {
 
 //===============================================================
 
-function matchingItems(productId: Types.ObjectId) {
-  return {
-    $filter: {
-      input: '$items',
-      as: 'item',
-      cond: { $eq: ['$$item.productId', productId] },
-    },
-  };
-}
-
-//===============================================================
-
-function sumItemField(items: unknown, field: 'quantity' | 'totalPrice') {
-  return {
-    $sum: { $map: { input: items, as: 'item', in: `$$item.${field}` } },
-  };
-}
-
-//===============================================================
-
 // No unwind: each Order remains one row and one contribution to the count,
 // even if historical data has several items for the same productId.
 function productSelection(productId: Types.ObjectId) {
@@ -185,21 +171,7 @@ export function buildAdminOrderStatisticsPipeline(
   match: OrderMatch,
   productId?: Types.ObjectId
 ): PipelineStage[] {
-  return [
-    { $match: match },
-    {
-      $group: {
-        _id: '$status',
-        count: { $sum: 1 },
-
-        amount: {
-          $sum: productId
-            ? sumItemField(matchingItems(productId), 'totalPrice')
-            : '$totalPrice',
-        },
-      },
-    },
-  ];
+  return buildOrderStatisticsPipeline(match, productId);
 }
 
 //===============================================================
@@ -251,7 +223,9 @@ export function buildAdminOrderRowsPipeline(
         totalItems: 1,
         totalPrice: 1,
         currency: 1,
-        clientComment: '$comment',
+
+        ...(!productId ? { clientComment: '$comment' } : {}),
+
         rejectedByType: 1,
         'clientSnapshot.name': 1,
         'clientSnapshot.pictureUrl': 1,

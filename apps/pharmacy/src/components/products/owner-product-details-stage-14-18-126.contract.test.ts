@@ -147,7 +147,12 @@ test('product comments have one heading and loader, no tab counter, and resolve 
 
   assert.match(page, /items=\{PRODUCT_DETAILS_TABS\}/);
   assert.doesNotMatch(page, /`Comments \(\$\{commentsTotal\}\)`/);
-  assert.match(page, /activeTab !== 'comments' \? \(\s*<OwnProductTabHeading/);
+
+  assert.match(
+    page,
+    /activeTab !== 'comments' &&\s*activeTab !== 'clients' &&\s*\(activeTab !== 'related-orders' \|\| error\) \? \(\s*<OwnProductTabHeading/
+  );
+
   assert.match(page, /activeTab === 'comments' && !error \? \(/);
 
   assert.match(

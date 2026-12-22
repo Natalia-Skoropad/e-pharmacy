@@ -9,7 +9,7 @@ import {
 } from 'react';
 
 import { usePathname, useRouter } from 'next/navigation';
-import { ShoppingBag } from 'lucide-react';
+import { ClipboardList, ShoppingBag } from 'lucide-react';
 
 import { useAuth } from '@e-pharmacy/auth/react';
 import { ORDER_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
@@ -57,7 +57,13 @@ import css from './AdminOrdersPageContent.module.css';
 
 export function AdminOrdersPageContent({
   scopeOwnerId,
-}: Readonly<{ scopeOwnerId?: string }> = {}) {
+  scopePharmacyId,
+  scopeProductId,
+}: Readonly<{
+  scopeOwnerId?: string;
+  scopePharmacyId?: string;
+  scopeProductId?: string;
+}> = {}) {
   const pathname = usePathname();
   const { user, isAuthenticated } = useAuth();
   const { access } = useAdminAuthorization();
@@ -66,9 +72,15 @@ export function AdminOrdersPageContent({
     () =>
       resolveAdminOrdersRegistryPathname(
         pathname,
-        scopeOwnerId ? { scope: 'owner', scopeId: scopeOwnerId } : undefined
+        scopePharmacyId
+          ? { scope: 'pharmacy', scopeId: scopePharmacyId }
+          : scopeOwnerId
+            ? { scope: 'owner', scopeId: scopeOwnerId }
+            : scopeProductId
+              ? { scope: 'product', scopeId: scopeProductId }
+              : undefined
       ),
-    [pathname, scopeOwnerId]
+    [pathname, scopeOwnerId, scopePharmacyId, scopeProductId]
   );
 
   if (resolved.kind !== 'registry' || !user?.id || !isAuthenticated)
@@ -79,6 +91,8 @@ export function AdminOrdersPageContent({
   // route changes invalidate its current list response independently.
   const actorKey = JSON.stringify([
     scopeOwnerId,
+    scopePharmacyId,
+    scopeProductId,
     user.id,
     user.role,
     user.status,
@@ -158,17 +172,29 @@ function AdminOrdersRegistry({
     return () => controller.abort();
   }, [query, retry]);
 
-  const Container = query.scope === 'owner' ? 'div' : 'main';
+  const Container = query.scope === 'global' ? 'main' : 'div';
 
   return (
     <Container className={css.page} aria-labelledby="admin-orders-page-title">
       <section className={css.card} aria-labelledby="admin-orders-page-title">
-        {query.scope === 'owner' ? (
+        {query.scope !== 'global' ? (
           <ProfileSectionHeader
-            title="Orders"
+            title={query.scope === 'product' ? 'Related orders' : 'Orders'}
             titleId="admin-orders-page-title"
-            description="Review orders across this pharmacy owner's pharmacies."
-            icon={<ShoppingBag size={23} aria-hidden="true" />}
+            description={
+              query.scope === 'product'
+                ? 'Review orders containing this product.'
+                : query.scope === 'pharmacy'
+                  ? 'Review orders placed with this pharmacy.'
+                  : "Review orders across this pharmacy owner's pharmacies."
+            }
+            icon={
+              query.scope === 'product' ? (
+                <ClipboardList size={23} aria-hidden="true" />
+              ) : (
+                <ShoppingBag size={23} aria-hidden="true" />
+              )
+            }
           />
         ) : (
           <PageHeader
@@ -178,12 +204,14 @@ function AdminOrdersRegistry({
           />
         )}
 
-        <AdminOrdersScopeFilters
-          query={query}
-          access={access}
-          isNavigating={isNavigating}
-          onNavigate={navigate}
-        />
+        {query.scope !== 'pharmacy' ? (
+          <AdminOrdersScopeFilters
+            query={query}
+            access={access}
+            isNavigating={isNavigating}
+            onNavigate={navigate}
+          />
+        ) : null}
 
         <AdminOrdersResource
           query={query}
@@ -234,6 +262,7 @@ function AdminOrdersResource({
       {!current ? (
         <StatsLoadingSkeleton
           count={4}
+          metaCount={query.scope === 'product' ? 4 : 0}
           columns={4}
           tabletColumns={2}
           label="Loading order statistics"

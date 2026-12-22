@@ -113,8 +113,9 @@ export function AdminOrdersTableSection({
               ? 'No orders found for the selected filters.'
               : 'No orders yet.'
           }
-          showOwner={query.scope !== 'owner'}
-          showPharmacy
+          showOwner={query.scope !== 'owner' && query.scope !== 'pharmacy'}
+          showPharmacy={query.scope !== 'pharmacy'}
+          productScoped={query.scope === 'product'}
           hideClientComment
         />
       )}

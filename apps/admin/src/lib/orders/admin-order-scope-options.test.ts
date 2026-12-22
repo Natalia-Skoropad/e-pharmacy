@@ -130,6 +130,49 @@ test('fixed parent scope is retained and cannot be overridden', () => {
     { ...fixedClient, kind: 'pharmacy', ownerId }
   );
 
+  const fixedProduct = { scope: 'product', scopeId: '1'.repeat(24) } as const;
+
+  const productQuery = {
+    ...fixedProduct,
+    ownerId,
+    pharmacyId,
+    clientId,
+    orderId,
+    status: 'in_progress',
+    page: 3,
+    perPage: 50,
+  } as const;
+
+  assert.deepEqual(getAdminOrderScopeOptionContext(productQuery, 'owner'), {
+    ...fixedProduct,
+    kind: 'owner',
+  });
+
+  assert.equal(getAdminOrderScopeOptionContext(fixedProduct, 'pharmacy'), null);
+
+  assert.deepEqual(getAdminOrderScopeOptionContext(productQuery, 'pharmacy'), {
+    ...fixedProduct,
+    kind: 'pharmacy',
+    ownerId,
+  });
+
+  const base = `/admin/products/${fixedProduct.scopeId}/related-orders`;
+
+  assert.equal(
+    buildAdminOrderScopeChangePath(productQuery, 'owner', ''),
+    `${base}/status-in-progress/per-page-50`
+  );
+
+  assert.equal(
+    buildAdminOrderScopeChangePath(productQuery, 'owner', otherOwnerId),
+    `${base}/owner-id-${otherOwnerId}/status-in-progress/per-page-50`
+  );
+
+  assert.equal(
+    buildAdminOrderScopeChangePath(productQuery, 'pharmacy', ''),
+    `${base}/owner-id-${ownerId}/status-in-progress/per-page-50`
+  );
+
   assert.throws(
     () => buildAdminOrderScopeChangePath(fixedOwner, 'owner', otherOwnerId),
     TypeError
@@ -432,6 +475,11 @@ test('registry selectors are outside the statistics wrapper and keep independent
   assert.match(select, /return \(\) => controller\.abort\(\)/);
 
   const pharmacy = getAdminOrderScopePresentation('pharmacy', false);
+
+  assert.equal(
+    getAdminOrderScopePresentation('pharmacy', false, false, true).label,
+    'Pharmacy search'
+  );
 
   assert.match(
     pharmacy.help.map((item) => item.description).join(' '),

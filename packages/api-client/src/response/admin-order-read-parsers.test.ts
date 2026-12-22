@@ -216,6 +216,10 @@ test('Admin list rejects invalid row fields, permissions and product selections'
     { productSelection: { ...productSelection, amount: -1 } },
     { productSelection: { ...productSelection, unitPrice: null } },
     { productSelection: { ...productSelection, multipleUnitPrices: true } },
+    {
+      productSelection,
+      clientComment: 'Unexpected product registry comment',
+    },
   ]) {
     assert.throws(
       () =>

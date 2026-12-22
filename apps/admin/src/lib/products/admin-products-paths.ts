@@ -19,6 +19,8 @@ import {
   type AdminPharmacyRating,
 } from '@/lib/pharmacies/admin-pharmacy';
 
+import { resolveAdminOrdersPath } from '@/lib/orders/admin-orders-paths';
+
 import { ADMIN_ROUTES } from '@/lib/routes';
 
 import { normalizePharmacyLocationSlug } from '../pharmacies/pharmacy-location-filter-options';
@@ -390,6 +392,7 @@ export function resolveAdminProductDetailRoute(segments: readonly string[]) {
       rawTab !== 'statistics' &&
       rawTab !== 'pharmacies' &&
       rawTab !== 'clients' &&
+      rawTab !== 'related-orders' &&
       segments.length > 2) ||
     !Object.prototype.hasOwnProperty.call(PRODUCT_DETAIL_TAB_LABELS, rawTab)
   )
@@ -431,6 +434,13 @@ export function resolveAdminProductDetailRoute(segments: readonly string[]) {
       return null;
     }
   }
+
+  if (
+    rawTab === 'related-orders' &&
+    resolveAdminOrdersPath(segments.slice(2), { scope: 'product', scopeId: id })
+      .kind !== 'registry'
+  )
+    return null;
 
   if (rawTab === 'clients') {
     try {

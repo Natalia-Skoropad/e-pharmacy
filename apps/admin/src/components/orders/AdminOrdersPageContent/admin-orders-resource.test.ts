@@ -553,6 +553,27 @@ test('Admin table maps historical values, order destination, photos and only all
     rejectedByType: 'client',
   });
 
+  const productRow = toAdminOrderTableRow({
+    ...row,
+    owner: { ...row.owner!, photoUrl: '/images/seed/clients/client.png' },
+
+    productSelection: {
+      productId: id,
+      quantity: 2,
+      amount: 40,
+      unitPrice: 20,
+      multipleUnitPrices: false,
+    },
+  });
+
+  assert.deepEqual(productRow.productSelection, {
+    quantity: 2,
+    amount: 40,
+    unitPrice: 20,
+  });
+
+  assert.equal(productRow.ownerPhotoSrc, '/images/seed/clients/client.png');
+
   const denied = toAdminOrderTableRow({
     ...row,
     owner: { ...row.owner!, canOpen: false },
@@ -593,9 +614,10 @@ test('table uses current list snapshot for rows, count and pagination, never ano
 
   assert.match(
     table,
-    /<OrderRegistryTable[\s\S]*?showOwner=\{query.scope !== 'owner'\}[\s\S]*?showPharmacy[\s\S]*?hideClientComment/
+    /<OrderRegistryTable[\s\S]*?showOwner=\{query.scope !== 'owner' && query.scope !== 'pharmacy'\}[\s\S]*?showPharmacy=\{query.scope !== 'pharmacy'\}[\s\S]*?hideClientComment/
   );
 
+  assert.match(table, /productScoped=\{query.scope === 'product'\}/);
   assert.match(table, /<PaginationView[\s\S]*?currentPage=\{data.page\}/);
 
   assert.match(

@@ -77,6 +77,7 @@ export function AdminOrdersScopeFilters({
             pharmacyId,
           ])}
           kind="pharmacy"
+          productScoped={scope === 'product'}
           context={pharmacyContext}
           value={pharmacyId ?? ''}
           maySearchProfile={canAdmin(access, ADMIN_PERMISSIONS.pharmacies.view)}

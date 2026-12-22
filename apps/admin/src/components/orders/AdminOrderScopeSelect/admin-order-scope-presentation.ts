@@ -44,7 +44,8 @@ const ownerDependency: HelpItem = {
 export function getAdminOrderScopePresentation(
   kind: AdminOrderScopeSelectorKind,
   maySearchProfile: boolean,
-  fixedOwner = false
+  fixedOwner = false,
+  productScoped = false
 ): Presentation {
   switch (kind) {
     case 'owner':
@@ -86,7 +87,7 @@ export function getAdminOrderScopePresentation(
 
     case 'pharmacy':
       return {
-        label: 'Select pharmacy',
+        label: productScoped ? 'Pharmacy search' : 'Select pharmacy',
         allLabel: 'All pharmacies',
         plural: 'pharmacies',
         unavailableLabel: 'Selected pharmacy unavailable',
@@ -110,6 +111,7 @@ export function getAdminOrderScopePresentation(
           },
 
           ...(fixedOwner ? [] : [ownerDependency]),
+
           {
             title: 'Statistics scope',
 

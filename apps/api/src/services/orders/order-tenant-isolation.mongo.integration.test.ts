@@ -36,6 +36,7 @@ import {
   getOwnerOrderOptionsService,
 } from './order-query.service';
 
+import type { OrderDocument } from './order-shared';
 import { checkoutOrderService } from './order-checkout.service';
 import { createManagerOrderService } from './order-manager-orders.service';
 
@@ -203,6 +204,170 @@ test(
         deliveryMethod: 'pickup',
         comment: '',
       });
+
+      // Temporarily model historical mixed-product and repeated-product lines.
+      // Restore the real order before exercising stock and mutation invariants.
+      const stored = await Order.findById(
+        created.order.id
+      ).lean<OrderDocument | null>();
+
+      assert.ok(stored);
+
+      const originalItem = stored.items[0];
+
+      assert.ok(originalItem);
+
+      const otherProductId = new Types.ObjectId();
+
+      const mixedItems = [
+        originalItem,
+        {
+          ...originalItem,
+          _id: new Types.ObjectId(),
+          quantity: 2,
+          unitPrice: 20,
+          totalPrice: 40,
+        },
+        {
+          ...originalItem,
+          _id: new Types.ObjectId(),
+          productId: otherProductId,
+          productOfferId: new Types.ObjectId(),
+          unitPrice: 50,
+          totalPrice: 50,
+        },
+      ];
+
+      const ownerQuery = {
+        scope: 'owner',
+        pharmacyId: String(pharmacyA),
+        page: 1,
+        perPage: 20,
+      } as const;
+
+      try {
+        for (const status of [
+          'new',
+          'in_progress',
+          'successful',
+          'rejected',
+        ] as const) {
+          await Order.updateOne(
+            { _id: stored._id },
+            {
+              $set: {
+                items: mixedItems,
+                totalItems: 4,
+                totalPrice: 190,
+                status,
+              },
+            }
+          );
+
+          const related = await getOrdersService(
+            String(ownerA),
+            { ...ownerQuery, productId: String(productId), status },
+            'pharmacy'
+          );
+
+          assert.equal(related.total, 1);
+
+          assert.deepEqual(
+            related.items.map(({ id }) => id),
+            [created.order.id]
+          );
+
+          const lines = related.items[0]!.items.filter(
+            (item) => item.productId === String(productId)
+          );
+
+          assert.equal(lines.length, 2);
+
+          assert.equal(
+            lines.reduce((sum, item) => sum + item.quantity, 0),
+            3
+          );
+
+          assert.equal(
+            lines.reduce((sum, item) => sum + item.totalPrice, 0),
+            140
+          );
+
+          assert.deepEqual(related.statistics, {
+            new: {
+              count: status === 'new' ? 1 : 0,
+              amount: status === 'new' ? 140 : 0,
+            },
+
+            in_progress: {
+              count: status === 'in_progress' ? 1 : 0,
+              amount: status === 'in_progress' ? 140 : 0,
+            },
+
+            successful: {
+              count: status === 'successful' ? 1 : 0,
+              amount: status === 'successful' ? 140 : 0,
+            },
+
+            rejected: {
+              count: status === 'rejected' ? 1 : 0,
+              amount: status === 'rejected' ? 140 : 0,
+            },
+          });
+
+          const general = await getOrdersService(
+            String(ownerA),
+            ownerQuery,
+            'pharmacy'
+          );
+
+          assert.deepEqual(general.statistics[status], {
+            count: 1,
+            amount: 190,
+          });
+        }
+
+        const other = await getOrdersService(
+          String(ownerA),
+          { ...ownerQuery, productId: String(otherProductId) },
+          'pharmacy'
+        );
+
+        assert.equal(other.total, 1);
+        assert.deepEqual(other.statistics.rejected, { count: 1, amount: 50 });
+
+        const foreign = await getOrdersService(
+          String(ownerB),
+          {
+            ...ownerQuery,
+            pharmacyId: String(pharmacyB),
+            productId: String(productId),
+          },
+          'pharmacy'
+        );
+
+        assert.equal(foreign.total, 0);
+        assert.deepEqual(foreign.items, []);
+
+        assert.deepEqual(foreign.statistics, {
+          new: { count: 0, amount: 0 },
+          in_progress: { count: 0, amount: 0 },
+          successful: { count: 0, amount: 0 },
+          rejected: { count: 0, amount: 0 },
+        });
+      } finally {
+        await Order.updateOne(
+          { _id: stored._id },
+          {
+            $set: {
+              items: stored.items,
+              totalItems: stored.totalItems,
+              totalPrice: stored.totalPrice,
+              status: stored.status,
+            },
+          }
+        );
+      }
 
       // A filtered empty client table keeps the exact days of the selected
       // pharmacy; other pharmacies and other accounts cannot expose them.

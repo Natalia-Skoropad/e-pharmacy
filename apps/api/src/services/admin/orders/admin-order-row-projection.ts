@@ -70,7 +70,11 @@ type PharmacyReference = {
 
 //===============================================================
 
-type OwnerReference = { _id: Types.ObjectId; name?: string };
+type OwnerReference = {
+  _id: Types.ObjectId;
+  name?: string;
+  pictureUrl?: string;
+};
 
 //===============================================================
 
@@ -113,9 +117,13 @@ async function loadReferences(rows: AdminOrderRowSource[]) {
     )
   );
 
+  const includeOwnerPhoto = rows.some(
+    (row) => row.productSelection !== undefined
+  );
+
   const owners = ownerIds.length
     ? await User.find({ _id: { $in: ownerIds }, role: USER_ROLES.PHARMACY })
-        .select('_id name')
+        .select(includeOwnerPhoto ? '_id name pictureUrl' : '_id name')
         .lean<OwnerReference[]>()
     : [];
 
@@ -192,11 +200,20 @@ export async function projectAdminOrderRows(
       totalPrice: row.totalPrice,
       currency: row.currency,
 
-      ...(row.clientComment ? { clientComment: row.clientComment } : {}),
+      ...(!row.productSelection && row.clientComment
+        ? { clientComment: row.clientComment }
+        : {}),
+
       ...(row.rejectedByType ? { rejectedByType: row.rejectedByType } : {}),
 
       owner: owner
-        ? relation(owner._id, owner.name || '—', true, access.canViewOwners)
+        ? relation(
+            owner._id,
+            owner.name || '—',
+            true,
+            access.canViewOwners,
+            row.productSelection ? owner.pictureUrl : undefined
+          )
         : null,
 
       pharmacy: relation(

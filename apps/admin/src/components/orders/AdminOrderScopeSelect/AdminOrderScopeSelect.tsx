@@ -34,6 +34,7 @@ import css from './AdminOrderScopeSelect.module.css';
 
 type Props = Readonly<{
   kind: AdminOrderScopeSelectorKind;
+  productScoped?: boolean;
   context: AdminOrderScopeOptionContext | null;
   value: string;
   legacyOrderNumber?: string;
@@ -89,6 +90,7 @@ function toOption(
  * Callers key this component by actor, fixed/upstream scope and selected ID. */
 export function AdminOrderScopeSelect({
   kind,
+  productScoped = false,
   context,
   value,
   legacyOrderNumber,
@@ -108,7 +110,8 @@ export function AdminOrderScopeSelect({
   } = getAdminOrderScopePresentation(
     kind,
     maySearchProfile,
-    context?.scope === 'owner'
+    context?.scope === 'owner',
+    productScoped
   );
 
   // Legacy exact-number URLs are filters, not restored entity identities.

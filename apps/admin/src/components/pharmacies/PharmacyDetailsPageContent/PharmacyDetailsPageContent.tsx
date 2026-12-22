@@ -67,6 +67,8 @@ import {
   AdminScopedClientsLoading,
 } from '@/components/clients/AdminClientsList/AdminClientsList';
 
+import { AdminOrdersPageContent } from '@/components/orders/AdminOrdersPageContent/AdminOrdersPageContent';
+import { AdminPermissionGate } from '@/components/auth/AdminPermissionGate';
 import { AdminScopedProductsTable } from '@/components/products/AdminScopedProductsTable';
 
 import { PharmacyInformationTab } from './PharmacyInformationTab';
@@ -140,8 +142,8 @@ const TAB_ITEMS: TabItem<AdminPharmacyDetailTab>[] = [
     label: 'Statistics',
     icon: <ChartNoAxesCombined size={17} />,
   },
-  { value: 'orders', label: 'Orders', icon: <ShoppingBag size={17} /> },
   { value: 'clients', label: 'Clients', icon: <UsersRound size={17} /> },
+  { value: 'orders', label: 'Orders', icon: <ShoppingBag size={17} /> },
   {
     value: 'products',
     label: 'Products',
@@ -173,7 +175,7 @@ const TAB_DESCRIPTIONS: Record<AdminPharmacyDetailTab, string> = {
     'Pharmacy reviews will be available when the reviews module is ready.',
 
   statistics: 'Review successful sales by product category for this pharmacy.',
-  orders: 'Pharmacy orders will be available when the orders module is ready.',
+  orders: 'Review orders placed with this pharmacy.',
 
   clients: 'Review clients associated with this pharmacy.',
 
@@ -198,13 +200,6 @@ const DEFERRED_TABS: Partial<
       'Verified customer feedback and review moderation for this pharmacy will be available after the Reviews module is integrated. The rating summary above is already available; no review list has been requested.',
     icon: <Star size={30} aria-hidden="true" />,
   },
-
-  orders: {
-    title: 'Pharmacy orders are not connected yet',
-    description:
-      'The Orders module will show orders placed with this pharmacy, their statuses and history. The successful-order summary above does not require loading individual orders.',
-    icon: <ShoppingBag size={30} aria-hidden="true" />,
-  },
 };
 
 //===================================================================
@@ -217,6 +212,7 @@ export function PharmacyDetailsPageContent({
   const router = useRouter();
   const pathname = usePathname();
   const { access } = useAdminAuthorization();
+  const canViewOrders = canAdmin(access, ADMIN_PERMISSIONS.orders.view);
   const canViewClients = canAdmin(access, ADMIN_PERMISSIONS.clients.view);
   const canViewOwner = canAdmin(access, ADMIN_PERMISSIONS.pharmacyOwners.view);
   const canModerate = canAdmin(access, ADMIN_PERMISSIONS.pharmacies.moderate);
@@ -278,7 +274,9 @@ export function PharmacyDetailsPageContent({
 
   // Render zero immediately; fill badges from the pharmacy detail response.
   const items = TAB_ITEMS.filter(
-    (tab) => tab.value !== 'clients' || canViewClients
+    (tab) =>
+      (tab.value !== 'clients' || canViewClients) &&
+      (tab.value !== 'orders' || canViewOrders)
   );
 
   const handleCommentsCountChange = useCallback(
@@ -512,6 +510,7 @@ export function PharmacyDetailsPageContent({
             activeTab !== 'comments' &&
             activeTab !== 'activity' &&
             activeTab !== 'clients' &&
+            activeTab !== 'orders' &&
             (activeTab !== 'data' || isLoading) ? (
               <ProfileSectionHeader
                 title={
@@ -569,6 +568,22 @@ export function PharmacyDetailsPageContent({
                 key={pharmacyId}
                 pharmacyId={pharmacyId}
               />
+            ) : activeTab === 'orders' ? (
+              <AdminPermissionGate
+                permission={ADMIN_PERMISSIONS.orders.view}
+                fallback={
+                  <ProfileResourceState
+                    variant="error"
+                    title="Orders are unavailable"
+                    description="You do not have permission to view orders."
+                  />
+                }
+              >
+                <AdminOrdersPageContent
+                  key={pharmacyId}
+                  scopePharmacyId={pharmacyId}
+                />
+              </AdminPermissionGate>
             ) : isLoading ? (
               activeTab === 'clients' && canViewClients ? (
                 <AdminScopedClientsLoading pharmacyId={pharmacyId} />

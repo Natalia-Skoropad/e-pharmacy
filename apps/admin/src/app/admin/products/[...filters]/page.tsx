@@ -6,6 +6,7 @@ import {
 } from '@e-pharmacy/validation/audit';
 
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
+import { resolveAdminOrdersPath } from '@/lib/orders/admin-orders-paths';
 import { ADMIN_ROUTES } from '@/lib/routes';
 
 import {
@@ -30,7 +31,11 @@ import { AdminProductsList } from '@/components/products/AdminProductsList';
 
 export default async function FilteredAdminProductsPage({
   params,
-}: Readonly<{ params: Promise<{ filters: string[] }> }>) {
+  searchParams,
+}: Readonly<{
+  params: Promise<{ filters: string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}>) {
   const { filters: segments } = await params;
 
   const detail = resolveAdminProductDetailRoute(segments);
@@ -38,36 +43,52 @@ export default async function FilteredAdminProductsPage({
   if (detail) {
     const base = buildAdminProductDetailPath(detail.id, detail.tab);
 
+    const orders =
+      detail.tab === 'related-orders'
+        ? resolveAdminOrdersPath(segments.slice(2), {
+            scope: 'product',
+            scopeId: detail.id,
+          })
+        : null;
+
+    if (orders?.kind === 'invalid') notFound();
+
     const canonical =
-      detail.tab === 'statistics'
-        ? buildAdminProductSalesPath(
-            detail.id,
-            parseAdminProductSalesPath(segments.slice(2))
-          )
-        : detail.tab === 'pharmacies'
-          ? buildAdminProductPharmaciesPath(
+      orders?.kind === 'registry'
+        ? orders.canonicalPath
+        : detail.tab === 'statistics'
+          ? buildAdminProductSalesPath(
               detail.id,
-              parseAdminProductPharmaciesPath(segments.slice(2))
+              parseAdminProductSalesPath(segments.slice(2))
             )
-          : detail.tab === 'clients'
-            ? buildAdminProductClientsPath(
+          : detail.tab === 'pharmacies'
+            ? buildAdminProductPharmaciesPath(
                 detail.id,
-                parseAdminProductClientsPath(segments.slice(2))
+                parseAdminProductPharmaciesPath(segments.slice(2))
               )
-            : detail.tab === 'activity' && segments.length > 2
-              ? buildActivityUrl(
-                  parseActivityUrl(segments.slice(2), {
-                    cabinet: 'Admin',
-                    productScoped: true,
-                  }),
-
-                  base,
-                  true,
-                  { cabinet: 'Admin', productScoped: true }
+            : detail.tab === 'clients'
+              ? buildAdminProductClientsPath(
+                  detail.id,
+                  parseAdminProductClientsPath(segments.slice(2))
                 )
-              : base;
+              : detail.tab === 'activity' && segments.length > 2
+                ? buildActivityUrl(
+                    parseActivityUrl(segments.slice(2), {
+                      cabinet: 'Admin',
+                      productScoped: true,
+                    }),
 
-    if (canonical !== `${ADMIN_ROUTES.PRODUCTS}/${segments.join('/')}`)
+                    base,
+                    true,
+                    { cabinet: 'Admin', productScoped: true }
+                  )
+                : base;
+
+    if (
+      canonical !== `${ADMIN_ROUTES.PRODUCTS}/${segments.join('/')}` ||
+      (orders?.kind === 'registry' &&
+        Object.keys(await searchParams).length > 0)
+    )
       redirect(canonical);
 
     return (

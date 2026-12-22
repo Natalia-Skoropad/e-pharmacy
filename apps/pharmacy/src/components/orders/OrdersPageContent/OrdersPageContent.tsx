@@ -356,26 +356,6 @@ function OrdersPageContent({
             : 'Orders'
       }
     >
-      {relatedProductId ? (
-        <div className={css.pharmacySelector}>
-          <OwnedPharmacySearch
-            id="related-orders-pharmacy-search"
-            label="Select pharmacy"
-            value={filters.pharmacyId}
-            explainStatistics
-            statisticsContext="orders"
-            onChange={(pharmacyId) =>
-              navigate({
-                ...filters,
-                pharmacyId,
-                clientId: '',
-                orderId: '',
-                orderNumber: '',
-              })
-            }
-          />
-        </div>
-      ) : null}
       {embeddedClientId ? (
         <ProfileSectionHeader
           title="Orders"
@@ -395,6 +375,33 @@ function OrdersPageContent({
           className={css.card}
           aria-label="Order statistics and pharmacy selection"
         >
+          {relatedProductId ? (
+            <ProfileSectionHeader
+              title="Related orders"
+              description="See orders containing this product across your pharmacies."
+              icon={<ShoppingBag size={21} aria-hidden="true" />}
+            />
+          ) : null}
+          {relatedProductId ? (
+            <div className={css.pharmacySelector}>
+              <OwnedPharmacySearch
+                id="related-orders-pharmacy-search"
+                label="Select pharmacy"
+                value={filters.pharmacyId}
+                explainStatistics
+                statisticsContext="orders"
+                onChange={(pharmacyId) =>
+                  navigate({
+                    ...filters,
+                    pharmacyId,
+                    clientId: '',
+                    orderId: '',
+                    orderNumber: '',
+                  })
+                }
+              />
+            </div>
+          ) : null}
           {!embedded && !relatedProductId ? (
             <PageHeader
               title="Orders"
@@ -426,6 +433,7 @@ function OrdersPageContent({
             {isLoading ? (
               <StatsLoadingSkeleton
                 count={4}
+                metaCount={relatedProductId ? 4 : 0}
                 columns={4}
                 tabletColumns={2}
                 label="Loading order statistics"

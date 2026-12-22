@@ -193,6 +193,9 @@ function coreRow(value: unknown): Omit<AdminOrderRow, 'productSelection'> {
 function row(value: unknown): AdminOrderRow {
   const raw = record(value);
 
+  if (raw.productSelection !== undefined && raw.clientComment !== undefined)
+    return invalid();
+
   return {
     ...coreRow(raw),
 

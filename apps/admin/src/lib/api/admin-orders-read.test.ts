@@ -387,7 +387,11 @@ test('Admin list validates the requested scope, selected status and product proj
     },
   };
 
-  const productPage = { ...payload, items: [productRow] };
+  const productPage = {
+    ...payload,
+    items: [productRow],
+    statistics: { ...emptyStats, new: { count: 1, amount: 15 } },
+  };
 
   assert.deepEqual(
     await recorder(success(productPage)).getAdminOrders({
@@ -843,6 +847,40 @@ test('direct Admin Orders BFF requests preserve invalid query input for server v
 
       assert.equal(backendCalls.length, 2);
 
+      const productId = '1'.repeat(24);
+      const otherProductId = '2'.repeat(24);
+
+      for (const [local, handler, backendPath] of [
+        [routes.list, listRoute.GET, apiRoutes.admin.orders.list],
+        [routes.options, optionsRoute.GET, apiRoutes.admin.orders.options],
+      ] as const) {
+        const search =
+          `?scope=product&scopeId=${productId}&scopeId=${otherProductId}` +
+          (local === routes.options ? '&kind=order' : '');
+
+        const response = await handler(
+          new NextRequest(browserOrigin + local + search, {
+            headers: { cookie: accessCookie },
+          }),
+
+          { params: Promise.resolve({}) }
+        );
+
+        assert.equal(response.status, 400);
+        assert.equal(response.headers.get('cache-control'), 'no-store');
+
+        const { url } = backendCalls.at(-1)!;
+
+        assert.equal(url.pathname, backendPath);
+
+        assert.deepEqual(url.searchParams.getAll('scopeId'), [
+          productId,
+          otherProductId,
+        ]);
+      }
+
+      assert.equal(backendCalls.length, 4);
+
       const tooLong = await listRoute.GET(
         new NextRequest(
           browserOrigin + routes.list + '?search=' + 'a'.repeat(4097)
@@ -856,7 +894,7 @@ test('direct Admin Orders BFF requests preserve invalid query input for server v
 
       assert.equal(
         backendCalls.length,
-        2,
+        4,
         'Oversized query must not reach backend'
       );
     }

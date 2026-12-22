@@ -766,6 +766,45 @@ test('Product detail URLs distinguish all twelve tabs from filters and creation'
     assert.equal(isAdminProductsFilterRoute(segments(path)), false);
   }
 
+  const related = [
+    productId,
+    'related-orders',
+    `owner-id-${categoryId}`,
+    `pharmacy-id-${pharmacyId}`,
+    'per-page-50',
+    'page-2',
+  ];
+
+  assert.deepEqual(resolveAdminProductDetailRoute(related), {
+    id: productId,
+    tab: 'related-orders',
+  });
+
+  assert.equal(
+    isAdminProductSameTabPath(
+      productId,
+      'related-orders',
+      `${root}/${related.join('/')}`
+    ),
+    true
+  );
+
+  assert.equal(
+    resolveAdminProductDetailRoute([
+      productId,
+      'related-orders',
+      `pharmacy-id-${pharmacyId}`,
+    ]),
+    null
+  );
+
+  assert.equal(resolveAdminProductDetailRoute([...related, 'page-3']), null);
+
+  assert.equal(
+    resolveAdminProductDetailRoute([...related, `product-id-${categoryId}`]),
+    null
+  );
+
   assert.equal(resolveAdminProductDetailRoute(['new']), null);
   assert.equal(resolveAdminProductDetailRoute([productId, 'bad']), null);
 
@@ -1489,7 +1528,7 @@ test('saved product loading keeps the canonical tabs and header visible and uses
 
   assert.match(
     shell,
-    /items=\{productEditorTabs\(\s*true,\s*mayViewActivity,\s*mayViewStatistics,\s*mayViewPharmacies,\s*mayViewClients,?\s*\)\}/
+    /items=\{productEditorTabs\(\s*true,\s*mayViewActivity,\s*mayViewStatistics,\s*mayViewPharmacies,\s*mayViewClients,\s*mayViewOrders,?\s*\)\}/
   );
 
   assert.match(resource, /resourceProductId=\{productId\}/);
@@ -1504,7 +1543,7 @@ test('saved product loading keeps the canonical tabs and header visible and uses
 
   assert.match(
     editor,
-    /items=\{productEditorTabs\(\s*Boolean\(productId\),\s*mayViewActivity,\s*mayViewStatistics,\s*mayViewPharmacies,\s*mayViewClients,?\s*\)\}/
+    /items=\{productEditorTabs\(\s*Boolean\(productId\),\s*mayViewActivity,\s*mayViewStatistics,\s*mayViewPharmacies,\s*mayViewClients,\s*mayViewOrders,?\s*\)\}/
   );
 
   for (const label of [
@@ -2355,6 +2394,15 @@ test('Product Clients uses guarded buyer reads, shared table and scoped canonica
   assert.match(editor, /\.\.\.\(mayViewClients/);
   assert.match(editor, /<AdminProductClientsTab productId=\{productId\}/);
   assert.match(resource, /tab === 'clients' \|\|/);
+  assert.match(resource, /tab === 'related-orders' \|\|/);
+
+  assert.match(
+    page,
+    /orders\?\.kind === 'registry' && Object\.keys\(await searchParams\)\.length > 0/
+  );
+
+  assert.match(editor, /canAdmin\(access, ADMIN_PERMISSIONS.orders.view\)/);
+  assert.match(editor, /<AdminOrdersPageContent scopeProductId=\{productId\}/);
 
   assert.match(
     page,

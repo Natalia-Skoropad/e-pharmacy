@@ -15,6 +15,7 @@ import {
 } from './order-activity-history';
 
 import {
+  getOrderProductSelection,
   normalizePharmacyOrder,
   normalizePharmacyOrderDetails,
   normalizePharmacyOrderManagerCommentsResponse,
@@ -99,6 +100,47 @@ test('pharmacy order parser rejects invalid transactional defaults', () => {
   ]) {
     assert.throws(() => normalizePharmacyOrder(invalid), isInvalidResponse);
   }
+});
+
+//===================================================================
+
+test('related order rows sum every historical line of the selected product', () => {
+  const order = normalizePharmacyOrder(validOrder());
+  const first = order.items[0]!;
+  const second = { ...first, quantity: 3, unitPrice: 40, totalPrice: 120 };
+
+  const other = {
+    ...first,
+    productId: '507f1f77bcf86cd799439099',
+    quantity: 1,
+    unitPrice: 50,
+    totalPrice: 50,
+  };
+
+  const items = [first, second, other];
+
+  assert.deepEqual(getOrderProductSelection(items, first.productId), {
+    unitPrice: null,
+    quantity: 5,
+    amount: 320,
+  });
+
+  assert.deepEqual(getOrderProductSelection(items, other.productId), {
+    unitPrice: 50,
+    quantity: 1,
+    amount: 50,
+  });
+
+  assert.deepEqual(
+    getOrderProductSelection(
+      [first, { ...first, quantity: 3, totalPrice: 300 }, other],
+      first.productId
+    ),
+    { unitPrice: 100, quantity: 5, amount: 500 }
+  );
+
+  assert.equal(getOrderProductSelection(items, order.id), undefined);
+  assert.equal(getOrderProductSelection([], first.productId), undefined);
 });
 
 //===================================================================

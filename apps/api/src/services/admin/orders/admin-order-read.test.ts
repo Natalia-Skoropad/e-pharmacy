@@ -902,7 +902,6 @@ test('Mongo pipelines count Orders once, sum matching product lines, and project
       'totalItems',
       'totalPrice',
       'currency',
-      'clientComment',
       'rejectedByType',
       'clientSnapshot.name',
       'clientSnapshot.pictureUrl',
@@ -914,7 +913,15 @@ test('Mongo pipelines count Orders once, sum matching product lines, and project
   );
 
   assert.equal(projection.deliveryMethod, '$delivery.method');
-  assert.equal(projection.clientComment, '$comment');
+  assert.equal(projection.clientComment, undefined);
+
+  const globalProjection = (
+    buildAdminOrderRowsPipeline({}, 1, 20)[4] as PipelineStage.Project
+  ).$project;
+
+  assert.equal(globalProjection.clientComment, '$comment');
+  assert.equal(globalProjection.productSelection, undefined);
+
   assert.match(JSON.stringify(projection.productSelection), /\$setUnion/);
 
   assert.match(
@@ -1037,6 +1044,7 @@ function mockListReads(t: TestContext, rows: AdminOrderRowSource[]) {
               {
                 _id: oid(OWNER),
                 name: 'Verified owner',
+                pictureUrl: '/current/owner',
                 email: 'PRIVATE-OWNER-EMAIL',
               },
             ],
@@ -1221,7 +1229,7 @@ test('product list keeps stored order totals and independent matched-product qua
     },
   });
 
-  const { pipelines } = mockListReads(t, [row]);
+  const { pipelines, projections } = mockListReads(t, [row]);
 
   const result = await listAdminOrdersService(full, {
     scope: 'product',
@@ -1231,6 +1239,9 @@ test('product list keeps stored order totals and independent matched-product qua
 
   assert.equal(result.items[0].totalPrice, 150);
   assert.equal(result.items[0].totalItems, 7);
+  assert.equal(result.items[0].clientComment, undefined);
+  assert.equal(result.items[0].owner?.photoUrl, '/current/owner');
+  assert.ok(projections.includes('_id name pictureUrl'));
 
   assert.deepEqual(result.items[0].productSelection, {
     productId: PRODUCT,

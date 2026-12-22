@@ -6,6 +6,7 @@ import {
 } from '@/lib/products/admin-products-paths';
 
 import { resolveAdminPharmacyClientsPath } from '@/lib/clients/admin-clients-paths';
+import { resolveAdminOrdersPath } from '@/lib/orders/admin-orders-paths';
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
 
 import {
@@ -69,34 +70,45 @@ export default async function FilteredPharmaciesPage({
           )
         : null;
 
-    if (clients?.kind === 'invalid') return notFound();
+    const orders =
+      route.tab === 'orders'
+        ? resolveAdminOrdersPath(route.orderSegments ?? [], {
+            scope: 'pharmacy',
+            scopeId: route.pharmacyId,
+          })
+        : null;
+
+    if (clients?.kind === 'invalid' || orders?.kind === 'invalid')
+      return notFound();
 
     const canonicalUrl =
-      clients?.kind === 'registry'
-        ? clients.canonicalPath
-        : scoped
-          ? buildAdminScopedProductsPath(
-              { pharmacyId: route.pharmacyId },
-              scoped.filters,
-              scoped.pagination
-            )
-          : route.salesPeriod
-            ? buildSalesChartPath(detailUrl, route.salesPeriod)
-            : detailUrl +
-              (route.tab === 'activity'
-                ? buildAdminActivityUrl(
-                    initialActivityState,
-                    true,
-                    false,
-                    true
-                  ).slice(ADMIN_ROUTES.SETTINGS_ACTIVITY.length)
-                : '');
+      orders?.kind === 'registry'
+        ? orders.canonicalPath
+        : clients?.kind === 'registry'
+          ? clients.canonicalPath
+          : scoped
+            ? buildAdminScopedProductsPath(
+                { pharmacyId: route.pharmacyId },
+                scoped.filters,
+                scoped.pagination
+              )
+            : route.salesPeriod
+              ? buildSalesChartPath(detailUrl, route.salesPeriod)
+              : detailUrl +
+                (route.tab === 'activity'
+                  ? buildAdminActivityUrl(
+                      initialActivityState,
+                      true,
+                      false,
+                      true
+                    ).slice(ADMIN_ROUTES.SETTINGS_ACTIVITY.length)
+                  : '');
 
     const requestedPath = `/admin/pharmacies/${filters.join('/')}`;
 
     if (
       canonicalUrl !== requestedPath ||
-      ((scoped || clients) && Object.keys(query).length)
+      ((scoped || clients || orders) && Object.keys(query).length)
     )
       redirect(canonicalUrl);
 
@@ -112,6 +124,10 @@ export default async function FilteredPharmaciesPage({
       <AdminPermissionGate permission={ADMIN_PERMISSIONS.pharmacies.view}>
         {route.tab === 'clients' ? (
           <AdminPermissionGate permission={ADMIN_PERMISSIONS.clients.view}>
+            {content}
+          </AdminPermissionGate>
+        ) : route.tab === 'orders' ? (
+          <AdminPermissionGate permission={ADMIN_PERMISSIONS.orders.view}>
             {content}
           </AdminPermissionGate>
         ) : (

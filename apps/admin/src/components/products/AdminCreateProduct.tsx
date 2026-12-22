@@ -122,10 +122,14 @@ import { adminApiRoutes } from '@/lib/api/routes/admin-api-routes';
 import { dispatchAdminBreadcrumbLabel } from '@/lib/layout/breadcrumb-label-event';
 import { ADMIN_ROUTES } from '@/lib/routes';
 
+import { canAdmin } from '@/lib/permissions/can-admin';
+import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
+
 import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
 
 import { ActivityHistory } from '@/components/activity/ActivityHistory';
 import { PharmacyCommentsTab } from '@/components/pharmacies/PharmacyDetailsPageContent/PharmacyCommentsTab';
+import { AdminOrdersPageContent } from '@/components/orders/AdminOrdersPageContent/AdminOrdersPageContent';
 
 import { AdminProductOverview } from './AdminProductOverview';
 import { AdminProductStatusActions } from './AdminProductStatusActions';
@@ -180,7 +184,8 @@ function productEditorTabs(
   mayViewActivity: boolean,
   mayViewStatistics: boolean,
   mayViewPharmacies: boolean,
-  mayViewClients: boolean
+  mayViewClients: boolean,
+  mayViewOrders: boolean
 ): TabItem<ProductDetailTab>[] {
   if (!isDetail) return tabs;
 
@@ -222,11 +227,16 @@ function productEditorTabs(
           },
         ]
       : []),
-    {
-      value: 'related-orders',
-      label: 'Related orders',
-      icon: <ClipboardList size={17} aria-hidden="true" />,
-    },
+
+    ...(mayViewOrders
+      ? [
+          {
+            value: 'related-orders' as const,
+            label: 'Related orders',
+            icon: <ClipboardList size={17} aria-hidden="true" />,
+          },
+        ]
+      : []),
     {
       value: 'reviews',
       label: 'Reviews',
@@ -320,8 +330,7 @@ const productSections = {
 
   'related-orders': {
     title: 'Related orders',
-    description:
-      'Related orders will be available after the Orders section is implemented.',
+    description: 'Review orders containing this product.',
     icon: ClipboardList,
     loadingTitle: 'Loading product',
     loadingDescription: 'The product is being loaded.',
@@ -329,8 +338,10 @@ const productSections = {
 
   reviews: {
     title: 'Reviews',
+
     description:
       'Product reviews will be available after the Reviews section is implemented.',
+
     icon: Star,
     loadingTitle: 'Loading product',
     loadingDescription: 'The product is being loaded.',
@@ -456,6 +467,10 @@ export function AdminProductDetailLoading({
   const mayViewPharmacies = canViewAdminProductPharmacies(access);
   const mayViewClients = canViewAdminProductClients(access);
 
+  const mayViewOrders =
+    canAdmin(access, ADMIN_PERMISSIONS.products.view) &&
+    canAdmin(access, ADMIN_PERMISSIONS.orders.view);
+
   const tab =
     resolveAdminProductDetailRoute(pathname.split('/').slice(3))?.tab ??
     initialTab;
@@ -496,7 +511,8 @@ export function AdminProductDetailLoading({
             mayViewActivity,
             mayViewStatistics,
             mayViewPharmacies,
-            mayViewClients
+            mayViewClients,
+            mayViewOrders
           )}
           activeValue={tab}
           ariaLabel="Product editor sections"
@@ -670,6 +686,10 @@ export function AdminProductEditor({
   const mayViewStatistics = canViewAdminProductStatistics(access);
   const mayViewPharmacies = canViewAdminProductPharmacies(access);
   const mayViewClients = canViewAdminProductClients(access);
+
+  const mayViewOrders =
+    canAdmin(access, ADMIN_PERMISSIONS.products.view) &&
+    canAdmin(access, ADMIN_PERMISSIONS.orders.view);
 
   const [createTab, setCreateTab] =
     useState<Exclude<ProductEditorTab, 'note-for-admin'>>('product-data');
@@ -1565,7 +1585,8 @@ export function AdminProductEditor({
             mayViewActivity,
             mayViewStatistics,
             mayViewPharmacies,
-            mayViewClients
+            mayViewClients,
+            mayViewOrders
           )}
           activeValue={tab}
           ariaLabel="Product editor sections"
@@ -1600,6 +1621,16 @@ export function AdminProductEditor({
           <TabPanel idBase="admin-product-editor" value={tab} activeValue={tab}>
             <AdminProductClientsTab productId={productId} />
           </TabPanel>
+        ) : productId && tab === 'related-orders' && !mayViewOrders ? (
+          <ProfileResourceState
+            variant="error"
+            title="Permission required"
+            description="You do not have permission to view Related orders."
+          />
+        ) : productId && tab === 'related-orders' && reloadState !== 'error' ? (
+          <TabPanel idBase="admin-product-editor" value={tab} activeValue={tab}>
+            <AdminOrdersPageContent scopeProductId={productId} />
+          </TabPanel>
         ) : sourceLoading || reloadState === 'loading' ? (
           <ProductSectionState tab={tab} />
         ) : reloadState === 'error' ? (
@@ -1611,19 +1642,13 @@ export function AdminProductEditor({
             }}
             onRetry={onReload}
           />
-        ) : detail && (tab === 'related-orders' || tab === 'reviews') ? (
+        ) : detail && tab === 'reviews' ? (
           <TabPanel idBase="admin-product-editor" value={tab} activeValue={tab}>
             <ProductEditorSection titleId="product-deferred-title">
               <ProfileSectionHeader
                 title={productSections[tab].title}
                 titleId="product-deferred-title"
-                icon={
-                  tab === 'reviews' ? (
-                    <Star size={21} />
-                  ) : (
-                    <ClipboardList size={21} />
-                  )
-                }
+                icon={<Star size={21} />}
               />
 
               <ProfileResourceState

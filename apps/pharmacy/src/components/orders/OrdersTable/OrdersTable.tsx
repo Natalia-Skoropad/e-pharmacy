@@ -19,7 +19,10 @@ import {
   getOwnedPharmacyPath,
 } from '@/lib/routes';
 
-import { type PharmacyOrderRow } from '@/lib/orders/orders';
+import {
+  getOrderProductSelection,
+  type PharmacyOrderRow,
+} from '@/lib/orders/orders';
 import { getProductImageSrc } from '@/lib/products/product-images';
 
 //===================================================================
@@ -55,8 +58,8 @@ function OrdersTable({
   const rows = useMemo(
     () =>
       orders.map((order): OrderRegistryRow => {
-        const item = productId
-          ? order.items.find((item) => item.productId === productId)
+        const productSelection = productId
+          ? getOrderProductSelection(order.items, productId)
           : undefined;
 
         return {
@@ -89,15 +92,7 @@ function OrdersTable({
           status: order.status,
           rejectedByType: order.rejectedByType,
 
-          ...(item
-            ? {
-                productSelection: {
-                  unitPrice: item.unitPrice,
-                  quantity: item.quantity,
-                  amount: item.totalPrice,
-                },
-              }
-            : {}),
+          ...(productSelection ? { productSelection } : {}),
         };
       }),
     [orders, productId]

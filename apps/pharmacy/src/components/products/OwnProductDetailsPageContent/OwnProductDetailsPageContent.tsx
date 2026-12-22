@@ -315,7 +315,9 @@ function OwnProductDetailsPageContent({
             }
           />
 
-          {activeTab !== 'comments' ? (
+          {activeTab !== 'comments' &&
+          activeTab !== 'clients' &&
+          (activeTab !== 'related-orders' || error) ? (
             <OwnProductTabHeading
               tab={activeTab}
               publicProductHref={

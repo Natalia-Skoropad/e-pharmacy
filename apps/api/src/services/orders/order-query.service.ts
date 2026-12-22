@@ -40,6 +40,8 @@ import {
   getOrderOfferFallbacks,
 } from './order-shared';
 
+import { buildOrderStatisticsPipeline } from './order-statistics-pipeline';
+
 import {
   assertCanAccessPharmacyOrder,
   assertLegacyOrderRole,
@@ -128,22 +130,15 @@ function createEmptyOrderStatistics() {
 
 //===============================================================
 
-async function getOrderStatistics(filter: Record<string, unknown>) {
+async function getOrderStatistics(
+  filter: Record<string, unknown>,
+  productId?: Types.ObjectId
+) {
   const rows = await Order.aggregate<{
     _id: (typeof ORDER_STATUSES_FOR_STATISTICS)[number];
     count: number;
     amount: number;
-  }>([
-    { $match: filter },
-
-    {
-      $group: {
-        _id: '$status',
-        count: { $sum: 1 },
-        amount: { $sum: '$totalPrice' },
-      },
-    },
-  ]);
+  }>(buildOrderStatisticsPipeline(filter, productId));
 
   const statistics = createEmptyOrderStatistics();
 
@@ -380,7 +375,14 @@ export async function getOrdersService(
     orderNumberOptions,
   ] = await Promise.all([
     Order.countDocuments(filter),
-    getOrderStatistics(statisticsFilter),
+
+    getOrderStatistics(
+      statisticsFilter,
+
+      role === USER_ROLES.PHARMACY && query.productId
+        ? new Types.ObjectId(query.productId)
+        : undefined
+    ),
 
     role === USER_ROLES.PHARMACY
       ? Promise.resolve(

@@ -42,6 +42,7 @@ export type OrderRegistryRow = Readonly<{
   orderNumber: string;
   orderHref: string;
   owner?: RegistryRelation | null;
+  ownerPhotoSrc?: string;
   pharmacy: RegistryRelation;
   client: RegistryRelation;
   clientPhotoSrc?: string;
@@ -168,7 +169,24 @@ export function OrderRegistryTable({
               key: 'owner',
               title: <TableHeaderTitle parts={['Pharmacy', 'owner']} />,
               width: '120px',
-              render: (order) => <RelationName relation={order.owner} />,
+
+              render: (order) =>
+                productScoped && order.owner ? (
+                  <span
+                    style={{ display: 'flex', alignItems: 'center', gap: 8 }}
+                  >
+                    <TableImagePreview
+                      src={order.ownerPhotoSrc}
+                      alt={`${order.owner.name} photo`}
+                      fallback={formatInitials(order.owner.name, 'O')}
+                      size={30}
+                    />
+
+                    <RelationName relation={order.owner} />
+                  </span>
+                ) : (
+                  <RelationName relation={order.owner} />
+                ),
             } satisfies DataTableColumn<OrderRegistryRow>,
           ]
         : []),

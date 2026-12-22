@@ -163,7 +163,7 @@ test('related product Orders scopes table, statistics and search options by prod
 
   assert.match(
     table,
-    /order\.items\.find\(\(item\) => item\.productId === productId\)/
+    /getOrderProductSelection\(order\.items, productId\)/
   );
 
   assert.match(search, /productId: productId \|\| undefined/);

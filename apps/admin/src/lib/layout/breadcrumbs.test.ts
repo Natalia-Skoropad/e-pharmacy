@@ -93,6 +93,8 @@ test('pharmacy detail breadcrumbs link to the registry and use the loaded pharma
     ['/payment', 'Payment details'],
     ['/clients', 'Clients'],
     ['/clients/status-active/per-page-50/page-2', 'Clients'],
+    ['/orders', 'Orders'],
+    ['/orders/delivery-pickup/per-page-50/page-2', 'Orders'],
   ] as const) {
     const detailPath = `${ADMIN_ROUTES.PHARMACIES}/${pharmacyId}`;
     const path = `${detailPath}${suffix}`;
@@ -227,6 +229,18 @@ test('Product create breadcrumbs link to the registry without a detail ID', () =
 
 test('Product details and editor tabs use the loaded name and canonical parent link', () => {
   const base = `${ADMIN_ROUTES.PRODUCTS}/507f1f77bcf86cd799439011`;
+
+  assert.deepEqual(
+    getAdminBreadcrumbsByPathname(
+      `${base}/related-orders/owner-id-507f1f77bcf86cd799439012/page-2`,
+      'Product A'
+    ),
+    [
+      { label: 'Products', href: ADMIN_ROUTES.PRODUCTS },
+      { label: 'Product A', href: base },
+      { label: 'Related orders' },
+    ]
+  );
 
   assert.deepEqual(getAdminBreadcrumbsByPathname(base, 'Product A'), [
     { label: 'Products', href: ADMIN_ROUTES.PRODUCTS },

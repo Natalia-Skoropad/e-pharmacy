@@ -402,7 +402,11 @@ test(
       safeToClean = true;
 
       await User.collection.insertMany([
-        user(a, 'pharmacy', 'Blocked owner', { status: 'blocked' }),
+        user(a, 'pharmacy', 'Blocked owner', {
+          status: 'blocked',
+          pictureUrl: 'https://example.com/owner.png',
+        }),
+
         user(b, 'pharmacy', 'Other owner'),
         user(pager, 'pharmacy', 'Paging owner'),
         user(emptyOwner, 'pharmacy', 'Empty owner'),
@@ -441,7 +445,7 @@ test(
           _id,
           name: 'Fixture product',
           article: `AUDIT-${str(_id)}`,
-          status: 'active',
+          status: _id.equals(product) ? 'blocked' : 'active',
           rating: 4.6,
           reviewsCount: 12,
           createdAt: now,
@@ -607,6 +611,7 @@ test(
 
           assert.equal(result.earliestCreatedAt, '2026-12-12');
           assert.equal(result.items[2]?.owner?.id, str(a));
+          assert.equal(result.items[2]?.owner?.photoUrl, undefined);
           assert.equal(result.items[2]?.client.name, 'Historical client');
           assert.equal(result.items[2]?.client.canOpen, true);
           assert.equal(result.items[2]?.pharmacy.name, snapshotName);
@@ -659,6 +664,49 @@ test(
           });
 
           assert.equal(fixed.total, 2);
+
+          assert.deepEqual(
+            fixed.items.map((row) => row.id),
+            [str(o2), str(o1)]
+          );
+
+          assert.ok(fixed.items.every((row) => row.pharmacy.id === str(a1)));
+
+          assert.deepEqual(fixed.statistics, {
+            new: { count: 1, amount: 150 },
+            in_progress: { count: 1, amount: 200 },
+            successful: { count: 0, amount: 0 },
+            rejected: { count: 0, amount: 0 },
+          });
+
+          assert.deepEqual(fixed.availableOrderDates, ['2026-12-12']);
+          assert.equal(fixed.earliestCreatedAt, '2026-12-12');
+
+          for (const selection of [
+            { orderId: str(o3) },
+            { orderId: str(o4) },
+            { clientId: str(c2) },
+            { clientId: str(walk) },
+          ]) {
+            const foreign = await listAdminOrdersService(full, {
+              scope: 'pharmacy',
+              scopeId: str(a1),
+              ...selection,
+            });
+
+            assert.equal(foreign.total, 0);
+            assert.deepEqual(foreign.items, []);
+
+            assert.deepEqual(foreign.statistics, {
+              new: { count: 0, amount: 0 },
+              in_progress: { count: 0, amount: 0 },
+              successful: { count: 0, amount: 0 },
+              rejected: { count: 0, amount: 0 },
+            });
+
+            assert.equal(foreign.totalPages, 0);
+            assert.equal(foreign.page, 1);
+          }
 
           const byClient = await listAdminOrdersService(full, {
             scope: 'client',
@@ -765,6 +813,27 @@ test(
 
           assert.equal(productResult.total, 5);
 
+          assert.deepEqual(
+            productResult.items.map((row) => row.id),
+            [str(o6), str(o5), str(o4), str(o2), str(o1)]
+          );
+
+          assert.deepEqual(productResult.availableOrderDates, [
+            '2026-12-12',
+            '2026-12-14',
+            '2026-12-15',
+            '2026-12-16',
+          ]);
+
+          assert.equal(productResult.items[1]?.pharmacy.exists, false);
+          assert.ok(!JSON.stringify(productResult).includes(managerSecret));
+          assert.ok(!JSON.stringify(productResult).includes(publicComment));
+
+          assert.equal(
+            productResult.items[4]?.owner?.photoUrl,
+            'https://example.com/owner.png'
+          );
+
           assert.deepEqual(productResult.statistics, {
             new: { count: 1, amount: 100 },
             in_progress: { count: 1, amount: 200 },
@@ -809,6 +878,80 @@ test(
             selected.items.map((row) => row.id),
             [str(o6), str(o4)]
           );
+
+          assert.equal(selected.total, 2);
+
+          assert.deepEqual(selected.statistics, {
+            new: { count: 0, amount: 0 },
+            in_progress: { count: 0, amount: 0 },
+            successful: { count: 1, amount: 60 },
+            rejected: { count: 1, amount: 80 },
+          });
+
+          const blockedOwner = await listAdminOrdersService(full, {
+            ...productScope,
+            ownerId: str(a),
+            pharmacyId: str(a1),
+          });
+
+          assert.equal(blockedOwner.total, 2);
+
+          assert.deepEqual(
+            blockedOwner.items.map((row) => row.id),
+            [str(o2), str(o1)]
+          );
+
+          assert.deepEqual(blockedOwner.statistics, {
+            new: { count: 1, amount: 100 },
+            in_progress: { count: 1, amount: 200 },
+            successful: { count: 0, amount: 0 },
+            rejected: { count: 0, amount: 0 },
+          });
+
+          const unrelated = await listAdminOrdersService(full, {
+            ...productScope,
+            orderId: str(o3),
+          });
+
+          assert.equal(unrelated.total, 0);
+          assert.deepEqual(unrelated.items, []);
+          assert.equal(unrelated.totalPages, 0);
+          assert.equal(unrelated.page, 1);
+
+          assert.deepEqual(unrelated.statistics, {
+            new: { count: 0, amount: 0 },
+            in_progress: { count: 0, amount: 0 },
+            successful: { count: 0, amount: 0 },
+            rejected: { count: 0, amount: 0 },
+          });
+
+          const filtered = await listAdminOrdersService(full, {
+            ...productScope,
+            ownerId: str(a),
+            pharmacyId: str(a1),
+            clientId: str(c1),
+            status: 'in_progress',
+            dateFrom: '2026-12-12',
+            dateTo: '2026-12-12',
+          });
+
+          assert.deepEqual(
+            filtered.items.map((row) => row.id),
+            [str(o2)]
+          );
+
+          assert.equal(filtered.total, 1);
+          assert.deepEqual(filtered.statistics, blockedOwner.statistics);
+
+          await assert.rejects(
+            listAdminOrdersService(full, {
+              ...productScope,
+              ownerId: str(a),
+              pharmacyId: str(b1),
+            }),
+
+            { status: 403 }
+          );
         }
       );
 
@@ -841,6 +984,51 @@ test(
 
           assert.equal(clamped.page, 2);
           assert.deepEqual(clamped.items, second.items);
+
+          const productInput = {
+            scope: 'product',
+            scopeId: str(pagingProduct),
+            perPage: 20,
+          };
+
+          const productFirst = await listAdminOrdersService(full, productInput);
+
+          const productSecond = await listAdminOrdersService(full, {
+            ...productInput,
+            page: 100,
+          });
+
+          assert.equal(productFirst.total, 21);
+          assert.equal(productFirst.totalPages, 2);
+          assert.equal(productFirst.items.length, 20);
+          assert.equal(productSecond.items.length, 1);
+          assert.equal(productSecond.page, 2);
+
+          assert.deepEqual(productFirst.statistics, {
+            new: { count: 21, amount: 210 },
+            in_progress: { count: 0, amount: 0 },
+            successful: { count: 0, amount: 0 },
+            rejected: { count: 0, amount: 0 },
+          });
+
+          assert.deepEqual(productSecond.statistics, productFirst.statistics);
+
+          const productRows = [...productFirst.items, ...productSecond.items];
+
+          assert.deepEqual(
+            productRows.map((row) => row.id),
+            pagingOrders.map(str).sort().reverse()
+          );
+
+          for (const row of productRows) {
+            assert.deepEqual(row.productSelection, {
+              productId: str(pagingProduct),
+              quantity: 1,
+              amount: 10,
+              unitPrice: 10,
+              multipleUnitPrices: false,
+            });
+          }
         }
       );
 
@@ -858,6 +1046,41 @@ test(
             owners.items.map((entry) => entry.id).sort(),
             [str(a), str(b)].sort()
           );
+
+          assert.equal(owners.total, 2);
+
+          const productPharmacies = await listAdminOrderOptionsService(full, {
+            ...productScope,
+            kind: 'pharmacy',
+            ownerId: str(a),
+            selectedId: str(a2),
+          });
+
+          assert.equal(productPharmacies.total, 1);
+
+          assert.deepEqual(
+            productPharmacies.items.map((entry) => entry.id),
+            [str(a1)]
+          );
+
+          assert.equal(productPharmacies.selected, null);
+
+          const productOrders = await listAdminOrderOptionsService(full, {
+            ...productScope,
+            kind: 'order',
+            ownerId: str(a),
+            pharmacyId: str(a1),
+            selectedId: str(o3),
+          });
+
+          assert.equal(productOrders.total, 2);
+
+          assert.deepEqual(
+            productOrders.items.map((entry) => entry.id).sort(),
+            [str(o1), str(o2)].sort()
+          );
+
+          assert.equal(productOrders.selected, null);
 
           const pharmacyPage = await listAdminOrderOptionsService(full, {
             ...ownerScope,
@@ -958,6 +1181,40 @@ test(
           });
 
           assert.equal(unrelated.selected, null);
+
+          for (const foreignId of [o3, o4]) {
+            const options = await listAdminOrderOptionsService(full, {
+              scope: 'pharmacy',
+              scopeId: str(a1),
+              kind: 'order',
+              selectedId: str(foreignId),
+            });
+
+            assert.equal(options.selected, null);
+            assert.equal(options.total, 2);
+
+            assert.deepEqual(
+              options.items.map((entry) => entry.id),
+              [str(o2), str(o1)]
+            );
+          }
+
+          for (const foreignId of [c2, walk]) {
+            const options = await listAdminOrderOptionsService(full, {
+              scope: 'pharmacy',
+              scopeId: str(a1),
+              kind: 'client',
+              selectedId: str(foreignId),
+            });
+
+            assert.equal(options.selected, null);
+            assert.equal(options.total, 1);
+
+            assert.deepEqual(
+              options.items.map((entry) => entry.id),
+              [str(c1)]
+            );
+          }
 
           const literal = await listAdminOrderOptionsService(full, {
             ...ownerScope,
@@ -1535,6 +1792,103 @@ test(
               ).response.status,
               403
             );
+
+            const fixedProductQuery = `scope=product&scopeId=${str(product)}`;
+
+            for (const [path, extra] of [
+              ['/admin/orders', ''],
+              ['/admin/orders/options', '&kind=order'],
+            ]) {
+              const endpoint = `${path}?${fixedProductQuery}${extra}`;
+
+              assert.equal(
+                (
+                  await request(
+                    `${endpoint}&ownerId=${str(a)}&pharmacyId=${str(b1)}`,
+                    token(admin)
+                  )
+                ).response.status,
+                403
+              );
+
+              assert.equal(
+                (
+                  await request(
+                    `${endpoint}&productId=${str(otherProduct)}`,
+                    token(admin)
+                  )
+                ).response.status,
+                400
+              );
+
+              assert.equal(
+                (
+                  await request(
+                    `${endpoint}&scopeId=${str(otherProduct)}`,
+                    token(admin)
+                  )
+                ).response.status,
+                400
+              );
+            }
+
+            const fixedPharmacyQuery = `scope=pharmacy&scopeId=${str(a1)}`;
+
+            // A caller cannot override the embedded pharmacy via list or
+            // options query parameters, even with full Admin permissions.
+            for (const endpoint of [
+              '/admin/orders?' + fixedPharmacyQuery,
+              '/admin/orders/options?' + fixedPharmacyQuery + '&kind=order',
+            ]) {
+              for (const override of [
+                `&pharmacyId=${str(a2)}`,
+                `&ownerId=${str(b)}`,
+                `&scopeId=${str(b1)}`,
+              ]) {
+                assert.equal(
+                  (await request(endpoint + override, token(admin))).response
+                    .status,
+                  400
+                );
+              }
+            }
+
+            // Exercise validated HTTP queries as well as the service calls
+            // above: foreign selections from either owner remain out of scope.
+            for (const foreignOrder of [o3, o4]) {
+              const foreignList = await request(
+                `/admin/orders?${fixedPharmacyQuery}&orderId=${str(foreignOrder)}`,
+                token(admin)
+              );
+
+              assert.equal(foreignList.response.status, 200);
+
+              const { data: foreignData } = foreignList.body as {
+                data: Awaited<ReturnType<typeof listAdminOrdersService>>;
+              };
+
+              assert.equal(foreignData.total, 0);
+              assert.deepEqual(foreignData.items, []);
+
+              const foreignOptions = await request(
+                `/admin/orders/options?${fixedPharmacyQuery}&kind=order&selectedId=${str(foreignOrder)}`,
+                token(admin)
+              );
+
+              assert.equal(foreignOptions.response.status, 200);
+
+              const { data: optionsData } = foreignOptions.body as {
+                data: Awaited<ReturnType<typeof listAdminOrderOptionsService>>;
+              };
+
+              assert.equal(optionsData.selected, null);
+              assert.equal(optionsData.total, 2);
+
+              assert.deepEqual(
+                optionsData.items.map((entry) => entry.id),
+                [str(o2), str(o1)]
+              );
+            }
 
             const before = await Order.collection
               .find({ _id: { $in: orderIds } })

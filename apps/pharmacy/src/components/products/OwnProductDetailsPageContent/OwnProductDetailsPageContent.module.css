@@ -409,9 +409,19 @@
   width: 100%;
 }
 
-/* Match embedded pharmacy Clients: hide its statistics on mobile only. */
+/* Match the Orders overview card; only its statistics hide on mobile. */
+.productRegistryHeader {
+  min-width: 0;
+  display: grid;
+  gap: 20px;
+  padding: 20px;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-card);
+}
 
-.productClientsStatisticsCard {
+.productClientsStatistics {
   display: none;
 }
 
@@ -495,7 +505,7 @@
     display: grid;
   }
 
-  .productClientsStatisticsCard {
+  .productClientsStatistics {
     display: grid;
   }
 

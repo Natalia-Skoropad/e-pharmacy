@@ -9,6 +9,7 @@ import {
 } from '../pharmacy-owners/owner-sales-chart-paths';
 
 import { resolveAdminPharmacyClientsPath } from '../clients/admin-client-registry-paths';
+import { resolveAdminOrdersPath } from '../orders/admin-orders-paths';
 import { isAdminProductsFilterRoute } from '../products/admin-products-paths';
 
 import {
@@ -56,8 +57,8 @@ export const ADMIN_PHARMACY_DETAIL_TABS = [
   'comments',
   'reviews',
   'statistics',
-  'orders',
   'clients',
+  'orders',
   'products',
   'activity',
 ] as const;
@@ -78,6 +79,7 @@ export type AdminPharmacyRouteResolution =
       activitySegments?: readonly string[];
       productSegments?: readonly string[];
       clientSegments?: readonly string[];
+      orderSegments?: readonly string[];
       salesPeriod?: SalesChartRouteState;
     }>
   | Readonly<{ kind: 'invalid' }>;
@@ -357,6 +359,28 @@ export function resolveAdminPharmaciesRoute(
         pharmacyId: segments[0].toLowerCase(),
         tab: 'clients',
         clientSegments,
+      };
+    }
+
+    if (tab === 'orders') {
+      const pharmacyId = segments[0].toLowerCase();
+      const orderSegments = segments.slice(2);
+
+      if (
+        resolveAdminOrdersPath(orderSegments, {
+          scope: 'pharmacy',
+          scopeId: pharmacyId,
+        }).kind !== 'registry'
+      ) {
+        return { kind: 'invalid' };
+      }
+
+      return {
+        kind: 'detail',
+        pharmacyId,
+        tab: 'orders',
+
+        ...(orderSegments.length ? { orderSegments } : {}),
       };
     }
 

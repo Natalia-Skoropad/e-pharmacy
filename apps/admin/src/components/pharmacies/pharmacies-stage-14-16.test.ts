@@ -109,10 +109,8 @@ test('remaining deferred sections are informational; Products reuses the scoped 
     read('../../lib/api/routes/admin-api-routes.ts'),
   ]);
 
-  for (const tab of ['reviews', 'orders']) {
-    assert.match(shell, new RegExp(`\\b['"]?${tab}['"]?: \\{`));
-    assert.match(url, new RegExp(`'${tab}'`));
-  }
+  assert.match(shell, /\breviews: \{/);
+  assert.match(url, /'reviews'/);
 
   assert.match(
     shell,
@@ -122,6 +120,14 @@ test('remaining deferred sections are informational; Products reuses the scoped 
   assert.match(shell, /value: 'products',[\s\S]*?icon: <Boxes/);
   assert.doesNotMatch(shell, /Pharmacy products are not connected yet/);
   assert.doesNotMatch(shell, /Pharmacy clients are not connected yet/);
+  assert.doesNotMatch(shell, /Pharmacy orders are not connected yet/);
+  assert.match(shell, /value: 'clients'[\s\S]*?value: 'orders'/);
+
+  assert.match(
+    shell,
+    /activeTab === 'orders'[\s\S]*?permission=\{ADMIN_PERMISSIONS.orders.view\}[\s\S]*?<AdminOrdersPageContent[\s\S]*?scopePharmacyId=\{pharmacyId\}/
+  );
+
   assert.match(url, /'clients'/);
   assert.doesNotMatch(shell, /value: 'product-requests'/);
   assert.doesNotMatch(url, /'product-requests'/);
@@ -151,10 +157,16 @@ test('pharmacy Clients uses the shared registry, both permissions and immutable 
   ]);
 
   assert.match(shell, /canAdmin\(access, ADMIN_PERMISSIONS\.clients\.view\)/);
+  assert.match(shell, /canAdmin\(access, ADMIN_PERMISSIONS\.orders\.view\)/);
+
+  assert.match(
+    route,
+    /ADMIN_PERMISSIONS\.pharmacies\.view[\s\S]*?route\.tab === 'orders'[\s\S]*?ADMIN_PERMISSIONS\.orders\.view/
+  );
 
   assert.match(
     shell,
-    /TAB_ITEMS\.filter\(\s*\(tab\) => tab\.value !== 'clients' \|\| canViewClients\s*\)/
+    /TAB_ITEMS\.filter\(\s*\(tab\) =>\s*\(tab\.value !== 'clients' \|\| canViewClients\) &&\s*\(tab\.value !== 'orders' \|\| canViewOrders\)\s*\)/
   );
 
   assert.match(

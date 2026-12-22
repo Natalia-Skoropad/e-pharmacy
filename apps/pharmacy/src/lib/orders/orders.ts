@@ -85,6 +85,28 @@ export type PharmacyOrderRow = Readonly<{
 
 //===================================================================
 
+// Related Orders uses historical line values, not the current offer price.
+export function getOrderProductSelection(
+  items: readonly PharmacyOrderItem[],
+  productId: string
+) {
+  const matching = items.filter((item) => item.productId === productId);
+  const first = matching[0];
+
+  if (!first) return undefined;
+
+  return {
+    unitPrice: matching.every((item) => item.unitPrice === first.unitPrice)
+      ? first.unitPrice
+      : null,
+
+    quantity: matching.reduce((sum, item) => sum + item.quantity, 0),
+    amount: matching.reduce((sum, item) => sum + item.totalPrice, 0),
+  };
+}
+
+//===================================================================
+
 export type PharmacyOrderStatusHistoryItem = Readonly<{
   status: OrderStatus;
   changedAt: string;
