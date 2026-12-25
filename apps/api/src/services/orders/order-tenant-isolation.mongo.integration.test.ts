@@ -646,6 +646,133 @@ test(
 
       assert.equal(persistedComments.total, 1);
 
+      // Model the legacy single-note field alongside the current private
+      // comments array. Both remain readable to the owner, never to the client.
+      await Order.updateOne(
+        { _id: orderId },
+        {
+          $set: {
+            managerComment: 'Legacy private note',
+            comment: 'Public customer note',
+          },
+        }
+      );
+
+      try {
+        const clientActor = { id: String(clientId), role: 'client' as const };
+
+        const clientDetail = await getOrderByIdService(
+          clientActor.id,
+          orderId,
+          clientActor.role
+        );
+
+        const clientQuery = {
+          page: 1,
+          perPage: 20,
+          orderId,
+        } as const;
+
+        const clientList = await getOrdersService(
+          clientActor.id,
+          clientQuery,
+          clientActor.role
+        );
+
+        assert.deepEqual(
+          clientList.items.map(({ id }) => id),
+          [orderId]
+        );
+
+        assert.equal(clientList.total, 1);
+
+        for (const order of [clientDetail.order, clientList.items[0]!]) {
+          assert.equal(order.comment, 'Public customer note');
+          assert.equal('managerComment' in order, false);
+          assert.equal('managerComments' in order, false);
+          assert.equal(order.managerCommentsCount, 0);
+        }
+
+        const ownerDetail = await getOrderByIdService(
+          ownerActor.id,
+          orderId,
+          ownerActor.role
+        );
+
+        assert.equal(ownerDetail.order.managerComment, 'Legacy private note');
+        assert.equal(ownerDetail.order.managerCommentsCount, 2);
+
+        assert.deepEqual(
+          ownerDetail.order.managerComments?.map(({ text }) => text).sort(),
+          ['Legacy private note', 'Owner idempotent comment']
+        );
+
+        for (const comment of [
+          'Legacy private note',
+          'Owner idempotent comment',
+        ]) {
+          const hidden = await getOrdersService(
+            clientActor.id,
+            { ...clientQuery, comment },
+            clientActor.role
+          );
+
+          assert.deepEqual(hidden.items, []);
+          assert.equal(hidden.total, 0);
+          assert.equal(hidden.totalPages, 0);
+
+          for (const statistics of Object.values(hidden.statistics)) {
+            assert.deepEqual(statistics, { count: 0, amount: 0 });
+          }
+
+          const visible = await getOrdersService(
+            ownerActor.id,
+            { ...ownerQuery, orderId, comment },
+            ownerActor.role
+          );
+
+          assert.deepEqual(
+            visible.items.map(({ id }) => id),
+            [orderId]
+          );
+
+          assert.equal(visible.total, 1);
+          assert.equal(visible.statistics.in_progress.count, 1);
+          assert.equal(visible.items[0]?.managerCommentsCount, 2);
+        }
+
+        const publicSearch = await getOrdersService(
+          clientActor.id,
+          { ...clientQuery, comment: 'Public customer note' },
+          clientActor.role
+        );
+
+        assert.deepEqual(
+          publicSearch.items.map(({ id }) => id),
+          [orderId]
+        );
+
+        assert.equal(publicSearch.statistics.in_progress.count, 1);
+
+        await expectHttpStatus(
+          () =>
+            getOrderManagerCommentsService(clientActor, orderId, {
+              page: 1,
+              perPage: 10,
+            }),
+          403
+        );
+      } finally {
+        // Keep later audit, deletion and idempotency assertions unchanged.
+        await Order.updateOne(
+          { _id: orderId },
+          {
+            $unset: { managerComment: '' },
+            $set: { comment: stored.comment ?? '' },
+          }
+        );
+      }
+
       assert.equal(
         persistedComments.items[0]?.author.displayName,
         'Tenant Owner Original'

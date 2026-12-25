@@ -109,7 +109,7 @@ async function findManagerOrderReplay(
     : undefined;
 
   return {
-    order: serializeOrder(order, undefined, clientMap),
+    order: serializeOrder(order, 'pharmacy', undefined, clientMap),
   };
 }
 
@@ -460,6 +460,7 @@ export async function createManagerOrderService(
     return {
       order: serializeOrder(
         transactionResult.created.order,
+        'pharmacy',
         undefined,
         clientMap
       ),

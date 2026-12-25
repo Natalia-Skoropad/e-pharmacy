@@ -868,6 +868,44 @@ test('client order parser keeps canonical pharmacy location and rejects the reti
 
     ApiError
   );
+
+  const list = {
+    items: [order],
+    page: 1,
+    perPage: 20,
+    total: 1,
+    totalPages: 1,
+
+    statistics: {
+      new: { count: 1, amount: 0 },
+      in_progress: { count: 0, amount: 0 },
+      successful: { count: 0, amount: 0 },
+      rejected: { count: 0, amount: 0 },
+    },
+
+    earliestCreatedAt: '2026-10-06',
+    availableOrderDates: ['2026-10-06'],
+  };
+
+  assert.equal(parseClientOrdersResponse(list).items[0]?.id, order.id);
+
+  for (const privateFields of [
+    { managerComment: 'Private note' },
+    { managerComments: [{ text: 'Private note' }] },
+    { managerCommentsCount: 1 },
+  ]) {
+    const privateOrder = { ...order, ...privateFields };
+
+    assert.throws(
+      () => parseClientOrderDetailsResponse({ order: privateOrder }),
+      ApiError
+    );
+
+    assert.throws(
+      () => parseClientOrdersResponse({ ...list, items: [privateOrder] }),
+      ApiError
+    );
+  }
 });
 
 //===================================================================

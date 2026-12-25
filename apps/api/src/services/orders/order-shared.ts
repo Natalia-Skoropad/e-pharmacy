@@ -295,6 +295,7 @@ export function serializeManagerComments(
 
 export function serializeOrder(
   order: OrderDocument,
+  audience: 'client' | 'pharmacy',
   productFallbacks?: ProductFallbackMap,
   clientUsers?: ClientUserMap,
   offerFallbacks?: OfferFallbackMap
@@ -325,7 +326,13 @@ export function serializeOrder(
     ? undefined
     : clientIdentity?.address;
 
-  const managerComments = serializeManagerComments(order);
+  // Private pharmacy notes are never part of the customer-facing response.
+  const includePrivateComments = audience === 'pharmacy';
+
+  const managerComments = includePrivateComments
+    ? serializeManagerComments(order)
+    : [];
+
   const pharmacyLocation = getOrderPharmacyLocation(order.pharmacySnapshot);
 
   return {
@@ -424,7 +431,10 @@ export function serializeOrder(
     delivery: order.delivery,
 
     ...(order.comment ? { comment: order.comment } : {}),
-    ...(order.managerComment ? { managerComment: order.managerComment } : {}),
+
+    ...(includePrivateComments && order.managerComment
+      ? { managerComment: order.managerComment }
+      : {}),
 
     managerCommentsCount: managerComments.length,
 

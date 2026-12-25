@@ -1,4 +1,4 @@
-import mongoose from 'mongoose';
+import mongoose, { Types } from 'mongoose';
 
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { User } from '../../models/accounts/user.model';
@@ -33,6 +33,14 @@ export function assertLegacyOrderRole(
     !allowedRoles.some((allowed) => allowed === role)
   ) {
     throw httpError(HTTP_STATUS.FORBIDDEN, API_MESSAGES.FORBIDDEN_ROLE);
+  }
+}
+
+//===============================================================
+
+export function assertValidOrderId(orderId: string): void {
+  if (!Types.ObjectId.isValid(orderId)) {
+    throw httpError(HTTP_STATUS.NOT_FOUND, 'Order was not found');
   }
 }
 

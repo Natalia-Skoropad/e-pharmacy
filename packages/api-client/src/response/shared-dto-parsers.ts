@@ -3304,11 +3304,33 @@ export function parseCartResponse(
 
 //===================================================================
 
+function assertClientOrderPrivacy(
+  record: UnknownRecord,
+  context?: ApiResponseContext
+): void {
+  if (
+    record.managerComment !== undefined ||
+    record.managerComments !== undefined ||
+    (record.managerCommentsCount !== undefined &&
+      record.managerCommentsCount !== 0)
+  ) {
+    throw invalidDto(
+      'Private pharmacy comments are not allowed in client orders.',
+      undefined,
+      context
+    );
+  }
+}
+
+//===================================================================
+
 function parseClientOrder(
   value: unknown,
   context?: ApiResponseContext
 ): ClientOrder {
   const record = requireRecord(value, 'client order', context);
+
+  assertClientOrderPrivacy(record, context);
 
   requireFields(
     record,
@@ -3365,6 +3387,14 @@ export function parseClientOrdersResponse(
   context?: ApiResponseContext
 ): ClientOrdersResponse {
   const record = requireRecord(value, 'client orders response', context);
+
+  // Do not silently drop a privacy-violating order while accepting its
+  // pagination metadata. Reject the entire response before normalization.
+  if (Array.isArray(record.items)) {
+    for (const item of record.items) {
+      if (isRecord(item)) assertClientOrderPrivacy(item, context);
+    }
+  }
 
   const pagination = requirePaginatedResponse(
     normalizePaginatedResponse(record, {

@@ -559,12 +559,25 @@ test(
           error instanceof Error && 'status' in error && error.status === 409
       );
 
+      // A historical private note must not be returned by client cancellation.
+      await Order.updateOne(
+        { _id: checkout.order.id },
+        { $set: { managerComment: 'Private historical note' } }
+      );
+
       const result = await updateOrderStatusService(actor, checkout.order.id, {
         status: 'rejected',
         rejectionReason: 'Ordered from another pharmacy',
         rejectionReasonCode: 'ordered_elsewhere',
       });
 
+      assert.equal('managerComment' in result.order, false);
+      assert.equal('managerComments' in result.order, false);
+      assert.equal(result.order.managerCommentsCount, 0);
+
+      const persisted = await Order.findById(checkout.order.id).lean();
+
+      assert.equal(persisted?.managerComment, 'Private historical note');
       assert.equal(result.order.status, 'rejected');
       assert.equal(result.order.rejectedByType, 'client');
       assert.equal(result.order.rejectionReasonCode, 'ordered_elsewhere');

@@ -45,6 +45,7 @@ import { buildOrderStatisticsPipeline } from './order-statistics-pipeline';
 import {
   assertCanAccessPharmacyOrder,
   assertLegacyOrderRole,
+  assertValidOrderId,
   getCurrentPharmacyId,
   getOwnerOrderPharmacyIds,
 } from './order-access';
@@ -331,9 +332,15 @@ export async function getOrdersService(
 
     filter.$or = [
       { comment: commentRegExp },
-      { managerComment: commentRegExp },
-      { 'managerComments.text': commentRegExp },
       { 'statusHistory.comment': commentRegExp },
+
+      // Private notes must not influence customer rows, totals or statistics.
+      ...(role === USER_ROLES.PHARMACY
+        ? [
+            { managerComment: commentRegExp },
+            { 'managerComments.text': commentRegExp },
+          ]
+        : []),
     ];
   }
 
@@ -469,7 +476,15 @@ export async function getOrdersService(
   );
 
   return {
-    items: orders.map((order) => serializeOrder(order, undefined, clientMap)),
+    items: orders.map((order) =>
+      serializeOrder(
+        order,
+        role === USER_ROLES.PHARMACY ? 'pharmacy' : 'client',
+        undefined,
+        clientMap
+      )
+    ),
+
     page,
     perPage: query.perPage,
     total,
@@ -507,10 +522,7 @@ export async function getOrderByIdService(
   role: UserRole | undefined
 ): Promise<{ order: OrderResponseDto }> {
   assertLegacyOrderRole(role, USER_ROLES.CLIENT, USER_ROLES.PHARMACY);
-
-  if (!Types.ObjectId.isValid(orderId)) {
-    throw httpError(HTTP_STATUS.NOT_FOUND, 'Order was not found');
-  }
+  assertValidOrderId(orderId);
 
   // The order ID identifies its pharmacy. Do not resolve a tab-local
   // "current pharmacy" for an owner order card: a deep link or a new browser
@@ -556,7 +568,13 @@ export async function getOrderByIdService(
     : undefined;
 
   return {
-    order: serializeOrder(order, productFallbacks, clientMap, offerFallbacks),
+    order: serializeOrder(
+      order,
+      role === USER_ROLES.PHARMACY ? 'pharmacy' : 'client',
+      productFallbacks,
+      clientMap,
+      offerFallbacks
+    ),
   };
 }
 

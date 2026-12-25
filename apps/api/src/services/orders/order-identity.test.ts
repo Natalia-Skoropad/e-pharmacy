@@ -31,6 +31,7 @@ async function assertInvalidOrderIdIsNotFound(
   await assert.rejects(
     () =>
       getOrderByIdService('507f1f77bcf86cd799439011', 'not-an-order-id', role),
+
     (error: unknown) => {
       const httpError = error as HttpError;
 
@@ -52,6 +53,48 @@ test('invalid client order id is rejected before any fallback lookup', async () 
 
 test('invalid pharmacy order id is rejected instead of resolving the latest pharmacy order', async () => {
   await assertInvalidOrderIdIsNotFound('pharmacy');
+});
+
+//===================================================================
+
+test('invalid order IDs are rejected before comment and mutation database access', async (t) => {
+  const id = '507f1f77bcf86cd799439011';
+  const invalidId = 'not-an-order-id';
+  const owner = { id, role: 'pharmacy' as const };
+  const client = { id, role: 'client' as const };
+
+  const session = t.mock.method(mongoose, 'startSession', () => {
+    assert.fail('Invalid order ID must be rejected before database access');
+  });
+
+  const operations = [
+    () =>
+      updateOrderDetailsService(owner, invalidId, { paymentMethod: 'cash' }),
+
+    () => updateOrderStatusService(owner, invalidId, { status: 'in_progress' }),
+    () => updateOrderStatusService(client, invalidId, { status: 'rejected' }),
+
+    () =>
+      getOrderManagerCommentsService(owner, invalidId, { page: 1, perPage: 5 }),
+
+    () =>
+      createOrderManagerCommentService(owner, invalidId, {
+        text: 'Private note',
+        clientRequestId: '047f6380-56b4-4b49-b9ce-6b687559dd0b',
+      }),
+
+    () => deleteOrderManagerCommentService(owner, invalidId, id),
+  ];
+
+  for (const operation of operations) {
+    await assert.rejects(operation, (error: unknown) => {
+      assert.equal((error as HttpError).status, 404);
+
+      return true;
+    });
+  }
+
+  assert.equal(session.mock.callCount(), 0);
 });
 
 //===================================================================

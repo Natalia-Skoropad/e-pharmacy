@@ -64,6 +64,7 @@ import {
 import {
   assertCanEditPharmacyOrder,
   assertLegacyOrderRole,
+  assertValidOrderId,
 } from './order-access';
 
 //===============================================================
@@ -75,6 +76,7 @@ export async function updateOrderDetailsService(
   requestId?: string
 ): Promise<{ order: OrderResponseDto }> {
   assertLegacyOrderRole(actor.role, USER_ROLES.PHARMACY);
+  assertValidOrderId(orderId);
 
   const session = await mongoose.startSession();
 
@@ -403,6 +405,7 @@ export async function updateOrderDetailsService(
     return {
       order: serializeOrder(
         updatedOrder,
+        'pharmacy',
         productFallbacks,
         clientMap,
         offerFallbacks
@@ -423,6 +426,7 @@ export async function updateOrderStatusService(
 ): Promise<{ order: OrderResponseDto }> {
   // The client branch is used only for cancellation; Admin never reaches the transaction.
   assertLegacyOrderRole(actor.role, USER_ROLES.CLIENT, USER_ROLES.PHARMACY);
+  assertValidOrderId(orderId);
 
   const session = await mongoose.startSession();
 
@@ -588,6 +592,7 @@ export async function updateOrderStatusService(
     return {
       order: serializeOrder(
         updatedOrder,
+        actor.role === USER_ROLES.PHARMACY ? 'pharmacy' : 'client',
         productFallbacks,
         clientMap,
         offerFallbacks

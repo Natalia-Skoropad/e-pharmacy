@@ -25,6 +25,7 @@ import {
   assertCanAccessPharmacyOrder,
   assertCanEditPharmacyOrder,
   assertLegacyOrderRole,
+  assertValidOrderId,
 } from './order-access';
 
 //===============================================================
@@ -114,6 +115,7 @@ export async function getOrderManagerCommentsService(
   query: OrderCommentsQuery
 ) {
   assertLegacyOrderRole(actor.role, USER_ROLES.PHARMACY);
+  assertValidOrderId(orderId);
 
   const session = await mongoose.startSession();
 
@@ -181,6 +183,7 @@ export async function createOrderManagerCommentService(
   requestId?: string
 ) {
   assertLegacyOrderRole(actor.role, USER_ROLES.PHARMACY);
+  assertValidOrderId(orderId);
 
   const session = await mongoose.startSession();
   const normalizedText = input.text.trim();
@@ -284,6 +287,7 @@ export async function deleteOrderManagerCommentService(
   requestId?: string
 ) {
   assertLegacyOrderRole(actor.role, USER_ROLES.PHARMACY);
+  assertValidOrderId(orderId);
 
   const session = await mongoose.startSession();
 

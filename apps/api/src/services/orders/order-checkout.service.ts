@@ -544,7 +544,7 @@ export async function checkoutOrderService(
     const { cart } = await getCartService(clientUserId);
 
     return {
-      order: serializeOrder(createdOrder),
+      order: serializeOrder(createdOrder, 'client'),
       cart,
     };
   } finally {
