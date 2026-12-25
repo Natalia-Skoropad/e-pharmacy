@@ -15,6 +15,7 @@ import type { HttpError } from '../../types/http/errors';
 import { getBusinessCalendarDate } from '../../utils/dates/date-range';
 
 import { getAdminAuditLogService } from '../admin/audit/admin-audit-read.service';
+import { getAdminProductSalesService } from '../admin/catalog/admin-product-sales.service';
 
 import {
   getOwnerAuditLogService,
@@ -37,6 +38,7 @@ import {
 } from './order-query.service';
 
 import type { OrderDocument } from './order-shared';
+import { getOrderSalesStatisticsService } from './order-sales-statistics.service';
 import { checkoutOrderService } from './order-checkout.service';
 import { createManagerOrderService } from './order-manager-orders.service';
 
@@ -325,6 +327,67 @@ test(
             count: 1,
             amount: 190,
           });
+
+          if (status === 'successful') {
+            const salesQuery = {
+              dateFrom: '2026-12-15',
+              dateTo: '2026-12-15',
+              groupBy: 'day',
+              pharmacyId: String(pharmacyA),
+            } as const;
+
+            await Order.updateOne(
+              { _id: stored._id },
+              { $set: { successfulAt: new Date('2026-12-15T12:00:00Z') } }
+            );
+
+            try {
+              const slug = originalItem.productSnapshot.categorySlugSnapshot;
+
+              assert.ok(slug);
+
+              const sales = await getOrderSalesStatisticsService(
+                String(ownerA),
+                { ...salesQuery, scope: 'owner', productId: String(productId) },
+                'pharmacy'
+              );
+
+              assert.equal(sales.points.length, 1);
+
+              assert.deepEqual(sales.points[0]!.values[slug], {
+                quantity: 3,
+                amount: 140,
+              });
+
+              const allSales = await getOrderSalesStatisticsService(
+                String(ownerA),
+                { ...salesQuery, scope: 'owner' },
+                'pharmacy'
+              );
+
+              assert.deepEqual(allSales.points[0]!.values[slug], {
+                quantity: 4,
+                amount: 190,
+              });
+
+              const adminSales = await getAdminProductSalesService(
+                String(productId),
+                { ...salesQuery, ownerId: String(ownerA) }
+              );
+
+              assert.equal(adminSales.points.length, 1);
+              assert.equal(adminSales.points[0]!.quantity, 3);
+              assert.equal(adminSales.points[0]!.amount, 140);
+            } finally {
+              await Order.updateOne(
+                { _id: stored._id },
+
+                stored.successfulAt
+                  ? { $set: { successfulAt: stored.successfulAt } }
+                  : { $unset: { successfulAt: 1 } }
+              );
+            }
+          }
         }
 
         const other = await getOrdersService(
@@ -367,6 +430,139 @@ test(
             },
           }
         );
+      }
+
+      // Simulate historical rows with identical timestamps without touching
+      // stock or audit history. Pagination must use the ID as tie-breaker.
+      const duplicateId = new Types.ObjectId();
+      const secondClientOrderId = new Types.ObjectId();
+      const historicalClientId = new Types.ObjectId();
+
+      await Order.collection.insertMany([
+        {
+          ...stored,
+          _id: duplicateId,
+          orderNumber: `PAGINATION-${duplicateId}`,
+          managerRequestId: undefined,
+          managerRequestFingerprint: undefined,
+        },
+        {
+          ...stored,
+          _id: secondClientOrderId,
+          userId: historicalClientId,
+
+          clientSnapshot: {
+            ...stored.clientSnapshot,
+            name: 'Historical second client',
+            isDefaultPharmacyClient: false,
+          },
+
+          orderNumber: `PAGINATION-${secondClientOrderId}`,
+          managerRequestId: undefined,
+          managerRequestFingerprint: undefined,
+        },
+      ]);
+
+      try {
+        const expectedIds = [
+          String(stored._id),
+          String(duplicateId),
+          String(secondClientOrderId),
+        ]
+          .sort()
+          .reverse();
+
+        for (let page = 1; page <= 3; page++) {
+          const result = await getOrdersService(
+            ownerActor.id,
+            { ...ownerQuery, page, perPage: 1 },
+            ownerActor.role
+          );
+
+          assert.deepEqual(
+            result.items.map(({ id }) => id),
+            [expectedIds[page - 1]]
+          );
+
+          assert.equal(result.total, 3);
+          assert.equal(result.totalPages, 3);
+          assert.equal(result.statistics.in_progress.count, 3);
+
+          assert.equal(
+            result.statistics.in_progress.amount,
+            stored.totalPrice * 3
+          );
+        }
+
+        const clamped = await getOrdersService(
+          ownerActor.id,
+          { ...ownerQuery, page: 4, perPage: 1 },
+          ownerActor.role
+        );
+
+        assert.equal(clamped.page, 3);
+
+        assert.deepEqual(
+          clamped.items.map(({ id }) => id),
+          [expectedIds[2]]
+        );
+
+        const clientOrderIds = [String(stored._id), String(duplicateId)]
+          .sort()
+          .reverse();
+
+        for (let page = 1; page <= 2; page++) {
+          const result = await getOrdersService(
+            String(clientId),
+            { page, perPage: 1 },
+            'client'
+          );
+
+          assert.equal(result.total, 2);
+
+          assert.deepEqual(
+            result.items.map(({ id }) => id),
+            [clientOrderIds[page - 1]]
+          );
+        }
+
+        const optionQuery = {
+          kind: 'client',
+          pharmacyId: String(pharmacyA),
+          productId: String(productId),
+          perPage: 1,
+        } as const;
+
+        const optionIds: string[] = [];
+
+        for (let page = 1; page <= 2; page++) {
+          const result = await getOwnerOrderOptionsService(ownerActor.id, {
+            ...optionQuery,
+            page,
+          });
+
+          assert.equal(result.totalPages, 2);
+          assert.equal(result.items.length, 1);
+          optionIds.push(result.items[0]!.id);
+        }
+
+        assert.deepEqual(
+          optionIds.sort(),
+          [String(clientId), String(historicalClientId)].sort()
+        );
+
+        const emptyPage = await getOwnerOrderOptionsService(ownerActor.id, {
+          ...optionQuery,
+          page: 3,
+        });
+
+        assert.equal(emptyPage.page, 3);
+        assert.equal(emptyPage.totalPages, 2);
+        assert.deepEqual(emptyPage.items, []);
+      } finally {
+        await Order.deleteMany({
+          _id: { $in: [duplicateId, secondClientOrderId] },
+        });
       }
 
       // A filtered empty client table keeps the exact days of the selected

@@ -20,6 +20,7 @@ import type { ProductCategoryReferenceDto } from '../../types/catalog/product-ca
 import type { UserRole } from '../../types/accounts/user';
 
 import { padDatePart } from './order-shared';
+import { matchingItems } from './order-statistics-pipeline';
 
 import {
   assertLegacyOrderRole,
@@ -76,7 +77,7 @@ function createSalesPeriodKey(
   date: Date,
   groupBy: OrderSalesStatisticsGroupBy
 ): string {
-  const year = date.getUTCFullYear();
+  const year = String(date.getUTCFullYear()).padStart(4, '0');
   const month = padDatePart(date.getUTCMonth() + 1);
 
   if (groupBy === 'day') {
@@ -119,20 +120,6 @@ function formatSalesPeriodLabel(
 
 //===============================================================
 
-function createEmptySalesValues(
-  categories: readonly ProductCategoryReferenceDto[]
-) {
-  return categories.reduce<
-    Partial<Record<string, { quantity: number; amount: number }>>
-  >((acc, category) => {
-    acc[category.slug] = { quantity: 0, amount: 0 };
-
-    return acc;
-  }, {});
-}
-
-//===============================================================
-
 function createSalesPoints({
   rows,
   dateFrom,
@@ -170,15 +157,14 @@ function createSalesPoints({
 
   while (cursor.getTime() <= endDate.getTime()) {
     const key = createSalesPeriodKey(cursor, groupBy);
-    const values = createEmptySalesValues(categories);
+    const values: OrderSalesStatisticsDto['points'][number]['values'] = {};
 
     for (const category of categories) {
       const row = rowMap.get(`${key}:${category.slug}`);
-      if (!row) continue;
 
       values[category.slug] = {
-        quantity: row.quantity,
-        amount: row.amount,
+        quantity: row?.quantity ?? 0,
+        amount: row?.amount ?? 0,
       };
     }
 
@@ -295,8 +281,12 @@ export async function getOrderSalesStatisticsForPharmaciesService(
     $or: [{ successfulAt: successfulAtRange }, { successfulAt: null }],
   };
 
-  if (query.productId) {
-    matchFilter['items.productId'] = new Types.ObjectId(query.productId);
+  const productId = query.productId
+    ? new Types.ObjectId(query.productId)
+    : undefined;
+
+  if (productId) {
+    matchFilter['items.productId'] = productId;
   }
 
   const rows = await Order.aggregate<OrderSalesAggregationRow>([
@@ -336,12 +326,23 @@ export async function getOrderSalesStatisticsForPharmaciesService(
       },
     },
     { $match: { _salesSuccessfulAt: successfulAtRange } },
-    { $unwind: '$items' },
+    // Keep one input per matching historical line, without unwinding other
+    // products or carrying the full Order into the grouped sales calculation.
     {
-      $match: query.productId
-        ? { 'items.productId': new Types.ObjectId(query.productId) }
-        : {},
+      $project: {
+        _salesSuccessfulAt: 1,
+        ...(productId
+          ? { items: matchingItems(productId) }
+          : {
+              'items.quantity': 1,
+              'items.totalPrice': 1,
+              'items.productSnapshot.categoryId': 1,
+              'items.productSnapshot.categoryNameSnapshot': 1,
+              'items.productSnapshot.categorySlugSnapshot': 1,
+            }),
+      },
     },
+    { $unwind: '$items' },
     {
       $group: {
         _id: {
@@ -399,11 +400,15 @@ export async function getOrderSalesStatisticsForPharmaciesService(
 
   // Historical order snapshots preserve their category names; current color
   // is loaded from the reference dictionary so Admin Settings changes apply.
-  const currentColors = await ProductCategory.find({
-    _id: { $in: categories.map((category) => new Types.ObjectId(category.id)) },
-  })
-    .select('_id color')
-    .lean<Array<{ _id: Types.ObjectId; color?: string }>>();
+  const currentColors = categories.length
+    ? await ProductCategory.find({
+        _id: {
+          $in: categories.map((category) => new Types.ObjectId(category.id)),
+        },
+      })
+        .select('_id color')
+        .lean<Array<{ _id: Types.ObjectId; color?: string }>>()
+    : [];
 
   const colorsById = new Map(
     currentColors.map((item) => [String(item._id), item.color] as const)

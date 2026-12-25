@@ -212,20 +212,19 @@ test('client order calendar uses authenticated ObjectId and selected pharmacy, n
     return [];
   });
 
-  t.mock.method(Order, 'countDocuments', async () => 0);
+  t.mock.method(Order, 'countDocuments', () => {
+    assert.fail('The grouped statistics provide the exact total');
+  });
+
   t.mock.method(Order, 'distinct', async () => []);
 
-  t.mock.method(Order, 'find', () => ({
-    sort: () => ({
-      skip: () => ({
-        limit: () => ({ lean: async () => [] }),
-      }),
-    }),
-  }));
+  t.mock.method(Order, 'find', () => {
+    assert.fail('An empty scoped result does not require a page read');
+  });
 
-  t.mock.method(User, 'find', () => ({
-    select: () => ({ lean: async () => [] }),
-  }));
+  t.mock.method(User, 'find', () => {
+    assert.fail('An empty page does not require client identity reads');
+  });
 
   const result = await getOrdersService(
     clientId.toString(),

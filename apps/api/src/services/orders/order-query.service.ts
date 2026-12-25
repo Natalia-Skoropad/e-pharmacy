@@ -61,6 +61,25 @@ const ORDER_STATUSES_FOR_STATISTICS = [
 
 //===============================================================
 
+type PharmacyOptionSnapshot = Pick<
+  OrderPharmacySnapshot,
+  'name' | 'phone' | 'email' | 'address' | 'imageUrl'
+> & {
+  location?: Pick<NonNullable<OrderPharmacySnapshot['location']>, 'address'>;
+};
+
+//===============================================================
+
+function orderReadProjection(role: UserRole | undefined) {
+  const internalFields = '-managerRequestId -managerRequestFingerprint';
+
+  return role === USER_ROLES.CLIENT
+    ? `-managerComment -managerComments ${internalFields}`
+    : internalFields;
+}
+
+//===============================================================
+
 async function createOrderClientSearchCondition(
   rawSearch: string
 ): Promise<Record<string, unknown>> {
@@ -133,7 +152,8 @@ function createEmptyOrderStatistics() {
 
 async function getOrderStatistics(
   filter: Record<string, unknown>,
-  productId?: Types.ObjectId
+  productId?: Types.ObjectId,
+  selectedStatus?: OrdersQuery['status']
 ) {
   const rows = await Order.aggregate<{
     _id: (typeof ORDER_STATUSES_FOR_STATISTICS)[number];
@@ -152,7 +172,13 @@ async function getOrderStatistics(
     };
   }
 
-  return statistics;
+  // The same scoped aggregation already counts every matching order.
+  // Preserve the legacy total even for an unrecognized historical status.
+  const total = selectedStatus
+    ? statistics[selectedStatus].count
+    : rows.reduce((sum, row) => sum + row.count, 0);
+
+  return { statistics, total };
 }
 
 //===============================================================
@@ -375,52 +401,62 @@ export async function getOrdersService(
   }
 
   const [
-    total,
-    statistics,
+    { total, statistics },
     pharmacyOptions,
     availableOrderDates,
     orderNumberOptions,
   ] = await Promise.all([
-    Order.countDocuments(filter),
-
     getOrderStatistics(
       statisticsFilter,
 
       role === USER_ROLES.PHARMACY && query.productId
         ? new Types.ObjectId(query.productId)
-        : undefined
+        : undefined,
+
+      query.status
     ),
 
     role === USER_ROLES.PHARMACY
       ? Promise.resolve(
           [] as Array<{
             _id: Types.ObjectId;
-            snapshot: OrderPharmacySnapshot;
+            snapshot: PharmacyOptionSnapshot;
           }>
         )
       : Order.aggregate<{
           _id: Types.ObjectId;
-          snapshot: OrderPharmacySnapshot;
+          snapshot: PharmacyOptionSnapshot;
         }>([
           {
             $match: {
               userId: new Types.ObjectId(userId),
+
               // Pharmacy choices depend on the selected order, not on themselves.
               ...(query.orderNumber?.trim()
                 ? { orderNumber: createSafeRegExp(query.orderNumber.trim()) }
                 : {}),
             },
           },
-          { $sort: { createdAt: -1 } },
+          { $sort: { createdAt: -1, _id: -1 } },
 
           {
             $group: {
               _id: '$pharmacyId',
-              snapshot: { $first: '$pharmacySnapshot' },
+
+              snapshot: {
+                $first: {
+                  name: '$pharmacySnapshot.name',
+                  phone: '$pharmacySnapshot.phone',
+                  email: '$pharmacySnapshot.email',
+                  address: '$pharmacySnapshot.address',
+                  location: { address: '$pharmacySnapshot.location.address' },
+                  imageUrl: '$pharmacySnapshot.imageUrl',
+                },
+              },
             },
           },
 
-          { $sort: { 'snapshot.name': 1 } },
+          { $sort: { 'snapshot.name': 1, _id: 1 } },
         ]),
 
     Order.aggregate<{ _id: string }>([
@@ -457,19 +493,32 @@ export async function getOrdersService(
   const page = totalPages === 0 ? 1 : Math.min(query.page, totalPages);
   const skip = (page - 1) * query.perPage;
 
-  const orders = await Order.find(filter)
-    .sort({ createdAt: -1 })
-    .skip(skip)
-    .limit(query.perPage)
-    .lean<OrderDocument[]>();
+  const orders = total
+    ? await Order.find(filter)
+        .select(orderReadProjection(role))
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(skip)
+        .limit(query.perPage)
+        .lean<OrderDocument[]>()
+    : [];
 
-  const clients = await User.find({
-    _id: { $in: orders.map((order) => order.userId) },
-  })
-    .select(
-      'name email pictureUrl phone address isDefaultPharmacyClient defaultClientPharmacyId'
-    )
-    .lean<UserDocument[]>();
+  // The serializer never substitutes current user fields into a saved
+  // snapshot. Only genuinely legacy rows need the current identity lookup.
+  const missingClientIds = [
+    ...new Set(
+      orders
+        .filter((order) => !order.clientSnapshot)
+        .map((order) => String(order.userId))
+    ),
+  ];
+
+  const clients = missingClientIds.length
+    ? await User.find({ _id: { $in: missingClientIds } })
+        .select(
+          'name email pictureUrl phone address isDefaultPharmacyClient defaultClientPharmacyId'
+        )
+        .lean<UserDocument[]>()
+    : [];
 
   const clientMap: ClientUserMap = new Map(
     clients.map((client) => [String(client._id), client])
@@ -522,6 +571,7 @@ export async function getOrderByIdService(
   role: UserRole | undefined
 ): Promise<{ order: OrderResponseDto }> {
   assertLegacyOrderRole(role, USER_ROLES.CLIENT, USER_ROLES.PHARMACY);
+
   assertValidOrderId(orderId);
 
   // The order ID identifies its pharmacy. Do not resolve a tab-local
@@ -530,7 +580,9 @@ export async function getOrderByIdService(
   const filter =
     role === USER_ROLES.PHARMACY ? { _id: orderId } : { _id: orderId, userId };
 
-  const order = await Order.findOne(filter).lean<OrderDocument | null>();
+  const order = await Order.findOne(filter)
+    .select(orderReadProjection(role))
+    .lean<OrderDocument | null>();
 
   if (!order) throw httpError(HTTP_STATUS.NOT_FOUND, 'Order was not found');
 
@@ -556,11 +608,13 @@ export async function getOrderByIdService(
     getOrderProductFallbacks(order),
     getOrderOfferFallbacks(order),
 
-    User.findById(order.userId)
-      .select(
-        'name email pictureUrl phone address isDefaultPharmacyClient defaultClientPharmacyId'
-      )
-      .lean<UserDocument | null>(),
+    order.clientSnapshot
+      ? Promise.resolve(null)
+      : User.findById(order.userId)
+          .select(
+            'name email pictureUrl phone address isDefaultPharmacyClient defaultClientPharmacyId'
+          )
+          .lean<UserDocument | null>(),
   ]);
 
   const clientMap = clientUser
@@ -652,43 +706,53 @@ export async function getOwnerOrderOptionsService(
     };
   }
 
-  const grouped = await Order.aggregate<{
-    _id: Types.ObjectId;
-    snapshotName: string;
-    snapshotPhoto?: string;
-  }>([
-    { $match: filter },
-    { $sort: { createdAt: -1 } },
-    {
-      $group: {
-        _id: '$userId',
-        snapshotName: { $first: '$clientSnapshot.name' },
-        snapshotPhoto: { $first: '$clientSnapshot.pictureUrl' },
+  // Count distinct scoped clients without returning them all to Node.
+  // Keep page rows separate from the count to avoid packing legacy photo
+  // strings into a single facet result (subject to the BSON document limit).
+  const [counts, pageItems] = await Promise.all([
+    Order.aggregate<{ count: number }>([
+      { $match: filter },
+      { $group: { _id: '$userId' } },
+      { $count: 'count' },
+    ]),
+
+    Order.aggregate<{
+      _id: Types.ObjectId;
+      snapshotName: string;
+      snapshotPhoto?: string;
+    }>([
+      { $match: filter },
+      { $sort: { createdAt: -1, _id: -1 } },
+      {
+        $group: {
+          _id: '$userId',
+          snapshotName: { $first: '$clientSnapshot.name' },
+          snapshotPhoto: { $first: '$clientSnapshot.pictureUrl' },
+        },
       },
-    },
-    { $sort: { snapshotName: 1, _id: 1 } },
+      { $sort: { snapshotName: 1, _id: 1 } },
+      { $skip: (query.page - 1) * query.perPage },
+      { $limit: query.perPage },
+    ]),
   ]);
 
-  const totalPages = Math.ceil(grouped.length / query.perPage);
+  const totalPages = Math.ceil((counts[0]?.count ?? 0) / query.perPage);
 
-  const pageItems = grouped.slice(
-    (query.page - 1) * query.perPage,
-    query.page * query.perPage
-  );
-
-  const users = await User.find({
-    _id: { $in: pageItems.map((row) => row._id) },
-  })
-    .select('name pictureUrl isDefaultPharmacyClient defaultClientPharmacyId')
-    .lean<
-      Array<{
-        _id: Types.ObjectId;
-        name?: string;
-        pictureUrl?: string;
-        isDefaultPharmacyClient?: boolean;
-        defaultClientPharmacyId?: Types.ObjectId;
-      }>
-    >();
+  const users = pageItems.length
+    ? await User.find({ _id: { $in: pageItems.map((row) => row._id) } })
+        .select(
+          'name pictureUrl isDefaultPharmacyClient defaultClientPharmacyId'
+        )
+        .lean<
+          Array<{
+            _id: Types.ObjectId;
+            name?: string;
+            pictureUrl?: string;
+            isDefaultPharmacyClient?: boolean;
+            defaultClientPharmacyId?: Types.ObjectId;
+          }>
+        >()
+    : [];
 
   const byId = new Map(users.map((user) => [String(user._id), user]));
 

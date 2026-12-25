@@ -16,6 +16,8 @@ import {
 
 import type { AdminProductSalesQuery } from '../../../schemas/catalog/admin-product-read.schema';
 
+import { matchingItems } from '../../orders/order-statistics-pipeline';
+
 //===================================================================
 
 // The chart reads only historical values of the selected product's order lines.
@@ -100,8 +102,8 @@ export async function getAdminProductSalesService(
   }
 
   pipeline.push(
+    { $project: { salesDate: 1, items: matchingItems(id) } },
     { $unwind: '$items' },
-    { $match: { 'items.productId': id } },
     {
       $group: {
         _id: {

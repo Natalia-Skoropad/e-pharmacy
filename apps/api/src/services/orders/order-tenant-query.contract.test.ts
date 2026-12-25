@@ -77,6 +77,17 @@ test('Order suggestions are tenant-scoped and use server-side paging', async () 
   assert.match(source, /\.select\('_id name imageUrl'\)/);
   assert.match(source, /allowedIds\.has\(id\)/);
   assert.match(source, /Walk-in client \(\$\{walkInPharmacy\.name\}\)/);
+
+  const options = source.split(
+    'export async function getOwnerOrderOptionsService('
+  )[1]!;
+
+  assert.match(options, /\$group: \{ _id: '\$userId' \}/);
+  assert.match(options, /\$count: 'count'/);
+  assert.match(options, /\$sort: \{ snapshotName: 1, _id: 1 \}/);
+  assert.match(options, /\$skip: \(query\.page - 1\) \* query\.perPage/);
+  assert.match(options, /\$limit: query\.perPage/);
+  assert.doesNotMatch(options, /grouped\.slice\(/);
 });
 
 //===================================================================
