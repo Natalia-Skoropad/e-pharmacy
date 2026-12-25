@@ -4,20 +4,18 @@ import { loadEnvFile } from 'node:process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import {
+  assertDedicatedTestMongoUri,
+  selectsIntegrationTests,
+} from './mongo-test-preflight.mjs';
+
 //===================================================================
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const genericRunnerPath = resolve(scriptDirectory, 'run-tsx-tests.mjs');
 const argumentsList = process.argv.slice(2);
 
-const isMongoIntegrationRun = argumentsList.some(
-  (argument) =>
-    argument.startsWith('--match=') &&
-    argument
-      .slice('--match='.length)
-      .split(',')
-      .includes('.integration.test.ts')
-);
+const isMongoIntegrationRun = selectsIntegrationTests(argumentsList);
 
 //===================================================================
 
@@ -26,12 +24,13 @@ if (isMongoIntegrationRun) {
 
   if (existsSync(envPath)) loadEnvFile(envPath);
 
-  if (!process.env.E_PHARMACY_TEST_MONGODB_URI) {
-    console.error(
-      'Mongo integration tests require E_PHARMACY_TEST_MONGODB_URI ' +
-        'in apps/api/.env or the process environment.'
+  try {
+    process.env.E_PHARMACY_TEST_MONGODB_URI = assertDedicatedTestMongoUri(
+      process.env.E_PHARMACY_TEST_MONGODB_URI,
+      process.env.MONGODB_URI
     );
-
+  } catch (error) {
+    console.error(error.message);
     process.exit(1);
   }
 }

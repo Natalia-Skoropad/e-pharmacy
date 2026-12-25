@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 
 import {
@@ -87,12 +87,15 @@ export function OwnedPharmacySalesChart({
   const [retry, setRetry] = useState(0);
 
   const [snapshot, setSnapshot] = useState<Readonly<{
-    key: string;
+    key: Readonly<{ scopeKey: string }>;
     data: OrderSalesStatistics | null;
     error: boolean;
   }> | null>(null);
 
-  const key = `${pharmacyId}:${year}:${month}:${retry}`;
+  const scopeKey = `${pharmacyId}:${year}:${month}:${retry}:${pharmacyStatus}`;
+
+  // A → B → A must not revive a previous result for A.
+  const key = useMemo(() => ({ scopeKey }), [scopeKey]);
   const current = snapshot?.key === key ? snapshot : null;
 
   const hasNeverBeenActive =

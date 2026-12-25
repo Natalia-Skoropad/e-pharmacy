@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { ChartNoAxesCombined } from 'lucide-react';
 
@@ -106,11 +106,14 @@ export function AdminProductStatisticsTab({
   const [retry, setRetry] = useState(0);
 
   const [snapshot, setSnapshot] = useState<{
-    key: string;
+    key: Readonly<{ scopeKey: string }>;
     data: AdminProductSales | null;
   } | null>(null);
 
-  const key = `${productId}:${ownerId}:${pharmacyId ?? ''}:${year}:${month}:${retry}:${mayViewStatistics}`;
+  const scopeKey = `${productId}:${ownerId}:${pharmacyId ?? ''}:${year}:${month}:${retry}:${mayViewStatistics}`;
+
+  // A → B → A must not revive a previous result for A.
+  const key = useMemo(() => ({ scopeKey }), [scopeKey]);
   const current = mayViewStatistics && snapshot?.key === key ? snapshot : null;
   const data = current?.data ?? null;
 

@@ -26,7 +26,11 @@ import type {
   AdminAuditListResponseDto,
 } from '../../../types/admin/audit/admin-audit';
 
-import type { OrderStatus } from '../../../types/orders/order';
+import type {
+  OrderResponseDto,
+  OrdersResponseDto,
+  OrderStatus,
+} from '../../../types/orders/order';
 
 import { signToken } from '../../../utils/auth/jwt';
 import { getBusinessCalendarDate } from '../../../utils/dates/date-range';
@@ -205,6 +209,15 @@ test(
     const snapshotName = 'Historical pharmacy';
     const clientSecret = `private-contact-${fixtureKey}@example.com`;
     const managerSecret = `manager-only-${fixtureKey}`;
+
+    const privateComment = {
+      _id: id(),
+      text: `private-current-note-${fixtureKey}`,
+      createdAt: now,
+      createdBy: a,
+      authorDisplayName: `private-author-${fixtureKey}`,
+    };
+
     const publicComment = `client-note-[.*]-${fixtureKey}`;
 
     const user = (
@@ -307,6 +320,23 @@ test(
       ...data,
     });
 
+    // This line must also be readable by the legacy Client serializer.
+    // Keep the historical offer ID and complete product snapshot without
+    // creating a live offer or changing the original historical price.
+    const clientItem = {
+      ...item(otherProduct, 3, 100, { rating: 4.6, reviewsCount: 12 }),
+      productOfferId: id(),
+    };
+
+    const clientOrderItem = {
+      ...clientItem,
+
+      productSnapshot: {
+        ...clientItem.productSnapshot,
+        categoryIconSnapshot: 'pill',
+      },
+    };
+
     const orderDocs = [
       order(
         o1,
@@ -333,9 +363,11 @@ test(
         'successful',
         '2026-12-13T12:00:00Z',
 
-        [item(otherProduct, 3, 100)],
+        [clientOrderItem],
 
         {
+          statusHistory: [],
+          managerComments: [privateComment],
           paymentMethod: 'bank_transfer',
           createdByType: 'client',
 
@@ -1484,8 +1516,177 @@ test(
 
             const listPath = `/admin/orders?scope=global&orderId=${str(o1)}`;
             const optionsPath = `/admin/orders/options?scope=global&kind=order&search=${fixtureKey}`;
-
             const detailPath = `/admin/orders/${str(o1)}`;
+
+            // Exercise the actual registered HTTP routes, not only the three
+            // schemas. Both grouping modes must reject 367 inclusive days.
+            const adminBearer = token(admin);
+            const pharmacyBearer = token(b, 'pharmacy');
+
+            const salesRoutes = [
+              [
+                `/admin/clients/${str(c2)}/sales-statistics`,
+                adminBearer,
+                'dateTo',
+              ],
+              [
+                `/admin/products/${str(product)}/sales-statistics`,
+                adminBearer,
+                'root',
+              ],
+              [
+                `/admin/pharmacies/${str(b1)}/sales-statistics`,
+                adminBearer,
+                'dateTo',
+              ],
+              [
+                `/admin/pharmacy-owners/${str(b)}/sales-statistics`,
+                adminBearer,
+                'dateTo',
+              ],
+              ['/orders/sales-statistics', pharmacyBearer, 'dateTo'],
+              [
+                `/clients/${str(walk)}/sales-statistics`,
+                pharmacyBearer,
+                'dateTo',
+              ],
+              [
+                `/pharmacies/me/pharmacies/${str(b1)}/sales-statistics`,
+                pharmacyBearer,
+                'dateTo',
+              ],
+            ] as const;
+
+            for (const [endpoint, bearer, errorField] of salesRoutes) {
+              for (const groupBy of ['day', 'month'] as const) {
+                const query = new URLSearchParams({
+                  dateFrom: '2024-01-01',
+                  dateTo: '2025-01-01',
+                  groupBy,
+                });
+
+                const rejected = await request(`${endpoint}?${query}`, bearer);
+
+                assert.equal(
+                  rejected.response.status,
+                  400,
+                  `${endpoint}: ${groupBy}`
+                );
+
+                assert.equal(
+                  (rejected.body as { status: string }).status,
+                  'error'
+                );
+
+                assert.deepEqual(
+                  (rejected.body as { details: Record<string, string[]> })
+                    .details[errorField],
+                  ['Sales period must contain at most 366 calendar days.'],
+                  `${endpoint}: ${groupBy}`
+                );
+              }
+            }
+
+            // Real Client API reads must protect both generations of notes
+            // in serialized responses and in search/count/statistics.
+            const clientBearer = token(c2, 'client');
+            const clientListPath = `/orders?orderId=${str(o3)}`;
+            const clientDetailPath = `/orders/${str(o3)}`;
+            const clientList = await request(clientListPath, clientBearer);
+            const clientDetail = await request(clientDetailPath, clientBearer);
+
+            assert.equal(clientList.response.status, 200);
+            assert.equal(clientDetail.response.status, 200);
+
+            const clientListData = (
+              clientList.body as { data: OrdersResponseDto }
+            ).data;
+
+            assert.deepEqual(
+              clientListData.items.map((entry) => entry.id),
+              [str(o3)]
+            );
+
+            assert.equal(clientListData.total, 1);
+            assert.equal(clientListData.totalPages, 1);
+
+            assert.deepEqual(clientListData.statistics, {
+              new: { count: 0, amount: 0 },
+              in_progress: { count: 0, amount: 0 },
+              successful: { count: 1, amount: 300 },
+              rejected: { count: 0, amount: 0 },
+            });
+
+            const clientDetailData = (
+              clientDetail.body as { data: { order: OrderResponseDto } }
+            ).data.order;
+
+            assert.equal(clientDetailData.id, str(o3));
+            assert.equal(clientDetailData.totalPrice, 300);
+
+            for (const order of [clientListData.items[0]!, clientDetailData]) {
+              assert.equal('managerComment' in order, false);
+              assert.equal('managerComments' in order, false);
+              assert.equal(order.managerCommentsCount, 0);
+            }
+
+            const adminDetail = await request(
+              `/admin/orders/${str(o3)}`,
+              token(admin)
+            );
+
+            assert.equal(adminDetail.response.status, 200);
+
+            const adminList = await request(
+              `/admin/orders?scope=global&orderId=${str(o3)}`,
+              token(admin)
+            );
+
+            assert.equal(adminList.response.status, 200);
+
+            for (const body of [
+              clientList.body,
+              clientDetail.body,
+              adminDetail.body,
+              adminList.body,
+            ]) {
+              const serialized = JSON.stringify(body);
+
+              for (const secret of [
+                managerSecret,
+                privateComment.text,
+                privateComment.authorDisplayName,
+                str(privateComment._id),
+              ]) {
+                assert.ok(!serialized.includes(secret));
+              }
+            }
+
+            for (const comment of [managerSecret, privateComment.text]) {
+              const query = new URLSearchParams({ orderId: str(o3), comment });
+              const hidden = await request(`/orders?${query}`, clientBearer);
+
+              assert.equal(hidden.response.status, 200);
+
+              const data = (hidden.body as { data: OrdersResponseDto }).data;
+
+              assert.deepEqual(data.items, []);
+              assert.equal(data.total, 0);
+              assert.equal(data.totalPages, 0);
+
+              assert.deepEqual(data.statistics, {
+                new: { count: 0, amount: 0 },
+                in_progress: { count: 0, amount: 0 },
+                successful: { count: 0, amount: 0 },
+                rejected: { count: 0, amount: 0 },
+              });
+            }
+
+            assert.equal(
+              (await request(`/orders/${str(o1)}`, clientBearer)).response
+                .status,
+              404
+            );
 
             for (const endpoint of [
               listPath,
@@ -2110,6 +2311,33 @@ test(
                 .sort({ _id: 1 })
                 .toArray(),
               before
+            );
+
+            // A still-active Admin session must immediately lose access after
+            // the individual permission is removed, not only after account
+            // or session revocation. Reuse the same bearer throughout.
+            const limitedBearer = token(limited);
+
+            await AdminAccess.updateOne(
+              { userId: limited },
+              { $set: { permissions: [] } }
+            );
+
+            for (const endpoint of [listPath, optionsPath, detailPath]) {
+              assert.equal(
+                (await request(endpoint, limitedBearer)).response.status,
+                403
+              );
+            }
+
+            await AdminAccess.updateOne(
+              { userId: limited },
+              { $set: { permissions: [ADMIN_PERMISSIONS.orders.view] } }
+            );
+
+            assert.equal(
+              (await request(listPath, limitedBearer)).response.status,
+              200
             );
 
             await AdminAccess.updateOne(

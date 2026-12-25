@@ -111,4 +111,15 @@ test('checkout fingerprint changes for quantity, item and price changes', () => 
     ]),
     originalFingerprint
   );
+
+  const group = groupCartItemsByPharmacy([original])[0]!;
+
+  assert.notEqual(
+    createCheckoutGroupFingerprint({
+      ...group,
+      items: [{ ...original, unitPrice: 120 }],
+    }),
+
+    originalFingerprint
+  );
 });

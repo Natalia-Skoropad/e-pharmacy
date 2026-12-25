@@ -889,21 +889,72 @@ test('client order parser keeps canonical pharmacy location and rejects the reti
 
   assert.equal(parseClientOrdersResponse(list).items[0]?.id, order.id);
 
+  const rejectsPrivateOrder = (error: unknown) => {
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.transportCode, 'INVALID_RESPONSE');
+    assert.equal(error.payload, undefined);
+    assert.equal(error.details, undefined);
+
+    assert.equal(
+      error.message,
+      'Private pharmacy comments are not allowed in client orders.'
+    );
+
+    return true;
+  };
+
   for (const privateFields of [
     { managerComment: 'Private note' },
-    { managerComments: [{ text: 'Private note' }] },
+    { managerComment: '' },
+    { managerComment: null },
+    {
+      managerComments: [
+        { text: 'Private note', author: { displayName: 'Private author' } },
+      ],
+    },
+    { managerComments: [] },
+    { managerComments: null },
     { managerCommentsCount: 1 },
+    { managerCommentsCount: -1 },
+    { managerCommentsCount: null },
+    { managerCommentsCount: '0' },
   ]) {
     const privateOrder = { ...order, ...privateFields };
 
     assert.throws(
       () => parseClientOrderDetailsResponse({ order: privateOrder }),
-      ApiError
+      rejectsPrivateOrder
     );
 
     assert.throws(
       () => parseClientOrdersResponse({ ...list, items: [privateOrder] }),
-      ApiError
+      rejectsPrivateOrder
+    );
+
+    // Cancellation uses the same detail parser through the response envelope.
+    assert.throws(
+      () =>
+        parseApiResponseData(
+          { status: 'success', data: { order: privateOrder } },
+          parseClientOrderDetailsResponse,
+          { method: 'POST', url: `/orders/${order.id}/cancel` }
+        ),
+
+      rejectsPrivateOrder
+    );
+
+    // A valid row preceding a leaking row must not cause normalization to
+    // silently drop the latter while keeping the total/statistics.
+    assert.throws(
+      () =>
+        parseClientOrdersResponse({
+          ...list,
+          items: [order, { ...privateOrder, id: '507f1f77bcf86cd799439022' }],
+          total: 2,
+          statistics: { ...list.statistics, new: { count: 2, amount: 0 } },
+        }),
+
+      rejectsPrivateOrder
     );
   }
 });

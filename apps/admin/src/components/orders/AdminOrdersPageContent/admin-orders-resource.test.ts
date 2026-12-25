@@ -237,10 +237,12 @@ test('all statistics states share the mobile-hidden wrapper and no page loader',
 
 test('calendar reads use the same list snapshot and never use dates from another scope', () => {
   const dates = ['2026-12-12', '2026-12-16'];
+  const dateGeneration = { key: getAdminOrderDateScopeKey(query) };
 
   const snapshot = {
     query,
     retry: 0,
+    dateGeneration,
 
     result: {
       kind: 'success',
@@ -253,15 +255,18 @@ test('calendar reads use the same list snapshot and never use dates from another
     },
   } as const satisfies AdminOrdersSnapshot;
 
-  assert.deepEqual(getAdminOrderDatesResource(query, 0, null), {
+  assert.deepEqual(getAdminOrderDatesResource(query, 0, null, dateGeneration), {
     kind: 'loading',
     dates: [],
   });
 
-  assert.deepEqual(getAdminOrderDatesResource(query, 0, snapshot), {
-    kind: 'ready',
-    dates,
-  });
+  assert.deepEqual(
+    getAdminOrderDatesResource(query, 0, snapshot, dateGeneration),
+    {
+      kind: 'ready',
+      dates,
+    }
+  );
 
   const otherFilters = {
     ...query,
@@ -274,10 +279,10 @@ test('calendar reads use the same list snapshot and never use dates from another
 
   assert.equal(getAdminOrdersCurrentResult(otherFilters, 0, snapshot), null);
 
-  assert.deepEqual(getAdminOrderDatesResource(otherFilters, 0, snapshot), {
-    kind: 'ready',
-    dates,
-  });
+  assert.deepEqual(
+    getAdminOrderDatesResource(otherFilters, 0, snapshot, dateGeneration),
+    { kind: 'ready', dates }
+  );
 
   for (const scoped of [
     { ...query, ownerId: 'a'.repeat(24) },
@@ -285,14 +290,37 @@ test('calendar reads use the same list snapshot and never use dates from another
     { ...query, clientId: 'c'.repeat(24) },
     { ...query, scope: 'product', scopeId: 'e'.repeat(24) },
   ] as const) {
-    assert.deepEqual(getAdminOrderDatesResource(scoped, 0, snapshot), {
-      kind: 'loading',
-      dates: [],
-    });
+    assert.deepEqual(
+      getAdminOrderDatesResource(scoped, 0, snapshot, {
+        key: getAdminOrderDateScopeKey(scoped),
+      }),
+      { kind: 'loading', dates: [] }
+    );
   }
 
+  // A new generation of the same scope after A → B → A must not
+  // revive A's old calendar even if B did not finish.
+  const returnedQuery = { ...query };
+  const returnedGeneration = { key: getAdminOrderDateScopeKey(returnedQuery) };
+
+  assert.deepEqual(
+    getAdminOrderDatesResource(returnedQuery, 0, snapshot, returnedGeneration),
+    { kind: 'loading', dates: [] }
+  );
+
+  assert.deepEqual(
+    getAdminOrderDatesResource(
+      returnedQuery,
+      0,
+      { ...snapshot, query: returnedQuery, dateGeneration: returnedGeneration },
+      returnedGeneration
+    ),
+
+    { kind: 'ready', dates }
+  );
+
   // Old A snapshot is not an authoritative result for a new A navigation.
-  assert.equal(getAdminOrdersCurrentResult({ ...query }, 0, snapshot), null);
+  assert.equal(getAdminOrdersCurrentResult(returnedQuery, 0, snapshot), null);
   assert.equal(getAdminOrdersCurrentResult(query, 1, snapshot), null);
 
   assert.equal(
@@ -304,28 +332,43 @@ test('calendar reads use the same list snapshot and never use dates from another
 //===================================================================
 
 test('failed date response has no stale choices; retry and confirmed empty remain distinct', () => {
+  const dateGeneration = { key: getAdminOrderDateScopeKey(query) };
+
   const failed = {
     query,
     retry: 0,
+    dateGeneration,
     result: { kind: 'error', description: 'Unavailable.' },
   } as const satisfies AdminOrdersSnapshot;
 
-  assert.deepEqual(getAdminOrderDatesResource(query, 0, failed), {
-    kind: 'error',
-    dates: [],
-  });
-
-  assert.deepEqual(getAdminOrderDatesResource(query, 1, failed), {
-    kind: 'loading',
-    dates: [],
-  });
+  assert.deepEqual(
+    getAdminOrderDatesResource(query, 0, failed, dateGeneration),
+    {
+      kind: 'error',
+      dates: [],
+    }
+  );
 
   assert.deepEqual(
-    getAdminOrderDatesResource(query, 1, {
+    getAdminOrderDatesResource(query, 1, failed, dateGeneration),
+    {
+      kind: 'loading',
+      dates: [],
+    }
+  );
+
+  assert.deepEqual(
+    getAdminOrderDatesResource(
       query,
-      retry: 1,
-      result: { kind: 'success', data: emptyResponse },
-    }),
+      1,
+      {
+        query,
+        retry: 1,
+        dateGeneration,
+        result: { kind: 'success', data: emptyResponse },
+      },
+      dateGeneration
+    ),
     { kind: 'ready', dates: [] }
   );
 });
@@ -351,7 +394,17 @@ test('registry shares one list resource with the drawer and keeps the drawer mou
   assert.equal((page.match(/loadAdminOrdersResource\(/g) ?? []).length, 1);
   assert.match(page, /<AdminOrdersRegistry\s+key=\{actorKey\}/);
   assert.match(page, /datesResource=\{datesResource\}/);
-  assert.match(page, /setSnapshot\(\{ query, retry, result \}\)/);
+
+  assert.match(
+    page,
+    /setSnapshot\(\s*\{\s*query,\s*retry,\s*result,\s*dateGeneration\s*,?\s*\}\s*\)/
+  );
+
+  assert.match(
+    page,
+    /useMemo\(\s*\(\)\s*=>\s*\(\{\s*key:\s*dateScopeKey\s*,?\s*\}\)\s*,\s*\[\s*dateScopeKey\s*,?\s*\]\s*,?\s*\)/
+  );
+
   assert.match(page, /return \(\) => controller\.abort\(\)/);
   assert.match(search, /<FiltersButton\s+activeCount=\{activeCount\}/);
   assert.match(search, /filtersOpen \? \(/);
@@ -406,6 +459,7 @@ test('a delayed page clamp cannot override a newer selection or reset', async ()
   const snapshot = {
     query: previous,
     retry: 0,
+    dateGeneration: { key: getAdminOrderDateScopeKey(previous) },
     result,
   } satisfies AdminOrdersSnapshot;
 
@@ -625,7 +679,7 @@ test('table uses current list snapshot for rows, count and pagination, never ano
 
   assert.match(
     table,
-    /<OrderRegistryTable[\s\S]*?showOwner=\{query.scope !== 'owner' && query.scope !== 'pharmacy'\}[\s\S]*?showPharmacy=\{query.scope !== 'pharmacy'\}[\s\S]*?hideClientComment/
+    /<OrderRegistryTable[\s\S]*?showOwner=\{\s*query\.scope\s*!==\s*'owner'\s*&&\s*query\.scope\s*!==\s*'pharmacy'\s*\}[\s\S]*?showPharmacy=\{\s*query\.scope\s*!==\s*'pharmacy'\s*\}[\s\S]*?hideClientComment/
   );
 
   assert.match(table, /clientScoped=\{query.scope === 'client'\}/);
@@ -642,7 +696,7 @@ test('table uses current list snapshot for rows, count and pagination, never ano
   assert.doesNotMatch(table, /Create order|useRouter|fetch\(|getAdminOrders\(/);
 
   const keys = Array.from(
-    shared.matchAll(/key: '([^']+)'/g),
+    shared.matchAll(/\bkey:\s*'([^']+)'/g),
     (match) => match[1]
   ).filter((key) => key !== 'fixedUnitPrice');
 

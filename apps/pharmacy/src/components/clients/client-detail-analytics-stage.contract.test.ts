@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 
+import { getSalesPeriodDateRange } from '@e-pharmacy/ui/charts';
+
 //===================================================================
 
 const read = (path: string) =>
@@ -130,4 +132,34 @@ test('client sales lives on Statistics and carries the selected pharmacy', () =>
   assert.match(chart, /<OwnedPharmacySearch/);
   assert.match(chart, /pharmacyId: period\.pharmacyId/);
   assert.match(chart, /clientBase\}\/statistics/);
+});
+
+//===================================================================
+
+test('shared sales period filters preserve inclusive ordinary and leap year ranges', () => {
+  // The shared chart helper preserves the API's inclusive range contract
+  // in ordinary and leap years, including February's day grouping.
+  assert.deepEqual(getSalesPeriodDateRange('2024', 'all'), {
+    dateFrom: '2024-01-01',
+    dateTo: '2024-12-31',
+    groupBy: 'month',
+  });
+
+  assert.deepEqual(getSalesPeriodDateRange('2025', 'all'), {
+    dateFrom: '2025-01-01',
+    dateTo: '2025-12-31',
+    groupBy: 'month',
+  });
+
+  assert.deepEqual(getSalesPeriodDateRange('2024', '2'), {
+    dateFrom: '2024-02-01',
+    dateTo: '2024-02-29',
+    groupBy: 'day',
+  });
+
+  assert.deepEqual(getSalesPeriodDateRange('2025', '2'), {
+    dateFrom: '2025-02-01',
+    dateTo: '2025-02-28',
+    groupBy: 'day',
+  });
 });

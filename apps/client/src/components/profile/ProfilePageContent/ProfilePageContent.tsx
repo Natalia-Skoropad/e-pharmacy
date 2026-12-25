@@ -343,7 +343,7 @@ function AuthenticatedProfilePageContent({
   const [ordersTotalPages, setOrdersTotalPages] = useState(0);
 
   const [ordersCalendar, setOrdersCalendar] = useState<{
-    scope: string;
+    generation: Readonly<{ scope: string }>;
     kind: 'ready' | 'error';
     dates: readonly string[];
   } | null>(null);
@@ -351,8 +351,14 @@ function AuthenticatedProfilePageContent({
   // Dates belong to a pharmacy scope, not to the current page or order status.
   const ordersDateScope = ordersFilters.pharmacy.trim();
 
+  // Re-entering a scope (A → B → A) starts a new calendar generation.
+  const ordersDateGeneration = useMemo(
+    () => ({ scope: ordersDateScope }),
+    [ordersDateScope]
+  );
+
   const currentOrdersCalendar =
-    ordersCalendar?.scope === ordersDateScope ? ordersCalendar : null;
+    ordersCalendar?.generation === ordersDateGeneration ? ordersCalendar : null;
 
   const [isOrdersFiltersOpen, setIsOrdersFiltersOpen] = useState(false);
   const [sessions, setSessions] = useState<ActiveSession[]>([]);
@@ -807,6 +813,10 @@ function AuthenticatedProfilePageContent({
 
         if (controller.signal.aborted) return;
 
+        if (response.perPage !== ordersRequest.params.perPage) {
+          throw new Error('Unexpected orders page size.');
+        }
+
         if (response.page !== ordersRequest.params.page) {
           router.replace(
             buildClientOrdersUrl({
@@ -825,7 +835,7 @@ function AuthenticatedProfilePageContent({
         setOrdersTotalPages(response.totalPages);
 
         setOrdersCalendar({
-          scope: ordersDateScope,
+          generation: ordersDateGeneration,
           kind: 'ready',
           dates: response.availableOrderDates,
         });
@@ -841,7 +851,7 @@ function AuthenticatedProfilePageContent({
           setOrdersTotalPages(0);
 
           setOrdersCalendar({
-            scope: ordersDateScope,
+            generation: ordersDateGeneration,
             kind: 'error',
             dates: [],
           });
@@ -862,7 +872,7 @@ function AuthenticatedProfilePageContent({
   }, [
     activeTab,
     canUseAuthFeatures,
-    ordersDateScope,
+    ordersDateGeneration,
     ordersFilters,
     ordersRequest,
     ordersRowsPerPage,

@@ -159,6 +159,9 @@ function OrdersPageContent({
   const [completedParams, setCompletedParams] =
     useState<PharmacyOrdersQueryParams | null>(null);
 
+  const [completedDateGeneration, setCompletedDateGeneration] =
+    useState<Readonly<{ key: string }> | null>(null);
+
   const [retryVersion, setRetryVersion] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
@@ -241,14 +244,16 @@ function OrdersPageContent({
     params.clientId,
   ]);
 
+  const dateGeneration = useMemo(
+    () => ({ key: dateContextKey }),
+    [dateContextKey]
+  );
+
   const hasCurrentDates =
     isRegistryPath &&
     (!embedded || embeddedReady) &&
     resource.status === 'success' &&
-    completedParams?.scope === params.scope &&
-    completedParams?.pharmacyId === params.pharmacyId &&
-    completedParams?.productId === params.productId &&
-    completedParams?.clientId === params.clientId;
+    completedDateGeneration === dateGeneration;
 
   const availableDates = hasCurrentDates ? resource.availableOrderDates : [];
 
@@ -261,6 +266,10 @@ function OrdersPageContent({
     void getPharmacyOrders(params, { signal: controller.signal })
       .then((result: PharmacyOrdersResponse) => {
         if (controller.signal.aborted) return;
+
+        if (result.perPage !== params.perPage) {
+          throw new Error('Unexpected orders page size.');
+        }
 
         if (result.page !== params.page) {
           const canonical = embeddedClientId
@@ -286,6 +295,7 @@ function OrdersPageContent({
         }
 
         setResource(completeOrdersLoad(result));
+        setCompletedDateGeneration(dateGeneration);
         setCompletedParams(params);
         setCompletedKey(requestKey);
       })
@@ -302,6 +312,7 @@ function OrdersPageContent({
           )
         );
 
+        setCompletedDateGeneration(dateGeneration);
         setCompletedParams(params);
         setCompletedKey(requestKey);
       });
@@ -313,6 +324,7 @@ function OrdersPageContent({
     embeddedClientId,
     embeddedReady,
     isRegistryPath,
+    dateGeneration,
     filters,
     params,
     perPage,

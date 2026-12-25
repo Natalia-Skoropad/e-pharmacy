@@ -447,6 +447,21 @@ test('optional sales boundaries keep UTC-year defaults but cannot widen the effe
     undefined
   );
 
+  // Product sales differs intentionally: both explicit bounds are mandatory.
+  // Do not accidentally apply the shared UTC-year defaults to this endpoint.
+  for (const groupBy of ['day', 'month'] as const) {
+    for (const missing of [
+      { groupBy },
+      { groupBy, dateFrom: '2024-01-01' },
+      { groupBy, dateTo: '2024-12-31' },
+    ]) {
+      assert.equal(
+        adminProductSalesQuerySchema.safeParse(missing).success,
+        false
+      );
+    }
+  }
+
   const year = new Date().getUTCFullYear();
 
   for (const schema of [

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 
 import type { OrderSalesStatistics } from '@e-pharmacy/types/orders';
@@ -34,7 +34,7 @@ import css from './PharmacyDetailsPageContent.module.css';
 //===================================================================
 
 type SalesSnapshot = Readonly<{
-  key: string;
+  key: Readonly<{ scopeKey: string }>;
   data: OrderSalesStatistics | null;
   error: boolean;
 }>;
@@ -95,7 +95,10 @@ export function PharmacySalesChart({
   const [retry, setRetry] = useState(0);
   const [snapshot, setSnapshot] = useState<SalesSnapshot | null>(null);
 
-  const key = `${ownerId ? `owner:${ownerId}` : `pharmacy:${pharmacyId}`}:${selectedPharmacyId ?? 'all'}:${year}:${month}:${retry}`;
+  const scopeKey = `${ownerId ? `owner:${ownerId}` : `pharmacy:${pharmacyId}`}:${selectedPharmacyId ?? 'all'}:${year}:${month}:${retry}`;
+
+  // A → B → A must not revive a previous result for A.
+  const key = useMemo(() => ({ scopeKey }), [scopeKey]);
   const current = snapshot?.key === key ? snapshot : null;
 
   useEffect(() => {

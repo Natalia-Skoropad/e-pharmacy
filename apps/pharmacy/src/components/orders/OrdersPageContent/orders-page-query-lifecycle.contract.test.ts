@@ -49,7 +49,12 @@ test('Orders registry derives selected pharmacy, filters and pagination from rou
 test('Orders page accepts the canonical backend page through a URL replacement', async () => {
   const source = await readFile(componentPath, 'utf8');
 
-  assert.match(source, /result.page !== params.page/);
+  assert.match(
+    source,
+    /if\s*\(result\.perPage\s*!==\s*params\.perPage\)\s*\{\s*throw new Error/
+  );
+
+  assert.match(source, /result\.page\s*!==\s*params\.page/);
   assert.match(source, /router\.replace\(canonical, \{ scroll: false \}\)/);
 
   assert.match(
@@ -396,22 +401,37 @@ test('order search and registry discard superseded request generations and scope
 
   assert.match(source, /completedParams !== params/);
 
-  for (const field of ['scope', 'pharmacyId', 'productId', 'clientId']) {
-    assert.ok(source.includes(`completedParams?.${field} === params.${field}`));
-  }
+  // A→B→A requires a new generation even when the scope string repeats.
+  assert.match(
+    source,
+    /const dateContextKey\s*=\s*JSON\.stringify\(\s*\[\s*params\.scope,\s*params\.pharmacyId,\s*params\.productId,\s*params\.clientId,?\s*\]\s*\)/
+  );
+
+  assert.match(
+    source,
+    /useMemo\(\s*\(\)\s*=>\s*\(\{\s*key:\s*dateContextKey\s*,?\s*\}\)\s*,\s*\[\s*dateContextKey\s*,?\s*\]\s*,?\s*\)/
+  );
+
+  assert.match(source, /completedDateGeneration\s*===\s*dateGeneration/);
+
+  assert.equal(
+    (source.match(/setCompletedDateGeneration\(\s*dateGeneration\s*\)/g) ?? [])
+      .length,
+    2
+  );
 
   assert.match(source, /resource\.status === 'success'/);
 
   assert.match(
     search,
-    /request\.search === debouncedSearch && suggestions\?\.query === request/
+    /request\.search\s*===\s*debouncedSearch\s*&&\s*suggestions\?\.query\s*===\s*request/
   );
 
   assert.match(search, /requestController\.current/);
 
   assert.match(
     search,
-    /current\?\.query === request && current\.page === page - 1/
+    /current\?\.query\s*===\s*request\s*&&\s*current\.page\s*===\s*page\s*-\s*1/
   );
 
   const loadMore = search

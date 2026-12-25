@@ -115,7 +115,7 @@ test('shared drawer adapter preserves client search selections, canonical URL, p
 
   assert.match(
     profile,
-    /handleOrdersFiltersChange\(\{\s*\.\.\.ordersFilters,\s*\.\.\.next,/
+    /handleOrdersFiltersChange\(\s*\{\s*\.\.\.ordersFilters,\s*\.\.\.next,/
   );
 
   assert.match(profile, /onReset=\{resetOrdersFilters\}/);
@@ -132,13 +132,37 @@ test('shared drawer adapter preserves client search selections, canonical URL, p
     /const ordersFilters: ClientOrdersFilterState = ordersPathState/
   );
 
+  assert.match(
+    profile,
+    /if\s*\(response\.perPage\s*!==\s*ordersRequest\.params\.perPage\)\s*\{\s*throw new Error/
+  );
+
   assert.match(profile, /response\.page !== ordersRequest\.params\.page/);
   assert.match(profile, /page: response\.page/);
   assert.match(profile, /completedOrdersRequest !== ordersRequest/);
   assert.match(profile, /perPage: ordersRowsPerPage/);
   assert.match(profile, /dates: response.availableOrderDates/);
   assert.match(profile, /dateContextKey=\{ordersDateScope\}/);
-  assert.match(profile, /ordersCalendar\?\.scope === ordersDateScope/);
+
+  assert.match(
+    profile,
+    /useMemo\(\s*\(\)\s*=>\s*\(\{\s*scope:\s*ordersDateScope\s*,?\s*\}\)\s*,\s*\[\s*ordersDateScope\s*,?\s*\]\s*,?\s*\)/
+  );
+
+  assert.match(
+    profile,
+    /ordersCalendar\?\.generation\s*===\s*ordersDateGeneration/
+  );
+
+  assert.equal(
+    (
+      profile.match(
+        /setOrdersCalendar\(\s*\{\s*generation:\s*ordersDateGeneration/g
+      ) ?? []
+    ).length,
+    2
+  );
+
   assert.match(profile, /title="Order dates could not be loaded"/);
   assert.match(profile, /title="Loading order dates"/);
   assert.doesNotMatch(profile, /ordersEarliestCreatedAt/);

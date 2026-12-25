@@ -98,6 +98,7 @@ export async function loadAdminOrdersResource(
 export type AdminOrdersSnapshot = Readonly<{
   query: AdminOrdersRouteQuery;
   retry: number;
+  dateGeneration: Readonly<{ key: string }>;
   result: AdminOrdersSettledResult;
 }>;
 
@@ -170,7 +171,8 @@ export function getAdminOrderDateScopeKey(
 export function getAdminOrderDatesResource(
   query: AdminOrdersRouteQuery,
   retry: number,
-  snapshot: AdminOrdersSnapshot | null
+  snapshot: AdminOrdersSnapshot | null,
+  dateGeneration: AdminOrdersSnapshot['dateGeneration']
 ): AdminOrderDatesResource {
   const current = getAdminOrdersCurrentResult(query, retry, snapshot);
 
@@ -180,8 +182,8 @@ export function getAdminOrderDatesResource(
   // within the same actor and date scope. Never reuse another scope's dates.
   if (
     snapshot?.result.kind === 'success' &&
-    getAdminOrderDateScopeKey(snapshot.query) ===
-      getAdminOrderDateScopeKey(query)
+    snapshot.dateGeneration === dateGeneration &&
+    dateGeneration.key === getAdminOrderDateScopeKey(query)
   )
     return { kind: 'ready', dates: snapshot.result.data.availableOrderDates };
 

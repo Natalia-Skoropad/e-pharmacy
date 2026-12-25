@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import {
   getSalesPeriodDateRange,
@@ -42,12 +42,13 @@ export function useDashboardResource<T>(
   const [retry, setRetry] = useState(0);
 
   const [snapshot, setSnapshot] = useState<{
-    key: string;
+    key: Readonly<{ scopeKey: string; loader: Loader<T> }>;
     data: T | null;
     error: boolean;
   } | null>(null);
 
-  const key = JSON.stringify([pharmacyId, year, month, retry]);
+  const scopeKey = JSON.stringify([pharmacyId, year, month, retry]);
+  const key = useMemo(() => ({ scopeKey, loader }), [scopeKey, loader]);
   const current = snapshot?.key === key ? snapshot : null;
 
   useEffect(() => {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   CalendarDays,
@@ -68,7 +68,23 @@ type OrderDetailsPageContentProps = {
 //===================================================================
 
 function OrderDetailsPageContent({ orderId }: OrderDetailsPageContentProps) {
-  const { isAuthenticated, isBootstrapping } = useAuth();
+  const { user, isAuthenticated, isBootstrapping } = useAuth();
+
+  if (isBootstrapping) return <OrderDetailsPageSkeleton />;
+  if (!isAuthenticated || !user?.id) return <OrderUnavailable />;
+
+  // A new actor or route must start with a fresh snapshot and cancellation state.
+  return (
+    <AuthenticatedOrderDetails
+      key={JSON.stringify([user.id, orderId])}
+      orderId={orderId}
+    />
+  );
+}
+
+//===================================================================
+
+function AuthenticatedOrderDetails({ orderId }: OrderDetailsPageContentProps) {
   const [order, setOrder] = useState<ClientOrder | null>(null);
   const [isLoaded, setIsLoaded] = useState(false);
   const [error, setError] = useState('');
@@ -77,25 +93,15 @@ function OrderDetailsPageContent({ orderId }: OrderDetailsPageContentProps) {
   const [isCancelling, setIsCancelling] = useState(false);
   const [cancelError, setCancelError] = useState('');
   const toast = useToast();
-  const cleanOrderId = orderId;
+  const lifetime = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
+    lifetime.current = controller;
 
     async function fetchOrder() {
-      if (isBootstrapping) return;
-
-      if (!isAuthenticated) {
-        setOrder(null);
-        setIsLoaded(true);
-        return;
-      }
-
       try {
-        setIsLoaded(false);
-        setError('');
-
-        const response = await getOrderDetails(cleanOrderId, {
+        const response = await getOrderDetails(orderId, {
           signal: controller.signal,
         });
 
@@ -115,15 +121,10 @@ function OrderDetailsPageContent({ orderId }: OrderDetailsPageContentProps) {
     return () => {
       controller.abort();
     };
-  }, [cleanOrderId, isAuthenticated, isBootstrapping]);
+  }, [orderId]);
 
   const breadcrumbs = useMemo<BreadcrumbItem[]>(
-    () => [
-      { label: 'Home', href: ROUTES.HOME },
-      { label: 'Profile', href: ROUTES.PROFILE },
-      { label: 'Orders', href: `${ROUTES.PROFILE}/orders` },
-      { label: order?.orderNumber ?? 'Order details' },
-    ],
+    () => getOrderBreadcrumbs(order?.orderNumber),
     [order]
   );
 
@@ -131,29 +132,7 @@ function OrderDetailsPageContent({ orderId }: OrderDetailsPageContentProps) {
     return <OrderDetailsPageSkeleton />;
   }
 
-  if (!order) {
-    return (
-      <main className={css.page}>
-        <section className={css.section} aria-labelledby="order-title">
-          <Container>
-            <Breadcrumbs items={breadcrumbs} />
-
-            <div className={css.emptyCard}>
-              <h1 className={css.title} id="order-title">
-                Order was not found
-              </h1>
-              <p className={css.text}>
-                {error ||
-                  'This private order is not available for this account.'}
-              </p>
-
-              <LinkButton href={ROUTES.PROFILE}>Back to profile</LinkButton>
-            </div>
-          </Container>
-        </section>
-      </main>
-    );
-  }
+  if (!order) return <OrderUnavailable error={error} />;
 
   const pharmacyHref = buildPharmacyPath(order.pharmacyName, order.pharmacyId);
   const canCancelOrder = order.status === 'new';
@@ -162,6 +141,9 @@ function OrderDetailsPageContent({ orderId }: OrderDetailsPageContentProps) {
     if (isCancelling || !canCancelOrder || cancelReason.trim().length < 10) {
       return;
     }
+
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted) return;
 
     const reasonCode = findReasonCode(
       cancelReason,
@@ -172,29 +154,40 @@ function OrderDetailsPageContent({ orderId }: OrderDetailsPageContentProps) {
     setCancelError('');
 
     try {
-      const response = await cancelClientOrder(order.id, {
-        reasonCode,
-        ...(reasonCode === 'other' ? { otherReason: cancelReason.trim() } : {}),
-      });
+      const response = await cancelClientOrder(
+        order.id,
+        {
+          reasonCode,
+
+          ...(reasonCode === 'other'
+            ? { otherReason: cancelReason.trim() }
+            : {}),
+        },
+        { signal }
+      );
+
+      if (signal.aborted) return;
 
       setOrder(response.order);
       setIsCancelOpen(false);
       setCancelReason('');
       toast.success('Order cancelled. Reserved products have been released.');
     } catch {
+      if (signal.aborted) return;
+
       setCancelError(
         'Could not cancel the order. Refresh its status and try again.'
       );
 
       try {
-        const latest = await getOrderDetails(order.id);
+        const latest = await getOrderDetails(order.id, { signal });
 
-        setOrder(latest.order);
+        if (!signal.aborted) setOrder(latest.order);
       } catch {
         // Keep the original cancellation error visible.
       }
     } finally {
-      setIsCancelling(false);
+      if (!signal.aborted) setIsCancelling(false);
     }
   };
 
@@ -487,6 +480,45 @@ function OrderDetailsPageContent({ orderId }: OrderDetailsPageContentProps) {
         }}
         onConfirm={() => void confirmCancellation()}
       />
+    </main>
+  );
+}
+
+//===================================================================
+
+function getOrderBreadcrumbs(orderNumber?: string): BreadcrumbItem[] {
+  return [
+    { label: 'Home', href: ROUTES.HOME },
+    { label: 'Profile', href: ROUTES.PROFILE },
+    { label: 'Orders', href: `${ROUTES.PROFILE}/orders` },
+    { label: orderNumber ?? 'Order details' },
+  ];
+}
+
+//===================================================================
+
+function OrderUnavailable({ error }: Readonly<{ error?: string }>) {
+  const breadcrumbs = getOrderBreadcrumbs();
+
+  return (
+    <main className={css.page}>
+      <section className={css.section} aria-labelledby="order-title">
+        <Container>
+          <Breadcrumbs items={breadcrumbs} />
+
+          <div className={css.emptyCard}>
+            <h1 className={css.title} id="order-title">
+              Order was not found
+            </h1>
+
+            <p className={css.text}>
+              {error || 'This private order is not available for this account.'}
+            </p>
+
+            <LinkButton href={ROUTES.PROFILE}>Back to profile</LinkButton>
+          </div>
+        </Container>
+      </section>
     </main>
   );
 }

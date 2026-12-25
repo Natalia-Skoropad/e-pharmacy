@@ -41,6 +41,7 @@ import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
 import {
   loadAdminOrdersResource,
   getAdminOrdersCurrentResult,
+  getAdminOrderDateScopeKey,
   getAdminOrderDatesResource,
   getAdminOrdersRedirectPath,
   type AdminOrdersSnapshot,
@@ -131,7 +132,15 @@ function AdminOrdersRegistry({
   const [isNavigating, startTransition] = useTransition();
   const [snapshot, setSnapshot] = useState<AdminOrdersSnapshot | null>(null);
   const current = getAdminOrdersCurrentResult(query, retry, snapshot);
-  const datesResource = getAdminOrderDatesResource(query, retry, snapshot);
+  const dateScopeKey = getAdminOrderDateScopeKey(query);
+  const dateGeneration = useMemo(() => ({ key: dateScopeKey }), [dateScopeKey]);
+
+  const datesResource = getAdminOrderDatesResource(
+    query,
+    retry,
+    snapshot,
+    dateGeneration
+  );
 
   const reload = () => {
     if (!isNavigating) setRetry((value) => value + 1);
@@ -170,12 +179,12 @@ function AdminOrdersRegistry({
       (result) => {
         if (controller.signal.aborted || result.kind === 'aborted') return;
 
-        setSnapshot({ query, retry, result });
+        setSnapshot({ query, retry, result, dateGeneration });
       }
     );
 
     return () => controller.abort();
-  }, [query, retry]);
+  }, [query, retry, dateGeneration]);
 
   const Container = query.scope === 'global' ? 'main' : 'div';
 

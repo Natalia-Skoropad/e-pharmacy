@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 
 import type { OrderSalesStatistics } from '@e-pharmacy/types/orders';
@@ -31,7 +31,7 @@ import css from './OwnProductDetailsPageContent.module.css';
 //===================================================================
 
 type SalesSnapshot = Readonly<{
-  key: string;
+  key: Readonly<{ scopeKey: string }>;
   data: OrderSalesStatistics | null;
   error: boolean;
 }>;
@@ -73,7 +73,10 @@ export function OwnProductStatisticsTab({
   const [snapshot, setSnapshot] = useState<SalesSnapshot | null>(null);
 
   // Keyed snapshots prevent an old pharmacy/period from flashing when a filter changes.
-  const requestKey = `${productId}:${pharmacyId || 'all'}:${year}:${month}:${retry}`;
+  const scopeKey = `${productId}:${pharmacyId || 'all'}:${year}:${month}:${retry}`;
+
+  // A → B → A must not revive a previous result for A.
+  const requestKey = useMemo(() => ({ scopeKey }), [scopeKey]);
   const current = snapshot?.key === requestKey ? snapshot : null;
 
   useEffect(() => {

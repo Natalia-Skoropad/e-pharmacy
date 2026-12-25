@@ -1,6 +1,6 @@
 import 'client-only';
 
-import { appendQueryParams } from '@e-pharmacy/api-client/transport';
+import { ApiError, appendQueryParams } from '@e-pharmacy/api-client/transport';
 
 import {
   parseApiResponseData,
@@ -83,11 +83,13 @@ export async function getOrderDetails(
 ): Promise<ClientOrderDetailsResponse> {
   const path = ROUTES.orders.details(orderId);
 
-  return parseApiResponseData(
+  const response = parseApiResponseData(
     await localApiRequest(path, options),
     parseClientOrderDetailsResponse,
     { url: path, method: 'GET' }
   );
+
+  return assertRequestedOrder(response, orderId, path, 'GET');
 }
 
 //===================================================================
@@ -99,9 +101,30 @@ export async function cancelClientOrder(
 ): Promise<ClientOrderDetailsResponse> {
   const path = ROUTES.orders.cancel(orderId);
 
-  return parseApiResponseData(
+  const response = parseApiResponseData(
     await localApiRequest(path, { ...options, method: 'POST', body: input }),
     parseClientOrderDetailsResponse,
     { url: path, method: 'POST' }
   );
+
+  return assertRequestedOrder(response, orderId, path, 'POST');
+}
+
+//===================================================================
+
+function assertRequestedOrder(
+  response: ClientOrderDetailsResponse,
+  orderId: string,
+  path: string,
+  method: 'GET' | 'POST'
+): ClientOrderDetailsResponse {
+  if (response.order.id !== orderId.toLowerCase()) {
+    throw new ApiError('The server returned an unexpected order.', {
+      transportCode: 'INVALID_RESPONSE',
+      url: path,
+      method,
+    });
+  }
+
+  return response;
 }

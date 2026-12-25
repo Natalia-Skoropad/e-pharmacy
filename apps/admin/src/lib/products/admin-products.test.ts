@@ -1986,12 +1986,20 @@ test('Product statistics retains owner and pharmacy chart filters without summar
   const read = (path: string) =>
     readFile(new URL(path, import.meta.url), 'utf8');
 
-  const [tab, editor, owner] = await Promise.all([
+  const [tab, editor, owner, pharmacyChart, clientChart] = await Promise.all([
     read('../../components/products/AdminProductStatisticsTab.tsx'),
     read('../../components/products/AdminCreateProduct.tsx'),
 
     read(
       '../../components/pharmacy-owners/PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.tsx'
+    ),
+
+    read(
+      '../../components/pharmacies/PharmacyDetailsPageContent/PharmacySalesChart.tsx'
+    ),
+
+    read(
+      '../../components/clients/AdminClientDetailsPlaceholder/AdminClientSalesChart.tsx'
     ),
   ]);
 
@@ -2018,8 +2026,20 @@ test('Product statistics retains owner and pharmacy chart filters without summar
 
   assert.match(
     tab,
-    /const key = `\$\{productId\}:\$\{ownerId\}:\$\{pharmacyId/
+    /const scopeKey\s*=\s*`\$\{productId\}:\$\{ownerId\}:\$\{pharmacyId/
   );
+
+  // Every Admin Sales chart must isolate A → B → A generations.
+  for (const chart of [tab, pharmacyChart, clientChart]) {
+    assert.match(
+      chart,
+      /useMemo\(\s*\(\)\s*=>\s*\(\{\s*scopeKey\s*\}\),\s*\[scopeKey\]\s*,?\s*\)/
+    );
+
+    assert.match(chart, /snapshot\?\.key\s*===\s*key/);
+    assert.match(chart, /if\s*\(!controller\.signal\.aborted\)/);
+    assert.match(chart, /controller\.abort\(\)/);
+  }
 
   assert.match(tab, /icon=\{<ChartNoAxesCombined size=\{23\}/);
 

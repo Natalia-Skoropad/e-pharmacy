@@ -327,4 +327,37 @@ test('sales range protection rejects oversized requests before aggregation or ze
   assert.equal(valid.points.length, 366);
   assert.equal(valid.points[0]?.key, '2024-01-01');
   assert.equal(valid.points[365]?.key, '2024-12-31');
+
+  // A valid rolling 366-day interval can span 13 calendar months.
+  // Keep zero-filled month grouping bounded without imposing a 12-month cap.
+  const monthly = await getOrderSalesStatisticsForPharmaciesService([], {
+    dateFrom: '2025-03-30',
+    dateTo: '2026-03-30',
+    groupBy: 'month',
+  });
+
+  assert.deepEqual(
+    monthly.points.map(({ key }) => key),
+    [
+      '2025-03',
+      '2025-04',
+      '2025-05',
+      '2025-06',
+      '2025-07',
+      '2025-08',
+      '2025-09',
+      '2025-10',
+      '2025-11',
+      '2025-12',
+      '2026-01',
+      '2026-02',
+      '2026-03',
+    ]
+  );
+
+  assert.deepEqual(monthly.categories, []);
+
+  assert.ok(
+    monthly.points.every(({ values }) => Object.keys(values).length === 0)
+  );
 });

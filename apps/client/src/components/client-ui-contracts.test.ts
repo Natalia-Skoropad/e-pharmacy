@@ -650,6 +650,42 @@ test('client order details show the shared cancellation reasons, order navigatio
   assert.match(detail, /<PackageSearch/);
   assert.match(detail, /<Building2/);
   assert.match(detail, /canCancelOrder = order\.status === 'new'/);
+
+  // The private detail subtree is scoped to both actor and order. A late
+  // cancel/recovery read must not publish state or a toast in a new subtree.
+  assert.match(
+    detail,
+    /if\s*\(!isAuthenticated\s*\|\|\s*!user\?\.id\)\s*return\s*<OrderUnavailable\s*\/>/
+  );
+
+  assert.match(
+    detail,
+    /<AuthenticatedOrderDetails\s+key=\{JSON\.stringify\(\s*\[user\.id,\s*orderId\]\s*\)\}/
+  );
+
+  assert.match(detail, /lifetime\.current\s*=\s*controller/);
+  assert.match(detail, /return\s*\(\)\s*=>\s*\{\s*controller\.abort\(\)/);
+
+  assert.match(
+    detail,
+    /await cancelClientOrder\([\s\S]*?\{\s*signal\s*\}\s*,?\s*\);\s*if\s*\(signal\.aborted\)\s*return;\s*setOrder\(response\.order\)/
+  );
+
+  assert.match(
+    detail,
+    /await getOrderDetails\(\s*order\.id,\s*\{\s*signal\s*\}\s*\);\s*if\s*\(!signal\.aborted\)\s*setOrder\(latest\.order\)/
+  );
+
+  assert.match(
+    detail,
+    /catch\s*\{\s*if\s*\(signal\.aborted\)\s*return;\s*setCancelError/
+  );
+
+  assert.match(
+    detail,
+    /finally\s*\{\s*if\s*\(!signal\.aborted\)\s*setIsCancelling\(false\)/
+  );
+
   assert.match(detail, /<ReasonModal/);
   assert.match(detail, /reasonOptions=\{CLIENT_ORDER_CANCEL_REASONS\}/);
   assert.match(skeleton, /aria-busy="true"/);

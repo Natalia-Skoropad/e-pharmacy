@@ -3,6 +3,11 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
+import {
+  assertDedicatedTestMongoUri,
+  selectsIntegrationTests,
+} from '../../test-runners/mongo-test-preflight.mjs';
+
 //===================================================================
 
 const root = process.cwd();
@@ -150,4 +155,103 @@ test('the existing twelve-gate QA sequence is preserved without a replacement ru
       );
     }
   }
+});
+
+//===================================================================
+
+test('API test preflight rejects unsafe Mongo database targets before the runner spawns tests', () => {
+  const runner = source('scripts/test-runners/run-api-tests.mjs');
+
+  assert.match(
+    runner,
+    /if \(isMongoIntegrationRun\) \{[\s\S]*?assertDedicatedTestMongoUri\([\s\S]*?process\.exit\(1\)[\s\S]*?const result = spawnSync\(/
+  );
+
+  const app = 'mongodb://localhost:27017/e-pharmacy';
+
+  for (const uri of [
+    'mongodb://localhost:27017/e-pharmacy-test',
+    'mongodb://localhost:27017,localhost:27018/e-pharmacy-integration?replicaSet=rs0',
+    'mongodb+srv://fake:fake@test.example/e-pharmacy-tests?authSource=admin',
+    'mongodb://localhost:27017/e-pharmacy%2Dtest',
+  ]) {
+    assert.equal(assertDedicatedTestMongoUri(uri, app), uri);
+  }
+
+  for (const uri of [
+    undefined,
+    '',
+    'mongodb://localhost:27017',
+    'mongodb://localhost:27017/?authSource=e-pharmacy-test',
+    'mongodb://localhost:27017/e-pharmacy',
+    'mongodb://localhost:27017/contest',
+    'mongodb://localhost:27017/e-pharmacy-test%2Fproduction',
+    'mongodb://localhost:27017/e-pharmacy-test?dbName=e-pharmacy',
+    'mongodb://localhost:27017/e-pharmacy-test?DB%4eame=e-pharmacy',
+    'mongodb://localhost:27017/e-pharmacy-%ZZ-test',
+    'https://localhost/e-pharmacy-test',
+  ]) {
+    assert.throws(
+      () => assertDedicatedTestMongoUri(uri, app),
+      /explicit dedicated test\/tests\/integration database name/
+    );
+  }
+
+  // Do not accept the application's database under a different spelling,
+  // host or credential configuration; do not disclose the URI in errors.
+  assert.throws(
+    () =>
+      assertDedicatedTestMongoUri(
+        'mongodb://user:secret@localhost:27018/e-pharmacy%2Dtest',
+        'mongodb://another-host:27017/e-pharmacy-test'
+      ),
+
+    (error) =>
+      /must differ/.test(error.message) && !error.message.includes('secret')
+  );
+
+  assert.throws(
+    () =>
+      assertDedicatedTestMongoUri(
+        'mongodb://localhost:27017/e-pharmacy-test',
+        'mongodb://localhost:27017/e-pharmacy?dbName=e-pharmacy-test'
+      ),
+    /must differ/
+  );
+
+  assert.equal(selectsIntegrationTests([]), true);
+  assert.equal(selectsIntegrationTests(['--match=.integration.test.ts']), true);
+
+  assert.equal(
+    selectsIntegrationTests(['--match=.mongo.integration.test.ts']),
+    true
+  );
+
+  assert.equal(
+    selectsIntegrationTests([
+      '--match=order-lifecycle.mongo.integration.test.ts',
+    ]),
+    true
+  );
+
+  assert.equal(
+    selectsIntegrationTests(['--match= .integration.test.ts , .test.ts']),
+    true
+  );
+
+  assert.equal(
+    selectsIntegrationTests([
+      '--match=.test.ts',
+      '--exclude=.integration.test.ts',
+    ]),
+    false
+  );
+
+  assert.equal(
+    selectsIntegrationTests([
+      '--match=.integration.test.ts',
+      '--match=order-status.test.ts',
+    ]),
+    false
+  );
 });

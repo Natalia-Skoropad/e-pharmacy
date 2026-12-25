@@ -9,18 +9,45 @@ const read = (path: string) => readFile(new URL(path, import.meta.url), 'utf8');
 //===================================================================
 
 test('dashboard resources have independent keyed loading, retry and cancellation', async () => {
-  const [resources, section, chart] = await Promise.all([
-    read('./PharmacyDashboardPageContent/dashboard-resources.ts'),
-    read('./PharmacyDashboardPageContent/DashboardStatisticsSection.tsx'),
-    read('./PharmacyDashboardPageContent/DashboardSalesChart.tsx'),
-  ]);
+  const [resources, section, chart, clientChart, pharmacyChart, productChart] =
+    await Promise.all([
+      read('./PharmacyDashboardPageContent/dashboard-resources.ts'),
+      read('./PharmacyDashboardPageContent/DashboardStatisticsSection.tsx'),
+      read('./PharmacyDashboardPageContent/DashboardSalesChart.tsx'),
+      read('../clients/ClientDetailsPageContent/ClientSalesChart.tsx'),
+
+      read(
+        '../pharmacies/OwnedPharmacyDetailPageContent/OwnedPharmacySalesChart.tsx'
+      ),
+
+      read(
+        '../products/OwnProductDetailsPageContent/OwnProductStatisticsTab.tsx'
+      ),
+    ]);
 
   assert.match(
     resources,
     /JSON\.stringify\(\[pharmacyId, year, month, retry\]\)/
   );
 
-  assert.match(resources, /snapshot\?\.key === key/);
+  assert.match(
+    resources,
+    /useMemo\(\s*\(\)\s*=>\s*\(\{\s*scopeKey,\s*loader\s*\}\),\s*\[scopeKey,\s*loader\]\s*,?\s*\)/
+  );
+
+  assert.match(resources, /snapshot\?\.key\s*===\s*key/);
+
+  for (const sales of [clientChart, pharmacyChart, productChart]) {
+    assert.match(
+      sales,
+      /useMemo\(\s*\(\)\s*=>\s*\(\{\s*scopeKey\s*\}\),\s*\[scopeKey\]\s*,?\s*\)/
+    );
+
+    assert.match(sales, /snapshot\?\.key\s*===\s*(?:key|requestKey)/);
+    assert.match(sales, /if\s*\(!controller\.signal\.aborted\)/);
+    assert.match(sales, /controller\.abort\(\)/);
+  }
+
   assert.match(resources, /controller\.abort\(\)/);
   assert.match(resources, /!controller\.signal\.aborted/);
   assert.match(resources, /setRetry\(\(value\) => value \+ 1\)/);
