@@ -2398,7 +2398,7 @@ test('Product Clients uses guarded buyer reads, shared table and scoped canonica
 
   assert.match(
     page,
-    /orders\?\.kind === 'registry' && Object\.keys\(await searchParams\)\.length > 0/
+    /orders\?\.kind === 'registry'\s+&&\s+Object\.keys\(await searchParams\)\.length > 0/
   );
 
   assert.match(editor, /canAdmin\(access, ADMIN_PERMISSIONS.orders.view\)/);

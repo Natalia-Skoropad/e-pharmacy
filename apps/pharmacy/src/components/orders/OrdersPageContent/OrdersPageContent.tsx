@@ -127,7 +127,14 @@ function OrdersPageContent({
         ? { ...parsed, clientId: embeddedClientId }
         : embedded
           ? { ...parsed, pharmacyId: embeddedPharmacyId ?? '' }
-          : parsed,
+          : relatedProductId
+            ? {
+                ...parsed,
+                deliveryMethod: 'all' as const,
+                paymentMethod: 'all' as const,
+                createdByType: 'all' as const,
+              }
+            : parsed,
 
       pagination:
         isRegistryPath && segments
@@ -148,6 +155,10 @@ function OrdersPageContent({
   const { page, perPage } = routeState.pagination;
   const [resource, setResource] = useState(INITIAL_ORDERS_PAGE_RESOURCE_STATE);
   const [completedKey, setCompletedKey] = useState<string | null>(null);
+
+  const [completedParams, setCompletedParams] =
+    useState<PharmacyOrdersQueryParams | null>(null);
+
   const [retryVersion, setRetryVersion] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
@@ -218,9 +229,28 @@ function OrdersPageContent({
   const isLoading =
     !isRegistryPath ||
     (embedded && !embeddedReady) ||
-    requestKey !== completedKey;
+    requestKey !== completedKey ||
+    completedParams !== params;
 
   const isError = !isLoading && resource.status === 'error';
+
+  const dateContextKey = JSON.stringify([
+    params.scope,
+    params.pharmacyId,
+    params.productId,
+    params.clientId,
+  ]);
+
+  const hasCurrentDates =
+    isRegistryPath &&
+    (!embedded || embeddedReady) &&
+    resource.status === 'success' &&
+    completedParams?.scope === params.scope &&
+    completedParams?.pharmacyId === params.pharmacyId &&
+    completedParams?.productId === params.productId &&
+    completedParams?.clientId === params.clientId;
+
+  const availableDates = hasCurrentDates ? resource.availableOrderDates : [];
 
   useEffect(() => {
     const controller = new AbortController();
@@ -256,6 +286,7 @@ function OrdersPageContent({
         }
 
         setResource(completeOrdersLoad(result));
+        setCompletedParams(params);
         setCompletedKey(requestKey);
       })
       .catch((error: unknown) => {
@@ -271,6 +302,7 @@ function OrdersPageContent({
           )
         );
 
+        setCompletedParams(params);
         setCompletedKey(requestKey);
       });
 
@@ -450,7 +482,7 @@ function OrdersPageContent({
             {isLoading ? (
               <StatsLoadingSkeleton
                 count={4}
-                metaCount={relatedProductId ? 4 : 0}
+                metaCount={4}
                 columns={4}
                 tabletColumns={2}
                 label="Loading order statistics"
@@ -628,8 +660,24 @@ function OrdersPageContent({
         <OrdersFiltersDrawer
           filters={filters}
           hasActiveFilters={hasActiveFilters}
-          availableDates={
-            embeddedClientId && isLoading ? [] : resource.availableOrderDates
+          availableDates={availableDates}
+          dateContextKey={dateContextKey}
+          dateFeedback={
+            isError ? (
+              <ProfileResourceState
+                variant="error"
+                title="Order dates could not be loaded"
+                description="Available order dates are temporarily unavailable."
+                retryLabel="Try again"
+                onRetry={reload}
+              />
+            ) : !hasCurrentDates ? (
+              <ProfileResourceState
+                variant="loading"
+                title="Loading order dates"
+                description="Finding dates for the selected orders."
+              />
+            ) : undefined
           }
           relatedProduct={Boolean(relatedProductId)}
           onChange={(next) => navigate(next)}

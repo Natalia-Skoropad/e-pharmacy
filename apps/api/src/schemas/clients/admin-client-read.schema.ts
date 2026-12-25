@@ -11,6 +11,7 @@ import {
   optionalSchema,
   optionalTrimmedTextSchema,
   DATE_RANGE_MESSAGE,
+  validateOptionalSalesDateRange,
 } from '../shared/index';
 
 import { sharedSearchSchema } from '../shared/shared-validation.schema';
@@ -220,11 +221,7 @@ export const adminClientSalesQuerySchema = z
   })
 
   .refine(validScope, 'Select an owner before filtering by pharmacy.')
-
-  .refine(
-    (query) => isDateRangeOrdered(query.dateFrom, query.dateTo),
-    'Start date must be earlier than or equal to end date.'
-  );
+  .superRefine(validateOptionalSalesDateRange);
 
 //===================================================================
 

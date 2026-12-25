@@ -10,6 +10,7 @@ import {
   buildOrdersPath,
   buildEmbeddedOrdersPath,
   buildClientOrdersPath,
+  buildRelatedProductOrdersPath,
   isClientOrdersFilterRoute,
   isOrdersFilterSegment,
   parseOrdersSegments,
@@ -180,6 +181,51 @@ test('pharmacy Orders detail routes keep filters scoped to that pharmacy and pre
         pagination
       ),
     TypeError
+  );
+});
+
+//===================================================================
+
+test('product Related orders URL retains visible filters and drops hidden filters', () => {
+  const productId = '507f1f77bcf86cd799439010';
+  const pharmacyId = '507f1f77bcf86cd799439011';
+
+  const filters = {
+    ...DEFAULT_ORDERS_FILTERS,
+    pharmacyId,
+    deliveryMethod: 'pickup' as const,
+    paymentMethod: 'cash' as const,
+    createdByType: 'client' as const,
+    status: 'successful' as const,
+    date: { from: '2026-12-01', to: '2026-12-25' },
+  };
+
+  const paging = { page: 2, perPage: 50 as const };
+  const path = buildRelatedProductOrdersPath(productId, filters, paging);
+
+  assert.equal(
+    path,
+    `/pharmacy/products/${productId}/related-orders/pharmacy-id-${pharmacyId}/status-successful/date-from-2026-12-01/date-to-2026-12-25/per-page-50/page-2`
+  );
+
+  const tail = path.split('/related-orders/')[1]!.split('/');
+
+  assert.deepEqual(parseOrdersSegments({ filters: tail }), {
+    ...filters,
+    deliveryMethod: 'all',
+    paymentMethod: 'all',
+    createdByType: 'all',
+  });
+
+  assert.deepEqual(parseOrdersPaginationSegments({ filters: tail }), paging);
+
+  assert.equal(
+    buildRelatedProductOrdersPath(
+      productId,
+      parseOrdersSegments({ filters: tail }),
+      paging
+    ),
+    path
   );
 });
 

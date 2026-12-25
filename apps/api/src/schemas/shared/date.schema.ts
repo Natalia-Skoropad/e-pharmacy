@@ -47,3 +47,62 @@ export const dateQuerySchema = z.preprocess(
 export function isDateRangeOrdered(from?: string, to?: string): boolean {
   return !from || !to || from <= to;
 }
+
+//===================================================================
+
+// Count inclusive calendar days, not elapsed local hours (DST-independent).
+export const MAX_SALES_PERIOD_DAYS = 366;
+
+//===================================================================
+
+export const SALES_PERIOD_RANGE_MESSAGE = `Sales period must contain at most ${MAX_SALES_PERIOD_DAYS} calendar days.`;
+
+//===================================================================
+
+type SalesDateRange = { dateFrom?: string; dateTo?: string };
+
+//===================================================================
+
+// Preserve the existing default: omitted bounds use the current UTC year.
+export function resolveSalesDateRange(
+  query: SalesDateRange,
+  currentYear = new Date().getUTCFullYear()
+) {
+  return {
+    dateFrom: query.dateFrom ?? `${currentYear}-01-01`,
+    dateTo: query.dateTo ?? `${currentYear}-12-31`,
+  };
+}
+
+//===================================================================
+
+export function getSalesDateRangeError({
+  dateFrom,
+  dateTo,
+}: Required<SalesDateRange>): string | undefined {
+  if (!isCalendarDate(dateFrom) || !isCalendarDate(dateTo)) {
+    return DATE_FORMAT_MESSAGE;
+  }
+
+  if (!isDateRangeOrdered(dateFrom, dateTo)) return DATE_RANGE_MESSAGE;
+
+  const inclusiveDays =
+    (Date.parse(dateTo) - Date.parse(dateFrom)) / 86400000 + 1;
+
+  if (inclusiveDays > MAX_SALES_PERIOD_DAYS) return SALES_PERIOD_RANGE_MESSAGE;
+
+  return undefined;
+}
+
+//===================================================================
+
+export function validateOptionalSalesDateRange(
+  query: SalesDateRange,
+  ctx: z.RefinementCtx
+) {
+  const message = getSalesDateRangeError(resolveSalesDateRange(query));
+
+  if (message) {
+    ctx.addIssue({ code: 'custom', path: ['dateTo'], message });
+  }
+}

@@ -30,8 +30,17 @@ import {
 } from '../catalog/product-request.schema';
 
 import { pharmacyNotesQuerySchema } from '../pharmacies/pharmacy-note.schema';
+
 import { sharedWorkingHoursSchema } from '../shared/shared-validation.schema';
-import { emptyQuerySchema } from '../shared/index';
+
+import {
+  emptyQuerySchema,
+  getSalesDateRangeError,
+  resolveSalesDateRange,
+} from '../shared/index';
+
+import { adminClientSalesQuerySchema } from '../clients/admin-client-read.schema';
+import { adminProductSalesQuerySchema } from '../catalog/admin-product-read.schema';
 
 //===============================================================
 
@@ -391,4 +400,91 @@ test('pharmacy document upload validates content while profile stores references
 
     false
   );
+});
+
+//===============================================================
+
+test('all sales query schemas bound inclusive calendar periods in both grouping modes', () => {
+  const cases = [
+    ['2024-02-29', '2024-02-29', true],
+    ['2025-01-01', '2025-12-31', true], // 365 days
+    ['2024-01-01', '2024-12-31', true], // 366 days
+    ['2024-01-01', '2025-01-01', false], // 367 days
+    ['2025-03-30', '2026-03-30', true], // DST and year boundary
+    ['2025-03-30', '2026-03-31', false],
+    ['2024-02-30', '2024-03-01', false],
+    ['2024-03-01', '2024-02-29', false],
+    ['2000-01-01', '2100-12-31', false],
+  ] as const;
+
+  for (const schema of [
+    orderSalesStatisticsQuerySchema,
+    adminClientSalesQuerySchema,
+    adminProductSalesQuerySchema,
+  ]) {
+    for (const groupBy of ['day', 'month'] as const) {
+      for (const [dateFrom, dateTo, expected] of cases) {
+        assert.equal(
+          schema.safeParse({ dateFrom, dateTo, groupBy }).success,
+          expected,
+          `${dateFrom} – ${dateTo}, ${groupBy}`
+        );
+      }
+    }
+  }
+});
+
+//===================================================================
+
+test('optional sales boundaries keep UTC-year defaults but cannot widen the effective range', () => {
+  assert.deepEqual(resolveSalesDateRange({}, 2024), {
+    dateFrom: '2024-01-01',
+    dateTo: '2024-12-31',
+  });
+
+  assert.equal(
+    getSalesDateRangeError(resolveSalesDateRange({}, 2024)),
+    undefined
+  );
+
+  const year = new Date().getUTCFullYear();
+
+  for (const schema of [
+    orderSalesStatisticsQuerySchema,
+    adminClientSalesQuerySchema,
+  ]) {
+    for (const groupBy of ['day', 'month'] as const) {
+      assert.equal(schema.safeParse({ groupBy }).success, true);
+
+      assert.equal(
+        schema.safeParse({ dateFrom: `${year}-02-01`, groupBy }).success,
+        true
+      );
+
+      assert.equal(
+        schema.safeParse({ dateTo: `${year}-02-01`, groupBy }).success,
+        true
+      );
+
+      assert.equal(
+        schema.safeParse({ dateFrom: `${year - 1}-01-01`, groupBy }).success,
+        false
+      );
+
+      assert.equal(
+        schema.safeParse({ dateTo: `${year + 1}-12-31`, groupBy }).success,
+        false
+      );
+
+      assert.equal(
+        schema.safeParse({ dateFrom: `${year + 1}-01-01`, groupBy }).success,
+        false
+      );
+
+      assert.equal(
+        schema.safeParse({ dateTo: `${year - 1}-12-31`, groupBy }).success,
+        false
+      );
+    }
+  }
 });

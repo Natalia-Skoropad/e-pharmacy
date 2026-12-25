@@ -5,6 +5,7 @@ import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
 import { Order } from '../../../models/orders/order.model';
 
 import { HTTP_STATUS } from '../../../constants/http/httpStatus';
+import { API_MESSAGES } from '../../../constants/shared/messages';
 
 import { httpError } from '../../../utils/http/httpError';
 
@@ -15,6 +16,7 @@ import {
 } from '../../../utils/dates/date-range';
 
 import type { AdminProductSalesQuery } from '../../../schemas/catalog/admin-product-read.schema';
+import { getSalesDateRangeError } from '../../../schemas/shared/date.schema';
 
 import { matchingItems } from '../../orders/order-statistics-pipeline';
 
@@ -29,6 +31,14 @@ export async function getAdminProductSalesService(
   productId: string,
   query: AdminProductSalesQuery
 ) {
+  const rangeError = getSalesDateRangeError(query);
+
+  if (rangeError) {
+    throw httpError(HTTP_STATUS.BAD_REQUEST, API_MESSAGES.VALIDATION_ERROR, {
+      dateTo: [rangeError],
+    });
+  }
+
   const id = new Types.ObjectId(productId);
   const product = await Product.findById(id).select('status').lean();
 

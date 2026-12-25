@@ -1,5 +1,7 @@
 'use client';
 
+import type { ReactNode } from 'react';
+
 import {
   DELIVERY_METHODS,
   ORDER_CREATED_BY_TYPES,
@@ -27,6 +29,8 @@ type OrdersFiltersDrawerProps = Readonly<{
   filters: OrdersFilterState;
   hasActiveFilters: boolean;
   availableDates: readonly string[];
+  dateContextKey?: string;
+  dateFeedback?: ReactNode;
   onChange: (filters: OrdersFilterState) => void;
   onClose: () => void;
   onReset: () => void;

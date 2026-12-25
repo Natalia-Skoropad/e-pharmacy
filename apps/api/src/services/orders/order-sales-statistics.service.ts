@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 
 import { USER_ROLES } from '../../constants/auth/auth';
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
+import { API_MESSAGES } from '../../constants/shared/messages';
 
 import { httpError } from '../../utils/http/httpError';
 import { getEndOfDay, getStartOfDay } from '../../utils/dates/date-range';
@@ -10,6 +11,11 @@ import { Order } from '../../models/orders/order.model';
 import { ProductCategory } from '../../models/catalog/productCategory.model';
 
 import type { OrderSalesStatisticsQuery } from '../../schemas/orders/order.schema';
+
+import {
+  getSalesDateRangeError,
+  resolveSalesDateRange,
+} from '../../schemas/shared/date.schema';
 
 import type {
   OrderSalesStatisticsDto,
@@ -41,17 +47,6 @@ type OrderSalesAggregationRow = {
   quantity: number;
   amount: number;
 };
-
-//===============================================================
-
-function getDefaultSalesDateRange(query: OrderSalesStatisticsQuery) {
-  const currentYear = new Date().getUTCFullYear();
-
-  return {
-    dateFrom: query.dateFrom ?? `${currentYear}-01-01`,
-    dateTo: query.dateTo ?? `${currentYear}-12-31`,
-  };
-}
 
 //===============================================================
 
@@ -239,7 +234,16 @@ export async function getOrderSalesStatisticsForPharmaciesService(
   query: OrderSalesStatisticsQuery,
   clientId?: string
 ): Promise<OrderSalesStatisticsDto> {
-  const { dateFrom, dateTo } = getDefaultSalesDateRange(query);
+  const { dateFrom, dateTo } = resolveSalesDateRange(query);
+  const rangeError = getSalesDateRangeError({ dateFrom, dateTo });
+
+  // Protect internal callers and the empty-scope path as well as HTTP reads.
+  if (rangeError) {
+    throw httpError(HTTP_STATUS.BAD_REQUEST, API_MESSAGES.VALIDATION_ERROR, {
+      dateTo: [rangeError],
+    });
+  }
+
   const groupBy = query.groupBy;
 
   if (pharmacyIds !== null && !pharmacyIds.length) {

@@ -5,6 +5,9 @@ import mongoose, { Types, type PipelineStage } from 'mongoose';
 import type { HttpError } from '../../types/http/errors';
 import { Order } from '../../models/orders/order.model';
 import { User } from '../../models/accounts/user.model';
+import { Product } from '../../models/catalog/product.model';
+
+import { getAdminProductSalesService } from '../admin/catalog/admin-product-sales.service';
 
 import { getOrderByIdService, getOrdersService } from './order-query.service';
 import { checkoutOrderService } from './order-checkout.service';
@@ -21,7 +24,10 @@ import {
   deleteOrderManagerCommentService,
 } from './order-comments.service';
 
-import { getOrderSalesStatisticsService } from './order-sales-statistics.service';
+import {
+  getOrderSalesStatisticsService,
+  getOrderSalesStatisticsForPharmaciesService,
+} from './order-sales-statistics.service';
 
 //===================================================================
 
@@ -270,4 +276,55 @@ test('client order calendar uses authenticated ObjectId and selected pharmacy, n
 
     (error: unknown) => (error as HttpError).status === 403
   );
+});
+
+//===================================================================
+
+test('sales range protection rejects oversized requests before aggregation or zero filling', async (t) => {
+  const id = '507f1f77bcf86cd799439011';
+
+  t.mock.method(Order, 'aggregate', () => {
+    assert.fail('Invalid sales periods must not reach MongoDB');
+  });
+
+  t.mock.method(Product, 'findById', () => {
+    assert.fail('Invalid Admin product periods must not reach MongoDB');
+  });
+
+  for (const groupBy of ['day', 'month'] as const) {
+    const query = { dateFrom: '2024-01-01', dateTo: '2025-01-01', groupBy };
+
+    for (const scope of [[], [id], null]) {
+      await assert.rejects(
+        () => getOrderSalesStatisticsForPharmaciesService(scope, query, id),
+
+        (error: unknown) => {
+          const result = error as HttpError;
+
+          assert.equal(result.status, 400);
+
+          assert.deepEqual(result.details?.dateTo, [
+            'Sales period must contain at most 366 calendar days.',
+          ]);
+
+          return true;
+        }
+      );
+    }
+
+    await assert.rejects(
+      () => getAdminProductSalesService(id, query),
+      (error: unknown) => (error as HttpError).status === 400
+    );
+  }
+
+  const valid = await getOrderSalesStatisticsForPharmaciesService([], {
+    dateFrom: '2024-01-01',
+    dateTo: '2024-12-31',
+    groupBy: 'day',
+  });
+
+  assert.equal(valid.points.length, 366);
+  assert.equal(valid.points[0]?.key, '2024-01-01');
+  assert.equal(valid.points[365]?.key, '2024-12-31');
 });

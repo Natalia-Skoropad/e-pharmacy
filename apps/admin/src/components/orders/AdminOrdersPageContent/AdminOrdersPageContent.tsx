@@ -271,7 +271,7 @@ function AdminOrdersResource({
       {!current ? (
         <StatsLoadingSkeleton
           count={4}
-          metaCount={query.scope === 'product' ? 4 : 0}
+          metaCount={4}
           columns={4}
           tabletColumns={2}
           label="Loading order statistics"

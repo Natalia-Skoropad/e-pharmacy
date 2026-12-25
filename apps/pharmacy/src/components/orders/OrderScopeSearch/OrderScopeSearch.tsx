@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, ShoppingBag, UsersRound } from 'lucide-react';
 
 import { useDebouncedValue } from '@e-pharmacy/hooks/timing';
@@ -34,8 +34,10 @@ type OrderScopeSearchProps = Readonly<{
   onChange: (value: string) => void;
 }>;
 
+type SearchRequest = Readonly<{ search: string }>;
+
 type Suggestions = Readonly<{
-  query: string;
+  query: SearchRequest;
   items: readonly OrderOption[];
   page: number;
   totalPages: number;
@@ -51,7 +53,23 @@ function sanitizeSearch(value: string): string {
 //===================================================================
 
 /** All matching orders are queried on the server in 50-item stages. */
-export function OrderScopeSearch({
+export function OrderScopeSearch(props: OrderScopeSearchProps) {
+  return (
+    <ScopedOrderSearch
+      key={JSON.stringify([
+        props.kind,
+        props.pharmacyId,
+        props.productId,
+        props.relatedId,
+      ])}
+      {...props}
+    />
+  );
+}
+
+//===================================================================
+
+function ScopedOrderSearch({
   kind,
   pharmacyId,
   productId,
@@ -62,14 +80,25 @@ export function OrderScopeSearch({
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search.trim(), 250);
   const [suggestions, setSuggestions] = useState<Suggestions | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [moreError, setMoreError] = useState<string | null>(null);
+
+  const [moreState, setMoreState] = useState<{
+    query: SearchRequest;
+    loading: boolean;
+    error?: string;
+  } | null>(null);
+
   const [remembered, setRemembered] = useState<OrderOption | null>(null);
-  const requestKey = `${kind}\u0000${pharmacyId}\u0000${productId ?? ''}\u0000${relatedId}\u0000${debouncedSearch}`;
-  const [loadedKey, setLoadedKey] = useState('');
+  const trimmedSearch = search.trim();
+  const request = useMemo(() => ({ search: trimmedSearch }), [trimmedSearch]);
+  const requestController = useRef<AbortController | null>(null);
+  const pendingMore = useRef<SearchRequest | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
+
+    requestController.current = controller;
+
+    if (request.search !== debouncedSearch) return () => controller.abort();
 
     void getOwnerOrderOptions(
       {
@@ -90,32 +119,28 @@ export function OrderScopeSearch({
       .then((result) => {
         if (!controller.signal.aborted) {
           setSuggestions({
-            query: requestKey,
+            query: request,
             items: result.items,
             page: 1,
             totalPages: result.totalPages,
             error: false,
           });
-
-          setLoadedKey(requestKey);
         }
       })
       .catch(() => {
         if (!controller.signal.aborted) {
           setSuggestions({
-            query: requestKey,
+            query: request,
             items: [],
             page: 1,
             totalPages: 0,
             error: true,
           });
-
-          setLoadedKey(requestKey);
         }
       });
 
     return () => controller.abort();
-  }, [debouncedSearch, kind, pharmacyId, productId, relatedId, requestKey]);
+  }, [debouncedSearch, kind, pharmacyId, productId, relatedId, request]);
 
   // Hydrate selected labels when the URL is opened directly or the selected
   // entry is beyond the first 50 suggestions. Never expose only a raw ID in UI.
@@ -143,7 +168,7 @@ export function OrderScopeSearch({
         if (!controller.signal.aborted) {
           const selected = result.items.find((item) => item.id === value);
 
-          if (selected) setRemembered(selected);
+          setRemembered(selected ?? null);
         }
       })
       .catch(() => {
@@ -153,7 +178,11 @@ export function OrderScopeSearch({
     return () => controller.abort();
   }, [kind, pharmacyId, productId, relatedId, value]);
 
-  const ready = loadedKey === requestKey && suggestions?.query === requestKey;
+  const ready =
+    request.search === debouncedSearch && suggestions?.query === request;
+
+  const loadingMore = moreState?.query === request && moreState.loading;
+  const moreError = moreState?.query === request ? moreState.error : undefined;
 
   const items = useMemo(
     () => (ready ? (suggestions?.items ?? []) : []),
@@ -194,7 +223,13 @@ export function OrderScopeSearch({
     if (value && !result.some((item) => item.value === value)) {
       result.push({
         value,
-        label: remembered?.id === value ? remembered.label : value,
+
+        label:
+          remembered?.id === value
+            ? remembered.label
+            : kind === 'client'
+              ? 'Selected client'
+              : 'Selected order',
 
         ...(remembered?.id === value
           ? {
@@ -230,36 +265,70 @@ export function OrderScopeSearch({
 
     const page = suggestions.page + 1;
 
-    setLoadingMore(true);
-    setMoreError(null);
+    const controller = requestController.current;
 
-    void getOwnerOrderOptions({
-      kind,
-      pharmacyId: pharmacyId || undefined,
-      productId: productId || undefined,
+    if (
+      !controller ||
+      controller.signal.aborted ||
+      pendingMore.current === request
+    )
+      return;
 
-      ...(kind === 'order'
-        ? { clientId: relatedId || undefined }
-        : { orderId: relatedId || undefined }),
+    pendingMore.current = request;
+    setMoreState({ query: request, loading: true });
 
-      search: debouncedSearch || undefined,
-      page,
-      perPage: 50,
-    })
-      .then((result) =>
+    void getOwnerOrderOptions(
+      {
+        kind,
+        pharmacyId: pharmacyId || undefined,
+        productId: productId || undefined,
+
+        ...(kind === 'order'
+          ? { clientId: relatedId || undefined }
+          : { orderId: relatedId || undefined }),
+
+        search: debouncedSearch || undefined,
+        page,
+        perPage: 50,
+      },
+      { signal: controller.signal }
+    )
+      .then((result) => {
+        if (controller.signal.aborted) return;
+
         setSuggestions((current) =>
-          current?.query === requestKey && current.page === page - 1
+          current?.query === request && current.page === page - 1
             ? {
                 ...current,
+
                 page,
                 totalPages: result.totalPages,
-                items: [...current.items, ...result.items],
+
+                items: [
+                  ...new Map(
+                    [...current.items, ...result.items].map((item) => [
+                      item.id,
+                      item,
+                    ])
+                  ).values(),
+                ],
               }
             : current
-        )
-      )
-      .catch(() => setMoreError('Could not load more suggestions.'))
-      .finally(() => setLoadingMore(false));
+        );
+
+        setMoreState({ query: request, loading: false });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setMoreState({
+            query: request,
+            loading: false,
+            error: 'Could not load more suggestions.',
+          });
+      })
+      .finally(() => {
+        if (pendingMore.current === request) pendingMore.current = null;
+      });
   };
 
   const isClient = kind === 'client';
@@ -292,7 +361,11 @@ export function OrderScopeSearch({
           : 'Order number or comment'
       }
       selectedFallbackLabel={
-        remembered?.id === value ? remembered.label : value
+        remembered?.id === value
+          ? remembered.label
+          : isClient
+            ? 'Selected client'
+            : 'Selected order'
       }
       isOptionsLoading={!ready}
       loadingMessage={isClient ? 'Loading clients...' : 'Loading orders...'}
@@ -313,15 +386,12 @@ export function OrderScopeSearch({
       )}
       onLoadMore={loadMore}
       isLoadingMore={loadingMore}
-      loadMoreError={moreError ?? undefined}
+      loadMoreError={moreError}
       filterOptions={false}
       pageSize={50}
       maxLength={80}
       sanitizeQuery={sanitizeSearch}
-      onQueryChange={(next) => {
-        setSearch(next);
-        setMoreError(null);
-      }}
+      onQueryChange={setSearch}
       isActive={Boolean(value)}
       onChange={(next) => {
         setRemembered(items.find((item) => item.id === next) ?? null);

@@ -7,6 +7,8 @@ import {
   dateQuerySchema,
   calendarDateSchema,
   isDateRangeOrdered,
+  getSalesDateRangeError,
+  SALES_PERIOD_RANGE_MESSAGE,
 } from '../shared/index';
 
 import { productCategorySlugSchema } from './product-category.schema';
@@ -98,16 +100,14 @@ export const adminProductSalesQuerySchema = z
     pharmacyId: mongoIdSchema.optional(),
   })
 
-  .refine(({ dateFrom, dateTo }) => {
-    const days = (Date.parse(dateTo) - Date.parse(dateFrom)) / 86400000;
-
-    return (
+  .refine(
+    ({ dateFrom, dateTo }) =>
       dateFrom >= '2000-01-01' &&
       dateTo <= '2100-12-31' &&
-      days >= 0 &&
-      days <= 365
-    );
-  }, 'Sales period must contain at most 366 calendar days.')
+      !getSalesDateRangeError({ dateFrom, dateTo }),
+
+    SALES_PERIOD_RANGE_MESSAGE
+  )
 
   .refine(
     ({ ownerId, pharmacyId }) => !pharmacyId || Boolean(ownerId),

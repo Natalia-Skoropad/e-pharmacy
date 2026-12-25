@@ -119,8 +119,22 @@ test('shared drawer adapter preserves client search selections, canonical URL, p
   );
 
   assert.match(profile, /onReset=\{resetOrdersFilters\}/);
-  assert.match(profile, /setOrdersFilters\(DEFAULT_CLIENT_ORDERS_FILTERS\)/);
-  assert.match(profile, /setOrdersCurrentPage\(1\)/);
+
+  assert.match(
+    profile,
+    /const resetOrdersFilters = .*?=>[\s\S]*?buildClientOrdersUrl\(\{\s*\.\.\.DEFAULT_CLIENT_ORDERS_FILTERS,\s*page: 1,\s*perPage: ordersRowsPerPage/
+  );
+
+  assert.match(profile, /const ordersCurrentPage = ordersPathState\.page/);
+
+  assert.match(
+    profile,
+    /const ordersFilters: ClientOrdersFilterState = ordersPathState/
+  );
+
+  assert.match(profile, /response\.page !== ordersRequest\.params\.page/);
+  assert.match(profile, /page: response\.page/);
+  assert.match(profile, /completedOrdersRequest !== ordersRequest/);
   assert.match(profile, /perPage: ordersRowsPerPage/);
   assert.match(profile, /dates: response.availableOrderDates/);
   assert.match(profile, /dateContextKey=\{ordersDateScope\}/);

@@ -187,7 +187,12 @@ test('related product Orders scopes table, statistics and search options by prod
 
   assert.match(source, /id="related-orders-pharmacy-search"/);
   assert.match(source, /relatedProduct=\{Boolean\(relatedProductId\)\}/);
-  assert.match(source, /filters\.pharmacyId \? \(/);
+
+  assert.match(
+    source,
+    /\{\s*!embeddedClientId\s*&&\s*filters\.pharmacyId\s*\?\s*\(/
+  );
+
   assert.match(sharedTable, /allColumns\.filter/);
   assert.match(drawer, /!relatedProduct/);
 });
@@ -223,7 +228,12 @@ test('product related orders renders a scoped selector, trimmed filters, columns
 
   assert.match(source, /id="related-orders-pharmacy-search"/);
   assert.match(source, /relatedProduct=\{Boolean\(relatedProductId\)\}/);
-  assert.match(source, /\{filters\.pharmacyId \? \(/);
+
+  assert.match(
+    source,
+    /\{\s*!embeddedClientId\s*&&\s*filters\.pharmacyId\s*\?\s*\(\s*<Button\b/
+  );
+
   assert.match(drawer, /!relatedProduct/);
   assert.match(sharedTable, /allColumns\.filter/);
   assert.match(sharedTable, /'clientComment'/);
@@ -369,4 +379,46 @@ test('select pharmacy counts as an optional order filter and Reset retains only 
   );
 
   assert.match(table, /overflowWrap: 'anywhere'/);
+});
+
+//===================================================================
+
+test('order search and registry discard superseded request generations and scope dates', async () => {
+  const source = await readFile(componentPath, 'utf8');
+
+  const search = await readFile(
+    path.resolve(
+      process.cwd(),
+      'src/components/orders/OrderScopeSearch/OrderScopeSearch.tsx'
+    ),
+    'utf8'
+  );
+
+  assert.match(source, /completedParams !== params/);
+
+  for (const field of ['scope', 'pharmacyId', 'productId', 'clientId']) {
+    assert.ok(source.includes(`completedParams?.${field} === params.${field}`));
+  }
+
+  assert.match(source, /resource\.status === 'success'/);
+
+  assert.match(
+    search,
+    /request\.search === debouncedSearch && suggestions\?\.query === request/
+  );
+
+  assert.match(search, /requestController\.current/);
+
+  assert.match(
+    search,
+    /current\?\.query === request && current\.page === page - 1/
+  );
+
+  const loadMore = search
+    .split('const loadMore = () =>')[1]!
+    .split('const isClient')[0]!;
+
+  assert.match(loadMore, /\{ signal: controller\.signal \}/);
+  assert.match(loadMore, /if \(controller\.signal\.aborted\) return/);
+  assert.match(loadMore, /if \(!controller\.signal\.aborted\)/);
 });

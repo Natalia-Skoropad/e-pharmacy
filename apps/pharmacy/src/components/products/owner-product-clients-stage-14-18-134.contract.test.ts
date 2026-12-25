@@ -30,6 +30,9 @@ test('product clients are loaded independently with owner/product/pharmacy scope
   );
 
   assert.match(tab, /scope: 'owner'/);
+  assert.match(tab, /const key = useMemo\(/);
+  assert.match(tab, /const isLoading = requestKey !== key/);
+  assert.match(tab, /if \(controller\.signal\.aborted\) return/);
   assert.match(tab, /productId,/);
   assert.match(tab, /pharmacyId: route\.pharmacyId \|\| undefined/);
   assert.match(tab, /<OwnedPharmacySearch/);
@@ -40,6 +43,20 @@ test('product clients are loaded independently with owner/product/pharmacy scope
   assert.match(tab, /<PaginationView/);
   assert.match(tab, /includeSuccessfulOrders=\{false\}/);
   assert.match(search, /perPage: productId \? 50 : SEARCH_LIMIT/);
+  assert.match(search, /suggestions\?\.query === request/);
+
+  assert.match(
+    search,
+    /current\?\.query === request && current\.page === page - 1/
+  );
+
+  const loadMore = search
+    .split('const loadMore = () =>')[1]!
+    .split('return (')[0]!;
+
+  assert.match(loadMore, /\{ signal: controller\.signal \}/);
+  assert.match(loadMore, /if \(controller\.signal\.aborted\) return/);
+  assert.match(loadMore, /if \(!controller\.signal\.aborted\)/);
   assert.match(search, /hasMoreOptions=\{Boolean\(\s*productId/);
   assert.match(table, /showProductQuantity \? /);
   assert.match(table, /client\.productQuantity \?\? 0/);

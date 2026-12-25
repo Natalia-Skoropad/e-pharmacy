@@ -234,8 +234,8 @@ export function buildEmbeddedOrdersPath(
 
 //===================================================================
 
-/** All related-order filters stay under the product, while the selected
- * pharmacy remains an optional filter within that product's order history. */
+/** Only visible related-order filters stay under the product. The selected
+ * pharmacy remains optional; method and creator filters are not offered here. */
 export function buildRelatedProductOrdersPath(
   productId: string,
   filters: OrdersFilterState,
@@ -243,7 +243,15 @@ export function buildRelatedProductOrdersPath(
 ): string {
   if (!ID.test(productId)) throw new TypeError('Invalid product ID.');
 
-  const registryPath = buildOrdersPath(filters, pagination);
+  const registryPath = buildOrdersPath(
+    {
+      ...filters,
+      deliveryMethod: 'all',
+      paymentMethod: 'all',
+      createdByType: 'all',
+    },
+    pagination
+  );
 
   return `${PHARMACY_ROUTES.PRODUCTS}/${productId.toLowerCase()}/related-orders${registryPath.slice(PHARMACY_ROUTES.ORDERS.length)}`;
 }

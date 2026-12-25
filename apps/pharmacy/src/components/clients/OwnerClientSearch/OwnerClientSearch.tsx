@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, UsersRound } from 'lucide-react';
 
 import { useDebouncedValue } from '@e-pharmacy/hooks/timing';
@@ -31,8 +31,10 @@ type OwnerClientSearchProps = Readonly<{
   id?: string;
 }>;
 
+type SearchRequest = Readonly<{ text: string }>;
+
 type Suggestions = Readonly<{
-  query: string;
+  query: SearchRequest;
   items: readonly PharmacyClientRow[];
   unavailable: boolean;
   page: number;
@@ -89,7 +91,18 @@ function uniqueClients(
 
 //===================================================================
 
-export function OwnerClientSearch({
+export function OwnerClientSearch(props: OwnerClientSearchProps) {
+  return (
+    <ScopedOwnerClientSearch
+      key={JSON.stringify([props.embedded, props.productId, props.pharmacyId])}
+      {...props}
+    />
+  );
+}
+
+//===================================================================
+
+function ScopedOwnerClientSearch({
   value,
   onChange,
   embedded = false,
@@ -100,8 +113,16 @@ export function OwnerClientSearch({
   const [query, setQuery] = useState('');
   const debouncedQuery = useDebouncedValue(query.trim(), 250);
   const [suggestions, setSuggestions] = useState<Suggestions | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  const trimmedQuery = query.trim();
+  const request = useMemo(() => ({ text: trimmedQuery }), [trimmedQuery]);
+  const requestController = useRef<AbortController | null>(null);
+  const pendingMore = useRef<SearchRequest | null>(null);
+
+  const [moreState, setMoreState] = useState<{
+    query: SearchRequest;
+    loading: boolean;
+    error?: string;
+  } | null>(null);
 
   const [selected, setSelected] = useState<Readonly<{
     id: string;
@@ -110,7 +131,10 @@ export function OwnerClientSearch({
 
   useEffect(() => {
     const controller = new AbortController();
-    const currentQuery = debouncedQuery;
+
+    requestController.current = controller;
+
+    if (request.text !== debouncedQuery) return () => controller.abort();
 
     void getPharmacyClients(
       {
@@ -119,14 +143,14 @@ export function OwnerClientSearch({
         pharmacyId: pharmacyId || undefined,
         page: 1,
         perPage: productId ? 50 : SEARCH_LIMIT,
-        search: currentQuery || undefined,
+        search: request.text || undefined,
       },
       { signal: controller.signal }
     )
       .then((result) => {
         if (!controller.signal.aborted) {
           setSuggestions({
-            query: currentQuery,
+            query: request,
             items: uniqueClients(result.items),
             unavailable: false,
             page: 1,
@@ -137,7 +161,7 @@ export function OwnerClientSearch({
       .catch(() => {
         if (!controller.signal.aborted) {
           setSuggestions({
-            query: currentQuery,
+            query: request,
             items: [],
             unavailable: true,
             page: 1,
@@ -147,7 +171,7 @@ export function OwnerClientSearch({
       });
 
     return () => controller.abort();
-  }, [debouncedQuery, embedded, productId, pharmacyId]);
+  }, [debouncedQuery, embedded, productId, pharmacyId, request]);
 
   // A direct URL can reference a client outside the first page of suggestions.
   useEffect(() => {
@@ -180,7 +204,12 @@ export function OwnerClientSearch({
   }, [selected?.id, value, embedded, productId, pharmacyId]);
 
   const suggestionsReady =
-    suggestions?.query === debouncedQuery && debouncedQuery === query.trim();
+    suggestions?.query === request && debouncedQuery === request.text;
+
+  const loadingMore = moreState?.query === request && moreState.loading;
+
+  const loadMoreError =
+    moreState?.query === request ? moreState.error : undefined;
 
   const items = useMemo(
     () => (suggestionsReady ? (suggestions?.items ?? []) : []),
@@ -198,7 +227,7 @@ export function OwnerClientSearch({
       result.unshift(
         selected?.id === value && selected.client
           ? toOption(selected.client)
-          : { value, label: value }
+          : { value, label: 'Selected client' }
       );
     }
 
@@ -214,22 +243,34 @@ export function OwnerClientSearch({
       return;
 
     const page = suggestions.page + 1;
-    const requestQuery = debouncedQuery;
+    const controller = requestController.current;
 
-    setLoadingMore(true);
-    setLoadMoreError(null);
+    if (
+      !controller ||
+      controller.signal.aborted ||
+      pendingMore.current === request
+    )
+      return;
 
-    void getPharmacyClients({
-      scope: 'owner',
-      productId,
-      pharmacyId: pharmacyId || undefined,
-      search: requestQuery || undefined,
-      page,
-      perPage: 50,
-    })
+    pendingMore.current = request;
+    setMoreState({ query: request, loading: true });
+
+    void getPharmacyClients(
+      {
+        scope: 'owner',
+        productId,
+        pharmacyId: pharmacyId || undefined,
+        search: request.text || undefined,
+        page,
+        perPage: 50,
+      },
+      { signal: controller.signal }
+    )
       .then((result) => {
+        if (controller.signal.aborted) return;
+
         setSuggestions((current) =>
-          current?.query === requestQuery && current.page === page - 1
+          current?.query === request && current.page === page - 1
             ? {
                 ...current,
                 page,
@@ -238,9 +279,19 @@ export function OwnerClientSearch({
               }
             : current
         );
+        setMoreState({ query: request, loading: false });
       })
-      .catch(() => setLoadMoreError('Could not load more clients.'))
-      .finally(() => setLoadingMore(false));
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setMoreState({
+            query: request,
+            loading: false,
+            error: 'Could not load more clients.',
+          });
+      })
+      .finally(() => {
+        if (pendingMore.current === request) pendingMore.current = null;
+      });
   };
 
   return (
@@ -280,15 +331,16 @@ export function OwnerClientSearch({
       )}
       onLoadMore={productId ? loadMore : undefined}
       isLoadingMore={loadingMore}
-      loadMoreError={loadMoreError ?? undefined}
-      selectedFallbackLabel={value}
+      loadMoreError={loadMoreError}
+      selectedFallbackLabel={
+        selected?.id === value && selected.client
+          ? getClientDisplayName(selected.client)
+          : 'Selected client'
+      }
       filterOptions={false}
       maxLength={80}
       sanitizeQuery={sanitizeSearch}
-      onQueryChange={(value) => {
-        setQuery(value);
-        setLoadMoreError(null);
-      }}
+      onQueryChange={setQuery}
       onChange={(nextValue) => {
         if (!nextValue) {
           setSelected(null);

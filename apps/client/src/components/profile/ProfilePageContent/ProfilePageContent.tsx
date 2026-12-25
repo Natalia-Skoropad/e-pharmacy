@@ -318,17 +318,20 @@ function AuthenticatedProfilePageContent({
   const [orders, setOrders] = useState<ClientOrder[]>([]);
   const [orderNumberOptions, setOrderNumberOptions] = useState<string[]>([]);
 
-  const ordersPathState = parseClientOrdersUrl(
-    pathname.startsWith('/profile/orders/')
-      ? pathname.slice('/profile/orders/'.length).split('/')
-      : []
+  // The Orders pathname owns filters and pagination, including Back/Forward.
+  const ordersPathState = useMemo(
+    () =>
+      parseClientOrdersUrl(
+        pathname.startsWith('/profile/orders/')
+          ? pathname.slice('/profile/orders/'.length).split('/')
+          : []
+      ),
+    [pathname]
   );
 
-  const ordersUrlKey = JSON.stringify(ordersPathState);
-  const [syncedOrdersUrlKey, setSyncedOrdersUrlKey] = useState(ordersUrlKey);
-
-  const [ordersFilters, setOrdersFilters] =
-    useState<ClientOrdersFilterState>(ordersPathState);
+  const ordersFilters: ClientOrdersFilterState = ordersPathState;
+  const ordersRowsPerPage = ordersPathState.perPage;
+  const ordersCurrentPage = ordersPathState.page;
 
   const [pharmacyOptions, setPharmacyOptions] = useState<
     NonNullable<
@@ -336,23 +339,8 @@ function AuthenticatedProfilePageContent({
     >
   >([]);
 
-  const [ordersRowsPerPage, setOrdersRowsPerPage] = useState<RowsPerPageValue>(
-    ordersPathState.perPage
-  );
-
-  const [ordersCurrentPage, setOrdersCurrentPage] = useState(
-    ordersPathState.page
-  );
-
   const [ordersTotal, setOrdersTotal] = useState(0);
   const [ordersTotalPages, setOrdersTotalPages] = useState(0);
-
-  if (ordersUrlKey !== syncedOrdersUrlKey) {
-    setSyncedOrdersUrlKey(ordersUrlKey);
-    setOrdersFilters(ordersPathState);
-    setOrdersRowsPerPage(ordersPathState.perPage);
-    setOrdersCurrentPage(ordersPathState.page);
-  }
 
   const [ordersCalendar, setOrdersCalendar] = useState<{
     scope: string;
@@ -400,7 +388,6 @@ function AuthenticatedProfilePageContent({
   const [isFavoritePharmaciesLoading, setIsFavoritePharmaciesLoading] =
     useState(false);
 
-  const [isOrdersLoading, setIsOrdersLoading] = useState(true);
   const [ordersLoadError, setOrdersLoadError] = useState(false);
   const [ordersRetry, setOrdersRetry] = useState(0);
   const [hasLoadedOrderOptions, setHasLoadedOrderOptions] = useState(false);
@@ -432,8 +419,6 @@ function AuthenticatedProfilePageContent({
   const effectiveFavoritePharmaciesCount = canUseAuthFeatures
     ? favoritePharmaciesCount
     : 0;
-
-  const effectiveOrdersCount = canUseAuthFeatures ? ordersTotal : 0;
 
   // Keep tab labels independent of data counts; each panel owns its pagination.
   const tabs = TABS;
@@ -471,6 +456,20 @@ function AuthenticatedProfilePageContent({
 
     [ordersCurrentPage, ordersFilters, ordersRowsPerPage]
   );
+
+  const ordersRequest = useMemo(
+    () => ({ params: ordersQueryParams, retry: ordersRetry }),
+    [ordersQueryParams, ordersRetry]
+  );
+
+  const [completedOrdersRequest, setCompletedOrdersRequest] = useState<
+    typeof ordersRequest | null
+  >(null);
+
+  const isOrdersLoading = completedOrdersRequest !== ordersRequest;
+
+  const effectiveOrdersCount =
+    canUseAuthFeatures && !isOrdersLoading ? ordersTotal : 0;
 
   const ordersActiveFiltersCount = countTrueConditions(
     Boolean(ordersFilters.date.from || ordersFilters.date.to),
@@ -794,34 +793,46 @@ function AuthenticatedProfilePageContent({
   );
 
   useEffect(() => {
-    if (!canUseAuthFeatures) return;
+    if (!canUseAuthFeatures || activeTab !== 'orders') return;
 
     const controller = new AbortController();
 
     async function loadOrders() {
       try {
-        setIsOrdersLoading(true);
         setOrdersLoadError(false);
 
-        const response = await getOrders(ordersQueryParams, {
+        const response = await getOrders(ordersRequest.params, {
           signal: controller.signal,
         });
 
-        if (!controller.signal.aborted) {
-          setOrders([...response.items]);
-          setOrderNumberOptions([...(response.orderNumberOptions ?? [])]);
-          setOrdersTotal(response.total);
-          setOrdersTotalPages(response.totalPages);
+        if (controller.signal.aborted) return;
 
-          setOrdersCalendar({
-            scope: ordersDateScope,
-            kind: 'ready',
-            dates: response.availableOrderDates,
-          });
-
-          setPharmacyOptions(response.pharmacyOptions ?? []);
-          setHasLoadedOrderOptions(true);
+        if (response.page !== ordersRequest.params.page) {
+          router.replace(
+            buildClientOrdersUrl({
+              ...ordersFilters,
+              page: response.page,
+              perPage: ordersRowsPerPage,
+            }),
+            { scroll: false }
+          );
+          return;
         }
+
+        setOrders([...response.items]);
+        setOrderNumberOptions([...(response.orderNumberOptions ?? [])]);
+        setOrdersTotal(response.total);
+        setOrdersTotalPages(response.totalPages);
+
+        setOrdersCalendar({
+          scope: ordersDateScope,
+          kind: 'ready',
+          dates: response.availableOrderDates,
+        });
+
+        setPharmacyOptions(response.pharmacyOptions ?? []);
+        setHasLoadedOrderOptions(true);
+        setCompletedOrdersRequest(ordersRequest);
       } catch {
         if (!controller.signal.aborted) {
           setOrdersLoadError(true);
@@ -835,10 +846,11 @@ function AuthenticatedProfilePageContent({
             dates: [],
           });
 
+          setOrderNumberOptions([]);
+          setPharmacyOptions([]);
           setHasLoadedOrderOptions(true);
+          setCompletedOrdersRequest(ordersRequest);
         }
-      } finally {
-        if (!controller.signal.aborted) setIsOrdersLoading(false);
       }
     }
 
@@ -847,7 +859,15 @@ function AuthenticatedProfilePageContent({
     return () => {
       controller.abort();
     };
-  }, [canUseAuthFeatures, ordersDateScope, ordersQueryParams, ordersRetry]);
+  }, [
+    activeTab,
+    canUseAuthFeatures,
+    ordersDateScope,
+    ordersFilters,
+    ordersRequest,
+    ordersRowsPerPage,
+    router,
+  ]);
 
   useEffect(() => {
     if (!canUseAuthFeatures) return;
@@ -924,9 +944,6 @@ function AuthenticatedProfilePageContent({
   };
 
   const handleOrdersFiltersChange = (nextFilters: ClientOrdersFilterState) => {
-    setOrdersFilters(nextFilters);
-    setOrdersCurrentPage(1);
-
     router.replace(
       buildClientOrdersUrl({
         ...nextFilters,
@@ -938,9 +955,6 @@ function AuthenticatedProfilePageContent({
   };
 
   const handleOrdersRowsPerPageChange = (nextRowsPerPage: RowsPerPageValue) => {
-    setOrdersRowsPerPage(nextRowsPerPage);
-    setOrdersCurrentPage(1);
-
     router.replace(
       buildClientOrdersUrl({
         ...ordersFilters,
@@ -952,9 +966,6 @@ function AuthenticatedProfilePageContent({
   };
 
   const resetOrdersFilters = () => {
-    setOrdersFilters(DEFAULT_CLIENT_ORDERS_FILTERS);
-    setOrdersCurrentPage(1);
-
     router.replace(
       buildClientOrdersUrl({
         ...DEFAULT_CLIENT_ORDERS_FILTERS,
@@ -1444,7 +1455,7 @@ function AuthenticatedProfilePageContent({
 
                       <div className={css.ordersCountLabelWrap}>
                         <CountLabel
-                          shown={orders.length}
+                          shown={isOrdersLoading ? 0 : orders.length}
                           total={effectiveOrdersCount}
                           label="orders"
                           fullWidthOnMobile
@@ -1464,7 +1475,9 @@ function AuthenticatedProfilePageContent({
                     ) : (
                       <DataTable
                         columns={orderColumns}
-                        items={canUseAuthFeatures ? orders : []}
+                        items={
+                          canUseAuthFeatures && !isOrdersLoading ? orders : []
+                        }
                         getItemKey={(order) => String(order.id)}
                         isLoading={isOrdersLoading}
                         minWidth={800}
@@ -1478,22 +1491,23 @@ function AuthenticatedProfilePageContent({
                       />
                     )}
 
-                    <PaginationView
-                      currentPage={ordersCurrentPage}
-                      totalPages={ordersTotalPages}
-                      onPageChange={(page) => {
-                        setOrdersCurrentPage(page);
+                    {!isOrdersLoading && !ordersLoadError ? (
+                      <PaginationView
+                        currentPage={ordersCurrentPage}
+                        totalPages={ordersTotalPages}
+                        onPageChange={(page) => {
+                          router.replace(
+                            buildClientOrdersUrl({
+                              ...ordersFilters,
+                              page,
+                              perPage: ordersRowsPerPage,
+                            }),
 
-                        router.replace(
-                          buildClientOrdersUrl({
-                            ...ordersFilters,
-                            page,
-                            perPage: ordersRowsPerPage,
-                          }),
-                          { scroll: false }
-                        );
-                      }}
-                    />
+                            { scroll: false }
+                          );
+                        }}
+                      />
+                    ) : null}
                   </div>
 
                   {isOrdersFiltersOpen ? (

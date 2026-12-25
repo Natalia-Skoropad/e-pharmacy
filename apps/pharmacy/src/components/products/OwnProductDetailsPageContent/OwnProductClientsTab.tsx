@@ -56,23 +56,16 @@ export function OwnProductClientsTab({
   }, [pathname, productId]);
 
   const [data, setData] = useState<PharmacyClientsResponse | null>(null);
-  const [requestKey, setRequestKey] = useState('');
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const key = [
-    productId,
-    route.pharmacyId,
-    route.clientId,
-    route.status,
-    route.date.from,
-    route.date.to,
-    route.page,
-    route.perPage,
-    retry,
-  ].join(':');
+  const key = useMemo(
+    () => ({ productId, route, retry }),
+    [productId, route, retry]
+  );
 
+  const [requestKey, setRequestKey] = useState<typeof key | null>(null);
   const isLoading = requestKey !== key;
   const isError = !isLoading && error;
 

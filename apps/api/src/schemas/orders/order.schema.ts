@@ -11,6 +11,7 @@ import {
   DATE_RANGE_MESSAGE,
   isDateRangeOrdered,
   dateQuerySchema,
+  validateOptionalSalesDateRange,
 } from '../shared/date.schema';
 
 import {
@@ -143,11 +144,7 @@ export const orderSalesStatisticsQuerySchema = z
   })
 
   .strict()
-
-  .refine(({ dateFrom, dateTo }) => isDateRangeOrdered(dateFrom, dateTo), {
-    message: DATE_RANGE_MESSAGE,
-    path: ['dateTo'],
-  });
+  .superRefine(validateOptionalSalesDateRange);
 
 //===============================================================
 
