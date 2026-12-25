@@ -28,7 +28,7 @@ import { getPharmacyClientPath } from '@/lib/routes';
 
 import {
   buildClientOrdersPath,
-  isOrdersFilterRoute,
+  isClientOrdersFilterRoute,
   parseOrdersSegments,
   parseOrdersPaginationSegments,
 } from '@/lib/orders/order-paths';
@@ -43,8 +43,10 @@ import { ClientsPageContent } from '@/components/clients/ClientsPageContent/Clie
 // segment registry URL. Recognize owner filters *before* detail validation.
 export default async function ClientDetailPaginatedTab({
   params,
+  searchParams,
 }: Readonly<{
   params: Promise<{ clientId: string; tab: string; filters: string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }>) {
   const { clientId, tab, filters } = await params;
   const segments = [clientId, tab, ...filters];
@@ -106,11 +108,7 @@ export default async function ClientDetailPaginatedTab({
         state.pagination
       );
     } else {
-      if (
-        !isOrdersFilterRoute(filters) ||
-        filters.some((part) => part.startsWith('client-id-'))
-      )
-        notFound();
+      if (!isClientOrdersFilterRoute(filters)) notFound();
 
       canonical = buildClientOrdersPath(
         clientId,
@@ -122,7 +120,11 @@ export default async function ClientDetailPaginatedTab({
     notFound();
   }
 
-  if (requestedPath !== canonical) redirect(canonical);
+  if (
+    requestedPath !== canonical ||
+    (tab === 'orders' && Object.keys(await searchParams).length > 0)
+  )
+    redirect(canonical);
 
   return (
     <ClientDetailsPageContent

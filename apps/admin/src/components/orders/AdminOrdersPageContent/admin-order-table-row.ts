@@ -37,7 +37,7 @@ export function toAdminOrderTableRow(order: AdminOrderRow): OrderRegistryRow {
       ? relation(order.owner, (id) => `${ADMIN_ROUTES.PHARMACY_OWNERS}/${id}`)
       : null,
 
-    ...(order.productSelection && order.owner?.photoUrl
+    ...(order.owner?.photoUrl
       ? { ownerPhotoSrc: getProductRequestImageSrc(order.owner.photoUrl) }
       : {}),
 

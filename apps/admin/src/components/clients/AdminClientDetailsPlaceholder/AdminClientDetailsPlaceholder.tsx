@@ -67,6 +67,8 @@ import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
 
 import { OwnerStatusActions } from '@/components/pharmacy-owners/PharmacyOwnerDetailsPageContent/OwnerStatusActions';
 import { ActivityHistory } from '@/components/activity/ActivityHistory';
+import { AdminPermissionGate } from '@/components/auth/AdminPermissionGate';
+import { AdminOrdersPageContent } from '@/components/orders/AdminOrdersPageContent/AdminOrdersPageContent';
 
 import { AdminClientProductsTab } from '../AdminClientProductsTab/AdminClientProductsTab';
 import { AdminClientPharmaciesTab } from '../AdminClientPharmaciesTab/AdminClientPharmaciesTab';
@@ -290,8 +292,12 @@ export function AdminClientDetails({
     if (client) dispatchAdminBreadcrumbLabel(name);
   }, [client, name, pathname]);
 
+  const canViewOrders = canAdmin(adminAccess, ADMIN_PERMISSIONS.orders.view);
+
   const visibleTabs = tabs.filter(
-    (tab) => tab.value !== 'activity' || canViewActivity
+    (tab) =>
+      (tab.value !== 'activity' || canViewActivity) &&
+      (tab.value !== 'orders' || canViewOrders)
   );
 
   return (
@@ -408,7 +414,9 @@ export function AdminClientDetails({
                 description={
                   activeTab === 'details'
                     ? 'Review the client profile and purchasing history.'
-                    : undefined
+                    : activeTab === 'orders'
+                      ? 'Review orders placed by this client.'
+                      : undefined
                 }
                 icon={
                   activeTab === 'comments' ? (
@@ -488,10 +496,21 @@ export function AdminClientDetails({
                     canManage={Boolean(access?.canEdit)}
                   />
                 ) : activeTab === 'orders' ? (
-                  <ProfileSectionHeader
-                    title="Orders"
-                    icon={<ShoppingBag size={21} />}
-                  />
+                  <AdminPermissionGate
+                    permission={ADMIN_PERMISSIONS.orders.view}
+                    fallback={
+                      <ProfileResourceState
+                        variant="error"
+                        title="Orders are unavailable"
+                        description="You do not have permission to view orders."
+                      />
+                    }
+                  >
+                    <AdminOrdersPageContent
+                      key={clientId}
+                      scopeClientId={clientId}
+                    />
+                  </AdminPermissionGate>
                 ) : activeTab === 'activity' && canViewActivity ? (
                   <>
                     <ProfileSectionHeader

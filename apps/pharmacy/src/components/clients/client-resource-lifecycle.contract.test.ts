@@ -152,7 +152,7 @@ test('client resources keep unavailable state separate from successful empty dat
     './ClientDetailsPageContent/ClientOrderStatistics.tsx'
   );
 
-  assert.match(detailsSource, /<ClientOrderStatistics clientId=\{clientId\}/);
+  assert.match(detailsSource, /<ClientOrderStatistics\s+clientId=\{clientId\}/);
   assert.match(orderStatisticsSource, /getPharmacyClientOrderStatistics\(/);
   assert.match(orderStatisticsSource, /variant="error"/);
   assert.match(orderStatisticsSource, /StatsLoadingSkeleton/);
@@ -205,7 +205,7 @@ test('client pagination uses canonical backend pages while order statistics have
     /setOrderStatisticsSuccess\(response\.statistics\)/
   );
 
-  assert.match(source, /<ClientOrderStatistics clientId=\{clientId\}/);
+  assert.match(source, /<ClientOrderStatistics\s+clientId=\{clientId\}/);
 });
 
 //===================================================================

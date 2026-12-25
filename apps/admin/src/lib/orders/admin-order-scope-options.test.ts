@@ -566,6 +566,31 @@ test('client and order options preserve fixed parent scopes, without duplicating
     { ...fixedClient, kind: 'order', ownerId, pharmacyId }
   );
 
+  const selectedClientOrders = {
+    ...fixedClient,
+    ownerId,
+    pharmacyId,
+    orderId,
+    page: 2,
+  };
+
+  const base = `/admin/clients/${clientId}/orders`;
+
+  assert.equal(
+    buildAdminOrderScopeChangePath(selectedClientOrders, 'owner', otherOwnerId),
+    `${base}/owner-id-${otherOwnerId}`
+  );
+
+  assert.equal(
+    buildAdminOrderScopeChangePath(selectedClientOrders, 'owner', ''),
+    base
+  );
+
+  assert.equal(
+    buildAdminOrderScopeChangePath(selectedClientOrders, 'pharmacy', ''),
+    `${base}/owner-id-${ownerId}`
+  );
+
   for (const scope of ['owner', 'pharmacy', 'product'] as const) {
     const fixed = { scope, scopeId: scope === 'owner' ? ownerId : pharmacyId };
 
@@ -832,7 +857,7 @@ test('search card is outside mobile-hidden statistics and independent of list re
 
   assert.match(
     page,
-    /<AdminOrdersResource[^>]+\/>\s*<\/section>\s*<AdminOrdersSearchFilters\s+query=\{query\}/
+    /query.scope !== 'client' \? \(\s*<AdminOrdersResource[^>]+\/>\s*\) : null\}\s*<\/section>\s*<AdminOrdersSearchFilters\s+query=\{query\}/
   );
 
   assert.match(search, /kind="client"[\s\S]+kind="order"/);

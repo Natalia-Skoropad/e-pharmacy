@@ -160,12 +160,7 @@ test('related product Orders scopes table, statistics and search options by prod
 
   assert.match(sharedTable, /key: 'pharmacy'/);
   assert.match(table, /<OrderRegistryTable/);
-
-  assert.match(
-    table,
-    /getOrderProductSelection\(order\.items, productId\)/
-  );
-
+  assert.match(table, /getOrderProductSelection\(order\.items, productId\)/);
   assert.match(search, /productId: productId \|\| undefined/);
   assert.match(detail, /activeTab === 'related-orders' && !error/);
   assert.match(client, /<OrdersPageContent embeddedClientId=\{clientId\}/);
@@ -249,6 +244,11 @@ test('client Orders and new-order navigation stay explicitly scoped without a gl
     /buildClientOrdersPath\(embeddedClientId, nextFilters, pagination\)/
   );
 
+  assert.match(
+    source,
+    /<OwnedPharmacySearch\s+id="client-orders-pharmacy-search"\s+label="Pharmacy search"\s+ownerOnly[\s\S]*?<OrderScopeSearch[\s\S]*?kind="order"/
+  );
+
   assert.match(source, /hideClient=\{Boolean\(embeddedClientId\)\}/);
   assert.match(source, /getPharmacyNewOrderPath\(filters\.pharmacyId\)/);
   assert.doesNotMatch(source, /orders\/new\?pharmacyId/);
@@ -268,7 +268,11 @@ test('order registry navigates directly and keeps counts zero until the current 
   );
 
   assert.doesNotMatch(source, /selectCurrentPharmacy|onOpenOrder=/);
-  assert.match(source, /segments !== null && isOrdersFilterRoute\(segments\)/);
+
+  assert.match(
+    source,
+    /segments !== null &&\s*\(embeddedClientId\s*\? isClientOrdersFilterRoute\(segments\)\s*: isOrdersFilterRoute\(segments\)\)/
+  );
 
   assert.match(
     source,

@@ -50,11 +50,13 @@ async function getClientAnalyticsScope(
 /** Includes zero values for every status when a client has no orders. */
 export async function getClientOrderStatisticsService(
   userId: string,
-  clientId: string
+  clientId: string,
+  pharmacyId?: string
 ) {
   const { clientObjectId, pharmacyIds } = await getClientAnalyticsScope(
     userId,
-    clientId
+    clientId,
+    pharmacyId
   );
 
   return loadClientOrderStatistics(clientObjectId, {

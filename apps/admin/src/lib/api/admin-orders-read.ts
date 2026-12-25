@@ -131,7 +131,8 @@ export function createAdminOrderReadClient(
             ? item.productSelection?.productId !== scopeId
             : item.productSelection !== undefined) ||
           (scope === 'pharmacy' && item.pharmacy.id !== scopeId) ||
-          (scope === 'client' && item.client.id !== scopeId) ||
+          (scope === 'client' &&
+            (item.client.id !== scopeId || item.clientComment !== undefined)) ||
           (expectedOwnerId !== undefined &&
             item.owner !== null &&
             item.owner.id !== expectedOwnerId) ||

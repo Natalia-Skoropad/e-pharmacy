@@ -37,6 +37,7 @@ import {
   buildClientOrdersPath,
   parseOrdersSegments,
   isOrdersFilterRoute,
+  isClientOrdersFilterRoute,
   parseOrdersPaginationSegments,
   DEFAULT_ORDERS_PAGINATION,
   type OrdersPagination,
@@ -109,7 +110,11 @@ function OrdersPageContent({
 
     // A retained registry during navigation must not parse a destination
     // such as /orders/details/order-id-... as a list filter.
-    const isRegistryPath = segments !== null && isOrdersFilterRoute(segments);
+    const isRegistryPath =
+      segments !== null &&
+      (embeddedClientId
+        ? isClientOrdersFilterRoute(segments)
+        : isOrdersFilterRoute(segments));
 
     const parsed =
       isRegistryPath && segments
@@ -291,7 +296,13 @@ function OrdersPageContent({
   )?.status;
 
   useEffect(() => {
-    if (!isRegistryPath || !filters.pharmacyId || optionStatus) return;
+    if (
+      embeddedClientId ||
+      !isRegistryPath ||
+      !filters.pharmacyId ||
+      optionStatus
+    )
+      return;
 
     const controller = new AbortController();
 
@@ -314,7 +325,7 @@ function OrdersPageContent({
       });
 
     return () => controller.abort();
-  }, [isRegistryPath, filters.pharmacyId, optionStatus]);
+  }, [embeddedClientId, isRegistryPath, filters.pharmacyId, optionStatus]);
 
   const pharmacyStatus =
     optionStatus ??
@@ -363,6 +374,7 @@ function OrdersPageContent({
           icon={<ShoppingBag size={21} aria-hidden="true" />}
         />
       ) : null}
+
       {embedded ? (
         <ProfileSectionHeader
           title="Orders"
@@ -370,6 +382,7 @@ function OrdersPageContent({
           icon={<ShoppingBag size={21} aria-hidden="true" />}
         />
       ) : null}
+
       {!embeddedClientId ? (
         <section
           className={css.card}
@@ -382,6 +395,7 @@ function OrdersPageContent({
               icon={<ShoppingBag size={21} aria-hidden="true" />}
             />
           ) : null}
+
           {relatedProductId ? (
             <div className={css.pharmacySelector}>
               <OwnedPharmacySearch
@@ -402,6 +416,7 @@ function OrdersPageContent({
               />
             </div>
           ) : null}
+
           {!embedded && !relatedProductId ? (
             <PageHeader
               title="Orders"
@@ -409,6 +424,7 @@ function OrdersPageContent({
               icon={<ShoppingBag size={23} aria-hidden="true" />}
             />
           ) : null}
+
           {!embedded && !relatedProductId ? (
             <div className={css.pharmacySelector}>
               <OwnedPharmacySearch
@@ -429,6 +445,7 @@ function OrdersPageContent({
               />
             </div>
           ) : null}
+
           <div className={css.orderStatistics}>
             {isLoading ? (
               <StatsLoadingSkeleton
@@ -483,10 +500,25 @@ function OrdersPageContent({
       ) : null}
 
       <section className={css.card} aria-label="Orders search">
-        <div
-          className={embeddedClientId ? css.searchGridClient : css.searchGrid}
-        >
-          {!embeddedClientId ? (
+        <div className={css.searchGrid}>
+          {embeddedClientId ? (
+            <OwnedPharmacySearch
+              id="client-orders-pharmacy-search"
+              label="Pharmacy search"
+              ownerOnly
+              explainStatistics
+              statisticsContext="orders"
+              value={filters.pharmacyId}
+              onChange={(pharmacyId) =>
+                navigate({
+                  ...filters,
+                  pharmacyId,
+                  orderId: '',
+                  orderNumber: '',
+                })
+              }
+            />
+          ) : (
             <OrderScopeSearch
               kind="client"
               pharmacyId={filters.pharmacyId}
@@ -495,8 +527,13 @@ function OrdersPageContent({
               value={filters.clientId}
               onChange={(clientId) => navigate({ ...filters, clientId })}
             />
-          ) : null}
+          )}
           <OrderScopeSearch
+            key={
+              embeddedClientId
+                ? JSON.stringify([embeddedClientId, filters.pharmacyId])
+                : undefined
+            }
             kind="order"
             pharmacyId={filters.pharmacyId}
             productId={relatedProductId}
@@ -527,6 +564,7 @@ function OrdersPageContent({
               onChange={(next) => navigate(filters, 1, next)}
             />
           </div>
+
           {!isError ? (
             <CountLabel
               shown={!isLoading && !isError ? resource.orders.length : 0}
@@ -536,7 +574,8 @@ function OrdersPageContent({
               className={css.countLabel}
             />
           ) : null}
-          {filters.pharmacyId ? (
+
+          {!embeddedClientId && filters.pharmacyId ? (
             <Button
               className={css.createButton}
               type="button"
@@ -589,7 +628,9 @@ function OrdersPageContent({
         <OrdersFiltersDrawer
           filters={filters}
           hasActiveFilters={hasActiveFilters}
-          availableDates={resource.availableOrderDates}
+          availableDates={
+            embeddedClientId && isLoading ? [] : resource.availableOrderDates
+          }
           relatedProduct={Boolean(relatedProductId)}
           onChange={(next) => navigate(next)}
           onClose={() => setFiltersOpen(false)}

@@ -45,8 +45,17 @@ export function getAdminOrderScopePresentation(
   kind: AdminOrderScopeSelectorKind,
   maySearchProfile: boolean,
   fixedOwner = false,
-  productScoped = false
+  productScoped = false,
+  clientScoped = false
 ): Presentation {
+  const dependency = clientScoped
+    ? {
+        ...ownerDependency,
+        description:
+          'Pharmacy search is disabled until you select a pharmacy owner. Only pharmacies belonging to that owner can be selected. Clearing or changing the owner resets the pharmacy and order filters.',
+      }
+    : ownerDependency;
+
   switch (kind) {
     case 'owner':
       return {
@@ -73,12 +82,13 @@ export function getAdminOrderScopePresentation(
             Icon: Search,
           },
 
-          ownerDependency,
+          dependency,
           {
-            title: 'Statistics scope',
+            title: clientScoped ? 'Order scope' : 'Statistics scope',
 
-            description:
-              'All pharmacy owners shows orders across all owners and their pharmacies. Select an owner to review orders within that owner’s pharmacies.',
+            description: clientScoped
+              ? 'All pharmacy owners shows this client’s orders across all pharmacies. Select an owner to review this client’s orders within that owner’s pharmacies.'
+              : 'All pharmacy owners shows orders across all owners and their pharmacies. Select an owner to review orders within that owner’s pharmacies.',
 
             Icon: Building2,
           },
@@ -87,7 +97,9 @@ export function getAdminOrderScopePresentation(
 
     case 'pharmacy':
       return {
-        label: productScoped ? 'Pharmacy search' : 'Select pharmacy',
+        label:
+          productScoped || clientScoped ? 'Pharmacy search' : 'Select pharmacy',
+
         allLabel: 'All pharmacies',
         plural: 'pharmacies',
         unavailableLabel: 'Selected pharmacy unavailable',
@@ -110,14 +122,16 @@ export function getAdminOrderScopePresentation(
             Icon: Search,
           },
 
-          ...(fixedOwner ? [] : [ownerDependency]),
+          ...(fixedOwner ? [] : [dependency]),
 
           {
-            title: 'Statistics scope',
+            title: clientScoped ? 'Order scope' : 'Statistics scope',
 
-            description: fixedOwner
-              ? 'All pharmacies combines orders across this owner’s pharmacies. Select one pharmacy to review only its orders. Changing or clearing a pharmacy resets the client and order filters.'
-              : 'All pharmacies combines orders across the selected owner’s pharmacies. Select one pharmacy to review only its orders. Changing or clearing a pharmacy resets the client and order filters.',
+            description: clientScoped
+              ? 'Select one pharmacy to review only this client’s orders at that location. Changing or clearing a pharmacy resets the order filter.'
+              : fixedOwner
+                ? 'All pharmacies combines orders across this owner’s pharmacies. Select one pharmacy to review only its orders. Changing or clearing a pharmacy resets the client and order filters.'
+                : 'All pharmacies combines orders across the selected owner’s pharmacies. Select one pharmacy to review only its orders. Changing or clearing a pharmacy resets the client and order filters.',
 
             Icon: Building2,
           },

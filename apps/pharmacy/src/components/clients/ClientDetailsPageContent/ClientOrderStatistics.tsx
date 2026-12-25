@@ -15,7 +15,8 @@ import css from './ClientDetailsPageContent.module.css';
 
 export function ClientOrderStatistics({
   clientId,
-}: Readonly<{ clientId: string }>) {
+  pharmacyId,
+}: Readonly<{ clientId: string; pharmacyId?: string }>) {
   const [retry, setRetry] = useState(0);
 
   const [snapshot, setSnapshot] = useState<Readonly<{
@@ -24,15 +25,17 @@ export function ClientOrderStatistics({
     error: boolean;
   }> | null>(null);
 
-  const key = `${clientId}:${retry}`;
+  const key = `${clientId}:${pharmacyId ?? ''}:${retry}`;
   const current = snapshot?.key === key ? snapshot : null;
 
   useEffect(() => {
     const controller = new AbortController();
 
-    void getPharmacyClientOrderStatistics(clientId, {
-      signal: controller.signal,
-    })
+    void getPharmacyClientOrderStatistics(
+      clientId,
+      { signal: controller.signal },
+      pharmacyId
+    )
       .then((data) => {
         if (!controller.signal.aborted)
           setSnapshot({ key, data, error: false });
@@ -43,7 +46,7 @@ export function ClientOrderStatistics({
       });
 
     return () => controller.abort();
-  }, [clientId, key, retry]);
+  }, [clientId, pharmacyId, key, retry]);
 
   if (!current) {
     return (

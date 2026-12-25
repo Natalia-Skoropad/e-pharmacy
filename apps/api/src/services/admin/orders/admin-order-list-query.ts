@@ -202,7 +202,8 @@ export function buildAdminOrderRowsPipeline(
   match: OrderMatch,
   page: number,
   perPage: number,
-  productId?: Types.ObjectId
+  productId?: Types.ObjectId,
+  clientScoped = false
 ): PipelineStage[] {
   return [
     { $match: match },
@@ -224,11 +225,13 @@ export function buildAdminOrderRowsPipeline(
         totalPrice: 1,
         currency: 1,
 
-        ...(!productId ? { clientComment: '$comment' } : {}),
+        ...(!productId && !clientScoped ? { clientComment: '$comment' } : {}),
 
         rejectedByType: 1,
         'clientSnapshot.name': 1,
-        'clientSnapshot.pictureUrl': 1,
+
+        ...(!clientScoped ? { 'clientSnapshot.pictureUrl': 1 } : {}),
+
         'clientSnapshot.isDefaultPharmacyClient': 1,
         'pharmacySnapshot.name': 1,
         'pharmacySnapshot.imageUrl': 1,

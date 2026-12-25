@@ -715,6 +715,88 @@ test(
 
           assert.equal(byClient.total, 3);
 
+          assert.deepEqual(
+            byClient.items.map((row) => row.id),
+            [str(o5), str(o2), str(o1)]
+          );
+
+          assert.deepEqual(
+            byClient.items.map((row) => row.totalItems),
+            [3, 3, 2]
+          );
+
+          assert.deepEqual(
+            byClient.items.map((row) => row.totalPrice),
+            [150, 200, 150]
+          );
+
+          assert.equal(
+            byClient.items[2]?.owner?.photoUrl,
+            'https://example.com/owner.png'
+          );
+
+          assert.ok(
+            byClient.items.every(
+              (row) =>
+                row.clientComment === undefined &&
+                row.productSelection === undefined &&
+                row.client.photoUrl === undefined
+            )
+          );
+
+          assert.ok(!JSON.stringify(byClient).includes(managerSecret));
+          assert.ok(!JSON.stringify(byClient).includes(publicComment));
+
+          assert.deepEqual(byClient.statistics, {
+            new: { count: 1, amount: 150 },
+            in_progress: { count: 1, amount: 200 },
+            successful: { count: 1, amount: 150 },
+            rejected: { count: 0, amount: 0 },
+          });
+
+          const clientScope = { scope: 'client', scopeId: str(c1) };
+
+          const combined = await listAdminOrdersService(full, {
+            ...clientScope,
+            ownerId: str(a),
+            pharmacyId: str(a1),
+            status: 'in_progress',
+            dateFrom: '2026-12-12',
+            dateTo: '2026-12-12',
+            orderId: str(o2),
+          });
+
+          assert.equal(combined.total, 1);
+          assert.equal(combined.items[0]?.id, str(o2));
+          assert.equal(combined.items[0]?.totalPrice, 200);
+
+          const unrelatedClientOrder = await listAdminOrdersService(full, {
+            ...clientScope,
+            orderId: str(o3),
+          });
+
+          assert.equal(unrelatedClientOrder.total, 0);
+          assert.deepEqual(unrelatedClientOrder.items, []);
+
+          await assert.rejects(
+            listAdminOrdersService(full, {
+              ...clientScope,
+              ownerId: str(a),
+              pharmacyId: str(b1),
+            }),
+            { status: 403 }
+          );
+
+          await assert.rejects(
+            listAdminOrdersService(full, { ...clientScope, clientId: str(c2) }),
+            { status: 400 }
+          );
+
+          await assert.rejects(
+            listAdminOrdersService(restricted, clientScope),
+            { status: 403 }
+          );
+
           const orphan = byClient.items.find((row) => row.id === str(o5));
 
           assert.equal(orphan?.owner, null);
@@ -991,6 +1073,30 @@ test(
             perPage: 20,
           };
 
+          const clientInput = {
+            scope: 'client',
+            scopeId: str(pagingClient),
+            perPage: 20,
+          };
+
+          const clientFirst = await listAdminOrdersService(full, clientInput);
+
+          const clientSecond = await listAdminOrdersService(full, {
+            ...clientInput,
+            page: 100,
+          });
+
+          assert.equal(clientFirst.total, 21);
+          assert.equal(clientFirst.totalPages, 2);
+          assert.equal(clientFirst.items.length, 20);
+          assert.equal(clientSecond.page, 2);
+          assert.equal(clientSecond.items.length, 1);
+
+          assert.deepEqual(
+            [...clientFirst.items, ...clientSecond.items].map((row) => row.id),
+            pagingOrders.map(str).sort().reverse()
+          );
+
           const productFirst = await listAdminOrdersService(full, productInput);
 
           const productSecond = await listAdminOrdersService(full, {
@@ -1035,6 +1141,56 @@ test(
       await t.test(
         'actual grouped options, dependency scopes, exact restored identity and privacy',
         async () => {
+          const clientScope = { scope: 'client', scopeId: str(c1) };
+
+          const clientOwners = await listAdminOrderOptionsService(full, {
+            ...clientScope,
+            kind: 'owner',
+          });
+
+          assert.deepEqual(
+            clientOwners.items.map((entry) => entry.id),
+            [str(a)]
+          );
+
+          const clientPharmacies = await listAdminOrderOptionsService(full, {
+            ...clientScope,
+            kind: 'pharmacy',
+            ownerId: str(a),
+            selectedId: str(a2),
+          });
+
+          assert.deepEqual(
+            clientPharmacies.items.map((entry) => entry.id),
+            [str(a1)]
+          );
+
+          assert.equal(clientPharmacies.selected, null);
+
+          const clientOrders = await listAdminOrderOptionsService(full, {
+            ...clientScope,
+            kind: 'order',
+            ownerId: str(a),
+            pharmacyId: str(a1),
+            selectedId: str(o3),
+          });
+
+          assert.deepEqual(
+            clientOrders.items.map((entry) => entry.id).sort(),
+            [str(o1), str(o2)].sort()
+          );
+
+          assert.equal(clientOrders.selected, null);
+
+          await assert.rejects(
+            listAdminOrderOptionsService(restricted, {
+              ...clientScope,
+              kind: 'owner',
+            }),
+
+            { status: 403 }
+          );
+
           const owners = await listAdminOrderOptionsService(full, {
             ...productScope,
             kind: 'owner',
@@ -1743,6 +1899,37 @@ test(
                   200
                 );
               }
+            }
+
+            const fixedClientPath = `/admin/orders?scope=client&scopeId=${str(c1)}`;
+            const clientResponse = await request(fixedClientPath, token(admin));
+
+            assert.equal(clientResponse.response.status, 200);
+
+            const clientData = (
+              clientResponse.body as {
+                data: Awaited<ReturnType<typeof listAdminOrdersService>>;
+              }
+            ).data;
+
+            assert.equal(clientData.total, 3);
+
+            assert.ok(
+              clientData.items.every(
+                (row) =>
+                  row.client.id === str(c1) && row.clientComment === undefined
+              )
+            );
+
+            for (const suffix of [
+              `&clientId=${str(c2)}`,
+              `&scopeId=${str(c2)}`,
+            ]) {
+              assert.equal(
+                (await request(fixedClientPath + suffix, token(admin))).response
+                  .status,
+                400
+              );
             }
 
             assert.equal(

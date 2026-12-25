@@ -127,16 +127,37 @@ test('Admin Clients detail route cannot be mistaken for selected-client filter o
     'invalid'
   );
 
-  // Orders is a reserved, unfiltered placeholder until Admin Orders.
   for (const filter of [
     'page-2',
     'per-page-50',
     'status-successful',
     `owner-id-${ownerId}`,
-    `pharmacy-id-${pharmacyId}`,
+  ]) {
+    assert.deepEqual(resolveAdminClientsPath([clientId, 'orders', filter]), {
+      kind: 'detail',
+      clientId,
+      tab: 'orders',
+      filters: [filter],
+    });
+  }
+
+  const scoped = [`owner-id-${ownerId}`, `pharmacy-id-${pharmacyId}`, 'page-2'];
+
+  assert.deepEqual(resolveAdminClientsPath([clientId, 'orders', ...scoped]), {
+    kind: 'detail',
+    clientId,
+    tab: 'orders',
+    filters: scoped,
+  });
+
+  for (const filters of [
+    [`pharmacy-id-${pharmacyId}`],
+    [`client-id-${clientId}`],
+    ['page-2', 'page-3'],
+    ['status-successful', 'status-new'],
   ]) {
     assert.equal(
-      resolveAdminClientsPath([clientId, 'orders', filter]).kind,
+      resolveAdminClientsPath([clientId, 'orders', ...filters]).kind,
       'invalid'
     );
   }

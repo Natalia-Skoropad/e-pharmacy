@@ -32,7 +32,7 @@ test('client status cards have independent error, loading, zero-data and retry s
 
   const browser = read('lib/api/browser/clients.api.ts');
 
-  assert.match(card, /getPharmacyClientOrderStatistics\(clientId/);
+  assert.match(card, /getPharmacyClientOrderStatistics\(\s*clientId/);
   assert.match(card, /<StatsLoadingSkeleton/);
   assert.match(card, /<ProfileResourceState/);
   assert.match(card, /<OrderStatistics counts=\{current\.data\}/);

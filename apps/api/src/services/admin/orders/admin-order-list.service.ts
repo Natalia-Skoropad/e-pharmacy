@@ -85,7 +85,8 @@ export async function listAdminOrdersService(
           matches.rowsMatch,
           page,
           query.perPage,
-          matches.productId
+          matches.productId,
+          query.scope === 'client'
         )
       )
     : [];
@@ -93,7 +94,7 @@ export async function listAdminOrdersService(
   const availableOrderDates = dates.map((date) => date._id);
 
   return {
-    items: await projectAdminOrderRows(rows, access),
+    items: await projectAdminOrderRows(rows, access, query.scope === 'client'),
     page,
     perPage: query.perPage,
     total,

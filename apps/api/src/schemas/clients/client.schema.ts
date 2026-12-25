@@ -104,6 +104,18 @@ export const clientProductsQuerySchema = z.preprocess(
 
 //===============================================================
 
+export const clientOrderStatisticsQuerySchema = z
+  .object({ pharmacyId: mongoIdSchema.optional() })
+  .strict();
+
+//===============================================================
+
+export type ClientOrderStatisticsQuery = z.infer<
+  typeof clientOrderStatisticsQuerySchema
+>;
+
+//===============================================================
+
 export const clientDetailQuerySchema = z
   .object({ scope: z.enum(['owner']).optional() })
   .strict();

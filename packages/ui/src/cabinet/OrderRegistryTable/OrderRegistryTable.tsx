@@ -81,6 +81,7 @@ type OrderRegistryTableProps = Readonly<{
   showPharmacy?: boolean;
   showOwner?: boolean;
   productScoped?: boolean;
+  clientScoped?: boolean;
   hideClient?: boolean;
   hideClientComment?: boolean;
 }>;
@@ -136,6 +137,7 @@ export function OrderRegistryTable({
   showPharmacy = false,
   showOwner = false,
   productScoped = false,
+  clientScoped = false,
   hideClient = false,
   hideClientComment = false,
 }: OrderRegistryTableProps) {
@@ -167,11 +169,19 @@ export function OrderRegistryTable({
         ? [
             {
               key: 'owner',
-              title: <TableHeaderTitle parts={['Pharmacy', 'owner']} />,
+
+              title: (
+                <TableHeaderTitle
+                  parts={
+                    clientScoped ? ["Owner's", 'name'] : ['Pharmacy', 'owner']
+                  }
+                />
+              ),
+
               width: '120px',
 
               render: (order) =>
-                productScoped && order.owner ? (
+                (productScoped || clientScoped) && order.owner ? (
                   <span
                     style={{ display: 'flex', alignItems: 'center', gap: 8 }}
                   >
@@ -328,6 +338,7 @@ export function OrderRegistryTable({
       return true;
     });
   }, [
+    clientScoped,
     hideClient,
     hideClientComment,
     presentation,

@@ -164,15 +164,12 @@ export function parseOrdersPaginationSegments(
 export function buildOrdersPath(
   filters: OrdersFilterState,
   pagination: OrdersPagination = DEFAULT_ORDERS_PAGINATION,
-  basePath: string = PHARMACY_ROUTES.ORDERS
+  basePath: string = PHARMACY_ROUTES.ORDERS,
+  includePharmacy = basePath === PHARMACY_ROUTES.ORDERS
 ): string {
   const segments: string[] = [];
 
-  if (
-    basePath === PHARMACY_ROUTES.ORDERS &&
-    filters.pharmacyId &&
-    ID.test(filters.pharmacyId)
-  )
+  if (includePharmacy && filters.pharmacyId && ID.test(filters.pharmacyId))
     segments.push(`pharmacy-id-${filters.pharmacyId.toLowerCase()}`);
 
   if (filters.clientId && ID.test(filters.clientId))
@@ -253,6 +250,30 @@ export function buildRelatedProductOrdersPath(
 
 //===================================================================
 
+/** Client orders must not accept a second client identity or duplicate filters. */
+export function isClientOrdersFilterRoute(segments: string[]): boolean {
+  if (!isOrdersFilterRoute(segments)) return false;
+
+  const seen = new Set<string>();
+
+  for (const segment of segments) {
+    if (/^client-id-/i.test(segment)) return false;
+
+    const key = segment.replace(
+      /^(pharmacy-id|order-id|order-number|delivery|payment|status|created-by|date-from|date-to|per-page|page)-.*$/,
+      '$1'
+    );
+
+    if (key === segment || seen.has(key)) return false;
+
+    seen.add(key);
+  }
+
+  return !(seen.has('order-id') && seen.has('order-number'));
+}
+
+//===================================================================
+
 /** A client's Orders tab is owner-wide, but always fixed to that client. */
 export function buildClientOrdersPath(
   clientId: string,
@@ -265,6 +286,7 @@ export function buildClientOrdersPath(
     { ...filters, clientId: '' },
 
     pagination,
-    `/pharmacy/clients/${clientId.toLowerCase()}/orders`
+    `/pharmacy/clients/${clientId.toLowerCase()}/orders`,
+    true
   );
 }

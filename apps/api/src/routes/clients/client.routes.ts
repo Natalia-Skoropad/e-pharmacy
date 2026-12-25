@@ -14,6 +14,7 @@ import { validate } from '../../middlewares/http/validate.middleware';
 
 import {
   clientParamsSchema,
+  clientOrderStatisticsQuerySchema,
   clientDetailQuerySchema,
   clientProductsQuerySchema,
   clientsQuerySchema,
@@ -57,7 +58,12 @@ clientRoutes.get(
 
 clientRoutes.get(
   '/:clientId/order-statistics',
-  validate({ params: clientParamsSchema }),
+
+  validate({
+    params: clientParamsSchema,
+    query: clientOrderStatisticsQuerySchema,
+  }),
+
   ctrlWrapper(getClientOrderStatistics)
 );
 

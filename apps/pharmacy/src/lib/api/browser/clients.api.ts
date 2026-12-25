@@ -242,9 +242,13 @@ export async function getClientPharmacies(
 /** Owner-authorized counters across every accessible pharmacy for this client. */
 export async function getPharmacyClientOrderStatistics(
   clientId: string,
-  options?: BrowserReadRequestOptions
+  options?: BrowserReadRequestOptions,
+  pharmacyId?: string
 ): Promise<OrderStatisticsCounts> {
-  const path = PHARMACY_API_ROUTES.clients.orderStatistics(clientId);
+  const path = appendQueryParams(
+    PHARMACY_API_ROUTES.clients.orderStatistics(clientId),
+    { pharmacyId }
+  );
 
   return parseApiResponseData(
     await localApiRequest(path, sanitizeBrowserReadRequestOptions(options)),

@@ -95,13 +95,20 @@ function uniqueIds(ids: Types.ObjectId[]) {
 // All relation lookups are read-only and bounded by the requested page.
 // Use explicit minimal projections; never read current email/phone/address,
 // bank details, passwords, internal comments, or full current profiles.
-async function loadReferences(rows: AdminOrderRowSource[]) {
+async function loadReferences(
+  rows: AdminOrderRowSource[],
+  clientScoped: boolean
+) {
   const [clients, pharmacies] = await Promise.all([
     User.find({
       _id: { $in: uniqueIds(rows.map((row) => row.userId)) },
       role: USER_ROLES.CLIENT,
     })
-      .select('_id name pictureUrl isDefaultPharmacyClient')
+      .select(
+        clientScoped
+          ? '_id name isDefaultPharmacyClient'
+          : '_id name pictureUrl isDefaultPharmacyClient'
+      )
       .lean<ClientReference[]>(),
 
     Pharmacy.find({
@@ -117,9 +124,8 @@ async function loadReferences(rows: AdminOrderRowSource[]) {
     )
   );
 
-  const includeOwnerPhoto = rows.some(
-    (row) => row.productSelection !== undefined
-  );
+  const includeOwnerPhoto =
+    clientScoped || rows.some((row) => row.productSelection !== undefined);
 
   const owners = ownerIds.length
     ? await User.find({ _id: { $in: ownerIds }, role: USER_ROLES.PHARMACY })
@@ -157,11 +163,12 @@ function relation(
 
 export async function projectAdminOrderRows(
   rows: AdminOrderRowSource[],
-  access: AdminOrderAccess
+  access: AdminOrderAccess,
+  clientScoped = false
 ): Promise<AdminOrderRow[]> {
   if (!rows.length) return [];
 
-  const refs = await loadReferences(rows);
+  const refs = await loadReferences(rows, clientScoped);
 
   return rows.map((row) => {
     const client = refs.clients.get(String(row.userId));
@@ -184,9 +191,11 @@ export async function projectAdminOrderRows(
       ? 'Walk-in client'
       : row.clientSnapshot?.name || client?.name || 'Client';
 
-    const clientPhoto = walkIn
-      ? pharmacyPhoto
-      : row.clientSnapshot?.pictureUrl || client?.pictureUrl;
+    const clientPhoto = clientScoped
+      ? undefined
+      : walkIn
+        ? pharmacyPhoto
+        : row.clientSnapshot?.pictureUrl || client?.pictureUrl;
 
     return {
       id: String(row._id),
@@ -200,7 +209,7 @@ export async function projectAdminOrderRows(
       totalPrice: row.totalPrice,
       currency: row.currency,
 
-      ...(!row.productSelection && row.clientComment
+      ...(!clientScoped && !row.productSelection && row.clientComment
         ? { clientComment: row.clientComment }
         : {}),
 
@@ -212,7 +221,7 @@ export async function projectAdminOrderRows(
             owner.name || '—',
             true,
             access.canViewOwners,
-            row.productSelection ? owner.pictureUrl : undefined
+            row.productSelection || clientScoped ? owner.pictureUrl : undefined
           )
         : null,
 

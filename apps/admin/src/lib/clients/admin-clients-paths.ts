@@ -7,6 +7,7 @@ import {
 } from '@e-pharmacy/validation/audit';
 
 import { ADMIN_ROUTES } from '@/lib/routes';
+import { resolveAdminOrdersPath } from '@/lib/orders/admin-orders-paths';
 
 import { parseSalesChartSegments } from '../pharmacy-owners/owner-sales-chart-paths';
 
@@ -138,6 +139,19 @@ export function resolveAdminClientsPath(
       return { kind: 'detail', clientId, tab: null, filters: [] };
 
     const tab = tabs.find((value) => value === segments[1]);
+
+    if (tab === 'orders') {
+      const filters = segments.slice(2);
+
+      const orders = resolveAdminOrdersPath(filters, {
+        scope: 'client',
+        scopeId: clientId,
+      });
+
+      return orders.kind === 'registry'
+        ? { kind: 'detail', clientId, tab, filters }
+        : { kind: 'invalid' };
+    }
 
     if (tab === 'activity') {
       const filters = segments.slice(2);

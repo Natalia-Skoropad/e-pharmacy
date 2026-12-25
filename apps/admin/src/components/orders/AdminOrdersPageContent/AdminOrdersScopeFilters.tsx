@@ -56,6 +56,7 @@ export function AdminOrdersScopeFilters({
         <AdminOrderScopeSelect
           key={JSON.stringify([ownerContext, ownerId])}
           kind="owner"
+          clientScoped={scope === 'client'}
           context={ownerContext}
           value={ownerId ?? ''}
           maySearchProfile={canAdmin(
@@ -78,6 +79,7 @@ export function AdminOrdersScopeFilters({
           ])}
           kind="pharmacy"
           productScoped={scope === 'product'}
+          clientScoped={scope === 'client'}
           context={pharmacyContext}
           value={pharmacyId ?? ''}
           maySearchProfile={canAdmin(access, ADMIN_PERMISSIONS.pharmacies.view)}

@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
 import { ADMIN_ROUTES } from '@/lib/routes';
+import { resolveAdminOrdersPath } from '@/lib/orders/admin-orders-paths';
 
 import {
   buildSalesChartPath,
@@ -37,13 +38,33 @@ import { AdminClientDetails } from '@/components/clients/AdminClientDetailsPlace
 
 export default async function FilteredAdminClientsPage({
   params,
-}: Readonly<{ params: Promise<{ filters: string[] }> }>) {
+  searchParams,
+}: Readonly<{
+  params: Promise<{ filters: string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}>) {
   const { filters: segments } = await params;
   const resolved = resolveAdminClientsPath(segments);
 
   if (resolved.kind === 'invalid') notFound();
 
   if (resolved.kind === 'detail') {
+    if (resolved.tab === 'orders') {
+      const orders = resolveAdminOrdersPath(resolved.filters, {
+        scope: 'client',
+        scopeId: resolved.clientId,
+      });
+
+      if (orders.kind !== 'registry') notFound();
+
+      if (
+        orders.canonicalPath !==
+          `${ADMIN_ROUTES.CLIENTS}/${segments.join('/')}` ||
+        Object.keys(await searchParams).length > 0
+      )
+        redirect(orders.canonicalPath);
+    }
+
     if (resolved.tab === 'activity') {
       const canonical = buildAdminClientActivityPath(
         resolved.clientId,

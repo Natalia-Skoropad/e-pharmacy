@@ -4,6 +4,7 @@ import { HTTP_STATUS } from '../../constants/http/httpStatus';
 
 import type {
   ClientParams,
+  ClientOrderStatisticsQuery,
   ClientDetailQuery,
   ClientProductsQuery,
   ClientsQuery,
@@ -93,11 +94,12 @@ export async function getClientPharmacies(
 
 export async function getClientOrderStatistics(
   req: Request,
-  res: ValidatedResponse<unknown, ClientParams>
+  res: ValidatedResponse<unknown, ClientParams, ClientOrderStatisticsQuery>
 ): Promise<void> {
   const data = await getClientOrderStatisticsService(
     req.user?.id ?? '',
-    res.locals.validated.params.clientId
+    res.locals.validated.params.clientId,
+    res.locals.validated.query.pharmacyId
   );
 
   sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });

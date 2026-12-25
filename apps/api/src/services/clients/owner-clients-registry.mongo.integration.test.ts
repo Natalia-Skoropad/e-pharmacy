@@ -42,7 +42,13 @@ import {
 } from './client-registry.service';
 
 import { getClientPharmaciesService } from './client-pharmacies.service';
-import { getClientSalesStatisticsService } from './client-analytics.service';
+
+import {
+  getClientOrderStatisticsService,
+  getClientSalesStatisticsService,
+} from './client-analytics.service';
+
+import { getOrdersService } from '../orders/order-query.service';
 
 //===================================================================
 
@@ -387,6 +393,73 @@ test(
         dateTo: '2026-07-31',
         groupBy: 'month' as const,
       };
+
+      const allOrderStats = await getClientOrderStatisticsService(
+        ownerId.toString(),
+        sharedClient.toString()
+      );
+
+      const pharmacyOrderStats = await getClientOrderStatisticsService(
+        ownerId.toString(),
+        sharedClient.toString(),
+        b.toString()
+      );
+
+      assert.deepEqual(allOrderStats.successful, { count: 3, amount: 700 });
+
+      assert.deepEqual(pharmacyOrderStats.successful, {
+        count: 1,
+        amount: 400,
+      });
+
+      const walkInOtherStats = await getClientOrderStatisticsService(
+        ownerId.toString(),
+        defaultA.toString(),
+        b.toString()
+      );
+
+      assert.ok(
+        Object.values(walkInOtherStats).every(
+          ({ count, amount }) => count === 0 && amount === 0
+        )
+      );
+
+      await assert.rejects(
+        getClientOrderStatisticsService(
+          ownerId.toString(),
+          sharedClient.toString(),
+          foreign.toString()
+        ),
+        { status: 403 }
+      );
+
+      const scopedOrdersQuery = {
+        scope: 'owner',
+        page: 1,
+        perPage: 20,
+        clientId: sharedClient.toString(),
+        pharmacyId: b.toString(),
+      } as const;
+
+      const scopedOrders = await getOrdersService(
+        ownerId.toString(),
+        scopedOrdersQuery,
+        'pharmacy'
+      );
+
+      assert.equal(scopedOrders.total, 1);
+      assert.equal(scopedOrders.items.length, 1);
+      assert.equal(scopedOrders.statistics.successful.amount, 400);
+
+      await assert.rejects(
+        getOrdersService(
+          ownerId.toString(),
+          { ...scopedOrdersQuery, pharmacyId: foreign.toString() },
+          'pharmacy'
+        ),
+
+        { status: 403 }
+      );
 
       const ownerSales = await getClientSalesStatisticsService(
         ownerId.toString(),

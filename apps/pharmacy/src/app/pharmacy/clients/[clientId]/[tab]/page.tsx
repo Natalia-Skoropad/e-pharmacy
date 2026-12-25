@@ -34,7 +34,11 @@ const SUPPORTED_TABS = [
 
 export default async function ClientDetailTabPage({
   params,
-}: Readonly<{ params: Promise<{ clientId: string; tab: string }> }>) {
+  searchParams,
+}: Readonly<{
+  params: Promise<{ clientId: string; tab: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}>) {
   const { clientId, tab } = await params;
 
   // Next.js prioritizes /[clientId]/[tab] over /[[...filters]] for two
@@ -69,6 +73,16 @@ export default async function ClientDetailTabPage({
     !SUPPORTED_TABS.some((allowed) => allowed === tab)
   )
     notFound();
+
+  if (tab === 'orders') {
+    const canonical = `${getPharmacyClientPath(clientId.toLowerCase())}/orders`;
+
+    if (
+      canonical !== `/pharmacy/clients/${clientId}/orders` ||
+      Object.keys(await searchParams).length > 0
+    )
+      redirect(canonical);
+  }
 
   return (
     <ClientDetailsPageContent

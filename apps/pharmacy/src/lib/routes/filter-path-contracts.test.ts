@@ -9,6 +9,8 @@ import {
 import {
   buildOrdersPath,
   buildEmbeddedOrdersPath,
+  buildClientOrdersPath,
+  isClientOrdersFilterRoute,
   isOrdersFilterSegment,
   parseOrdersSegments,
   parseOrdersPaginationSegments,
@@ -128,6 +130,42 @@ test('pharmacy Orders detail routes keep filters scoped to that pharmacy and pre
   const parsed = parseOrdersSegments({ filters: tail });
 
   assert.deepEqual({ ...parsed, pharmacyId }, filters);
+
+  const clientId = filters.clientId;
+  const clientPath = buildClientOrdersPath(clientId, filters, pagination);
+
+  assert.equal(
+    clientPath,
+    `/pharmacy/clients/${clientId}/orders/pharmacy-id-${pharmacyId}/status-in-progress/date-from-2026-07-09/date-to-2026-07-12/per-page-50/page-2`
+  );
+
+  const clientTail = clientPath.split('/orders/')[1]!.split('/');
+
+  assert.equal(isClientOrdersFilterRoute(clientTail), true);
+
+  assert.deepEqual(parseOrdersSegments({ filters: clientTail }), {
+    ...filters,
+    clientId: '',
+  });
+
+  assert.deepEqual(
+    parseOrdersPaginationSegments({ filters: clientTail }),
+    pagination
+  );
+
+  assert.equal(
+    buildClientOrdersPath(clientId, DEFAULT_ORDERS_FILTERS),
+    `/pharmacy/clients/${clientId}/orders`
+  );
+
+  for (const bad of [
+    [`client-id-${clientId}`],
+    [`CLIENT-ID-${clientId}`],
+    [`pharmacy-id-${pharmacyId}`, `pharmacy-id-${clientId}`],
+    ['page-2', 'page-3'],
+    ['status-new', 'status-rejected'],
+  ])
+    assert.equal(isClientOrdersFilterRoute(bad), false);
 
   assert.deepEqual(
     parseOrdersPaginationSegments({ filters: tail }),

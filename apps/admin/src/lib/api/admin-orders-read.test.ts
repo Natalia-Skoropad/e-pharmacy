@@ -375,6 +375,28 @@ test('Admin list validates the requested scope, selected status and product proj
     payload
   );
 
+  assert.deepEqual(
+    await recorder(success(payload)).getAdminOrders({
+      scope: 'client',
+      scopeId: clientId,
+      ownerId,
+      pharmacyId,
+    }),
+    payload
+  );
+
+  await assert.rejects(
+    recorder(
+      success({
+        ...payload,
+        items: [{ ...row, clientComment: 'Not part of client-scoped rows' }],
+      })
+    ).getAdminOrders({ scope: 'client', scopeId: clientId }),
+
+    (error: unknown) =>
+      error instanceof ApiError && error.transportCode === 'INVALID_RESPONSE'
+  );
+
   const productRow = {
     ...row,
 

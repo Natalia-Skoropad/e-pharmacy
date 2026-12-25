@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 
+import { clientOrderStatisticsQuerySchema } from '../../schemas/clients/client.schema';
+
 //===============================================================
 
 const read = (path: string) =>
@@ -68,6 +70,26 @@ test('client analytics routes validate IDs and the sales period, using authentic
   assert.match(routes, /'\/:clientId\/order-statistics'/);
   assert.match(routes, /'\/:clientId\/sales-statistics'/);
   assert.match(routes, /query: orderSalesStatisticsQuerySchema/);
+  assert.match(routes, /query: clientOrderStatisticsQuerySchema/);
+
+  const pharmacyId = 'a'.repeat(24);
+
+  assert.deepEqual(clientOrderStatisticsQuerySchema.parse({}), {});
+
+  assert.deepEqual(clientOrderStatisticsQuerySchema.parse({ pharmacyId }), {
+    pharmacyId,
+  });
+
+  for (const input of [
+    { pharmacyId: 'bad' },
+    { pharmacyId: [pharmacyId, pharmacyId] },
+    { clientId: pharmacyId },
+  ])
+    assert.equal(
+      clientOrderStatisticsQuerySchema.safeParse(input).success,
+      false
+    );
+
   assert.match(routes, /params: clientParamsSchema/);
   assert.match(controllers, /getClientOrderStatisticsService\(/);
   assert.match(controllers, /getClientSalesStatisticsService\(/);

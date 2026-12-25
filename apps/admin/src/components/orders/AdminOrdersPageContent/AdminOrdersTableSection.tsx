@@ -116,6 +116,8 @@ export function AdminOrdersTableSection({
           showOwner={query.scope !== 'owner' && query.scope !== 'pharmacy'}
           showPharmacy={query.scope !== 'pharmacy'}
           productScoped={query.scope === 'product'}
+          clientScoped={query.scope === 'client'}
+          hideClient={query.scope === 'client'}
           hideClientComment
         />
       )}

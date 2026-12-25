@@ -574,6 +574,17 @@ test('Admin table maps historical values, order destination, photos and only all
 
   assert.equal(productRow.ownerPhotoSrc, '/images/seed/clients/client.png');
 
+  const clientRow = toAdminOrderTableRow({
+    ...row,
+    owner: { ...row.owner!, photoUrl: '/images/seed/clients/client.png' },
+    clientComment: undefined,
+  });
+
+  assert.equal(clientRow.ownerPhotoSrc, '/images/seed/clients/client.png');
+  assert.equal(clientRow.totalQuantity, 4);
+  assert.equal(clientRow.totalAmount, 275.5);
+  assert.equal(clientRow.productSelection, undefined);
+
   const denied = toAdminOrderTableRow({
     ...row,
     owner: { ...row.owner!, canOpen: false },
@@ -617,6 +628,8 @@ test('table uses current list snapshot for rows, count and pagination, never ano
     /<OrderRegistryTable[\s\S]*?showOwner=\{query.scope !== 'owner' && query.scope !== 'pharmacy'\}[\s\S]*?showPharmacy=\{query.scope !== 'pharmacy'\}[\s\S]*?hideClientComment/
   );
 
+  assert.match(table, /clientScoped=\{query.scope === 'client'\}/);
+  assert.match(table, /hideClient=\{query.scope === 'client'\}/);
   assert.match(table, /productScoped=\{query.scope === 'product'\}/);
   assert.match(table, /<PaginationView[\s\S]*?currentPage=\{data.page\}/);
 

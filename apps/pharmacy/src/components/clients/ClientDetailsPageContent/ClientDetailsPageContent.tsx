@@ -30,6 +30,11 @@ import {
 import { getPharmacyClientPath } from '@/lib/routes';
 
 import {
+  isClientOrdersFilterRoute,
+  parseOrdersSegments,
+} from '@/lib/orders/order-paths';
+
+import {
   buildClientPurchasedProductsPath,
   parseClientPurchasedProductsPath,
 } from '@/lib/clients/client-purchased-products-paths';
@@ -180,6 +185,17 @@ function ClientDetailsPageContentState({
 
   const [client, setClient] = useState<PharmacyClientRow | null>(null);
   const [activeTab, setActiveTab] = useState<ClientDetailTab>(initialTab);
+  const ordersBase = `${getPharmacyClientPath(clientId)}/orders`;
+
+  const ordersSegments = pathname.startsWith(`${ordersBase}/`)
+    ? pathname.slice(ordersBase.length + 1).split('/')
+    : [];
+
+  const orderStatisticsPharmacyId =
+    activeTab === 'orders' && isClientOrdersFilterRoute(ordersSegments)
+      ? parseOrdersSegments({ filters: ordersSegments }).pharmacyId || undefined
+      : undefined;
+
   const [clientStatus, setClientStatus] = useState<ResourceStatus>('loading');
   const [clientRetryVersion, setClientRetryVersion] = useState(0);
   const [error, setError] = useState<ClientDetailsError | null>(null);
@@ -428,7 +444,10 @@ function ClientDetailsPageContentState({
           <div className={css.statisticsBlock}>
             {clientStatus === 'error' ? null : clientStatus === 'success' &&
               client ? (
-              <ClientOrderStatistics clientId={clientId} />
+              <ClientOrderStatistics
+                clientId={clientId}
+                pharmacyId={orderStatisticsPharmacyId}
+              />
             ) : (
               <StatsLoadingSkeleton
                 className={css.orderStatistics}

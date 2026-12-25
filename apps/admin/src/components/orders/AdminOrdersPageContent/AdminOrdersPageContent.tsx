@@ -59,10 +59,12 @@ export function AdminOrdersPageContent({
   scopeOwnerId,
   scopePharmacyId,
   scopeProductId,
+  scopeClientId,
 }: Readonly<{
   scopeOwnerId?: string;
   scopePharmacyId?: string;
   scopeProductId?: string;
+  scopeClientId?: string;
 }> = {}) {
   const pathname = usePathname();
   const { user, isAuthenticated } = useAuth();
@@ -78,9 +80,11 @@ export function AdminOrdersPageContent({
             ? { scope: 'owner', scopeId: scopeOwnerId }
             : scopeProductId
               ? { scope: 'product', scopeId: scopeProductId }
-              : undefined
+              : scopeClientId
+                ? { scope: 'client', scopeId: scopeClientId }
+                : undefined
       ),
-    [pathname, scopeOwnerId, scopePharmacyId, scopeProductId]
+    [pathname, scopeOwnerId, scopePharmacyId, scopeProductId, scopeClientId]
   );
 
   if (resolved.kind !== 'registry' || !user?.id || !isAuthenticated)
@@ -93,6 +97,7 @@ export function AdminOrdersPageContent({
     scopeOwnerId,
     scopePharmacyId,
     scopeProductId,
+    scopeClientId,
     user.id,
     user.role,
     user.status,
@@ -186,7 +191,9 @@ function AdminOrdersRegistry({
                 ? 'Review orders containing this product.'
                 : query.scope === 'pharmacy'
                   ? 'Review orders placed with this pharmacy.'
-                  : "Review orders across this pharmacy owner's pharmacies."
+                  : query.scope === 'client'
+                    ? 'Review orders placed by this client.'
+                    : "Review orders across this pharmacy owner's pharmacies."
             }
             icon={
               query.scope === 'product' ? (
@@ -213,13 +220,15 @@ function AdminOrdersRegistry({
           />
         ) : null}
 
-        <AdminOrdersResource
-          query={query}
-          current={current}
-          onRetry={reload}
-          isNavigating={isNavigating}
-          onNavigate={navigate}
-        />
+        {query.scope !== 'client' ? (
+          <AdminOrdersResource
+            query={query}
+            current={current}
+            onRetry={reload}
+            isNavigating={isNavigating}
+            onNavigate={navigate}
+          />
+        ) : null}
       </section>
 
       <AdminOrdersSearchFilters
