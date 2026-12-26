@@ -19,6 +19,8 @@ import {
 
 import { adminAuditListQuerySchema } from '../audit/admin-audit.schema';
 
+import { adminPharmacyRegistryOptionsQuerySchema } from '../pharmacies/admin-pharmacy-registry.schema';
+
 //===============================================================
 
 const ADMIN_OWNER_SEARCH_MAX_LENGTH = 120;
@@ -88,8 +90,10 @@ const adminPharmacyRatingQuerySchema = optionalSchema(
 
 export const adminPharmacyOwnerListQuerySchema = z.preprocess(
   normalizePaginationQuery,
+
   z
     .object({
+      ownerId: mongoIdSchema.optional(),
       search: adminOwnerSearchSchema,
       status: adminOwnerStatusQuerySchema,
       registeredFrom: dateQuerySchema,
@@ -111,6 +115,7 @@ export const adminPharmacyOwnerListQuerySchema = z.preprocess(
 
 export const adminPharmacyOwnerOptionsQuerySchema = z
   .object({
+    ownerId: mongoIdSchema.optional(),
     search: adminOwnerSearchSchema,
     page: z.coerce.number().int().min(1).max(10000).default(1),
 
@@ -126,11 +131,29 @@ export const adminPharmacyOwnerOptionsQuerySchema = z
 
 //===============================================================
 
+export const adminPharmacyOwnerLinkedPharmacyOptionsQuerySchema =
+  adminPharmacyRegistryOptionsQuerySchema.omit({ ownerId: true }).strict();
+
+//===============================================================
+
+export const adminPharmacyOwnerLinkedPharmacyLocationsQuerySchema = z
+  .object({})
+  .strict();
+
+//===============================================================
+
+export type AdminPharmacyOwnerLinkedPharmacyOptionsQuery = z.infer<
+  typeof adminPharmacyOwnerLinkedPharmacyOptionsQuerySchema
+>;
+
+//===============================================================
+
 export const adminPharmacyOwnerPharmaciesQuerySchema = z.preprocess(
   normalizePaginationQuery,
 
   z
     .object({
+      pharmacyId: mongoIdSchema.optional(),
       search: adminOwnerSearchSchema,
       status: adminPharmacyStatusQuerySchema,
       createdFrom: dateQuerySchema,
@@ -178,31 +201,44 @@ export const adminPharmacyOwnerParamsSchema = z.object({
   ownerId: mongoIdSchema,
 });
 
+//===============================================================
+
 export const adminPharmacyOwnerActivityParamsSchema =
   adminPharmacyOwnerParamsSchema.extend({ auditLogId: mongoIdSchema });
 
 //===============================================================
 
-export const updateAdminPharmacyOwnerStatusSchema = z
-  .object({
-    status: z.enum([USER_STATUSES.ACTIVE, USER_STATUSES.BLOCKED]),
-    reason: z.string().trim().min(1, 'Reason is required.').max(500),
+const ownerStatusReasonSchema = z
+  .string()
+  .trim()
+  .min(1, 'Reason is required.')
+  .max(500);
 
-    reasonCode: z
-      .enum([
+//===============================================================
+
+export const updateAdminPharmacyOwnerStatusSchema = z.discriminatedUnion(
+  'status',
+
+  [
+    z.object({
+      status: z.literal(USER_STATUSES.BLOCKED),
+      reason: ownerStatusReasonSchema,
+      reasonCode: z.never().optional(),
+    }),
+
+    z.object({
+      status: z.literal(USER_STATUSES.ACTIVE),
+      reason: ownerStatusReasonSchema,
+
+      reasonCode: z.enum([
         'issue_resolved',
         'verification_completed',
         'restriction_reviewed',
         'other',
-      ])
-      .optional(),
-  })
-
-  .refine(
-    (input) =>
-      input.status !== USER_STATUSES.ACTIVE || Boolean(input.reasonCode),
-    'Select a reactivation reason.'
-  );
+      ]),
+    }),
+  ]
+);
 
 //===============================================================
 

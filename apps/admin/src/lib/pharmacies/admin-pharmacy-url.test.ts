@@ -104,6 +104,7 @@ test('default and alias states always resolve to the canonical URL', () => {
       pharmacyId: 'not-an-id',
       ownerId: ['duplicated', 'owner'],
     }),
+
     { ...ADMIN_PHARMACIES_LIST_URL_DEFAULTS, status: 'on_verification' }
   );
 });
@@ -136,6 +137,7 @@ test('detail tabs do not conflict with list filters or collection options', () =
   // Since Stage 14.16, Activity deliberately supports nested URL filters.
   assert.deepEqual(
     resolveAdminPharmaciesRoute([PHARMACY_ID, 'activity', 'page-2']),
+
     {
       kind: 'detail',
       pharmacyId: PHARMACY_ID,
@@ -221,6 +223,29 @@ test('settlement and region survive canonical URL and server query round trips',
 
 //===================================================================
 
+test('geographic registry paths preserve compound names, matching the owner tab', () => {
+  for (const [settlement, region] of [
+    ['Nova Odesa', 'Kyiv City'],
+    ['Nova-Odesa', 'Ivano-Frankivsk Region'],
+    ['Ivano Frankivsk', 'Ivano Frankivsk Oblast'],
+    ['Ivano-Frankivsk', 'North-region'],
+  ]) {
+    const url = buildAdminPharmaciesListUrl({
+      ...ADMIN_PHARMACIES_LIST_URL_DEFAULTS,
+      settlement,
+      region,
+    });
+
+    const restored = parseUrl(url);
+
+    assert.equal(restored.settlement, settlement.toLowerCase());
+    assert.equal(restored.region, region.toLowerCase());
+    assert.equal(buildAdminPharmaciesListUrl(restored), url);
+  }
+});
+
+//===================================================================
+
 test('pharmacy sales chart deep links round trip and removed request tab is invalid', () => {
   const base = buildAdminPharmacyDetailUrl(PHARMACY_ID, 'statistics');
 
@@ -298,6 +323,7 @@ test('pharmacy registry dependent filter cannot survive without an owner', () =>
       ownerId: OWNER_ID,
       pharmacyId: PHARMACY_ID,
     }).pharmacyId,
+
     PHARMACY_ID
   );
 });
@@ -312,6 +338,7 @@ test('pharmacy Products nested paths preserve the detail tab and reject unknown 
       'status-active',
       'page-2',
     ]),
+
     {
       kind: 'detail',
       pharmacyId: PHARMACY_ID,
@@ -336,6 +363,7 @@ test('pharmacy Orders nested routes preserve fixed scope', () => {
       'delivery-pickup',
       'page-2',
     ]),
+
     {
       kind: 'detail',
       pharmacyId: PHARMACY_ID,
@@ -367,6 +395,7 @@ test('pharmacy Clients nested routes preserve their tab and reject scope overrid
       'status-active',
       'page-2',
     ]),
+
     {
       kind: 'detail',
       pharmacyId: PHARMACY_ID,

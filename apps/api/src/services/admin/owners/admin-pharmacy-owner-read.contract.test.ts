@@ -4,9 +4,14 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import { Types } from 'mongoose';
 
+import { PHARMACY_STATUSES } from '../../../constants/auth/auth';
+
 import {
   adminPharmacyOwnerActivityQuerySchema,
+  adminPharmacyOwnerLinkedPharmacyLocationsQuerySchema,
+  adminPharmacyOwnerLinkedPharmacyOptionsQuerySchema,
   adminPharmacyOwnerListQuerySchema,
+  adminPharmacyOwnerOptionsQuerySchema,
   adminPharmacyOwnerParamsSchema,
   adminPharmacyOwnerPharmaciesQuerySchema,
 } from '../../../schemas/admin/owners/admin-pharmacy-owner.schema';
@@ -35,6 +40,8 @@ test('pharmacy-owner read routes are view-permission protected and expose the ow
     '/pharmacy-owners/options',
     '/pharmacy-owners/:ownerId',
     '/pharmacy-owners/:ownerId/pharmacies',
+    '/pharmacy-owners/:ownerId/pharmacies/options',
+    '/pharmacy-owners/:ownerId/pharmacies/locations',
     '/pharmacy-owners/:ownerId/activity',
     '/pharmacy-owners/:ownerId/activity/actors',
     '/pharmacy-owners/:ownerId/activity/:auditLogId',
@@ -128,14 +135,124 @@ test('owner and pharmacy list queries accept supported filters and reject invali
   ]) {
     assert.equal(schema.safeParse({ page: 0 }).success, false);
     assert.equal(schema.safeParse({ perPage: 25 }).success, false);
+    assert.equal(schema.safeParse({ status: 'invalid' }).success, false);
+  }
 
+  // The global registry/option endpoints accept an exact owner selection,
+  // but an owner-scoped endpoint never accepts a query override of ownerId.
+  const pharmacyId = new Types.ObjectId();
+
+  assert.equal(
+    adminPharmacyOwnerLinkedPharmacyOptionsQuerySchema.safeParse({
+      pharmacyId: String(pharmacyId),
+      page: '2',
+      limit: '20',
+    }).success,
+    true
+  );
+
+  for (const query of [
+    { ownerId: String(ownerId) },
+    { pharmacyId: 'invalid' },
+    { page: 0 },
+  ]) {
     assert.equal(
-      schema.safeParse({ ownerId: ownerId.toHexString() }).success,
+      adminPharmacyOwnerLinkedPharmacyOptionsQuerySchema.safeParse(query)
+        .success,
       false
     );
 
-    assert.equal(schema.safeParse({ status: 'invalid' }).success, false);
+    assert.equal(
+      adminPharmacyOwnerLinkedPharmacyLocationsQuerySchema.safeParse(query)
+        .success,
+      false
+    );
   }
+
+  assert.equal(
+    adminPharmacyOwnerLinkedPharmacyLocationsQuerySchema.safeParse({}).success,
+    true
+  );
+
+  for (const schema of [
+    adminPharmacyOwnerListQuerySchema,
+    adminPharmacyOwnerOptionsQuerySchema,
+  ]) {
+    assert.equal(schema.safeParse({ ownerId: 'invalid' }).success, false);
+
+    assert.equal(
+      schema.safeParse({ pharmacyId: String(pharmacyId) }).success,
+      false
+    );
+
+    assert.equal(schema.safeParse({ ownerId: String(ownerId) }).success, true);
+  }
+
+  assert.equal(
+    adminPharmacyOwnerPharmaciesQuerySchema.safeParse({
+      ownerId: String(ownerId),
+    }).success,
+    false
+  );
+
+  assert.equal(
+    adminPharmacyOwnerPharmaciesQuerySchema.safeParse({ pharmacyId: 'invalid' })
+      .success,
+    false
+  );
+
+  assert.deepEqual(
+    buildOwnerMatch(
+      adminPharmacyOwnerListQuerySchema.parse({ ownerId: String(ownerId) })
+    ),
+
+    { role: 'pharmacy', _id: ownerId }
+  );
+
+  assert.deepEqual(
+    buildPharmacyMatch(
+      ownerId,
+
+      adminPharmacyOwnerPharmaciesQuerySchema.parse({
+        pharmacyId: String(pharmacyId),
+      })
+    ),
+
+    { ownerId, _id: pharmacyId }
+  );
+
+  assert.deepEqual(
+    buildPharmacyMatch(
+      ownerId,
+
+      adminPharmacyOwnerPharmaciesQuerySchema.parse({
+        settlement: 'Nova Odesa',
+      })
+    ),
+
+    { ownerId }
+  );
+
+  const regionSearch = buildPharmacyMatch(
+    ownerId,
+
+    adminPharmacyOwnerPharmaciesQuerySchema.parse({
+      search: 'Odesa',
+      region: 'Odesa Region',
+      settlement: 'Nova Odesa',
+    })
+  );
+
+  assert.ok(Array.isArray(regionSearch.$or));
+
+  assert.ok(
+    regionSearch.$or.some(
+      (condition) => condition['location.region'] instanceof RegExp
+    )
+  );
+
+  assert.match('Odesa Region', regionSearch['location.region'] as RegExp);
+  assert.match('Nova Odesa', regionSearch['location.settlement'] as RegExp);
 
   assert.equal(
     adminPharmacyOwnerParamsSchema.safeParse({ ownerId: 'invalid' }).success,
@@ -185,6 +302,19 @@ test('owner and linked pharmacy lists aggregate scoped metrics without per-item 
   assert.match(registry, /\$facet:[\s\S]*?items: itemPipeline/);
   assert.match(linked, /Pharmacy\.aggregate<OwnerPharmaciesAggregateResult>/);
   assert.match(linked, /buildPharmacyMatch\(ownerObjectId, query\)/);
+  assert.match(registry, /getBusinessCalendarDate\(earliestOwner\.createdAt\)/);
+  assert.doesNotMatch(linked, /User\.findOne\(/);
+  assert.doesNotMatch(linked, /earliestCreatedAt/);
+
+  assert.match(
+    linked,
+    /listAdminPharmacyOptionsService\(\{\s*\.\.\.query,\s*ownerId: ownerObjectId.toHexString\(\)/
+  );
+
+  assert.match(
+    linked,
+    /listAdminPharmacyLocationsService\(ownerObjectId.toHexString\(\)\)/
+  );
 
   assert.match(
     linked,
@@ -206,14 +336,79 @@ test('owner and linked pharmacy lists aggregate scoped metrics without per-item 
 
 //===================================================================
 
+test('owner registration and linked pharmacy dates use Kyiv calendar boundaries', () => {
+  const ownerId = new Types.ObjectId();
+
+  for (const [day, start, end] of [
+    ['2026-01-12', '2026-01-11T22:00:00.000Z', '2026-01-12T21:59:59.999Z'],
+    ['2026-07-12', '2026-07-11T21:00:00.000Z', '2026-07-12T20:59:59.999Z'],
+    ['2026-03-29', '2026-03-28T22:00:00.000Z', '2026-03-29T20:59:59.999Z'],
+    ['2026-10-25', '2026-10-24T21:00:00.000Z', '2026-10-25T21:59:59.999Z'],
+  ]) {
+    const owner = buildOwnerMatch(
+      adminPharmacyOwnerListQuerySchema.parse({
+        registeredFrom: day,
+        registeredTo: day,
+      })
+    );
+
+    const pharmacy = buildPharmacyMatch(
+      ownerId,
+
+      adminPharmacyOwnerPharmaciesQuerySchema.parse({
+        createdFrom: day,
+        createdTo: day,
+      })
+    );
+
+    const range = { $gte: new Date(start), $lte: new Date(end) };
+
+    assert.deepEqual(owner.createdAt, range);
+    assert.equal(owner.role, 'pharmacy');
+    assert.deepEqual(pharmacy.createdAt, range);
+    assert.deepEqual(pharmacy.ownerId, ownerId);
+  }
+
+  const fromOnly = buildOwnerMatch(
+    adminPharmacyOwnerListQuerySchema.parse({ registeredFrom: '2026-07-12' })
+  );
+
+  assert.deepEqual(fromOnly.createdAt, {
+    $gte: new Date('2026-07-11T21:00:00.000Z'),
+  });
+
+  const toOnly = buildPharmacyMatch(
+    ownerId,
+    adminPharmacyOwnerPharmaciesQuerySchema.parse({ createdTo: '2026-07-12' })
+  );
+
+  assert.deepEqual(toOnly.createdAt, {
+    $lte: new Date('2026-07-12T20:59:59.999Z'),
+  });
+});
+
+//===================================================================
+
 test('operating and non-working pharmacy definitions match the registry status contract', () => {
   assert.deepEqual(OPERATING_PHARMACY_STATUSES, ['active', 'on_moderation']);
 
   assert.deepEqual(NON_WORKING_PHARMACY_STATUSES, [
     'new',
     'on_verification',
+    'on_reactivation',
     'blocked',
   ]);
+
+  // Every canonical status belongs to exactly one of the two columns.
+  const classified = [
+    ...OPERATING_PHARMACY_STATUSES,
+    ...NON_WORKING_PHARMACY_STATUSES,
+  ];
+
+  assert.deepEqual(
+    [...classified].sort(),
+    Object.values(PHARMACY_STATUSES).sort()
+  );
 });
 
 //===================================================================
@@ -395,7 +590,6 @@ test('owner detail derives the last personal-data change from owner profile/phot
 
   const detailSection = service.slice(
     service.indexOf('export async function getAdminPharmacyOwnerDetailService'),
-
     service.length
   );
 

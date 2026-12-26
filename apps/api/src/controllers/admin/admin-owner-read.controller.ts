@@ -1,7 +1,12 @@
 import type { Request } from 'express';
 
+import { sendSuccessResponse } from '../../utils/http/apiResponse';
+import type { ValidatedResponse } from '../../types/http/validated-request';
+
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
+
 import type {
+  AdminPharmacyOwnerLinkedPharmacyOptionsQuery,
   AdminPharmacyOwnerListQuery,
   AdminPharmacyOwnerOptionsQuery,
   AdminPharmacyOwnerParams,
@@ -18,12 +23,13 @@ import {
   listAdminPharmacyOwnersService,
 } from '../../services/admin/owners/admin-pharmacy-owner-registry.service';
 
-import { listAdminPharmacyOwnerPharmaciesService } from '../../services/admin/owners/admin-pharmacy-owner-pharmacies.service';
+import {
+  listAdminPharmacyOwnerPharmaciesService,
+  listAdminPharmacyOwnerLinkedPharmacyOptionsService,
+  listAdminPharmacyOwnerLinkedPharmacyLocationsService,
+} from '../../services/admin/owners/admin-pharmacy-owner-pharmacies.service';
 
 import type { OrderSalesStatisticsQuery } from '../../schemas/orders/order.schema';
-import type { ValidatedResponse } from '../../types/http/validated-request';
-
-import { sendSuccessResponse } from '../../utils/http/apiResponse';
 
 //===============================================================
 
@@ -129,5 +135,39 @@ export async function listPharmacyOwnerPharmaciesByAdmin(
   );
 
   res.setHeader('Cache-Control', 'no-store');
+  sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
+}
+
+//===============================================================
+
+export async function listPharmacyOwnerLinkedPharmacyOptionsByAdmin(
+  _req: Request,
+
+  res: ValidatedResponse<
+    unknown,
+    AdminPharmacyOwnerParams,
+    AdminPharmacyOwnerLinkedPharmacyOptionsQuery
+  >
+): Promise<void> {
+  const data = await listAdminPharmacyOwnerLinkedPharmacyOptionsService(
+    res.locals.validated.params.ownerId,
+    res.locals.validated.query
+  );
+
+  res.setHeader('Cache-Control', 'private, no-store');
+  sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
+}
+
+//===============================================================
+
+export async function listPharmacyOwnerLinkedPharmacyLocationsByAdmin(
+  _req: Request,
+  res: ValidatedResponse<unknown, AdminPharmacyOwnerParams>
+): Promise<void> {
+  const data = await listAdminPharmacyOwnerLinkedPharmacyLocationsService(
+    res.locals.validated.params.ownerId
+  );
+
+  res.setHeader('Cache-Control', 'private, no-store');
   sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
 }

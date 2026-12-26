@@ -215,6 +215,12 @@ export const adminApiRoutes = {
     pharmacies: (ownerId: string) =>
       `/api/admin/pharmacy-owners/${encodeURIComponent(ownerId)}/pharmacies`,
 
+    pharmacyOptions: (ownerId: string) =>
+      `/api/admin/pharmacy-owners/${encodeURIComponent(ownerId)}/pharmacies/options`,
+
+    pharmacyLocations: (ownerId: string) =>
+      `/api/admin/pharmacy-owners/${encodeURIComponent(ownerId)}/pharmacies/locations`,
+
     salesStatistics: (ownerId: string) =>
       `/api/admin/pharmacy-owners/${encodeURIComponent(ownerId)}/sales-statistics`,
 

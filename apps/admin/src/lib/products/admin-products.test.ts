@@ -220,9 +220,18 @@ test('Admin Products registry protects the routes and pharmacy scope, separates 
     /Pharmacy search is disabled until you select a pharmacy owner/
   );
 
+  const entitySearch = await read('../search/use-admin-entity-search.ts');
+
   assert.match(
     pharmacySearch,
-    /useEffect\(\(\)\s*=>\s*\{\s*if\s*\(disabled\)\s*return/
+    /useAdminEntitySearch\(\{[\s\S]*?disabled: isDisabled/
+  );
+
+  assert.match(entitySearch, /if \(disabled \|\| !queryReady\) return/);
+
+  assert.match(
+    entitySearch,
+    /if \(disabled \|\| !value \|\| selected\) return/
   );
 
   assert.match(list, /disabled=\{!mayViewOwners\s*\|\|\s*!filters\.ownerId\}/);
@@ -1173,6 +1182,7 @@ test('Product status actions use persisted eligibility, independent delete right
       v.action,
       v.problems.length,
     ]),
+
     [
       ['activate', 0],
       ['delete', 0],
@@ -1198,6 +1208,7 @@ test('Product status actions use persisted eligibility, independent delete right
     getProductStatusActions(draft, true, true, 'Unsaved changes').map(
       (v) => v.problems
     ),
+
     [['Unsaved changes'], ['Unsaved changes']]
   );
 
@@ -1208,6 +1219,7 @@ test('Product status actions use persisted eligibility, independent delete right
       getProductStatusActions(draft, true, true, problem, '').map(
         (choice) => choice.problems
       ),
+
       [[problem], []]
     );
   }
@@ -1216,6 +1228,7 @@ test('Product status actions use persisted eligibility, independent delete right
     getProductStatusActions(draft, true, true, 'Busy', 'Busy').map(
       (choice) => choice.problems
     ),
+
     [['Busy'], ['Busy']]
   );
 
@@ -1249,6 +1262,7 @@ test('Product status actions use persisted eligibility, independent delete right
 
   const active = {
     ...draft,
+
     status: 'active' as const,
     eligibleForDeactivation: true,
     canDelete: false,
@@ -1260,6 +1274,7 @@ test('Product status actions use persisted eligibility, independent delete right
       v.action,
       v.problems.length,
     ]),
+
     [
       ['publish', 1],
       ['deactivate', 0],
@@ -1273,6 +1288,7 @@ test('Product status actions use persisted eligibility, independent delete right
       v.action,
       v.problems.length,
     ]),
+
     [
       ['publish', 0],
       ['deactivate', 0],
@@ -1289,6 +1305,7 @@ test('Product status actions use persisted eligibility, independent delete right
 
   const ineligible = {
     ...active,
+
     eligibleForDeactivation: false,
     stockQuantity: 9,
     reservedQuantity: 2,
@@ -1312,6 +1329,7 @@ test('Product status actions use persisted eligibility, independent delete right
 
   const blocked = {
     ...active,
+
     status: 'blocked' as const,
     eligibleForDeactivation: false,
   };
@@ -1321,6 +1339,7 @@ test('Product status actions use persisted eligibility, independent delete right
       v.action,
       v.problems.length,
     ]),
+
     [['reactivate', 0]]
   );
 
@@ -1410,6 +1429,7 @@ test('Status mutations use saved revision, prevent repeat operations and keep th
 test('source product creation copies editable fields and selected source resources without attaching foreign document IDs', () => {
   const values = productSourceValues({
     ...PRODUCT_REQUEST_INITIAL_VALUES,
+
     name: 'Source product',
     article: 'SOURCE-1',
     pharmacyComment: 'Source note',
@@ -1479,6 +1499,7 @@ test('saved products expose private Comments and Activity history without a requ
       'activity',
       'change-type-product-comment-created',
     ]),
+
     { id, tab: 'activity' }
   );
 
@@ -1628,6 +1649,7 @@ test('saved product tab navigation guards changes across every tab, but not with
           from,
           buildAdminProductDetailPath(productId, to)
         ),
+
         from === to
       );
     }
@@ -1986,22 +2008,27 @@ test('Product statistics retains owner and pharmacy chart filters without summar
   const read = (path: string) =>
     readFile(new URL(path, import.meta.url), 'utf8');
 
-  const [tab, editor, owner, pharmacyChart, clientChart] = await Promise.all([
-    read('../../components/products/AdminProductStatisticsTab.tsx'),
-    read('../../components/products/AdminCreateProduct.tsx'),
+  const [tab, editor, owner, ownerTabs, pharmacyChart, clientChart] =
+    await Promise.all([
+      read('../../components/products/AdminProductStatisticsTab.tsx'),
+      read('../../components/products/AdminCreateProduct.tsx'),
 
-    read(
-      '../../components/pharmacy-owners/PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.tsx'
-    ),
+      read(
+        '../../components/pharmacy-owners/PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.tsx'
+      ),
 
-    read(
-      '../../components/pharmacies/PharmacyDetailsPageContent/PharmacySalesChart.tsx'
-    ),
+      read(
+        '../../components/pharmacy-owners/PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailTabs.tsx'
+      ),
 
-    read(
-      '../../components/clients/AdminClientDetailsPlaceholder/AdminClientSalesChart.tsx'
-    ),
-  ]);
+      read(
+        '../../components/pharmacies/PharmacyDetailsPageContent/PharmacySalesChart.tsx'
+      ),
+
+      read(
+        '../../components/clients/AdminClientDetailsPlaceholder/AdminClientSalesChart.tsx'
+      ),
+    ]);
 
   assert.match(tab, /<SalesValueChart[\s\S]*?headerContent=\{filters\}/);
   assert.match(tab, /<SalesPeriodFilters/);
@@ -2048,9 +2075,11 @@ test('Product statistics retains owner and pharmacy chart filters without summar
     /label: 'Statistics',[\s\S]*?icon: <ChartNoAxesCombined size=\{17\}/
   );
 
+  assert.match(owner, /<PharmacyOwnerDetailTabs\s/);
+
   assert.match(
-    owner,
-    /label: 'Statistics',[\s\S]*?icon: <ChartNoAxesCombined size=\{17\}/
+    ownerTabs,
+    /label: 'Statistics',\s*icon: <ChartNoAxesCombined size=\{17\}/
   );
 
   assert.match(owner, /icon=\{<ChartNoAxesCombined size=\{23\}/);
@@ -2063,6 +2092,7 @@ test('Product Pharmacies has one owner-first canonical table route', () => {
 
   const state = {
     ...DEFAULT_ADMIN_PRODUCT_PHARMACIES_ROUTE,
+
     ownerId: categoryId,
     pharmacyId,
     page: 2,
@@ -2105,6 +2135,7 @@ test('Product Pharmacies has one owner-first canonical table route', () => {
 
   const filtered = {
     ...state,
+
     status: 'on_verification' as const,
     stock: 'unavailable' as const,
     region: 'Odesa Region',
@@ -2130,17 +2161,20 @@ test('Product Pharmacies has one owner-first canonical table route', () => {
       productId,
       parseAdminProductPharmaciesPath(['region-Lviv%20region'])
     ),
+
     `${base}/region-lviv-region`
   );
 
   assert.equal(
     buildAdminProductPharmaciesPath(
       productId,
+
       parseAdminProductPharmaciesPath([
         'region-Cherkasy region',
         'settlement-Cherkasy',
       ])
     ),
+
     `${base}/settlement-cherkasy/region-cherkasy-region`
   );
 
@@ -2157,6 +2191,7 @@ test('Product Pharmacies has one owner-first canonical table route', () => {
       ...DEFAULT_ADMIN_PRODUCT_PHARMACIES_ROUTE,
       perPage: state.perPage,
     }),
+
     `${base}/per-page-50`
   );
 
@@ -2164,6 +2199,7 @@ test('Product Pharmacies has one owner-first canonical table route', () => {
     resolveAdminProductDetailRoute([productId, 'product-requests']),
     null
   );
+
   assert.throws(() => parseAdminProductPharmaciesPath(['settlement-Odesa']));
 });
 
@@ -2297,6 +2333,7 @@ test('Product Clients canonical URL validates owner scope, dates, pagination and
         `owner-id-${categoryId.toUpperCase()}`,
       ])
     ),
+
     `${base}/owner-id-${categoryId}`
   );
 
@@ -2407,6 +2444,7 @@ test('Product Clients uses guarded buyer reads, shared table and scoped canonica
     table,
     /const getAddedDate = \(client: AdminClientRow\) => client.createdAt/
   );
+
   assert.doesNotMatch(table, /getLastOrderDate=|addedDateLabel=/);
   assert.match(table, /buildAdminClientDetailPath\(client.id\)/);
   assert.match(shared, /getLastOrderDate/);

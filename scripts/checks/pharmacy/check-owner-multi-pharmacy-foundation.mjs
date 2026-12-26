@@ -133,7 +133,11 @@ assert.match(
 );
 
 assert.match(lifecycleIntegration, /blockedPharmacies, 2/);
-assert.match(lifecycleIntegration, /\['blocked', 'blocked'\]/);
+
+assert.match(
+  lifecycleIntegration,
+  /\['blocked', 'blocked', 'blocked', 'blocked', 'blocked'\]/
+);
 
 //===================================================================
 

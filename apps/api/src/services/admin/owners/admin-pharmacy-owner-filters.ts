@@ -1,14 +1,18 @@
 import { Types } from 'mongoose';
 
+import { createSafeRegExp } from '../../../utils/validation/regexp';
+
+import {
+  getStartOfBusinessDay,
+  getEndOfBusinessDay,
+} from '../../../utils/dates/date-range';
+
 import { PHARMACY_STATUSES, USER_ROLES } from '../../../constants/auth/auth';
 
 import type {
   AdminPharmacyOwnerListQuery,
   AdminPharmacyOwnerPharmaciesQuery,
 } from '../../../schemas/admin/owners/admin-pharmacy-owner.schema';
-
-import { getStartOfDay, getEndOfDay } from '../../../utils/dates/date-range';
-import { createSafeRegExp } from '../../../utils/validation/regexp';
 
 import { RATING_BOUNDS } from '../../pharmacies/registry/pharmacy-registry.constants';
 
@@ -24,6 +28,7 @@ export const OPERATING_PHARMACY_STATUSES = [
 export const NON_WORKING_PHARMACY_STATUSES = [
   PHARMACY_STATUSES.NEW,
   PHARMACY_STATUSES.ON_VERIFICATION,
+  PHARMACY_STATUSES.ON_REACTIVATION,
   PHARMACY_STATUSES.BLOCKED,
 ] as const;
 
@@ -54,15 +59,18 @@ export function buildIdAwareSearchConditions(
 export function buildOwnerMatch(query: AdminPharmacyOwnerListQuery) {
   const match: Record<string, unknown> = { role: USER_ROLES.PHARMACY };
 
+  if (query.ownerId) match._id = new Types.ObjectId(query.ownerId);
   if (query.status) match.status = query.status;
 
   if (query.registeredFrom || query.registeredTo) {
     match.createdAt = {
       ...(query.registeredFrom
-        ? { $gte: getStartOfDay(query.registeredFrom) }
+        ? { $gte: getStartOfBusinessDay(query.registeredFrom) }
         : {}),
 
-      ...(query.registeredTo ? { $lte: getEndOfDay(query.registeredTo) } : {}),
+      ...(query.registeredTo
+        ? { $lte: getEndOfBusinessDay(query.registeredTo) }
+        : {}),
     };
   }
 
@@ -85,9 +93,10 @@ export function buildPharmacyMatch(
 ) {
   const match: Record<string, unknown> = { ownerId };
 
+  if (query.pharmacyId) match._id = new Types.ObjectId(query.pharmacyId);
   if (query.status) match.status = query.status;
 
-  if (query.settlement)
+  if (query.region && query.settlement)
     match['location.settlement'] = new RegExp(
       `^${createSafeRegExp(query.settlement).source}$`,
       'i'
@@ -101,8 +110,13 @@ export function buildPharmacyMatch(
 
   if (query.createdFrom || query.createdTo) {
     match.createdAt = {
-      ...(query.createdFrom ? { $gte: getStartOfDay(query.createdFrom) } : {}),
-      ...(query.createdTo ? { $lte: getEndOfDay(query.createdTo) } : {}),
+      ...(query.createdFrom
+        ? { $gte: getStartOfBusinessDay(query.createdFrom) }
+        : {}),
+
+      ...(query.createdTo
+        ? { $lte: getEndOfBusinessDay(query.createdTo) }
+        : {}),
     };
   }
 
@@ -112,6 +126,7 @@ export function buildPharmacyMatch(
     match.$expr = {
       $and: [
         { $gte: [{ $ifNull: ['$rating', 0] }, bounds.min] },
+
         bounds.inclusiveMax
           ? { $lte: [{ $ifNull: ['$rating', 0] }, bounds.max] }
           : { $lt: [{ $ifNull: ['$rating', 0] }, bounds.max] },
@@ -126,16 +141,9 @@ export function buildPharmacyMatch(
       'phone',
       'location.address',
       'location.settlement',
+      'location.region',
     ]);
   }
 
   return match;
 }
-
-//===============================================================
-
-export const ADMIN_PHARMACY_OWNER_READ_DEFINITIONS = {
-  operatingPharmacyStatuses: OPERATING_PHARMACY_STATUSES,
-  nonWorkingPharmacyStatuses: NON_WORKING_PHARMACY_STATUSES,
-  ratingBounds: RATING_BOUNDS,
-} as const;

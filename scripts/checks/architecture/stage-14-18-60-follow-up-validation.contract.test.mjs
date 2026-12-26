@@ -19,24 +19,46 @@ const selectors = [
 for (const path of selectors) {
   test(`${path}: pagination state changes belong to user callbacks, not effect setup`, () => {
     const source = read(path);
+    const hook = read('apps/admin/src/lib/search/use-admin-entity-search.ts');
 
-    const effect = source.slice(
-      source.indexOf('  useEffect(() => {'),
-      source.indexOf('  }, [debouncedQuery')
+    const effect = hook.slice(
+      hook.indexOf('  useEffect(() => {'),
+      hook.indexOf('  const items = disabled')
     );
 
-    assert.doesNotMatch(effect, /\bsetLoadingPage\(true\)/);
-    assert.doesNotMatch(effect, /\bsetLoadMoreError\(null\)/);
+    assert.doesNotMatch(effect, /\bsetRequested\(/);
+    assert.match(source, /onLoadMore=\{search.loadMore\}/);
+    assert.match(source, /onQueryChange=\{search.updateQuery\}/);
 
     assert.match(
-      source,
-      /onLoadMore=\{\(\) => \{[\s\S]*?setLoadingPage\(true\);[\s\S]*?setLoadMoreError\(null\);/
+      hook,
+      /if \(disabled \|\| pending \|\| suggestionsFailed \|\| !current\?\.hasMore\) return/
     );
 
     assert.match(
-      source,
-      /onQueryChange=\{\(next\) => \{[\s\S]*?setLoadingPage\(false\);[\s\S]*?setLoadMoreError\(null\);/
+      hook,
+      /setRequested\(\{ key, page: page \+ 1, attempt: 0 \}\)/
     );
+
+    assert.match(
+      hook,
+      /setRequested\(\{ key, page, attempt: attempt \+ 1 \}\)/
+    );
+
+    assert.match(
+      hook,
+      /if \(next.trim\(\) !== query.trim\(\)\) setRequested\(null\)/
+    );
+
+    assert.match(hook, /previous\?\.key === key/);
+
+    assert.match(
+      hook,
+      /selection\?\.source === source && selection.value === value/
+    );
+
+    assert.match(hook, /if \(disabled \|\| !queryReady\) return/);
+    assert.match(hook, /if \(disabled \|\| !value \|\| selected\) return/);
   });
 }
 

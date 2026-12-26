@@ -16,7 +16,10 @@ import { Session } from '../../models/accounts/session.model';
 import { User } from '../../models/accounts/user.model';
 
 import { hashPassword } from '../../utils/auth/password';
+import { adminPharmacyOwnerPharmaciesQuerySchema } from '../../schemas/admin/owners/admin-pharmacy-owner.schema';
 
+import { appendAdminAuditLog } from '../admin/audit/admin-audit-write.service';
+import { listAdminPharmacyOwnerPharmaciesService } from '../admin/owners/admin-pharmacy-owner-pharmacies.service';
 import { updatePharmacyStatusByAdminService } from '../admin/pharmacies/admin.service';
 import { updateAdminClientStatusService } from '../admin/clients/admin-client-status.service';
 
@@ -143,6 +146,7 @@ function createActiveOrder(
       {
         productId,
         productOfferId,
+
         productSnapshot: {
           name: 'Owner lifecycle product',
           article: `OWNER-${productId.toHexString()}`,
@@ -214,6 +218,7 @@ test(
 
       await updatePharmacyStatusByAdminService(
         String(firstPharmacy._id),
+
         {
           status: 'active',
           reason: 'Verified and approved',
@@ -239,6 +244,7 @@ test(
 
       await updatePharmacyStatusByAdminService(
         String(secondPharmacy._id),
+
         {
           status: 'active',
           reason: 'Verified and approved',
@@ -304,6 +310,7 @@ test('new pharmacy owner can authenticate', { skip: shouldSkip }, async () => {
 test(
   'owner with active order cannot be blocked; after orders clear blocking revokes sessions and cascades to every pharmacy while reactivation leaves pharmacies blocked',
   { skip: shouldSkip },
+
   async () => {
     await mongoose.connect(getTestMongoUri());
 
@@ -334,7 +341,13 @@ test(
 
       createdUserIds.push(client._id);
 
-      const [firstPharmacy, secondPharmacy] = await Pharmacy.create([
+      const [
+        firstPharmacy,
+        secondPharmacy,
+        previouslyBlocked,
+        legacyBlocked,
+        unattributedBlocked,
+      ] = await Pharmacy.create([
         {
           ownerId: owner._id,
           managerUserIds: [],
@@ -349,7 +362,45 @@ test(
           name: 'Owner lifecycle moderation pharmacy',
           status: 'on_moderation',
         },
+        {
+          ownerId: owner._id,
+          managerUserIds: [],
+          documents: [],
+          name: 'Previously owner-deactivated pharmacy',
+          status: 'blocked',
+          blockSource: 'owner_deactivated',
+          statusReason: 'Previous owner decision',
+        },
+        {
+          ownerId: owner._id,
+          managerUserIds: [],
+          documents: [],
+          name: 'Legacy owner-deactivated pharmacy',
+          status: 'blocked',
+        },
+        {
+          ownerId: owner._id,
+          managerUserIds: [],
+          documents: [],
+          name: 'Legacy pharmacy without blocking history',
+          status: 'blocked',
+        },
       ]);
+
+      await appendAdminAuditLog({
+        actorUserId: String(owner._id),
+        action: ADMIN_AUDIT_ACTIONS.PHARMACY_STATUS_CHANGED,
+        section: 'pharmacies',
+        entityType: 'pharmacy',
+        entityId: String(legacyBlocked._id),
+        entityLabel: legacyBlocked.name,
+        scopeEntityType: 'pharmacyOwner',
+        scopeEntityId: String(owner._id),
+        before: { status: 'active' },
+        after: { status: 'blocked' },
+        changedFields: ['status'],
+        requestId: `legacy-owner-block-${new Types.ObjectId().toHexString()}`,
+      });
 
       const auth = await loginUserService({
         email: ownerIdentity.email,
@@ -403,12 +454,14 @@ test(
 
       await Order.deleteOne({ _id: order._id });
 
+      const blockRequestId = `owner-block-${new Types.ObjectId().toHexString()}`;
+
       const blocked = await updatePharmacyOwnerStatusByAdminService(
         String(owner._id),
-        { status: 'blocked', reason: 'Compliance review.' },
+        { status: 'blocked', reason: '  Compliance review.  ' },
 
         String(admin._id),
-        `owner-block-${new Types.ObjectId().toHexString()}`
+        blockRequestId
       );
 
       assert.equal(blocked.status, 'blocked');
@@ -419,7 +472,7 @@ test(
           User.findById(owner._id).select('status').lean(),
 
           Pharmacy.find({ ownerId: owner._id })
-            .select('status')
+            .select('status blockSource statusReason')
             .sort({ _id: 1 })
             .lean(),
 
@@ -430,7 +483,124 @@ test(
 
       assert.deepEqual(
         linkedPharmacies.map((pharmacy) => pharmacy.status),
-        ['blocked', 'blocked']
+        ['blocked', 'blocked', 'blocked', 'blocked', 'blocked']
+      );
+
+      const byId = new Map(
+        linkedPharmacies.map((pharmacy) => [String(pharmacy._id), pharmacy])
+      );
+
+      for (const pharmacy of [firstPharmacy, secondPharmacy]) {
+        assert.equal(
+          byId.get(String(pharmacy._id))?.blockSource,
+          'admin_blocked'
+        );
+      }
+
+      assert.equal(
+        byId.get(String(previouslyBlocked._id))?.blockSource,
+        'owner_deactivated'
+      );
+
+      assert.equal(
+        byId.get(String(previouslyBlocked._id))?.statusReason,
+        'Previous owner decision'
+      );
+
+      assert.equal(byId.get(String(legacyBlocked._id))?.blockSource, undefined);
+
+      assert.equal(
+        byId.get(String(unattributedBlocked._id))?.blockSource,
+        undefined
+      );
+
+      const cascadeAudits = await AdminAuditLog.find({
+        requestId: blockRequestId,
+        action: ADMIN_AUDIT_ACTIONS.PHARMACY_STATUS_CHANGED,
+      }).lean();
+
+      assert.deepEqual(
+        cascadeAudits.map((audit) => audit.entityId).sort(),
+        [String(firstPharmacy._id), String(secondPharmacy._id)].sort()
+      );
+
+      for (const audit of cascadeAudits) {
+        assert.equal(audit.before?.blockSource, null);
+
+        assert.equal(
+          audit.before?.status,
+
+          audit.entityId === String(firstPharmacy._id)
+            ? 'active'
+            : 'on_moderation'
+        );
+
+        assert.equal(audit.after?.status, 'blocked');
+        assert.equal(audit.after?.blockSource, 'admin_blocked');
+        assert.deepEqual(audit.changedFields, ['blockSource', 'status']);
+      }
+
+      const ownerBlockAudit = await AdminAuditLog.findOne({
+        requestId: blockRequestId,
+        action: ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_STATUS_CHANGED,
+      }).lean();
+
+      assert.equal(ownerBlockAudit?.reason, 'Compliance review.');
+
+      const registry = await listAdminPharmacyOwnerPharmaciesService(
+        String(owner._id),
+        adminPharmacyOwnerPharmaciesQuerySchema.parse({ page: 1, perPage: 20 })
+      );
+
+      assert.equal(registry.total, 5);
+
+      const registryById = new Map(
+        registry.items.map((item) => [item.id, item])
+      );
+
+      assert.equal(
+        registryById.get(String(firstPharmacy._id))?.blockSource,
+        'admin_blocked'
+      );
+
+      assert.equal(
+        registryById.get(String(previouslyBlocked._id))?.blockSource,
+        'owner_deactivated'
+      );
+
+      assert.equal(
+        registryById.get(String(legacyBlocked._id))?.blockSource,
+        'owner_deactivated'
+      );
+
+      assert.equal(
+        registryById.get(String(unattributedBlocked._id))?.blockSource,
+        undefined
+      );
+
+      assert.equal(
+        (
+          await Pharmacy.findById(legacyBlocked._id)
+            .select('blockSource')
+            .lean()
+        )?.blockSource,
+
+        undefined
+      );
+
+      await assert.rejects(
+        () =>
+          updatePharmacyOwnerStatusByAdminService(
+            String(owner._id),
+            { status: 'blocked', reason: 'Repeated block' },
+            String(admin._id),
+            `owner-repeat-block-${new Types.ObjectId().toHexString()}`
+          ),
+
+        (error: unknown) =>
+          error instanceof Error &&
+          'code' in error &&
+          error.code === PHARMACY_OWNER_LIFECYCLE_ERROR_CODES.INVALID_TRANSITION
       );
 
       assert.ok(revokedSession?.revokedAt);
@@ -450,6 +620,8 @@ test(
           error.code === AUTH_ERROR_CODES.USER_BLOCKED
       );
 
+      const reactivationRequestId = `owner-reactivate-${new Types.ObjectId().toHexString()}`;
+
       const reactivated = await updatePharmacyOwnerStatusByAdminService(
         String(owner._id),
 
@@ -460,7 +632,7 @@ test(
         },
 
         String(admin._id),
-        `owner-reactivate-${new Types.ObjectId().toHexString()}`
+        reactivationRequestId
       );
 
       assert.equal(reactivated.status, 'active');
@@ -478,7 +650,33 @@ test(
             .sort({ _id: 1 })
             .lean()
         ).map((pharmacy) => pharmacy.status),
-        ['blocked', 'blocked']
+
+        ['blocked', 'blocked', 'blocked', 'blocked', 'blocked']
+      );
+
+      const reactivatedPharmacies = await Pharmacy.find({ ownerId: owner._id })
+        .select('status blockSource statusReason')
+        .sort({ _id: 1 })
+        .lean();
+
+      assert.deepEqual(reactivatedPharmacies, linkedPharmacies);
+
+      const ownerReactivationAudit = await AdminAuditLog.findOne({
+        requestId: reactivationRequestId,
+        action: ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_STATUS_CHANGED,
+      }).lean();
+
+      assert.equal(
+        ownerReactivationAudit?.reason,
+        'issue_resolved: Compliance review completed.'
+      );
+
+      assert.equal(
+        await AdminAuditLog.countDocuments({
+          requestId: reactivationRequestId,
+          action: ADMIN_AUDIT_ACTIONS.PHARMACY_STATUS_CHANGED,
+        }),
+        0
       );
 
       // The initial login result is deliberately referenced so the compiler

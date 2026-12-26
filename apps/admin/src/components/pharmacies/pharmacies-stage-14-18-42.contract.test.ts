@@ -55,6 +55,11 @@ test('non-operating Owner count is not mislabeled as Blocked alone', async () =>
   );
 
   assert.match(owners, /parts=\{\['Not operating', 'pharms'\]\}/);
-  assert.match(owners, /New, On verification, or Blocked status/);
+
+  assert.match(
+    owners,
+    /New, On verification, Reactivation requested, or Blocked status/
+  );
+
   assert.doesNotMatch(owners, /parts=\{\['Inactive', 'pharms'\]\}/);
 });

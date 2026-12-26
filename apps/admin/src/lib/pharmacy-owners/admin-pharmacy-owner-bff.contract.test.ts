@@ -36,6 +36,18 @@ const routes = [
     params: 'ownerId',
   },
   {
+    path: '/[ownerId]/pharmacies/locations',
+    member: 'pharmacyLocations',
+    methods: ['GET'],
+    params: 'ownerId',
+  },
+  {
+    path: '/[ownerId]/pharmacies/options',
+    member: 'pharmacyOptions',
+    methods: ['GET'],
+    params: 'ownerId',
+  },
+  {
     path: '/[ownerId]/documents',
     member: 'documents',
     methods: ['GET'],

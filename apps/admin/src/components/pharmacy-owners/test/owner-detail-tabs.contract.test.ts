@@ -12,8 +12,10 @@ test('Owner detail connects documents, comments and shared activity history', ()
 
   assert.match(detail, /<OwnerDocumentsTab/);
   assert.match(detail, /<OwnerCommentsTab/);
-  assert.match(detail, /<OwnerActivityTab\s+ownerId=\{ownerId\}/);
-  assert.match(detail, /initialState=\{initialActivityState\}/);
+  assert.match(
+    detail,
+    /<OwnerActivityTab\s+key=\{ownerId\}\s+ownerId=\{ownerId\}\s+initialState=\{initialActivityState\}/
+  );
   assert.match(detail, /canManage=\{canEditOwner\}/);
 });
 
@@ -87,7 +89,7 @@ test('owner activity reuses global audit UI and fetches only the selected owner 
 
   assert.match(
     history,
-    /getAdminPharmacyOwnerActivityDetails\(scopeOwnerId, selectedAuditId,/
+    /getAdminPharmacyOwnerActivityDetails\(\s*scopeOwnerId,\s*selectedAuditId,\s*\{\s*signal: controller\.signal/
   );
 
   assert.doesNotMatch(history, /scopeEntityId:\s*scopeOwnerId/);

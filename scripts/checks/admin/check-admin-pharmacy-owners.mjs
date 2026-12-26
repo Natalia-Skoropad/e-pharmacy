@@ -96,8 +96,24 @@ assert.match(adminLayout, /<AdminPharmacyOwnerNavigationBadgeProvider>/);
 assert.match(badgeProvider, /ADMIN_PERMISSIONS\.pharmacyOwners\.view/);
 assert.match(badgeProvider, /canAdmin\(\s*access,/);
 assert.match(badgeProvider, /getAdminPharmacyOwnerSummary/);
-assert.match(badgeProvider, /newOwnerCount:\s*summary\.new/);
-assert.match(badgeProvider, /catch\(\(\) =>[\s\S]*?newOwnerCount:\s*null/);
+
+assert.match(
+  badgeProvider,
+  /newOwnerCount:\s*userId \? \(snapshot\?\.statistics\?\.new \?\? null\) : null/
+);
+
+assert.match(
+  badgeProvider,
+  /\.catch\(\(error:\s*unknown\)\s*=>\s*\{\s*if\s*\(!controller\.signal\.aborted\)\s*setSnapshot\(\{\s*statistics:\s*null,\s*error:/
+);
+
+assert.match(
+  badgeProvider,
+  /<OwnerSummaryScope key=\{userId \?\? 'unavailable'\}/
+);
+
+assert.match(ownersPage, /useAdminPharmacyOwnerNavigationBadge/);
+assert.doesNotMatch(ownersPage, /getAdminPharmacyOwnerSummary/);
 assert.doesNotMatch(badgeProvider, /catch\([\s\S]{0,500}?newOwnerCount:\s*0/);
 assert.match(sidebar, /useAdminPharmacyOwnerNavigationBadge/);
 assert.match(sidebar, /item\.href === ADMIN_ROUTES\.PHARMACY_OWNERS/);
@@ -120,7 +136,7 @@ for (const source of [ownersPage, linkedPharmaciesTab]) {
   assert.match(source, /data:\s*null,\s*error:/);
 }
 
-assert.match(ownersPage, /statistics[\s\S]*?data:\s*null,\s*error:/);
+assert.match(badgeProvider, /statistics:\s*null,\s*error:/);
 
 assert.doesNotMatch(
   ownersPage,

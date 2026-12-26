@@ -104,6 +104,7 @@ export function PharmacyOwnersTable({
         title: (
           <span className={css.headerWithHelp}>
             <TableHeaderTitle parts={['Active', 'pharms']} />
+
             <InfoTooltip
               label="What do operating and not operating pharmacies mean?"
               title="Operating and not operating pharmacies"
@@ -121,13 +122,14 @@ export function PharmacyOwnersTable({
                 {
                   title: 'Not operating pharmacies',
                   description:
-                    'Number of linked pharmacies with New, On verification, or Blocked status.',
+                    'Number of linked pharmacies with New, On verification, Reactivation requested, or Blocked status.',
                   icon: <Ban size={17} aria-hidden="true" />,
                 },
               ]}
             />
           </span>
         ),
+
         render: (owner) => owner.operatingPharmaciesCount,
       },
       {

@@ -5,28 +5,38 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from 'react';
 
+import { useAuth } from '@e-pharmacy/auth/react';
+import { isApiError } from '@e-pharmacy/api-client/transport';
+import type { AdminPharmacyOwnerStatistics } from '@e-pharmacy/types/admin';
+
 import { getAdminPharmacyOwnerSummary } from '@/lib/api/browser/admin-pharmacy-owners.api';
+
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
 import { canAdmin } from '@/lib/permissions/can-admin';
 
-import { subscribeToPharmacyOwnerNavigationBadgeRefresh } from '@/lib/pharmacy-owners/pharmacy-owner-navigation-badge-refresh';
+import {
+  requestPharmacyOwnerNavigationBadgeRefresh,
+  subscribeToPharmacyOwnerNavigationBadgeRefresh,
+} from '@/lib/pharmacy-owners/pharmacy-owner-navigation-badge-refresh';
+
 import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
 
 //===================================================================
 
 type AdminPharmacyOwnerNavigationBadgeContextValue = Readonly<{
   newOwnerCount: number | null;
+  statistics: AdminPharmacyOwnerStatistics | null;
+  statisticsError: string | null;
+  retry: () => void;
 }>;
 
-type BadgeState = Readonly<{
-  canViewOwners: boolean;
-  refreshVersion: number;
-  newOwnerCount: number | null;
+type SummarySnapshot = Readonly<{
+  statistics: AdminPharmacyOwnerStatistics | null;
+  error: string | null;
 }>;
 
 //===================================================================
@@ -36,102 +46,100 @@ const AdminPharmacyOwnerNavigationBadgeContext =
 
 //===================================================================
 
-type AdminPharmacyOwnerNavigationBadgeProviderProps = Readonly<{
-  children: ReactNode;
-}>;
-
-//===================================================================
-
-export function AdminPharmacyOwnerNavigationBadgeProvider({
+function OwnerSummaryScope({
+  userId,
   children,
-}: AdminPharmacyOwnerNavigationBadgeProviderProps) {
-  const { access } = useAdminAuthorization();
-  const canViewOwners = canAdmin(access, ADMIN_PERMISSIONS.pharmacyOwners.view);
-
-  const [refreshVersion, setRefreshVersion] = useState(0);
-  const requestVersionRef = useRef(0);
-
-  const [state, setState] = useState<BadgeState>({
-    canViewOwners: false,
-    refreshVersion: 0,
-    newOwnerCount: null,
-  });
+}: Readonly<{ userId: string | null; children: ReactNode }>) {
+  const [snapshot, setSnapshot] = useState<SummarySnapshot | null>(null);
 
   useEffect(() => {
-    const requestRefresh = () => {
-      setRefreshVersion((version) => version + 1);
+    if (!userId) return;
+
+    let active: AbortController | null = null;
+
+    const refresh = () => {
+      active?.abort();
+
+      const controller = new AbortController();
+
+      active = controller;
+
+      void getAdminPharmacyOwnerSummary({ signal: controller.signal })
+        .then((statistics) => {
+          if (!controller.signal.aborted)
+            setSnapshot({ statistics, error: null });
+        })
+        .catch((error: unknown) => {
+          if (!controller.signal.aborted)
+            setSnapshot({
+              statistics: null,
+
+              error:
+                isApiError(error) && error.httpStatus === 403
+                  ? 'You do not have permission to view owner statistics.'
+                  : 'Owner status statistics are temporarily unavailable.',
+            });
+        })
+        .finally(() => {
+          if (active === controller) active = null;
+        });
+    };
+
+    const invalidate = () => {
+      setSnapshot(null);
+      refresh();
+    };
+
+    const onFocus = () => {
+      if (!active) refresh();
     };
 
     const unsubscribe =
-      subscribeToPharmacyOwnerNavigationBadgeRefresh(requestRefresh);
+      subscribeToPharmacyOwnerNavigationBadgeRefresh(invalidate);
 
-    window.addEventListener('focus', requestRefresh);
+    window.addEventListener('focus', onFocus);
+    refresh();
 
     return () => {
+      active?.abort();
       unsubscribe();
-      window.removeEventListener('focus', requestRefresh);
+      window.removeEventListener('focus', onFocus);
     };
-  }, []);
-
-  useEffect(() => {
-    requestVersionRef.current += 1;
-    const requestVersion = requestVersionRef.current;
-
-    if (!canViewOwners) return;
-
-    const controller = new AbortController();
-
-    void getAdminPharmacyOwnerSummary({ signal: controller.signal })
-      .then((summary) => {
-        if (
-          controller.signal.aborted ||
-          requestVersionRef.current !== requestVersion
-        ) {
-          return;
-        }
-
-        setState({
-          canViewOwners,
-          refreshVersion,
-          newOwnerCount: summary.new,
-        });
-      })
-
-      .catch(() => {
-        if (
-          controller.signal.aborted ||
-          requestVersionRef.current !== requestVersion
-        ) {
-          return;
-        }
-
-        // A failed summary request must never masquerade as a real zero count.
-        setState({
-          canViewOwners,
-          refreshVersion,
-          newOwnerCount: null,
-        });
-      });
-
-    return () => controller.abort();
-  }, [canViewOwners, refreshVersion]);
+  }, [userId]);
 
   const value = useMemo<AdminPharmacyOwnerNavigationBadgeContextValue>(
     () => ({
-      newOwnerCount:
-        canViewOwners &&
-        state.canViewOwners === canViewOwners &&
-        state.refreshVersion === refreshVersion
-          ? state.newOwnerCount
-          : null,
+      newOwnerCount: userId ? (snapshot?.statistics?.new ?? null) : null,
+      statistics: userId ? (snapshot?.statistics ?? null) : null,
+      statisticsError: userId ? (snapshot?.error ?? null) : null,
+      retry: requestPharmacyOwnerNavigationBadgeRefresh,
     }),
-    [canViewOwners, refreshVersion, state]
+
+    [snapshot, userId]
   );
 
   return (
     <AdminPharmacyOwnerNavigationBadgeContext.Provider value={value}>
       {children}
     </AdminPharmacyOwnerNavigationBadgeContext.Provider>
+  );
+}
+
+//===================================================================
+
+export function AdminPharmacyOwnerNavigationBadgeProvider({
+  children,
+}: Readonly<{ children: ReactNode }>) {
+  const { access } = useAdminAuthorization();
+  const { user } = useAuth();
+  const canViewOwners = canAdmin(access, ADMIN_PERMISSIONS.pharmacyOwners.view);
+  const userId = canViewOwners ? (user?.id ?? null) : null;
+
+  // Discard summary data and in-flight requests on account or access changes.
+  return (
+    <OwnerSummaryScope key={userId ?? 'unavailable'} userId={userId}>
+      {children}
+    </OwnerSummaryScope>
   );
 }
 

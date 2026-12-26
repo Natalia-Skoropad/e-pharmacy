@@ -44,7 +44,7 @@ test('Stage 13.4.5 exposes canonical location and email in pharmacy cards', asyn
 
 //===================================================================
 
-test('Stage 13.4.5 builds Location options only from active pharmacies and keeps settlement plus region distinct', async () => {
+test('public Location options follow catalog visibility and keep settlement plus region distinct', async () => {
   const serviceSource = await read(
     'src/services/pharmacies/pharmacy-public-catalog.service.ts'
   );
@@ -54,8 +54,20 @@ test('Stage 13.4.5 builds Location options only from active pharmacies and keeps
     serviceSource.indexOf('export async function getPharmacyOptionsService')
   );
 
-  assert.match(filterService, /status:\s*PHARMACY_STATUSES\.ACTIVE/);
-  assert.doesNotMatch(filterService, /PUBLIC_PHARMACY_STATUS_FILTER/);
+  assert.match(filterService, /status:\s*PUBLIC_PHARMACY_STATUS_FILTER/);
+
+  assert.match(
+    filterService,
+    /ownerId:\s*\{ \$in: await getActivePharmacyOwnerIds\(\) \}/
+  );
+
+  assert.doesNotMatch(filterService, /pendingModeration/);
+
+  assert.match(
+    filterService,
+    /\.select\('location\.settlement location\.region'\)/
+  );
+
   assert.match(filterService, /location\.settlement/);
   assert.match(filterService, /location\.region/);
   assert.match(filterService, /uniqueLocations/);
@@ -87,7 +99,6 @@ test('Stage 13.4.5 address search covers address, settlement and region and loca
   assert.match(catalogService, /'location\.address'/);
   assert.match(catalogService, /'location\.settlement'/);
   assert.match(catalogService, /'location\.region'/);
-
   assert.match(catalogService, /if \(query\.settlement\) \{/);
 
   assert.match(
@@ -97,7 +108,6 @@ test('Stage 13.4.5 address search covers address, settlement and region and loca
 
   assert.doesNotMatch(catalogService, /query\.city/);
   assert.match(catalogService, /query\.region/);
-
   assert.match(schemaSource, /settlement:\s*sharedSearchSchema/);
   assert.match(schemaSource, /region:\s*sharedSearchSchema/);
   assert.doesNotMatch(schemaSource, /\bcity:\s*sharedSearchSchema/);

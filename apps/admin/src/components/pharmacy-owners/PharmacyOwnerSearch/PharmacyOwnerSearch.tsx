@@ -1,9 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Search, UserCog } from 'lucide-react';
 
-import { useDebouncedValue } from '@e-pharmacy/hooks/timing';
 import type { AdminPharmacyOwnerOption } from '@e-pharmacy/types/admin';
 
 import {
@@ -17,6 +16,12 @@ import { formatInitials } from '@e-pharmacy/ui/data-display';
 
 import { getAdminPharmacyOwnerOptions } from '@/lib/api/browser/admin-pharmacy-owners.api';
 
+import {
+  ADMIN_ENTITY_SEARCH_PAGE_SIZE,
+  useAdminEntitySearch,
+  type AdminEntitySearchSource,
+} from '@/lib/search/use-admin-entity-search';
+
 //===================================================================
 
 type OwnerSuggestion = Pick<
@@ -28,7 +33,13 @@ type OwnerSuggestion = Pick<
 //===================================================================
 
 type OwnerOptionsLoader = (
-  params: Readonly<{ search?: string; limit?: number; page?: number }>,
+  params: Readonly<{
+    ownerId?: string;
+    search?: string;
+    limit?: number;
+    page?: number;
+  }>,
+
   options?: Readonly<{ signal?: AbortSignal }>
 ) => Promise<Readonly<{ items: readonly OwnerSuggestion[] }>>;
 
@@ -81,170 +92,63 @@ export function PharmacyOwnerSearch({
   onChange,
   loadOptions = getAdminPharmacyOwnerOptions,
 }: PharmacyOwnerSearchProps) {
-  const [query, setQuery] = useState('');
-  const debouncedQuery = useDebouncedValue(query.trim(), 250);
-  const [page, setPage] = useState(1);
-  const [reloadPage, setReloadPage] = useState(0);
-  const [loadingPage, setLoadingPage] = useState(false);
-  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  const source = useMemo<AdminEntitySearchSource<OwnerSuggestion>>(
+    () => ({
+      loadPage: async (query, signal, page) =>
+        (
+          await loadOptions(
+            {
+              ...(query ? { search: query } : {}),
+              page,
+              limit: ADMIN_ENTITY_SEARCH_PAGE_SIZE,
+            },
+            { signal }
+          )
+        ).items,
 
-  const [selectedOwnerResult, setSelectedOwnerResult] = useState<Readonly<{
-    value: string;
-    owner: OwnerSuggestion | null;
-  }> | null>(null);
+      loadSelected: async (id, signal) =>
+        (
+          await loadOptions(
+            loadOptions === getAdminPharmacyOwnerOptions
+              ? { ownerId: id, limit: ADMIN_ENTITY_SEARCH_PAGE_SIZE }
+              : { search: id, limit: ADMIN_ENTITY_SEARCH_PAGE_SIZE },
 
-  const [suggestionsResult, setSuggestionsResult] = useState<Readonly<{
-    query: string;
-    items: readonly OwnerSuggestion[];
-    unavailable: boolean;
-    hasMore: boolean;
-  }> | null>(null);
+            { signal }
+          )
+        ).items,
+    }),
+    [loadOptions]
+  );
 
-  useEffect(() => {
-    const controller = new AbortController();
-    const requestQuery = debouncedQuery;
+  const search = useAdminEntitySearch({ source, value, disabled });
+  const options = search.items.map(toSearchableOption);
 
-    void loadOptions(
-      {
-        ...(requestQuery ? { search: requestQuery } : {}),
-        limit: 20,
-        page,
-      },
-      { signal: controller.signal }
-    )
-      .then((response) => {
-        if (controller.signal.aborted) return;
-
-        setSuggestionsResult((previous) => ({
-          query: requestQuery,
-
-          items:
-            page > 1 && previous?.query === requestQuery
-              ? [
-                  ...previous.items,
-                  ...response.items.filter(
-                    (item) =>
-                      !previous.items.some(
-                        (existing) => existing.id === item.id
-                      )
-                  ),
-                ]
-              : response.items,
-
-          unavailable: false,
-          hasMore: response.items.length === 20,
-        }));
-      })
-
-      .catch(() => {
-        if (controller.signal.aborted) return;
-
-        if (page > 1) setLoadMoreError('Could not load more pharmacy owners.');
-        else
-          setSuggestionsResult({
-            query: requestQuery,
-            items: [],
-            unavailable: true,
-            hasMore: false,
-          });
-      })
-
-      .finally(() => {
-        if (!controller.signal.aborted) setLoadingPage(false);
-      });
-
-    return () => controller.abort();
-  }, [debouncedQuery, loadOptions, page, reloadPage]);
-
-  useEffect(() => {
-    if (!value || selectedOwnerResult?.value === value) return;
-
-    const controller = new AbortController();
-
-    void loadOptions({ search: value, limit: 8 }, { signal: controller.signal })
-      .then((response) => {
-        if (controller.signal.aborted) return;
-
-        setSelectedOwnerResult({
+  if (!search.query.trim()) {
+    if (value && !options.some((option) => option.value === value)) {
+      if (search.selectedItem)
+        options.unshift(toSearchableOption(search.selectedItem));
+      else if (search.selectionFailed || search.selectionMissing)
+        options.unshift({
           value,
-          owner: response.items.find((owner) => owner.id === value) ?? null,
-        });
-      })
-
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          setSelectedOwnerResult({ value, owner: null });
-        }
-      });
-
-    return () => controller.abort();
-  }, [selectedOwnerResult?.value, value, loadOptions]);
-
-  const selectedOwner =
-    selectedOwnerResult?.value === value ? selectedOwnerResult.owner : null;
-
-  const hasCurrentSuggestions =
-    suggestionsResult?.query === debouncedQuery &&
-    debouncedQuery === query.trim();
-
-  const owners = useMemo(
-    () => (hasCurrentSuggestions ? (suggestionsResult?.items ?? []) : []),
-    [hasCurrentSuggestions, suggestionsResult]
-  );
-
-  const isOptionsLoading =
-    !hasCurrentSuggestions ||
-    Boolean(value && selectedOwnerResult?.value !== value);
-
-  const suggestionsUnavailable = Boolean(
-    hasCurrentSuggestions && suggestionsResult.unavailable
-  );
-
-  const options = useMemo<Array<SearchableSelectOption<string>>>(() => {
-    const ownerOptions = owners.map(toSearchableOption);
-
-    if (
-      !query.trim() &&
-      selectedOwner &&
-      value === selectedOwner.id &&
-      !ownerOptions.some((option) => option.value === selectedOwner.id)
-    ) {
-      ownerOptions.unshift(toSearchableOption(selectedOwner));
-    } else if (
-      !query.trim() &&
-      value &&
-      selectedOwnerResult?.value === value &&
-      !ownerOptions.some((option) => option.value === value)
-    ) {
-      ownerOptions.unshift({ value, label: value });
-    }
-
-    if (!query.trim()) {
-      ownerOptions.unshift({ value: '', label: 'All pharmacy owners' });
-
-      if (
-        hasCurrentSuggestions &&
-        !suggestionsUnavailable &&
-        owners.length === 0
-      ) {
-        ownerOptions.push({
-          value: '__empty__',
-          label: 'No pharmacy owners found',
+          label: 'Selected owner unavailable',
           disabled: true,
         });
-      }
     }
 
-    return ownerOptions;
-  }, [
-    owners,
-    query,
-    selectedOwner,
-    selectedOwnerResult?.value,
-    value,
-    hasCurrentSuggestions,
-    suggestionsUnavailable,
-  ]);
+    options.unshift({ value: '', label: 'All pharmacy owners' });
+
+    if (
+      !value &&
+      !search.isOptionsLoading &&
+      !search.suggestionsFailed &&
+      !search.items.length
+    )
+      options.push({
+        value: '__empty__',
+        label: 'No pharmacy owners found',
+        disabled: true,
+      });
+  }
 
   return (
     <SearchableSelect
@@ -290,64 +194,32 @@ export function PharmacyOwnerSearch({
       value={value}
       options={options}
       placeholder="Name, ID, email, or phone"
-      emptyMessage={
-        suggestionsUnavailable
-          ? 'Suggestions are temporarily unavailable.'
-          : 'No pharmacy owners found'
-      }
+      emptyMessage="No pharmacy owners found"
       loadingMessage="Loading pharmacy owners..."
+      selectedFallbackLabel="Selected owner"
       isActive={Boolean(value)}
-      isOptionsLoading={isOptionsLoading}
+      isOptionsLoading={search.isOptionsLoading}
       filterOptions={false}
       disabled={disabled}
       maxLength={120}
       sanitizeQuery={sanitizeSearch}
-      hasMoreOptions={Boolean(
-        hasCurrentSuggestions && suggestionsResult?.hasMore
-      )}
-      isLoadingMore={page > 1 && loadingPage}
+      hasMoreOptions={search.hasMoreOptions}
+      isLoadingMore={search.isLoadingMore}
       loadMoreError={
-        suggestionsUnavailable
+        search.failedFirstPage
           ? 'Suggestions are temporarily unavailable.'
-          : (loadMoreError ?? undefined)
+          : search.suggestionsFailed
+            ? 'Could not load more pharmacy owners.'
+            : search.selectionFailed
+              ? 'Could not load the selected pharmacy owner.'
+              : undefined
       }
       loadMoreErrorVariant="notice"
-      onLoadMore={() => {
-        if (loadingPage) return;
-
-        if (suggestionsUnavailable) {
-          setSuggestionsResult(null);
-          setPage(1);
-          setReloadPage((count) => count + 1);
-          return;
-        }
-
-        setLoadingPage(true);
-        setLoadMoreError(null);
-
-        if (loadMoreError) setReloadPage((count) => count + 1);
-        else setPage((current) => current + 1);
-      }}
-      onQueryChange={(next) => {
-        setQuery(next);
-        setPage(1);
-        setLoadingPage(false);
-        setLoadMoreError(null);
-      }}
+      onRetryOptions={search.retry}
+      onLoadMore={search.loadMore}
+      onQueryChange={search.updateQuery}
       onChange={(nextValue) => {
-        if (!nextValue) {
-          setSelectedOwnerResult(null);
-          onChange('');
-          return;
-        }
-
-        const owner = owners.find((item) => item.id === nextValue);
-
-        if (owner) {
-          setSelectedOwnerResult({ value: owner.id, owner });
-        }
-
-        onChange(nextValue);
+        if (search.choose(nextValue)) onChange(nextValue);
       }}
     />
   );

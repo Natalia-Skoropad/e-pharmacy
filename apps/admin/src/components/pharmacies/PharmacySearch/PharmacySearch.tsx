@@ -1,11 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Building2, Search } from 'lucide-react';
 
-import { useDebouncedValue } from '@e-pharmacy/hooks/timing';
+import { formatPharmacyLocation } from '@e-pharmacy/utils';
 import type { AdminPharmacyOption } from '@e-pharmacy/types/admin';
-import { formatInitials } from '@e-pharmacy/ui/data-display';
 
 import {
   SearchableSelect,
@@ -14,15 +13,23 @@ import {
 
 import { TableImagePreview } from '@e-pharmacy/ui/media';
 import { InfoTooltip } from '@e-pharmacy/ui/overlays';
-import { formatPharmacyLocation } from '@e-pharmacy/utils';
+import { formatInitials } from '@e-pharmacy/ui/data-display';
 
 import { getAdminPharmacyOptions } from '@/lib/api/browser/admin-pharmacy-registry.api';
+import { getAdminPharmacyOwnerLinkedPharmacyOptions } from '@/lib/api/browser/admin-pharmacy-owners.api';
+
+import {
+  ADMIN_ENTITY_SEARCH_PAGE_SIZE,
+  useAdminEntitySearch,
+  type AdminEntitySearchSource,
+} from '@/lib/search/use-admin-entity-search';
 
 //===================================================================
 
 type PharmacySearchProps = Readonly<{
   value: string;
   ownerId?: string;
+  ownerScoped?: boolean;
   label?: string;
   statisticsScope?: boolean;
   disabled?: boolean;
@@ -32,6 +39,11 @@ type PharmacySearchProps = Readonly<{
     query: string,
     signal: AbortSignal,
     page?: number
+  ) => Promise<readonly AdminPharmacyOption[]>;
+
+  loadSelectedOption?: (
+    pharmacyId: string,
+    signal: AbortSignal
   ) => Promise<readonly AdminPharmacyOption[]>;
 
   id?: string;
@@ -79,152 +91,90 @@ function toOption(
 export function PharmacySearch({
   value,
   ownerId,
+  ownerScoped = false,
   label = 'Pharmacy search',
   statisticsScope = false,
   disabled = false,
   onChange,
   loadOptions,
+  loadSelectedOption,
   id = 'pharmacy-registry-search',
 }: PharmacySearchProps) {
-  const [query, setQuery] = useState('');
-  const debouncedQuery = useDebouncedValue(query.trim(), 250);
-  const [page, setPage] = useState(1);
-  const [reloadPage, setReloadPage] = useState(0);
-  const [loadingPage, setLoadingPage] = useState(false);
-  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  const isDisabled = disabled || (ownerScoped && !ownerId);
 
-  const [suggestions, setSuggestions] = useState<Readonly<{
-    query: string;
-    items: readonly AdminPharmacyOption[];
-    unavailable: boolean;
-    hasMore: boolean;
-  }> | null>(null);
+  const source = useMemo<AdminEntitySearchSource<AdminPharmacyOption>>(
+    () => ({
+      loadPage: async (query, signal, page) => {
+        const params = {
+          ...(query ? { search: query } : {}),
+          page,
+          limit: ADMIN_ENTITY_SEARCH_PAGE_SIZE,
+        };
 
-  const [selected, setSelected] = useState<Readonly<{
-    value: string;
-    pharmacy: AdminPharmacyOption | null;
-  }> | null>(null);
+        if (ownerScoped)
+          return ownerId
+            ? (
+                await getAdminPharmacyOwnerLinkedPharmacyOptions(
+                  ownerId,
+                  params,
+                  { signal }
+                )
+              ).items
+            : [];
 
-  useEffect(() => {
-    if (disabled) return;
+        if (loadOptions) return loadOptions(query, signal, page);
 
-    const controller = new AbortController();
-    const requestQuery = debouncedQuery;
+        return (
+          await getAdminPharmacyOptions({ ...params, ownerId }, { signal })
+        ).items;
+      },
 
-    void (
-      loadOptions
-        ? loadOptions(requestQuery, controller.signal, page).then((items) => ({
-            items,
-          }))
-        : getAdminPharmacyOptions(
-            {
-              ...(requestQuery ? { search: requestQuery } : {}),
-              ...(ownerId ? { ownerId } : {}),
+      loadSelected: async (id, signal) => {
+        const params = { pharmacyId: id, limit: ADMIN_ENTITY_SEARCH_PAGE_SIZE };
 
-              limit: 20,
-              page,
-            },
-            { signal: controller.signal }
-          )
-    )
-      .then((result) => {
-        if (!controller.signal.aborted)
-          setSuggestions((previous) => ({
-            query: requestQuery,
+        if (ownerScoped)
+          return ownerId
+            ? (
+                await getAdminPharmacyOwnerLinkedPharmacyOptions(
+                  ownerId,
+                  params,
+                  { signal }
+                )
+              ).items
+            : [];
 
-            items:
-              page > 1 && previous?.query === requestQuery
-                ? [
-                    ...previous.items,
+        if (loadSelectedOption) return loadSelectedOption(id, signal);
+        if (loadOptions) return loadOptions(id, signal);
 
-                    ...result.items.filter(
-                      (item) =>
-                        !previous.items.some(
-                          (existing) => existing.id === item.id
-                        )
-                    ),
-                  ]
-                : result.items,
-
-            unavailable: false,
-            hasMore: result.items.length === 20,
-          }));
-      })
-
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          if (page > 1) setLoadMoreError('Could not load more pharmacies.');
-          else
-            setSuggestions({
-              query: requestQuery,
-              items: [],
-              unavailable: true,
-              hasMore: false,
-            });
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoadingPage(false);
-      });
-
-    return () => controller.abort();
-  }, [debouncedQuery, disabled, loadOptions, ownerId, page, reloadPage]);
-
-  // A deep link can select a pharmacy outside the first 20 suggestions.
-  useEffect(() => {
-    if (disabled || !value || selected?.value === value) return;
-
-    const controller = new AbortController();
-
-    void (
-      loadOptions
-        ? loadOptions(value, controller.signal).then((items) => ({ items }))
-        : getAdminPharmacyOptions(
-            { search: value, limit: 20, ...(ownerId ? { ownerId } : {}) },
-            { signal: controller.signal }
-          )
-    )
-      .then((result) => {
-        if (!controller.signal.aborted)
-          setSelected({
-            value,
-            pharmacy: result.items.find((item) => item.id === value) ?? null,
-          });
-      })
-
-      .catch(() => {
-        if (!controller.signal.aborted) setSelected({ value, pharmacy: null });
-      });
-
-    return () => controller.abort();
-  }, [disabled, loadOptions, ownerId, selected?.value, value]);
-
-  const currentSuggestions = suggestions?.query === debouncedQuery;
-
-  const items = useMemo(
-    () => (currentSuggestions ? (suggestions?.items ?? []) : []),
-    [currentSuggestions, suggestions]
+        return (
+          await getAdminPharmacyOptions({ ...params, ownerId }, { signal })
+        ).items;
+      },
+    }),
+    [loadOptions, loadSelectedOption, ownerId, ownerScoped]
   );
 
-  const options = useMemo<Array<SearchableSelectOption<string>>>(() => {
-    const result = items.map(toOption);
+  const search = useAdminEntitySearch({
+    source,
+    value,
+    disabled: isDisabled,
+  });
 
-    if (
-      !query.trim() &&
-      value &&
-      !result.some((item) => item.value === value)
-    ) {
-      result.unshift(
-        selected?.value === value && selected.pharmacy
-          ? toOption(selected.pharmacy)
-          : { value, label: value }
-      );
+  const options = search.items.map(toOption);
+
+  if (!search.query.trim()) {
+    if (value && !options.some((option) => option.value === value)) {
+      if (search.selectedItem) options.unshift(toOption(search.selectedItem));
+      else if (search.selectionFailed || search.selectionMissing)
+        options.unshift({
+          value,
+          label: 'Selected pharmacy unavailable',
+          disabled: true,
+        });
     }
 
-    if (!query.trim()) result.unshift({ value: '', label: 'All pharmacies' });
-
-    return result;
-  }, [items, query, selected, value]);
+    options.unshift({ value: '', label: 'All pharmacies' });
+  }
 
   return (
     <SearchableSelect
@@ -262,52 +212,32 @@ export function PharmacySearch({
       value={value}
       options={options}
       placeholder="Name, ID, email, phone, or address"
-      emptyMessage={
-        currentSuggestions && suggestions?.unavailable
-          ? 'Suggestions are temporarily unavailable.'
-          : 'No pharmacies found'
-      }
+      emptyMessage="No pharmacies found"
       loadingMessage="Loading pharmacies..."
+      selectedFallbackLabel="Selected pharmacy"
       isActive={Boolean(value)}
-      isOptionsLoading={
-        !disabled &&
-        (!currentSuggestions || Boolean(value && selected?.value !== value))
-      }
+      isOptionsLoading={search.isOptionsLoading}
       filterOptions={false}
-      disabled={disabled}
+      disabled={isDisabled}
       maxLength={120}
       sanitizeQuery={sanitizeSearch}
-      hasMoreOptions={Boolean(currentSuggestions && suggestions?.hasMore)}
-      isLoadingMore={page > 1 && loadingPage}
-      loadMoreError={loadMoreError ?? undefined}
+      hasMoreOptions={search.hasMoreOptions}
+      isLoadingMore={search.isLoadingMore}
+      loadMoreError={
+        search.failedFirstPage
+          ? 'Suggestions are temporarily unavailable.'
+          : search.suggestionsFailed
+            ? 'Could not load more pharmacies.'
+            : search.selectionFailed
+              ? 'Could not load the selected pharmacy.'
+              : undefined
+      }
       loadMoreErrorVariant="notice"
-      onLoadMore={() => {
-        if (loadingPage) return;
-
-        setLoadingPage(true);
-        setLoadMoreError(null);
-
-        if (loadMoreError) setReloadPage((count) => count + 1);
-        else setPage((current) => current + 1);
-      }}
-      onQueryChange={(next) => {
-        setQuery(next);
-        setPage(1);
-        setLoadingPage(false);
-        setLoadMoreError(null);
-      }}
+      onRetryOptions={search.retry}
+      onLoadMore={search.loadMore}
+      onQueryChange={search.updateQuery}
       onChange={(nextValue) => {
-        if (!nextValue) {
-          setSelected(null);
-          onChange('');
-          return;
-        }
-
-        const pharmacy = items.find((item) => item.id === nextValue);
-
-        if (pharmacy) setSelected({ value: nextValue, pharmacy });
-
-        onChange(nextValue);
+        if (search.choose(nextValue)) onChange(nextValue);
       }}
     />
   );

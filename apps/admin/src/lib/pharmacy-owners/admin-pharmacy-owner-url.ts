@@ -4,6 +4,12 @@ import { isValidObjectId, slugifyStatus } from '@e-pharmacy/validation/url';
 import { ADMIN_ROUTES } from '@/lib/routes/admin-routes';
 
 import {
+  buildPharmacyLocationSegment,
+  normalizePharmacyLocationText,
+  readPharmacyLocationSegment,
+} from '../pharmacies/pharmacy-location-filter-options';
+
+import {
   ADMIN_OWNER_PHARMACY_STATUSES,
   ADMIN_OWNER_RATING_FILTERS,
   ADMIN_PHARMACY_OWNER_STATUSES,
@@ -211,12 +217,14 @@ export function parseAdminPharmacyOwnersListSegments(
   for (const segment of params.filters ?? []) {
     if (segment.startsWith('owner-id-')) {
       const candidate = segment.replace('owner-id-', '');
-      search = isValidObjectId(candidate) ? candidate : '';
+
+      search = isValidObjectId(candidate) ? candidate.toLowerCase() : '';
       continue;
     }
 
     if (segment.startsWith('status-')) {
       const candidate = segment.replace('status-', '').replace(/-/g, '_');
+
       status = isOwnerStatus(candidate) ? candidate : 'all';
       continue;
     }
@@ -265,7 +273,7 @@ export function parseAdminPharmacyOwnersListSearchParams(
   const search = normalizeSearch(getSingle(params.search));
 
   return {
-    search: isValidObjectId(search) ? search : '',
+    search: isValidObjectId(search) ? search.toLowerCase() : '',
     status: isOwnerStatus(status) ? status : 'all',
     registeredFrom: range.from,
     registeredTo: range.to,
@@ -285,9 +293,10 @@ export function buildAdminPharmacyOwnersListUrl(
   );
 
   const segments: string[] = [];
-
   const search = normalizeSearch(state.search);
-  if (isValidObjectId(search)) segments.push(`owner-id-${search}`);
+
+  if (isValidObjectId(search))
+    segments.push(`owner-id-${search.toLowerCase()}`);
 
   if (isOwnerStatus(state.status)) {
     segments.push(`status-${slugifyStatus(state.status)}`);
@@ -297,9 +306,11 @@ export function buildAdminPharmacyOwnersListUrl(
   if (range.to) segments.push(`registered-to-${range.to}`);
 
   const page = parsePage(String(state.page));
+
   if (page > 1) segments.push(`page-${page}`);
 
   const perPage = parsePerPage(String(state.perPage));
+
   if (perPage !== 20) segments.push(`per-page-${perPage}`);
 
   return segments.length
@@ -341,11 +352,17 @@ export function parseAdminPharmacyOwnerPharmaciesSearchParams(
   const range = normalizeDateRange(createdFrom, createdTo);
   const status = getSingle(params.pharmacyStatus);
   const rating = getSingle(params.pharmacyRating);
+  const search = normalizeSearch(getSingle(params.pharmacySearch));
+  const region = normalizePharmacyLocationText(getSingle(params.region));
 
   return {
-    search: normalizeSearch(getSingle(params.pharmacySearch)),
-    settlement: normalizeSearch(getSingle(params.settlement)),
-    region: normalizeSearch(getSingle(params.region)),
+    search: isValidObjectId(search) ? search.toLowerCase() : '',
+
+    settlement: region
+      ? normalizePharmacyLocationText(getSingle(params.settlement))
+      : '',
+
+    region,
     status: isPharmacyStatus(status) ? status : 'all',
     createdFrom: range.from,
     createdTo: range.to,
@@ -357,7 +374,7 @@ export function parseAdminPharmacyOwnerPharmaciesSearchParams(
 
 //===================================================================
 
-/** URL segments are canonical and contain IDs/enum values only, never free text. */
+/** Canonical filters use selected IDs, locations and enum/date values, never search text. */
 export function buildAdminPharmacyOwnerPharmaciesUrl(
   ownerId: string,
   state: AdminPharmacyOwnerPharmaciesUrlState
@@ -372,32 +389,35 @@ export function buildAdminPharmacyOwnerPharmaciesUrl(
   const segments: string[] = [];
 
   if (isValidObjectId(state.search))
-    segments.push(`pharmacy-id-${state.search}`);
+    segments.push(`pharmacy-id-${state.search.toLowerCase()}`);
 
-  if (state.settlement)
+  const region = normalizePharmacyLocationText(state.region);
+  const settlement = normalizePharmacyLocationText(state.settlement);
+
+  if (region && settlement)
     segments.push(
-      `settlement-${encodeURIComponent(normalizeSearch(state.settlement).toLowerCase())}`
+      `settlement-${buildPharmacyLocationSegment(settlement, 'settlement')}`
     );
 
-  if (state.region)
-    segments.push(
-      `region-${encodeURIComponent(normalizeSearch(state.region).toLowerCase().replace(/\s+/g, '-'))}`
-    );
+  if (region)
+    segments.push(`region-${buildPharmacyLocationSegment(region, 'region')}`);
 
   if (isPharmacyStatus(state.status))
     segments.push(`status-${slugifyStatus(state.status)}`);
-  if (range.from) segments.push(`created-from-${range.from}`);
 
+  if (range.from) segments.push(`created-from-${range.from}`);
   if (range.to) segments.push(`created-to-${range.to}`);
   if (isRating(state.rating)) segments.push(`rating-${state.rating}`);
 
   const page = parsePage(String(state.page));
+
   if (page > 1) segments.push(`page-${page}`);
 
   const perPage = parsePerPage(String(state.perPage));
+
   if (perPage !== 20) segments.push(`per-page-${perPage}`);
 
-  const base = `${ADMIN_ROUTES.PHARMACY_OWNERS}/${encodeURIComponent(ownerId)}/pharmacies`;
+  const base = `${ADMIN_ROUTES.PHARMACY_OWNERS}/${ownerId.toLowerCase()}/pharmacies`;
 
   return segments.length ? `${base}/${segments.join('/')}` : base;
 }
@@ -413,43 +433,46 @@ export function isAdminOwnerPharmaciesFilterSegment(segment: string): boolean {
 //===================================================================
 
 export function parseAdminPharmacyOwnerPharmaciesSegments(
-  segments: readonly string[]
+  segments: readonly string[],
+  params: AdminSearchParams = {}
 ): AdminPharmacyOwnerPharmaciesUrlState {
-  let search = '';
-  let settlement = '';
-  let region = '';
-  let status: AdminOwnerPharmacyStatus | 'all' = 'all';
-  let createdFrom = '';
-  let createdTo = '';
-  let rating: AdminOwnerRatingFilter | 'all' = 'all';
-  let page = 1;
-  let perPage: 20 | 50 | 100 = 20;
+  // Explicit path filters take precedence over their legacy query aliases.
+  let { search, region, status, rating, page, perPage } =
+    parseAdminPharmacyOwnerPharmaciesSearchParams(params);
+
+  let settlement = normalizePharmacyLocationText(getSingle(params.settlement));
+
+  const legacyRegion = region;
+
+  let settlementFromPath = false;
+  let createdFrom = parseDate(getSingle(params.pharmacyCreatedFrom));
+  let createdTo = parseDate(getSingle(params.pharmacyCreatedTo));
 
   for (const segment of segments) {
     if (segment.startsWith('pharmacy-id-')) {
       const id = segment.slice('pharmacy-id-'.length);
-      search = isValidObjectId(id) ? id : '';
+
+      search = isValidObjectId(id) ? id.toLowerCase() : '';
     } else if (
       segment.startsWith('settlement-') ||
       segment.startsWith('region-')
     ) {
       const field = segment.startsWith('settlement-') ? 'settlement' : 'region';
 
-      try {
-        const value = normalizeSearch(
-          decodeURIComponent(segment.slice(field.length + 1))
-        );
+      const value = readPharmacyLocationSegment(
+        segment.slice(field.length + 1),
+        field
+      );
 
-        if (field === 'settlement') settlement = value;
-        else
-          region = value.includes(' ')
-            ? value
-            : value.replace(/-(region|oblast)$/i, ' $1');
-      } catch {
-        /* Ignore malformed URL encoding. */
+      if (field === 'settlement') {
+        settlement = value;
+        settlementFromPath = true;
+      } else {
+        region = value;
       }
     } else if (segment.startsWith('status-')) {
       const value = segment.slice('status-'.length).replace(/-/g, '_');
+
       status = isPharmacyStatus(value) ? value : 'all';
     } else if (segment.startsWith('created-from-')) {
       createdFrom = parseDate(segment.slice('created-from-'.length));
@@ -457,6 +480,7 @@ export function parseAdminPharmacyOwnerPharmaciesSegments(
       createdTo = parseDate(segment.slice('created-to-'.length));
     } else if (segment.startsWith('rating-')) {
       const value = segment.slice('rating-'.length);
+
       rating = isRating(value) ? value : 'all';
     } else if (segment.startsWith('page-')) {
       page = parsePage(segment.slice('page-'.length));
@@ -467,9 +491,17 @@ export function parseAdminPharmacyOwnerPharmaciesSegments(
 
   const range = normalizeDateRange(createdFrom, createdTo);
 
+  // An overridden legacy region invalidates its dependent legacy settlement.
+  if (
+    !settlementFromPath &&
+    legacyRegion &&
+    legacyRegion.toLowerCase() !== region.toLowerCase()
+  )
+    settlement = '';
+
   return {
     search,
-    settlement,
+    settlement: region ? settlement : '',
     region,
     status,
     createdFrom: range.from,
@@ -486,7 +518,7 @@ export function buildAdminPharmacyOwnerListApiParams(
   state: AdminPharmacyOwnersListUrlState
 ) {
   return {
-    search: state.search || undefined,
+    ownerId: isValidObjectId(state.search) ? state.search : undefined,
     status: state.status === 'all' ? undefined : state.status,
     registeredFrom: state.registeredFrom || undefined,
     registeredTo: state.registeredTo || undefined,
@@ -500,10 +532,16 @@ export function buildAdminPharmacyOwnerListApiParams(
 export function buildAdminPharmacyOwnerPharmaciesApiParams(
   state: AdminPharmacyOwnerPharmaciesUrlState
 ) {
+  const region = normalizePharmacyLocationText(state.region);
+
   return {
-    search: state.search || undefined,
-    settlement: state.settlement || undefined,
-    region: state.region || undefined,
+    pharmacyId: isValidObjectId(state.search) ? state.search : undefined,
+
+    settlement: region
+      ? normalizePharmacyLocationText(state.settlement) || undefined
+      : undefined,
+
+    region: region || undefined,
     status: state.status === 'all' ? undefined : state.status,
     createdFrom: state.createdFrom || undefined,
     createdTo: state.createdTo || undefined,

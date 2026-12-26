@@ -14,7 +14,6 @@ import {
   parseAdminActivityUrl,
 } from '@/lib/audit/admin-activity-url';
 
-import { ADMIN_ROUTES } from '@/lib/routes';
 import { buildSalesChartPath } from '@/lib/pharmacy-owners/owner-sales-chart-paths';
 
 import {
@@ -23,6 +22,8 @@ import {
   parseAdminPharmaciesListSegments,
   resolveAdminPharmaciesRoute,
 } from '@/lib/pharmacies/admin-pharmacy-url';
+
+import { ADMIN_ROUTES } from '@/lib/routes';
 
 import { AdminPermissionGate } from '@/components/auth/AdminPermissionGate';
 import { PharmaciesPageContent } from '@/components/pharmacies/PharmaciesPageContent/PharmaciesPageContent';
@@ -139,7 +140,7 @@ export default async function FilteredPharmaciesPage({
 
   const initialState = parseAdminPharmaciesListSegments(route.filters);
   const canonicalUrl = buildAdminPharmaciesListUrl(initialState);
-  const requestedPath = `/admin/pharmacies/${filters.join('/')}`;
+  const requestedPath = `/admin/pharmacies/${filters.map(encodeURIComponent).join('/')}`;
 
   if (requestedPath !== canonicalUrl) redirect(canonicalUrl);
 

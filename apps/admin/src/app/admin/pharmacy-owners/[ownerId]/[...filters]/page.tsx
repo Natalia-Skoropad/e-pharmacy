@@ -15,6 +15,7 @@ import { ADMIN_ROUTES } from '@/lib/routes';
 
 import { resolveAdminOrdersPath } from '@/lib/orders/admin-orders-paths';
 import { resolveAdminOwnerClientsPath } from '@/lib/clients/admin-clients-paths';
+
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
 
 import {
@@ -226,14 +227,12 @@ export default async function AdminPharmacyOwnersFilteredPage({
     )
       notFound();
 
-    const parsed = segments.length
-      ? parseAdminPharmacyOwnerPharmaciesSegments(segments)
-      : parseAdminPharmacyOwnerPharmaciesSearchParams(query);
-
+    const parsed = parseAdminPharmacyOwnerPharmaciesSegments(segments, query);
     const canonical = buildAdminPharmacyOwnerPharmaciesUrl(ownerId, parsed);
-    const incoming = `/admin/pharmacy-owners/${ownerId}/${filters.join('/')}`;
+    const incoming = `/admin/pharmacy-owners/${ownerId}/${filters.map(encodeURIComponent).join('/')}`;
 
-    if (segments.length && canonical !== incoming) redirect(canonical);
+    if (canonical !== incoming || Object.keys(query).length)
+      redirect(canonical);
 
     return (
       <AdminPermissionGate permission={ADMIN_PERMISSIONS.pharmacyOwners.view}>

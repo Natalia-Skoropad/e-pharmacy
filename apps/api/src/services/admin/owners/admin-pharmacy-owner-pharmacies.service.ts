@@ -1,16 +1,27 @@
 import { Types } from 'mongoose';
 
+import { httpError } from '../../../utils/http/httpError';
+import type { PharmacyLocationDraft } from '../../../types/pharmacies/pharmacy';
+
 import { USER_ROLES } from '../../../constants/auth/auth';
 import { HTTP_STATUS } from '../../../constants/http/httpStatus';
 
 import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
 import { User } from '../../../models/accounts/user.model';
 
-import type { AdminPharmacyOwnerPharmaciesQuery } from '../../../schemas/admin/owners/admin-pharmacy-owner.schema';
-import type { PharmacyLocationDraft } from '../../../types/pharmacies/pharmacy';
+import type {
+  AdminPharmacyOwnerLinkedPharmacyOptionsQuery,
+  AdminPharmacyOwnerPharmaciesQuery,
+} from '../../../schemas/admin/owners/admin-pharmacy-owner.schema';
 
-import { httpError } from '../../../utils/http/httpError';
+import { resolveMissingPharmacyBlockSources } from '../../pharmacies/pharmacy-block-source-read.service';
 import { buildPagedPharmacyItemsPipeline } from '../../pharmacies/registry/pharmacy-registry-query';
+
+import {
+  listAdminPharmacyLocationsService,
+  listAdminPharmacyOptionsService,
+} from '../pharmacies/admin-pharmacy-registry-read.service';
+
 import { buildPharmacyMatch } from './admin-pharmacy-owner-filters';
 
 //===============================================================
@@ -34,7 +45,6 @@ type OwnerPharmacyAggregateRow = Readonly<{
 
   reviewState: 'pending' | 'changes_requested' | null;
   blockSource: 'owner_deactivated' | 'admin_blocked' | null;
-
   activeClientsCount: number;
   addedProductsCount: number;
   successfulOrdersCount: number;
@@ -52,10 +62,7 @@ type OwnerPharmaciesAggregateResult = Readonly<{
 
 //===============================================================
 
-export async function listAdminPharmacyOwnerPharmaciesService(
-  ownerId: string,
-  query: AdminPharmacyOwnerPharmaciesQuery
-) {
+async function requirePharmacyOwner(ownerId: string) {
   const ownerObjectId = new Types.ObjectId(ownerId);
 
   const ownerExists = await User.exists({
@@ -67,6 +74,40 @@ export async function listAdminPharmacyOwnerPharmaciesService(
     throw httpError(HTTP_STATUS.NOT_FOUND, 'Pharmacy owner was not found.');
   }
 
+  return ownerObjectId;
+}
+
+//===============================================================
+
+export async function listAdminPharmacyOwnerLinkedPharmacyOptionsService(
+  ownerId: string,
+  query: AdminPharmacyOwnerLinkedPharmacyOptionsQuery
+) {
+  const ownerObjectId = await requirePharmacyOwner(ownerId);
+
+  return listAdminPharmacyOptionsService({
+    ...query,
+    ownerId: ownerObjectId.toHexString(),
+  });
+}
+
+//===============================================================
+
+export async function listAdminPharmacyOwnerLinkedPharmacyLocationsService(
+  ownerId: string
+) {
+  const ownerObjectId = await requirePharmacyOwner(ownerId);
+
+  return listAdminPharmacyLocationsService(ownerObjectId.toHexString());
+}
+
+//===============================================================
+
+export async function listAdminPharmacyOwnerPharmaciesService(
+  ownerId: string,
+  query: AdminPharmacyOwnerPharmaciesQuery
+) {
+  const ownerObjectId = await requirePharmacyOwner(ownerId);
   const skip = (query.page - 1) * query.perPage;
 
   const [result] = await Pharmacy.aggregate<OwnerPharmaciesAggregateResult>([
@@ -81,13 +122,19 @@ export async function listAdminPharmacyOwnerPharmaciesService(
 
   const total = result?.total[0]?.count ?? 0;
 
-  const earliestOwner = await User.findOne({ role: USER_ROLES.PHARMACY })
-    .sort({ createdAt: 1, _id: 1 })
-    .select('createdAt')
-    .lean<{ createdAt: Date } | null>();
+  const items = result?.items ?? [];
+
+  const legacyBlockSources = await resolveMissingPharmacyBlockSources(
+    items.map((pharmacy) => ({
+      id: pharmacy.id,
+      ownerId: ownerObjectId.toHexString(),
+      status: pharmacy.status,
+      blockSource: pharmacy.blockSource,
+    }))
+  );
 
   return {
-    items: (result?.items ?? []).map((pharmacy) => ({
+    items: items.map((pharmacy) => ({
       id: pharmacy.id,
       name: pharmacy.name,
 
@@ -101,7 +148,12 @@ export async function listAdminPharmacyOwnerPharmaciesService(
       status: pharmacy.status,
 
       ...(pharmacy.reviewState ? { reviewState: pharmacy.reviewState } : {}),
-      ...(pharmacy.blockSource ? { blockSource: pharmacy.blockSource } : {}),
+      ...(pharmacy.blockSource === 'owner_deactivated' ||
+      pharmacy.blockSource === 'admin_blocked'
+        ? { blockSource: pharmacy.blockSource }
+        : legacyBlockSources.get(pharmacy.id)
+          ? { blockSource: legacyBlockSources.get(pharmacy.id) }
+          : {}),
 
       activeClientsCount: pharmacy.activeClientsCount,
       addedProductsCount: pharmacy.addedProductsCount,
@@ -115,8 +167,5 @@ export async function listAdminPharmacyOwnerPharmaciesService(
     perPage: query.perPage,
     total,
     totalPages: Math.ceil(total / query.perPage),
-
-    earliestCreatedAt:
-      earliestOwner?.createdAt?.toISOString().slice(0, 10) ?? null,
   };
 }

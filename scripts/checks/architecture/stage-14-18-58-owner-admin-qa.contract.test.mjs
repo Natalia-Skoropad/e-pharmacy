@@ -6,7 +6,6 @@ import path from 'node:path';
 //===================================================================
 
 const root = process.cwd();
-
 const source = (name) => readFileSync(path.join(root, name), 'utf8');
 
 //===================================================================
@@ -111,8 +110,13 @@ test('Admin search APIs and UI use page-based lazy loading', () => {
     assert.match(code, /hasMoreOptions=/);
     assert.match(code, /onLoadMore=/);
     assert.match(code, /isLoadingMore=/);
-    assert.match(code, /setPage\(\(current\) => current \+ 1\)/);
+    assert.match(code, /onLoadMore=\{search.loadMore\}/);
   }
+
+  assert.match(
+    source('apps/admin/src/lib/search/use-admin-entity-search.ts'),
+    /setRequested\(\{ key, page: page \+ 1, attempt: 0 \}\)/
+  );
 
   for (const file of [
     'apps/api/src/services/admin/pharmacies/admin-pharmacy-registry-read.service.ts',

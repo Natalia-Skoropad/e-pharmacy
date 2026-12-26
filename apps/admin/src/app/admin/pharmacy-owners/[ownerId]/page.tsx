@@ -4,6 +4,7 @@ import { buildAdminOwnerClientsPath } from '@/lib/clients/admin-clients-paths';
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
 
 import {
+  buildAdminPharmacyOwnerPharmaciesUrl,
   parseAdminPharmacyOwnerDetailSearchParams,
   parseAdminPharmacyOwnerPharmaciesSearchParams,
   parseAdminPharmacyOwnersListSegments,
@@ -58,6 +59,14 @@ export default async function AdminPharmacyOwnerDetailsPage({
 
   const initialPharmaciesState =
     parseAdminPharmacyOwnerPharmaciesSearchParams(resolvedSearchParams);
+
+  if (initialState.tab === 'pharmacies')
+    redirect(
+      buildAdminPharmacyOwnerPharmaciesUrl(
+        route.ownerId,
+        initialPharmaciesState
+      )
+    );
 
   return (
     <AdminPermissionGate permission={ADMIN_PERMISSIONS.pharmacyOwners.view}>

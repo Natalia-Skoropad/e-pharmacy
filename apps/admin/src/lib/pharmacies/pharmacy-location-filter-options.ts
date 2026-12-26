@@ -16,6 +16,57 @@ export function normalizePharmacyLocationSlug(value: string): string {
 
 //===================================================================
 
+/** Keep location text reversible: spaces and existing hyphens are distinct. */
+export function normalizePharmacyLocationText(value: unknown): string {
+  return typeof value === 'string'
+    ? value
+        .replace(/[\u0000-\u001f\u007f]/g, '')
+        .trim()
+        .slice(0, 120)
+    : '';
+}
+
+//===================================================================
+
+export function buildPharmacyLocationSegment(
+  value: string,
+  field: 'region' | 'settlement'
+): string {
+  const text = normalizePharmacyLocationText(value).toLowerCase();
+
+  if (field === 'region') {
+    // Preserve established region slugs (including Kyiv City). A literal
+    // hyphen before a suffix must remain distinct from a space.
+    if (/^\S+ (region|oblast|city)$/.test(text))
+      return encodeURIComponent(normalizePharmacyLocationSlug(text));
+
+    if (!text.includes(' ') && /-(region|oblast|city)$/.test(text))
+      return encodeURIComponent(`~${text}`);
+  }
+
+  return encodeURIComponent(text);
+}
+
+//===================================================================
+
+export function readPharmacyLocationSegment(
+  value: string,
+  field: 'region' | 'settlement'
+): string {
+  try {
+    const decoded = normalizePharmacyLocationText(decodeURIComponent(value));
+
+    if (field !== 'region' || decoded.includes(' ')) return decoded;
+    if (/^~[^~]+-(region|oblast|city)$/i.test(decoded)) return decoded.slice(1);
+
+    return decoded.replace(/-(region|oblast|city)$/i, ' $1');
+  } catch {
+    return '';
+  }
+}
+
+//===================================================================
+
 const normalize = (value?: string) => value?.trim() ?? '';
 
 //===================================================================

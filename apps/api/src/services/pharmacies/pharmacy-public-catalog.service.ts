@@ -1,6 +1,5 @@
 import { Types, type PipelineStage } from 'mongoose';
 
-import { PHARMACY_STATUSES } from '../../constants/auth/auth';
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 import { API_MESSAGES } from '../../constants/shared/messages';
 
@@ -246,7 +245,7 @@ const PHARMACY_CARD_PROJECTION = {
 
 export async function getPharmacyFiltersService(): Promise<PharmacyFilterOptionsResponseDto> {
   const pharmacies = await Pharmacy.find({
-    status: PHARMACY_STATUSES.ACTIVE,
+    status: PUBLIC_PHARMACY_STATUS_FILTER,
     ownerId: { $in: await getActivePharmacyOwnerIds() },
     'location.settlement': { $type: 'string', $ne: '' },
   })

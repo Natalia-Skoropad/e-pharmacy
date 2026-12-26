@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 
+import { updateAdminPharmacyOwnerStatusSchema } from '../../schemas/admin/owners/admin-pharmacy-owner.schema';
+
 //===================================================================
 
 function read(relativePath: string): string {
@@ -14,23 +16,55 @@ function read(relativePath: string): string {
 test('owner lifecycle route is permission-protected and manual activation cannot target new', () => {
   const routes = read('../../routes/admin/admin.routes.ts');
 
-  const schema = read(
-    '../../schemas/admin/owners/admin-pharmacy-owner.schema.ts'
-  );
-
   assert.match(
     routes,
     /patch\(\s*['"]\/pharmacy-owners\/:ownerId\/status['"][\s\S]*?ADMIN_PERMISSIONS\.pharmacyOwners\.edit[\s\S]*?updateAdminPharmacyOwnerStatusSchema[\s\S]*?updatePharmacyOwnerStatusByAdmin/
   );
 
-  assert.match(
-    schema,
-    /z\.enum\(\[USER_STATUSES\.ACTIVE, USER_STATUSES\.BLOCKED\]\)/
-  );
+  const schema = updateAdminPharmacyOwnerStatusSchema;
+  const reason = '  Compliance review  ';
 
-  assert.match(schema, /reason:\s*z\.string\(\)\.trim\(\)\.min\(1/);
-  assert.match(schema, /\.max\(500\)/);
-  assert.doesNotMatch(schema, /z\.enum\(\[[^\]]*USER_STATUSES\.NEW[^\]]*\]\)/);
+  assert.deepEqual(schema.parse({ status: 'blocked', reason }), {
+    status: 'blocked',
+    reason: 'Compliance review',
+  });
+
+  for (const reasonCode of [
+    'issue_resolved',
+    'verification_completed',
+    'restriction_reviewed',
+    'other',
+  ]) {
+    assert.deepEqual(schema.parse({ status: 'active', reason, reasonCode }), {
+      status: 'active',
+      reason: 'Compliance review',
+      reasonCode,
+    });
+
+    assert.equal(
+      schema.safeParse({ status: 'blocked', reason, reasonCode }).success,
+      false
+    );
+  }
+
+  assert.equal(schema.safeParse({ status: 'active', reason }).success, false);
+  assert.equal(schema.safeParse({ status: 'new', reason }).success, false);
+
+  for (const status of ['active', 'blocked']) {
+    const reasonCode = status === 'active' ? 'other' : undefined;
+
+    for (const invalidReason of ['', '  ', 'x'.repeat(501)]) {
+      assert.equal(
+        schema.safeParse({ status, reason: invalidReason, reasonCode }).success,
+        false
+      );
+    }
+
+    assert.equal(
+      schema.safeParse({ status, reason, reasonCode: 'unknown' }).success,
+      false
+    );
+  }
 });
 
 //===================================================================

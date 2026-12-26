@@ -130,41 +130,44 @@ export async function getAdminPharmacyLocationRows(
   return parseApiResponseData(
     await localApiRequest(path, { signal: options?.signal }),
 
-    (data: unknown) => {
-      if (!data || typeof data !== 'object' || !('items' in data)) {
-        throw new TypeError('Invalid pharmacy locations response.');
-      }
-
-      const items = (data as { items?: unknown }).items;
-
-      if (!Array.isArray(items))
-        throw new TypeError('Invalid pharmacy locations.');
-
-      return items.map((item: unknown) => {
-        if (!item || typeof item !== 'object')
-          throw new TypeError('Invalid pharmacy location row.');
-
-        const location = (item as { location?: unknown }).location;
-
-        if (!location || typeof location !== 'object')
-          throw new TypeError('Invalid pharmacy location.');
-
-        const { region, settlement } = location as Record<string, unknown>;
-
-        if (
-          (region !== undefined && typeof region !== 'string') ||
-          (settlement !== undefined && typeof settlement !== 'string')
-        )
-          throw new TypeError('Invalid pharmacy location values.');
-
-        return {
-          location: {
-            ...(typeof region === 'string' ? { region } : {}),
-            ...(typeof settlement === 'string' ? { settlement } : {}),
-          },
-        };
-      });
-    },
+    parseAdminPharmacyLocationRows,
     { url: path, method: 'GET' }
   );
+}
+
+//===================================================================
+
+export function parseAdminPharmacyLocationRows(data: unknown) {
+  if (!data || typeof data !== 'object' || !('items' in data)) {
+    throw new TypeError('Invalid pharmacy locations response.');
+  }
+
+  const items = (data as { items?: unknown }).items;
+
+  if (!Array.isArray(items)) throw new TypeError('Invalid pharmacy locations.');
+
+  return items.map((item: unknown) => {
+    if (!item || typeof item !== 'object')
+      throw new TypeError('Invalid pharmacy location row.');
+
+    const location = (item as { location?: unknown }).location;
+
+    if (!location || typeof location !== 'object')
+      throw new TypeError('Invalid pharmacy location.');
+
+    const { region, settlement } = location as Record<string, unknown>;
+
+    if (
+      (region !== undefined && typeof region !== 'string') ||
+      (settlement !== undefined && typeof settlement !== 'string')
+    )
+      throw new TypeError('Invalid pharmacy location values.');
+
+    return {
+      location: {
+        ...(typeof region === 'string' ? { region } : {}),
+        ...(typeof settlement === 'string' ? { settlement } : {}),
+      },
+    };
+  });
 }

@@ -10,6 +10,7 @@ import {
 } from '@e-pharmacy/ui/forms';
 
 import { FilterDrawer, InfoTooltip } from '@e-pharmacy/ui/overlays';
+import { ProfileResourceState } from '@e-pharmacy/ui/profile';
 
 import {
   ADMIN_OWNER_PHARMACY_STATUSES,
@@ -27,6 +28,8 @@ type LinkedPharmaciesFiltersDrawerProps = Readonly<{
   state: AdminPharmacyOwnerPharmaciesUrlState;
   hasActiveFilters: boolean;
   locationsLoading?: boolean;
+  locationsError?: string;
+  onRetryLocations: () => void;
 
   locationOptions: Readonly<{
     settlements: readonly string[];
@@ -131,6 +134,8 @@ export function LinkedPharmaciesFiltersDrawer({
   state,
   locationOptions,
   locationsLoading = false,
+  locationsError,
+  onRetryLocations,
   hasActiveFilters,
   onChange,
   onReset,
@@ -173,6 +178,16 @@ export function LinkedPharmaciesFiltersDrawer({
         onChange={(status) => onChange({ ...state, status, page: 1 })}
       />
 
+      {locationsError ? (
+        <ProfileResourceState
+          variant="error"
+          title="Locations unavailable"
+          description={locationsError}
+          retryLabel="Try again"
+          onRetry={onRetryLocations}
+        />
+      ) : null}
+
       <div className={css.regionFilter}>
         <span className={css.regionHelp}>
           <InfoTooltip
@@ -207,6 +222,7 @@ export function LinkedPharmaciesFiltersDrawer({
             ...locationOptions.regions.map((value) => ({
               value: value.toLocaleLowerCase(),
               label: value,
+
               content: (
                 <span className={css.locationOption}>
                   <span className={css.locationIcon}>
@@ -235,6 +251,7 @@ export function LinkedPharmaciesFiltersDrawer({
           ...locationOptions.settlements.map((value) => ({
             value: value.toLocaleLowerCase(),
             label: value,
+
             content: (
               <span className={css.locationOption}>
                 <span className={css.locationIcon}>

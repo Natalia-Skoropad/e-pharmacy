@@ -31,8 +31,10 @@ test('owner detail implements account lifecycle actions with a required reason a
   assert.match(detail, /Activate owner/);
   assert.match(detail, /Reason is required\./);
   assert.match(detail, /OWNER_STATUS_REASON_MAX_LENGTH = 500/);
-  assert.match(detail, /error\.httpStatus === 409/);
-  assert.match(detail, /active order/);
+  assert.match(
+    detail,
+    /getAdminPharmacyOwnerStatusMutationErrorMessage\(error\)/
+  );
   assert.match(detail, /updateAdminPharmacyOwnerStatus/);
   assert.match(detail, /const refreshed = await loadDetail\(\)/);
   assert.match(detail, /setDetail\(refreshed\)/);
@@ -89,9 +91,14 @@ test('owner detail keeps tab content lazy without fetching future tab lists', ()
     './PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.tsx'
   );
 
+  const tabs = read(
+    './PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailTabs.tsx'
+  );
+
+  assert.match(detail, /<PharmacyOwnerDetailTabs\s/);
   for (const label of ['Pharmacies', 'Documents', 'Comments']) {
-    assert.match(detail, new RegExp(`label: ['"]${label}['"]`));
-    assert.doesNotMatch(detail, new RegExp(`label: [^\\n]*${label} \\(`));
+    assert.match(tabs, new RegExp(`label: ['"]${label}['"]`));
+    assert.doesNotMatch(tabs, new RegExp(`label: [^\\n]*${label} \\(`));
   }
 
   assert.match(detail, /activeTab === ['"]pharmacies['"]/);
@@ -178,7 +185,8 @@ test('owner sales chart is lazy and owner-scoped on the new Statistics tab', () 
     /activeTab === 'statistics'[\s\S]*?<PharmacySalesChart ownerId=\{ownerId\}/
   );
 
-  assert.match(chart, /getAdminPharmacyOwnerPharmacies\(\s*ownerId,/);
+  assert.match(chart, /<PharmacySearch[\s\S]*?ownerId=\{ownerId\}[\s\S]*?ownerScoped/);
+  assert.doesNotMatch(chart, /getAdminPharmacyOwnerPharmacies/);
   assert.match(chart, /pharmacyId: selectedPharmacyId/);
   assert.match(chart, /label="Select pharmacy"/);
   assert.match(chart, /router\.push\(base, \{ scroll: false \}\)/);

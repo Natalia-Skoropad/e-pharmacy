@@ -2,18 +2,20 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  buildSalesChartPath,
-  parseSalesChartSegments,
-} from './owner-sales-chart-paths';
-
-import {
   buildProductRequestsPath,
   parseProductRequestsSegments,
   parseProductRequestsPaginationSegments,
 } from '../product-requests/admin-product-request-paths';
 
 import {
+  buildSalesChartPath,
+  parseSalesChartSegments,
+} from './owner-sales-chart-paths';
+
+import {
   buildAdminPharmacyOwnerDetailUrl,
+  buildAdminPharmacyOwnerListApiParams,
+  buildAdminPharmacyOwnerPharmaciesApiParams,
   buildAdminPharmacyOwnerPharmaciesUrl,
   parseAdminPharmacyOwnerPharmaciesSegments,
   buildAdminPharmacyOwnersListUrl,
@@ -40,6 +42,7 @@ test('normalizes invalid owner list query values safely', () => {
       page: '-2',
       perPage: '25',
     }),
+
     {
       search: '',
       status: 'all',
@@ -156,6 +159,12 @@ test('parses and builds namespaced pharmacy-tab filters', () => {
   });
 
   assert.equal(state.rating, '4-5');
+  assert.equal(state.search, '');
+
+  assert.equal(
+    buildAdminPharmacyOwnerPharmaciesApiParams(state).pharmacyId,
+    undefined
+  );
 
   const url = buildAdminPharmacyOwnerPharmaciesUrl(OWNER_ID, state);
 
@@ -196,6 +205,170 @@ test('linked-pharmacy location filters round-trip in the owner URL', () => {
 
   assert.equal(restored.settlement, original.settlement.toLowerCase());
   assert.equal(restored.region, original.region.toLowerCase());
+});
+
+//===================================================================
+
+test('owner and linked pharmacy selections send exact IDs, not suggestion text', () => {
+  const owner = parseAdminPharmacyOwnersListSearchParams({
+    search: OWNER_ID.toUpperCase(),
+  });
+
+  assert.equal(owner.search, OWNER_ID);
+
+  assert.deepEqual(buildAdminPharmacyOwnerListApiParams(owner), {
+    ownerId: OWNER_ID,
+    status: undefined,
+    registeredFrom: undefined,
+    registeredTo: undefined,
+    page: 1,
+    perPage: 20,
+  });
+
+  const pharmacy = parseAdminPharmacyOwnerPharmaciesSegments([
+    `pharmacy-id-${OWNER_ID.toUpperCase()}`,
+    'status-on-reactivation',
+    'page-2',
+    'per-page-50',
+  ]);
+
+  const params = buildAdminPharmacyOwnerPharmaciesApiParams(pharmacy);
+
+  assert.equal(params.pharmacyId, OWNER_ID);
+  assert.equal(params.status, 'on_reactivation');
+  assert.equal(params.page, 2);
+  assert.equal(params.perPage, 50);
+  assert.equal('search' in params, false);
+});
+
+//===================================================================
+
+test('linked pharmacy settlement is never an active filter without a region', () => {
+  const legacy = parseAdminPharmacyOwnerPharmaciesSearchParams({
+    settlement: 'Nova Odesa',
+    region: '   ',
+  });
+
+  assert.equal(legacy.settlement, '');
+
+  assert.equal(
+    parseAdminPharmacyOwnerPharmaciesSegments(['settlement-nova%20odesa'])
+      .settlement,
+    ''
+  );
+
+  const orphan = { ...legacy, settlement: 'Nova Odesa' };
+
+  assert.equal(
+    buildAdminPharmacyOwnerPharmaciesUrl(OWNER_ID, orphan),
+    `/admin/pharmacy-owners/${OWNER_ID}/pharmacies`
+  );
+
+  assert.equal(
+    buildAdminPharmacyOwnerPharmaciesApiParams(orphan).settlement,
+    undefined
+  );
+
+  const restored = parseAdminPharmacyOwnerPharmaciesSegments(
+    ['region-odesa-region'],
+    {
+      settlement: 'Nova Odesa',
+    }
+  );
+
+  assert.equal(restored.settlement, 'Nova Odesa');
+  assert.equal(restored.region, 'odesa region');
+
+  assert.equal(
+    buildAdminPharmacyOwnerPharmaciesApiParams(restored).settlement,
+    'Nova Odesa'
+  );
+
+  const changedRegion = parseAdminPharmacyOwnerPharmaciesSegments(
+    ['region-kyiv-city'],
+    {
+      region: 'Odesa Region',
+      settlement: 'Nova Odesa',
+    }
+  );
+
+  assert.equal(changedRegion.region, 'kyiv city');
+  assert.equal(changedRegion.settlement, '');
+});
+
+//===================================================================
+
+test('legacy linked pharmacy query filters become a canonical path without losing selected values', () => {
+  const base = `/admin/pharmacy-owners/${OWNER_ID}/pharmacies`;
+
+  const parsed = parseAdminPharmacyOwnerPharmaciesSegments(
+    ['status-active', 'page-2'],
+    {
+      pharmacySearch: OWNER_ID,
+      pharmacyStatus: 'blocked',
+      pharmacyPage: '3',
+      pharmacyPerPage: '100',
+      pharmacyRating: '4-5',
+      pharmacyCreatedFrom: '2026-03-29',
+      pharmacyCreatedTo: '2026-03-29',
+      region: 'Kyiv City',
+      settlement: 'Nova Odesa',
+      unrelated: 'remove',
+    }
+  );
+
+  const url = buildAdminPharmacyOwnerPharmaciesUrl(OWNER_ID, parsed);
+
+  assert.equal(
+    url,
+    `${base}/pharmacy-id-${OWNER_ID}/settlement-nova%20odesa/region-kyiv-city/status-active/created-from-2026-03-29/created-to-2026-03-29/rating-4-5/page-2/per-page-100`
+  );
+
+  const segments = url.slice(base.length + 1).split('/');
+
+  const restored = parseAdminPharmacyOwnerPharmaciesSegments(
+    segments.map(decodeURIComponent)
+  );
+
+  assert.equal(restored.search, OWNER_ID);
+  assert.equal(restored.region, 'kyiv city');
+  assert.equal(restored.settlement, 'nova odesa');
+  assert.equal(restored.status, 'active');
+  assert.equal(restored.page, 2);
+  assert.equal(restored.perPage, 100);
+  assert.equal(buildAdminPharmacyOwnerPharmaciesUrl(OWNER_ID, restored), url);
+
+  // Next passes decoded route segments. Re-encoding them matches the canonical path.
+  assert.equal(
+    segments.map(decodeURIComponent).map(encodeURIComponent).join('/'),
+    segments.join('/')
+  );
+});
+
+//===================================================================
+
+test('linked geographic filters distinguish spaces and literal hyphens', () => {
+  for (const [settlement, region] of [
+    ['Ivano-Frankivsk', 'Ivano-Frankivsk Region'],
+    ['Ivano Frankivsk', 'Ivano Frankivsk Oblast'],
+    ['Nova Odesa', 'Kyiv City'],
+    ['Nova-Odesa', 'North-region'],
+  ]) {
+    const state = parseAdminPharmacyOwnerPharmaciesSearchParams({
+      settlement,
+      region,
+    });
+
+    const url = buildAdminPharmacyOwnerPharmaciesUrl(OWNER_ID, state);
+
+    const restored = parseAdminPharmacyOwnerPharmaciesSegments(
+      url.split('/').slice(5)
+    );
+
+    assert.equal(restored.settlement, settlement.toLowerCase());
+    assert.equal(restored.region, region.toLowerCase());
+    assert.equal(buildAdminPharmacyOwnerPharmaciesUrl(OWNER_ID, restored), url);
+  }
 });
 
 //===================================================================

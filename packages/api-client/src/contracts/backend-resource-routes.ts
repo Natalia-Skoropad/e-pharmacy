@@ -222,6 +222,12 @@ export const backendRoutes = {
       pharmacies: (ownerId: EntityId) =>
         `/admin/pharmacy-owners/${segment(ownerId)}/pharmacies`,
 
+      pharmacyOptions: (ownerId: EntityId) =>
+        `/admin/pharmacy-owners/${segment(ownerId)}/pharmacies/options`,
+
+      pharmacyLocations: (ownerId: EntityId) =>
+        `/admin/pharmacy-owners/${segment(ownerId)}/pharmacies/locations`,
+
       salesStatistics: (ownerId: EntityId) =>
         `/admin/pharmacy-owners/${segment(ownerId)}/sales-statistics`,
 

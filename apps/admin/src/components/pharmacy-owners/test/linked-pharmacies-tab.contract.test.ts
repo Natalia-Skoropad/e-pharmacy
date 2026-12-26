@@ -17,6 +17,11 @@ test('owner detail route restores linked-pharmacy URL state and renders the phar
   assert.match(detail, /activeTab === ['"]pharmacies['"]/);
   assert.match(detail, /<LinkedPharmaciesTab/);
   assert.match(detail, /initialState=\{initialPharmaciesState\}/);
+  const filtered = read('../../app/admin/pharmacy-owners/[ownerId]/[...filters]/page.tsx');
+  assert.match(filtered, /parseAdminPharmacyOwnerPharmaciesSegments\(segments, query\)/);
+  assert.match(filtered, /canonical !== incoming \|\| Object\.keys\(query\)\.length\)\s*redirect\(canonical\)/);
+  assert.match(page, /redirect\(\s*buildAdminPharmacyOwnerPharmaciesUrl/);
+
 
   assert.match(
     read('./PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailTabs.tsx'),
@@ -71,9 +76,23 @@ test('linked pharmacy search reuses the registry SearchableSelect and limits sug
     './PharmacyOwnerDetailsPageContent/LinkedPharmaciesTab.tsx'
   );
 
+  const hook = read('../../lib/search/use-admin-entity-search.ts');
+
   assert.match(search, /SearchableSelect/);
-  assert.match(linked, /loadOptions=\{loadOwnerPharmacyOptions\}/);
-  assert.match(linked, /getAdminPharmacyOwnerPharmacies\(\s*ownerId,/);
+  assert.match(linked, /<PharmacySearch[\s\S]*?ownerId=\{ownerId\}[\s\S]*?ownerScoped/);
+  assert.match(search, /getAdminPharmacyOwnerLinkedPharmacyOptions\(ownerId, params, \{ signal \}\)/);
+  assert.match(search, /const params = \{ pharmacyId: id, limit: ADMIN_ENTITY_SEARCH_PAGE_SIZE \}/);
+  assert.match(search, /onRetryOptions=\{search.retry\}/);
+  assert.match(hook, /source.loadSelected\(value, controller.signal\)/);
+  assert.match(hook, /if \(selectionFailed\) setSelection\(null\)/);
+  assert.match(hook, /selectionMissing = Boolean\(selected && !selected.failed && !selected.item\)/);
+
+  assert.match(linked, /if \(!isFiltersOpen \|\| locations\) return/);
+  assert.match(linked, /getAdminPharmacyOwnerLinkedPharmacyLocations/);
+  assert.match(linked, /rows: null,\s*error: 'Pharmacy locations could not be loaded.'/);
+  assert.match(linked, /locations\?\.rows \?\? \[\]/);
+  assert.match(linked, /onRetryLocations=\{\(\) => setLocationsVersion/);
+  assert.doesNotMatch(linked, /loadCompletePharmacyLocations/);
 });
 
 //===================================================================

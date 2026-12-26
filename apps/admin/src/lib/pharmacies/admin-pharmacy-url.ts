@@ -20,7 +20,11 @@ import {
   type AdminPharmacyStatus,
 } from './admin-pharmacy';
 
-import { normalizePharmacyLocationSlug } from './pharmacy-location-filter-options';
+import {
+  buildPharmacyLocationSegment,
+  normalizePharmacyLocationText,
+  readPharmacyLocationSegment,
+} from './pharmacy-location-filter-options';
 
 //===================================================================
 
@@ -132,6 +136,7 @@ function id(value: string | undefined): string {
 
 function page(value: string | undefined): number {
   if (!value || !/^[1-9]\d*$/.test(value)) return 1;
+
   const number = Number(value);
 
   return Number.isSafeInteger(number) ? number : 1;
@@ -149,38 +154,6 @@ function status(value?: string): AdminPharmacyStatus | 'all' {
   const canonical = value?.replaceAll('-', '_').toLowerCase();
 
   return select(canonical, ADMIN_PHARMACY_STATUSES, 'all' as const);
-}
-
-//===================================================================
-
-function locationText(value: unknown): string {
-  return typeof value === 'string' ? value.trim().slice(0, 120) : '';
-}
-
-//===================================================================
-
-function locationSegment(value: string): string {
-  return encodeURIComponent(normalizePharmacyLocationSlug(value));
-}
-
-//===================================================================
-
-function readRegionSegment(value: string): string {
-  const decoded = readLocationSegment(value);
-
-  return decoded.includes(' ')
-    ? decoded
-    : decoded.replace(/-(region|oblast)$/i, ' $1');
-}
-
-//===================================================================
-
-function readLocationSegment(value: string): string {
-  try {
-    return locationText(decodeURIComponent(value));
-  } catch {
-    return '';
-  }
 }
 
 //===================================================================
@@ -211,8 +184,8 @@ function normalize(
       : '',
 
     ownerId,
-    settlement: locationText(state.settlement),
-    region: locationText(state.region),
+    settlement: normalizePharmacyLocationText(state.settlement),
+    region: normalizePharmacyLocationText(state.region),
     status: status(typeof state.status === 'string' ? state.status : undefined),
     createdFrom,
     createdTo,
@@ -287,11 +260,9 @@ function parseListFilters(
     if (key in raw) throw new TypeError('Duplicate pharmacy filter.');
 
     raw[key] =
-      key === 'settlement'
-        ? readLocationSegment(segment.slice(prefix.length))
-        : key === 'region'
-          ? readRegionSegment(segment.slice(prefix.length))
-          : segment.slice(prefix.length);
+      key === 'settlement' || key === 'region'
+        ? readPharmacyLocationSegment(segment.slice(prefix.length), key)
+        : segment.slice(prefix.length);
   }
 
   return normalize(raw);
@@ -317,6 +288,7 @@ export function resolveAdminPharmaciesRoute(
           kind: 'detail',
           pharmacyId: segments[0].toLowerCase(),
           tab: 'statistics',
+
           salesPeriod: parseSalesChartSegments(
             segments.slice(tab === 'statistics' ? 2 : 1)
           ),
@@ -427,9 +399,14 @@ export function buildAdminPharmaciesListUrl(
   if (value.ownerId) result.push(`owner-id-${value.ownerId}`);
 
   if (value.settlement)
-    result.push(`settlement-${locationSegment(value.settlement)}`);
+    result.push(
+      `settlement-${buildPharmacyLocationSegment(value.settlement, 'settlement')}`
+    );
 
-  if (value.region) result.push(`region-${locationSegment(value.region)}`);
+  if (value.region)
+    result.push(
+      `region-${buildPharmacyLocationSegment(value.region, 'region')}`
+    );
 
   if (value.status !== 'all')
     result.push(`status-${value.status.replaceAll('_', '-')}`);

@@ -79,11 +79,16 @@ test('owner-first ID selectors search server options, debounce and restore selec
   );
 
   assert.match(content, /value=\{state\.ownerId\}/);
-  assert.match(pharmacy, /useDebouncedValue\(query\.trim\(\), 250\)/);
-  assert.match(owner, /useDebouncedValue\(query\.trim\(\), 250\)/);
+
+  const hook = await read('../../lib/search/use-admin-entity-search.ts');
+
+  assert.match(pharmacy, /useAdminEntitySearch/);
+  assert.match(owner, /useAdminEntitySearch/);
+  assert.match(hook, /useDebouncedValue\(query\.trim\(\), 250\)/);
+  assert.match(hook, /controller\.signal/);
+  assert.match(hook, /return \(\) => controller\.abort\(\)/);
   assert.match(pharmacy, /getAdminPharmacyOptions/);
-  assert.match(pharmacy, /signal: controller\.signal/);
-  assert.match(pharmacy, /search: value/);
+  assert.match(pharmacy, /pharmacyId: id/);
   assert.match(pharmacy, /value=\{value\}/);
   assert.match(content, /buildAdminPharmaciesListUrl\(nextState\)/);
   assert.match(content, /const state = initialState/);

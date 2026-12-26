@@ -136,9 +136,22 @@ async function appendCascadePharmacyAudits(
       entityLabel: pharmacy.name,
       scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER,
       scopeEntityId: ownerId,
-      before: { status: pharmacy.status },
-      after: { status: PHARMACY_STATUSES.BLOCKED },
-      changedFields: ['status'],
+
+      before: {
+        status: pharmacy.status,
+        blockSource: pharmacy.blockSource ?? null,
+      },
+
+      after: {
+        status: PHARMACY_STATUSES.BLOCKED,
+        blockSource: 'admin_blocked',
+      },
+
+      changedFields:
+        pharmacy.blockSource === 'admin_blocked'
+          ? ['status']
+          : ['status', 'blockSource'],
+
       reason,
       requestId: auditRequestId,
       session,
@@ -209,7 +222,6 @@ export async function activateNewPharmacyOwnerForPharmacy(
 
   owner.status = USER_STATUSES.ACTIVE;
   owner.statusReason = undefined;
-
   owner.updatedBy = new Types.ObjectId(adminUserId);
   owner.approvedBy = new Types.ObjectId(adminUserId);
   owner.approvedAt = new Date();
@@ -248,6 +260,7 @@ export async function updatePharmacyOwnerStatusByAdminService(
     );
   }
 
+  const mutation = validated.data;
   const session = await mongoose.startSession();
 
   try {
@@ -259,17 +272,17 @@ export async function updatePharmacyOwnerStatusByAdminService(
 
       if (!owner) throw getOwnerNotFoundError();
 
-      if (!isManualOwnerTransitionAllowed(owner.status, input.status)) {
+      if (!isManualOwnerTransitionAllowed(owner.status, mutation.status)) {
         throw httpError(
           HTTP_STATUS.BAD_REQUEST,
-          `Owner account status cannot be changed from ${owner.status} to ${input.status}.`,
+          `Owner account status cannot be changed from ${owner.status} to ${mutation.status}.`,
           undefined,
 
           PHARMACY_OWNER_LIFECYCLE_ERROR_CODES.INVALID_TRANSITION
         );
       }
 
-      const reason = input.reason.trim();
+      const reason = mutation.reason;
       const previousStatus = owner.status;
 
       const pharmacies = await Pharmacy.find({ ownerId: owner._id })
@@ -278,7 +291,7 @@ export async function updatePharmacyOwnerStatusByAdminService(
 
       let blockedPharmacies = 0;
 
-      if (input.status === USER_STATUSES.BLOCKED) {
+      if (mutation.status === USER_STATUSES.BLOCKED) {
         // The guard intentionally runs inside the same transaction as the
         // owner/session/pharmacy writes. It covers every linked pharmacy.
         await assertOwnerHasNoActiveOrders(pharmacies, session);
@@ -290,7 +303,6 @@ export async function updatePharmacyOwnerStatusByAdminService(
         owner.status = USER_STATUSES.BLOCKED;
         owner.statusReason = reason;
         owner.updatedBy = new Types.ObjectId(adminUserId);
-
         owner.approvedBy = undefined;
         owner.approvedAt = undefined;
 
@@ -308,6 +320,7 @@ export async function updatePharmacyOwnerStatusByAdminService(
             {
               $set: {
                 status: PHARMACY_STATUSES.BLOCKED,
+                blockSource: 'admin_blocked',
                 statusReason: reason,
                 updatedBy: new Types.ObjectId(adminUserId),
               },
@@ -338,7 +351,6 @@ export async function updatePharmacyOwnerStatusByAdminService(
         // statuses. Pharmacy moderation remains a separate workflow.
         owner.status = USER_STATUSES.ACTIVE;
         owner.statusReason = undefined;
-
         owner.updatedBy = new Types.ObjectId(adminUserId);
         owner.approvedBy = new Types.ObjectId(adminUserId);
         owner.approvedAt = new Date();
@@ -349,16 +361,20 @@ export async function updatePharmacyOwnerStatusByAdminService(
       await appendOwnerStatusAudit(
         owner,
         previousStatus,
-        input.status,
+        mutation.status,
         adminUserId,
-        input.reasonCode ? `${input.reasonCode}: ${reason}` : reason,
+
+        mutation.status === USER_STATUSES.ACTIVE
+          ? `${mutation.reasonCode}: ${reason}`
+          : reason,
+
         auditRequestId,
         session
       );
 
       return {
         ownerId: String(owner._id),
-        status: input.status,
+        status: mutation.status,
         blockedPharmacies,
       } satisfies PharmacyOwnerStatusMutationResult;
     });

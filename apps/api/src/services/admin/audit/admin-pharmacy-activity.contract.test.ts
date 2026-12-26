@@ -46,9 +46,10 @@ test('Stage 14.7 dedicated pharmacy activity uses permission, params and shared 
 //===============================================================
 
 test('Stage 14.7 exact scope covers legacy owner-scoped moderation and pharmacy-scoped comments without weakening Owner Activity', async () => {
-  const [auditScope, auditRead, model, owner] = await Promise.all([
+  const [auditScope, auditRead, auditActors, model, owner] = await Promise.all([
     read('services/admin/audit/admin-audit-filters.ts'),
     read('services/admin/audit/admin-audit-read.service.ts'),
+    read('services/admin/audit/admin-audit-actors.service.ts'),
     read('models/audit/adminAuditLog.model.ts'),
     read('services/admin/owners/admin-pharmacy-owner-activity.service.ts'),
   ]);
@@ -105,8 +106,31 @@ test('Stage 14.7 exact scope covers legacy owner-scoped moderation and pharmacy-
   assert.match(model, /pharmacyId:[\s\S]*?type: String/);
   assert.match(model, /index\(\s*\{ pharmacyId: 1, createdAt: -1/);
 
+  // All dedicated owner activity reads must pass the same exact owner scope,
+  // without enabling client/order visibility or using the broader owner filter.
   assert.match(
     owner,
-    /scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES\.PHARMACY_OWNER,[\s\S]*?scopeEntityId: ownerId/
+    /return listAdminAuditLogsService\(\s*\{[^}]*\},\s*\{ ownerId \},\s*false,\s*false\s*\)/
+  );
+
+  assert.match(
+    owner,
+    /return listAdminAuditActorsService\(\{ ownerId \}, false, false\)/
+  );
+
+  assert.match(
+    owner,
+    /return getAdminAuditLogService\(auditLogId, \{ ownerId \}, false, false\)/
+  );
+
+  assert.match(
+    auditActors,
+    /Object\.assign\(scopeFilter, buildExactAuditScopeFilter\(exactScope\)\)/
+  );
+
+  // The shared exact-scope builder now owns the strict owner constraints.
+  assert.match(
+    auditScope,
+    /if \('ownerId' in scope\) \{\s*if \(!Types\.ObjectId\.isValid\(scope\.ownerId\)\)\s*throw new TypeError\([^)]*\);\s*const id = scope\.ownerId\.toLowerCase\(\);\s*return \{\s*section: ADMIN_AUDIT_SECTIONS\.PHARMACY_OWNERS,\s*scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES\.PHARMACY_OWNER,\s*scopeEntityId: id,/
   );
 });

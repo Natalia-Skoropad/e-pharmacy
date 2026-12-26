@@ -1344,6 +1344,22 @@
   },
   {
     "app": "admin",
+    "route": "/admin/pharmacy-owners/[ownerId]/pharmacies/locations",
+    "backend": "/admin/pharmacy-owners/:ownerId/pharmacies/locations",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacy-owners/[ownerId]/pharmacies/options",
+    "backend": "/admin/pharmacy-owners/:ownerId/pharmacies/options",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
     "route": "/admin/pharmacy-owners/[ownerId]",
     "backend": "/admin/pharmacy-owners/:ownerId",
     "methods": {

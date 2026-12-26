@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { ApiError } from '@e-pharmacy/api-client/transport';
+import { ADMIN_ACCOUNT_REACTIVATION_REASONS } from '@e-pharmacy/config/reasons';
+
+import {
+  getAdminPharmacyOwnerStatusMutationErrorMessage,
+  isAdminPharmacyOwnerReactivationReasonCode,
+} from './admin-pharmacy-owner-lifecycle';
+
 import {
   assertAdminPharmacyOwnerEntityId,
   parseAdminPharmacyOwnerDetail,
@@ -127,4 +135,57 @@ test('parses owner list/detail/status network contracts fail-closed', () => {
 test('rejects malformed entity ids before browser requests are built', () => {
   assert.equal(assertAdminPharmacyOwnerEntityId(OWNER_ID), OWNER_ID);
   assert.throws(() => assertAdminPharmacyOwnerEntityId('not-an-id'));
+});
+
+//===================================================================
+
+test('owner lifecycle reason options and server error feedback are specific to the operation', () => {
+  const expectedCodes = [
+    'issue_resolved',
+    'verification_completed',
+    'restriction_reviewed',
+    'other',
+  ];
+
+  assert.deepEqual(
+    ADMIN_ACCOUNT_REACTIVATION_REASONS.map((option) => option.code),
+    expectedCodes
+  );
+
+  assert.ok(expectedCodes.every(isAdminPharmacyOwnerReactivationReasonCode));
+  assert.equal(isAdminPharmacyOwnerReactivationReasonCode('unknown'), false);
+
+  const message = getAdminPharmacyOwnerStatusMutationErrorMessage;
+
+  const activeOrders = message(
+    new ApiError('Conflict', {
+      httpStatus: 409,
+      backendCode: 'OWNER_HAS_ACTIVE_ORDERS',
+    })
+  );
+
+  const invalidTransition = message(
+    new ApiError('Invalid transition', {
+      httpStatus: 400,
+      backendCode: 'PHARMACY_OWNER_STATUS_TRANSITION_INVALID',
+    })
+  );
+
+  const staleConflict = message(new ApiError('Conflict', { httpStatus: 409 }));
+
+  assert.match(activeOrders, /active order/);
+  assert.match(invalidTransition, /status has changed/);
+  assert.match(staleConflict, /linked resource has changed/);
+  assert.doesNotMatch(invalidTransition, /active order/);
+  assert.doesNotMatch(staleConflict, /active order/);
+
+  assert.match(
+    message(new ApiError('Forbidden', { httpStatus: 403 })),
+    /permission/
+  );
+
+  assert.match(
+    message(new ApiError('Not found', { httpStatus: 404 })),
+    /no longer exists/
+  );
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 
 import type { OrderSalesStatistics } from '@e-pharmacy/types/orders';
@@ -15,11 +15,7 @@ import {
 import { ProfileResourceState } from '@e-pharmacy/ui/profile';
 
 import { getAdminPharmacySalesStatistics } from '@/lib/api/browser/admin-pharmacy-detail.api';
-
-import {
-  getAdminPharmacyOwnerPharmacies,
-  getAdminPharmacyOwnerSalesStatistics,
-} from '@/lib/api/browser/admin-pharmacy-owners.api';
+import { getAdminPharmacyOwnerSalesStatistics } from '@/lib/api/browser/admin-pharmacy-owners.api';
 
 import {
   buildSalesChartPath,
@@ -76,25 +72,8 @@ export function PharmacySalesChart({
   };
 
   const selectedPharmacyId = period.pharmacyId;
-
-  const loadOwnerPharmacyOptions = useCallback(
-    async (query: string, signal: AbortSignal, page = 1) => {
-      if (!ownerId) return [];
-
-      const result = await getAdminPharmacyOwnerPharmacies(
-        ownerId,
-        { ...(query ? { search: query } : {}), page, perPage: 20 },
-        { signal }
-      );
-
-      return result.items;
-    },
-    [ownerId]
-  );
-
   const [retry, setRetry] = useState(0);
   const [snapshot, setSnapshot] = useState<SalesSnapshot | null>(null);
-
   const scopeKey = `${ownerId ? `owner:${ownerId}` : `pharmacy:${pharmacyId}`}:${selectedPharmacyId ?? 'all'}:${year}:${month}:${retry}`;
 
   // A → B → A must not revive a previous result for A.
@@ -156,10 +135,11 @@ export function PharmacySalesChart({
     <div className={css.salesChartStack}>
       {ownerId ? (
         <PharmacySearch
+          key={ownerId}
           id="owner-statistics-pharmacy"
           label="Select pharmacy"
           ownerId={ownerId}
-          loadOptions={loadOwnerPharmacyOptions}
+          ownerScoped
           statisticsScope
           value={selectedPharmacyId ?? ''}
           onChange={(id) =>

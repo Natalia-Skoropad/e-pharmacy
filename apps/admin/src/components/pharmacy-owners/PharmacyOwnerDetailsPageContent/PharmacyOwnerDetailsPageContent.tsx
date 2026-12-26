@@ -34,7 +34,12 @@ import {
   USER_STATUS_PRESENTATION,
 } from '@e-pharmacy/config/presentation';
 
-import type { AdminPharmacyOwnerDetail } from '@e-pharmacy/types/admin';
+import type {
+  AdminPharmacyOwnerDetail,
+  AdminPharmacyOwnerReactivationReasonCode,
+  UpdateAdminPharmacyOwnerStatusPayload,
+} from '@e-pharmacy/types/admin';
+
 import type { ActiveSession } from '@e-pharmacy/types/auth';
 
 import { ShimmerImage } from '@e-pharmacy/ui/media';
@@ -79,6 +84,11 @@ import {
   type AdminPharmacyOwnerDetailUrlState,
   type AdminPharmacyOwnerPharmaciesUrlState,
 } from '@/lib/pharmacy-owners/admin-pharmacy-owner-url';
+
+import {
+  getAdminPharmacyOwnerStatusMutationErrorMessage,
+  isAdminPharmacyOwnerReactivationReasonCode,
+} from '@/lib/pharmacy-owners/admin-pharmacy-owner-lifecycle';
 
 import { requestPharmacyOwnerNavigationBadgeRefresh } from '@/lib/pharmacy-owners/pharmacy-owner-navigation-badge-refresh';
 
@@ -126,14 +136,26 @@ type PharmacyOwnerDetailsPageContentProps = Readonly<{
   initialActivityState?: ActivityUrlState;
 }>;
 
+//===================================================================
+
 type DetailLoadError = 'not-found' | 'forbidden' | 'error' | null;
 
-type OwnerActionState = Readonly<{
-  targetStatus: 'active' | 'blocked';
-  reasonCode?: string;
-  reason: string;
-  requestError: string;
-}> | null;
+//===================================================================
+
+type OwnerActionState =
+  | Readonly<{
+      targetStatus: 'blocked';
+      reasonCode?: never;
+      reason: string;
+      requestError: string;
+    }>
+  | Readonly<{
+      targetStatus: 'active';
+      reasonCode?: AdminPharmacyOwnerReactivationReasonCode;
+      reason: string;
+      requestError: string;
+    }>
+  | null;
 
 //===================================================================
 
@@ -157,36 +179,6 @@ function classifyLoadError(error: unknown): DetailLoadError {
   if (error.httpStatus === 403) return 'forbidden';
 
   return 'error';
-}
-
-//===================================================================
-
-function getMutationErrorMessage(error: unknown): string {
-  if (!isApiError(error)) {
-    return 'The owner account status could not be updated. Please try again.';
-  }
-
-  if (error.httpStatus === 409) {
-    return 'This owner cannot be deactivated while at least one linked pharmacy has an active order. Finish or cancel those orders first.';
-  }
-
-  if (error.httpStatus === 403) {
-    return 'You do not have permission to change pharmacy owner account status.';
-  }
-
-  if (error.httpStatus === 404) {
-    return 'This pharmacy owner no longer exists.';
-  }
-
-  if (error.transportCode === 'NETWORK_ERROR') {
-    return 'Could not reach the server. Check your connection and try again.';
-  }
-
-  if (error.transportCode === 'TIMEOUT') {
-    return 'The request took too long. Please try again.';
-  }
-
-  return 'The owner account status could not be updated. Please try again.';
 }
 
 //===================================================================
@@ -326,6 +318,7 @@ function PharmacyOwnerDetailsPageContent({
         current
           ? {
               ...current,
+
               tabCounts: {
                 ...current.tabCounts,
                 [key]: count,
@@ -383,11 +376,23 @@ function PharmacyOwnerDetailsPageContent({
 
     const reasonError = buildReasonError(actionState.reason);
 
-    if (
-      reasonError ||
-      (actionState.targetStatus === 'active' && !actionState.reasonCode)
-    )
-      return;
+    if (reasonError) return;
+
+    const reason = actionState.reason.trim();
+
+    let payload: UpdateAdminPharmacyOwnerStatusPayload;
+
+    if (actionState.targetStatus === 'active') {
+      if (!actionState.reasonCode) return;
+
+      payload = {
+        status: 'active',
+        reason,
+        reasonCode: actionState.reasonCode,
+      };
+    } else {
+      payload = { status: 'blocked', reason };
+    }
 
     setIsMutating(true);
 
@@ -408,14 +413,7 @@ function PharmacyOwnerDetailsPageContent({
         return;
       }
 
-      await updateAdminPharmacyOwnerStatus(ownerId, {
-        status: actionState.targetStatus,
-        reason: actionState.reason.trim(),
-
-        ...(actionState.targetStatus === 'active'
-          ? { reasonCode: actionState.reasonCode }
-          : {}),
-      });
+      await updateAdminPharmacyOwnerStatus(ownerId, payload);
 
       const refreshed = await loadDetail();
 
@@ -447,7 +445,11 @@ function PharmacyOwnerDetailsPageContent({
 
       setActionState((current) =>
         current
-          ? { ...current, requestError: getMutationErrorMessage(error) }
+          ? {
+              ...current,
+              requestError:
+                getAdminPharmacyOwnerStatusMutationErrorMessage(error),
+            }
           : current
       );
     } finally {
@@ -673,6 +675,7 @@ function PharmacyOwnerDetailsPageContent({
 
                         <div className={css.imagePlaceholderCopy}>
                           <strong>No profile photo yet</strong>
+
                           <span>
                             The pharmacy owner has not uploaded a profile photo.
                           </span>
@@ -688,6 +691,7 @@ function PharmacyOwnerDetailsPageContent({
                     <dl className={css.detailsList}>
                       <div>
                         <dt>Account status</dt>
+
                         <dd>
                           <StatusBadge
                             {...USER_STATUS_PRESENTATION[detail.status]}
@@ -707,6 +711,7 @@ function PharmacyOwnerDetailsPageContent({
 
                       <div>
                         <dt>Email</dt>
+
                         <dd>
                           <span className={css.contactValue}>
                             <Mail size={17} aria-hidden="true" />
@@ -730,6 +735,7 @@ function PharmacyOwnerDetailsPageContent({
 
                       <div>
                         <dt>Phone</dt>
+
                         <dd>
                           <span className={css.contactValue}>
                             <Phone size={17} aria-hidden="true" />
@@ -753,6 +759,7 @@ function PharmacyOwnerDetailsPageContent({
 
                       <div>
                         <dt>Registration date</dt>
+
                         <dd>
                           <span className={css.detailValueWithIcon}>
                             <CircleCheckBig size={17} aria-hidden="true" />
@@ -766,6 +773,7 @@ function PharmacyOwnerDetailsPageContent({
 
                       <div>
                         <dt>Last personal data change</dt>
+
                         <dd>
                           <span className={css.detailValueWithIcon}>
                             <Clock3 size={17} aria-hidden="true" />
@@ -783,6 +791,7 @@ function PharmacyOwnerDetailsPageContent({
                         className={`${css.statusSummary} ${css.statusSummaryBlocked}`}
                       >
                         <strong>Blocked owner</strong>
+
                         <p>
                           {detail.statusReason ||
                             'The owner account is blocked and cannot access pharmacy management.'}
@@ -793,6 +802,7 @@ function PharmacyOwnerDetailsPageContent({
                         className={`${css.statusSummary} ${css.statusSummaryActive}`}
                       >
                         <strong>Active owner</strong>
+
                         <p>
                           The owner account is active and can access pharmacy
                           management without account restrictions.
@@ -803,6 +813,7 @@ function PharmacyOwnerDetailsPageContent({
                         className={`${css.statusSummary} ${css.statusSummaryNew}`}
                       >
                         <strong>New owner</strong>
+
                         <p>
                           The account is waiting for the first linked pharmacy
                           to complete verification or moderation before it
@@ -947,7 +958,8 @@ function PharmacyOwnerDetailsPageContent({
             actionTarget === 'active'
               ? (reasonCode) =>
                   setActionState((current) =>
-                    current
+                    current?.targetStatus === 'active' &&
+                    isAdminPharmacyOwnerReactivationReasonCode(reasonCode)
                       ? { ...current, reasonCode, requestError: '' }
                       : current
                   )

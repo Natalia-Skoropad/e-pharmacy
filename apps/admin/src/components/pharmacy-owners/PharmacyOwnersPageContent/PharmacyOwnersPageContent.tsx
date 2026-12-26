@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
@@ -10,14 +11,9 @@ import {
   UsersRound,
 } from 'lucide-react';
 
-import { useRouter } from 'next/navigation';
-
 import { isApiError } from '@e-pharmacy/api-client/transport';
 
-import type {
-  AdminPharmacyOwnerListResponse,
-  AdminPharmacyOwnerStatistics,
-} from '@e-pharmacy/types/admin';
+import type { AdminPharmacyOwnerListResponse } from '@e-pharmacy/types/admin';
 
 import { CountLabel } from '@e-pharmacy/ui/data-display';
 import { RowsPerPageSelect, type RowsPerPageValue } from '@e-pharmacy/ui/forms';
@@ -33,16 +29,15 @@ import {
   StatsLoadingSkeleton,
 } from '@e-pharmacy/ui/statistics';
 
-import {
-  getAdminPharmacyOwnerSummary,
-  getAdminPharmacyOwners,
-} from '@/lib/api/browser/admin-pharmacy-owners.api';
+import { getAdminPharmacyOwners } from '@/lib/api/browser/admin-pharmacy-owners.api';
 
 import {
   buildAdminPharmacyOwnerListApiParams,
   buildAdminPharmacyOwnersListUrl,
   type AdminPharmacyOwnersListUrlState,
 } from '@/lib/pharmacy-owners/admin-pharmacy-owner-url';
+
+import { useAdminPharmacyOwnerNavigationBadge } from '@/providers/AdminPharmacyOwnerNavigationBadgeProvider';
 
 import { PharmacyOwnerSearch } from '../PharmacyOwnerSearch/PharmacyOwnerSearch';
 import { PharmacyOwnersFiltersDrawer } from '../PharmacyOwnersFiltersDrawer/PharmacyOwnersFiltersDrawer';
@@ -84,16 +79,6 @@ function getOwnersErrorMessage(error: unknown): string {
   }
 
   return 'Pharmacy owners could not be loaded. Please try again.';
-}
-
-//===================================================================
-
-function getSummaryErrorMessage(error: unknown): string {
-  if (isApiError(error) && error.httpStatus === 403) {
-    return 'You do not have permission to view owner statistics.';
-  }
-
-  return 'Owner status statistics are temporarily unavailable.';
 }
 
 //===================================================================
@@ -146,23 +131,11 @@ export function PharmacyOwnersPageContent({
   const listError =
     listResult.requestKey === listRequestKey ? listResult.error : null;
 
-  const [statisticsReloadVersion, setStatisticsReloadVersion] = useState(0);
-
-  const [statisticsResult, setStatisticsResult] = useState<Readonly<{
-    version: number;
-    data: AdminPharmacyOwnerStatistics | null;
-    error: string | null;
-  }> | null>(null);
-
-  const statistics =
-    statisticsResult?.version === statisticsReloadVersion
-      ? statisticsResult.data
-      : null;
-
-  const statisticsError =
-    statisticsResult?.version === statisticsReloadVersion
-      ? statisticsResult.error
-      : null;
+  const {
+    statistics,
+    statisticsError,
+    retry: retryStatistics,
+  } = useAdminPharmacyOwnerNavigationBadge();
 
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
 
@@ -198,6 +171,7 @@ export function PharmacyOwnersPageContent({
             ...state,
             page: Math.max(1, response.totalPages),
           });
+
           return;
         }
 
@@ -216,30 +190,6 @@ export function PharmacyOwnersPageContent({
 
     return () => controller.abort();
   }, [listRequestKey, navigate, state]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const version = statisticsReloadVersion;
-
-    void getAdminPharmacyOwnerSummary({ signal: controller.signal })
-      .then((response) => {
-        if (!controller.signal.aborted) {
-          setStatisticsResult({ version, data: response, error: null });
-        }
-      })
-
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) {
-          setStatisticsResult({
-            version,
-            data: null,
-            error: getSummaryErrorMessage(error),
-          });
-        }
-      });
-
-    return () => controller.abort();
-  }, [statisticsReloadVersion]);
 
   const hasDateFilters = Boolean(state.registeredFrom || state.registeredTo);
 
@@ -387,9 +337,7 @@ export function PharmacyOwnersPageContent({
               description={statisticsError}
               retryLabel="Try again"
               sideActionOnDesktop
-              onRetry={() =>
-                setStatisticsReloadVersion((version) => version + 1)
-              }
+              onRetry={retryStatistics}
             />
           ) : (
             <StatsLoadingSkeleton

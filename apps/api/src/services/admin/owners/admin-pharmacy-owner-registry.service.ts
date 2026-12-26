@@ -1,4 +1,6 @@
-import type { PipelineStage } from 'mongoose';
+import { Types, type PipelineStage } from 'mongoose';
+
+import { getBusinessCalendarDate } from '../../../utils/dates/date-range';
 
 import { USER_ROLES, USER_STATUSES } from '../../../constants/auth/auth';
 
@@ -116,6 +118,7 @@ export async function listAdminPharmacyOwnersService(
         name: 1,
         email: 1,
         phone: 1,
+
         pictureUrl: {
           $cond: [
             { $lte: [{ $strLenCP: { $ifNull: ['$pictureUrl', ''] } }, 4096] },
@@ -123,6 +126,7 @@ export async function listAdminPharmacyOwnersService(
             null,
           ],
         },
+
         status: 1,
         registeredAt: '$createdAt',
 
@@ -174,8 +178,9 @@ export async function listAdminPharmacyOwnersService(
     total,
     totalPages: Math.ceil(total / query.perPage),
 
-    earliestCreatedAt:
-      earliestOwner?.createdAt?.toISOString().slice(0, 10) ?? null,
+    earliestCreatedAt: earliestOwner?.createdAt
+      ? getBusinessCalendarDate(earliestOwner.createdAt)
+      : null,
   };
 }
 
@@ -228,6 +233,8 @@ export async function listAdminPharmacyOwnerOptionsService(
 ) {
   const match: Record<string, unknown> = { role: USER_ROLES.PHARMACY };
 
+  if (query.ownerId) match._id = new Types.ObjectId(query.ownerId);
+
   if (query.search) {
     match.$or = buildIdAwareSearchConditions(query.search, [
       'name',
@@ -248,6 +255,7 @@ export async function listAdminPharmacyOwnerOptionsService(
         name: 1,
         email: 1,
         phone: 1,
+
         pictureUrl: {
           $cond: [
             { $lte: [{ $strLenCP: { $ifNull: ['$pictureUrl', ''] } }, 4096] },

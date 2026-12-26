@@ -447,6 +447,18 @@
     }
   },
   {
+    "backend": "/admin/pharmacy-owners/:ownerId/pharmacies/locations",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacy-owners/:ownerId/pharmacies/options",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
     "backend": "/admin/pharmacy-owners/:ownerId",
     "methods": {
       "GET": "private"

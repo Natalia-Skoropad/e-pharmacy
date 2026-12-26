@@ -276,7 +276,10 @@ assert.match(
   /status:\s*'active',\s*reasonCode:\s*'issue_resolved',\s*reason:\s*'Compliance review completed\.'/
 );
 
-assert.match(lifecycleIntegration, /\['blocked', 'blocked'\]/);
+assert.match(
+  lifecycleIntegration,
+  /\['blocked', 'blocked', 'blocked', 'blocked', 'blocked'\]/
+);
 
 assert.match(
   documentIntegration,

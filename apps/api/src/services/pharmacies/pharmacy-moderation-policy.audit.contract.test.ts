@@ -130,7 +130,12 @@ test('owner cascade checks all linked pharmacies for in-flight orders and does n
 
   assert.match(
     lifecycle,
-    /if \(input\.status === USER_STATUSES\.BLOCKED\) \{[\s\S]*?await assertOwnerHasNoActiveOrders\(pharmacies, session\)/
+    /const validated = updateAdminPharmacyOwnerStatusSchema\.safeParse\(input\);[\s\S]*?const mutation = validated\.data;/
+  );
+
+  assert.match(
+    lifecycle,
+    /session\.withTransaction\(async \(\) => \{[\s\S]*?const pharmacies = await Pharmacy\.find\(\{ ownerId: owner\._id \}\)\s*\.session\(session\)[\s\S]*?if \(mutation\.status === USER_STATUSES\.BLOCKED\) \{[\s\S]*?await assertOwnerHasNoActiveOrders\(pharmacies, session\)[\s\S]*?owner\.status = USER_STATUSES\.BLOCKED/
   );
 
   const unblockBranch = lifecycle.slice(

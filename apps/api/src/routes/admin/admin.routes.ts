@@ -86,6 +86,8 @@ import {
   getPharmacyOwnerSummaryByAdmin,
   listPharmacyOwnerOptionsByAdmin,
   listPharmacyOwnerPharmaciesByAdmin,
+  listPharmacyOwnerLinkedPharmacyOptionsByAdmin,
+  listPharmacyOwnerLinkedPharmacyLocationsByAdmin,
   listPharmacyOwnersByAdmin,
   getPharmacyOwnerSalesStatisticsByAdmin,
   getPharmacyOwnerSessionsByAdmin,
@@ -215,6 +217,8 @@ import {
   adminPharmacyOwnerOptionsQuerySchema,
   adminPharmacyOwnerParamsSchema,
   adminPharmacyOwnerPharmaciesQuerySchema,
+  adminPharmacyOwnerLinkedPharmacyOptionsQuerySchema,
+  adminPharmacyOwnerLinkedPharmacyLocationsQuerySchema,
   updateAdminPharmacyOwnerStatusSchema,
 } from '../../schemas/admin/owners/admin-pharmacy-owner.schema';
 
@@ -1176,6 +1180,34 @@ adminRoutes.get(
   }),
 
   ctrlWrapper(listPharmacyOwnerPharmaciesByAdmin)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/pharmacy-owners/:ownerId/pharmacies/options',
+  requireAdminPermission(ADMIN_PERMISSIONS.pharmacyOwners.view),
+
+  validate({
+    params: adminPharmacyOwnerParamsSchema,
+    query: adminPharmacyOwnerLinkedPharmacyOptionsQuerySchema,
+  }),
+
+  ctrlWrapper(listPharmacyOwnerLinkedPharmacyOptionsByAdmin)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/pharmacy-owners/:ownerId/pharmacies/locations',
+  requireAdminPermission(ADMIN_PERMISSIONS.pharmacyOwners.view),
+
+  validate({
+    params: adminPharmacyOwnerParamsSchema,
+    query: adminPharmacyOwnerLinkedPharmacyLocationsQuerySchema,
+  }),
+
+  ctrlWrapper(listPharmacyOwnerLinkedPharmacyLocationsByAdmin)
 );
 
 //=================================================================================

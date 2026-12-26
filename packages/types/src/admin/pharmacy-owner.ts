@@ -110,11 +110,25 @@ export type AdminPharmacyOwnerPharmaciesResponse = Readonly<
 
 //===================================================================
 
-export type UpdateAdminPharmacyOwnerStatusPayload = Readonly<{
-  status: Extract<PharmacyOwnerAccountStatus, 'active' | 'blocked'>;
-  reason: string;
-  reasonCode?: string;
-}>;
+export type AdminPharmacyOwnerReactivationReasonCode =
+  | 'issue_resolved'
+  | 'verification_completed'
+  | 'restriction_reviewed'
+  | 'other';
+
+//===================================================================
+
+export type UpdateAdminPharmacyOwnerStatusPayload =
+  | Readonly<{
+      status: 'blocked';
+      reason: string;
+      reasonCode?: never;
+    }>
+  | Readonly<{
+      status: 'active';
+      reason: string;
+      reasonCode: AdminPharmacyOwnerReactivationReasonCode;
+    }>;
 
 //===================================================================
 

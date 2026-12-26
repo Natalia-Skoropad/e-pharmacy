@@ -1,3 +1,4 @@
+import type { UpdateAdminPharmacyOwnerStatusPayload } from '../src/admin';
 import type { AuthUser } from '../src/auth';
 import type { EntityId, ISODateTimeString } from '../src/primitives';
 
@@ -46,3 +47,51 @@ const newAdmin: AuthUser = {
 };
 
 void newAdmin;
+
+//===================================================================
+
+const blockOwner = {
+  status: 'blocked',
+  reason: 'Compliance review',
+} satisfies UpdateAdminPharmacyOwnerStatusPayload;
+
+const reactivateOwner = {
+  status: 'active',
+  reason: 'Review completed',
+  reasonCode: 'issue_resolved',
+} satisfies UpdateAdminPharmacyOwnerStatusPayload;
+
+//===================================================================
+
+// @ts-expect-error Reactivation requires a valid reason code.
+const missingReactivationCode: UpdateAdminPharmacyOwnerStatusPayload = {
+  status: 'active',
+  reason: 'Review completed',
+};
+
+//===================================================================
+
+// @ts-expect-error A reactivation code cannot be used to block an owner.
+const blockWithReactivationCode: UpdateAdminPharmacyOwnerStatusPayload = {
+  status: 'blocked',
+  reason: 'Review',
+  reasonCode: 'issue_resolved',
+};
+
+//===================================================================
+
+const invalidReactivationCode: UpdateAdminPharmacyOwnerStatusPayload = {
+  status: 'active',
+  reason: 'Review completed',
+
+  // @ts-expect-error Arbitrary reason codes are not permitted.
+  reasonCode: 'unknown',
+};
+
+//===================================================================
+
+void blockOwner;
+void reactivateOwner;
+void missingReactivationCode;
+void blockWithReactivationCode;
+void invalidReactivationCode;

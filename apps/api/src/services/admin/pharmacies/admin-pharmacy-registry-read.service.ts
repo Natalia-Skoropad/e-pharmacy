@@ -189,6 +189,7 @@ function pagedItems(
               _id: 0,
               id: { $toString: '$_id' },
               name: 1,
+
               pictureUrl: {
                 $cond: [
                   {
@@ -298,6 +299,7 @@ export async function listAdminPharmaciesService(
           ? {
               id: owner.id,
               name: owner.name,
+
               ...(owner.pictureUrl ? { pictureUrl: owner.pictureUrl } : {}),
             }
           : null,
@@ -388,6 +390,7 @@ export async function listAdminPharmacyOptionsService(
         name: 1,
         email: { $ifNull: ['$email', null] },
         phone: { $ifNull: ['$phone', null] },
+
         imageUrl: {
           $cond: [
             { $lte: [{ $strLenCP: { $ifNull: ['$imageUrl', ''] } }, 4096] },
@@ -395,6 +398,7 @@ export async function listAdminPharmacyOptionsService(
             null,
           ],
         },
+
         location: { $ifNull: ['$location', null] },
       },
     },
@@ -417,11 +421,13 @@ export async function listAdminPharmacyOptionsService(
 
 /** Location facets are independent of the heavy registry KPI projection.
  * Never enumerate all registry pages just to populate a filter drawer. */
-export async function listAdminPharmacyLocationsService() {
+export async function listAdminPharmacyLocationsService(ownerId?: string) {
   const rows = await Pharmacy.aggregate<{
     region?: string;
     settlement?: string;
   }>([
+    ...(ownerId ? [{ $match: { ownerId: new Types.ObjectId(ownerId) } }] : []),
+
     {
       $group: {
         _id: {
@@ -459,7 +465,9 @@ export async function listAdminPharmacyRegistryOwnerOptionsService(
     {
       $match: {
         role: USER_ROLES.PHARMACY,
+
         ...(query.ownerId ? { _id: new Types.ObjectId(query.ownerId) } : {}),
+
         ...(query.search
           ? { $or: identitySearch(query.search, ['name', 'email', 'phone']) }
           : {}),
@@ -474,6 +482,7 @@ export async function listAdminPharmacyRegistryOwnerOptionsService(
           {
             $match: {
               $expr: { $eq: ['$ownerId', '$$ownerId'] },
+
               ...(query.pharmacyId
                 ? { _id: new Types.ObjectId(query.pharmacyId) }
                 : {}),
@@ -495,6 +504,7 @@ export async function listAdminPharmacyRegistryOwnerOptionsService(
         _id: 0,
         id: { $toString: '$_id' },
         name: 1,
+
         pictureUrl: {
           $cond: [
             { $lte: [{ $strLenCP: { $ifNull: ['$pictureUrl', ''] } }, 4096] },

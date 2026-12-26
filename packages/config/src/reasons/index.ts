@@ -1,3 +1,7 @@
+import type { AdminPharmacyOwnerReactivationReasonCode } from '@e-pharmacy/types/admin';
+
+//===================================================================
+
 // Stable reason codes are suitable for future reporting; labels are UI copy.
 type ReasonOption = Readonly<{ code: string; label: string }>;
 
@@ -180,7 +184,9 @@ export const ADMIN_CLIENT_BLOCK_REASONS: readonly ReasonOption[] = [
 
 //===================================================================
 
-export const ADMIN_ACCOUNT_REACTIVATION_REASONS: readonly ReasonOption[] = [
+export const ADMIN_ACCOUNT_REACTIVATION_REASONS: readonly (ReasonOption & {
+  code: AdminPharmacyOwnerReactivationReasonCode;
+})[] = [
   { code: 'issue_resolved', label: 'Reported issue resolved' },
   { code: 'verification_completed', label: 'Account verification completed' },
   { code: 'restriction_reviewed', label: 'Previous restriction reviewed' },

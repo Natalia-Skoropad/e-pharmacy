@@ -2,6 +2,7 @@ import 'client-only';
 
 import {
   parseApiResponseData,
+  parseAdminPharmacyOptionsResponse,
   normalizeOrderSalesStatistics,
   parseActiveSessionsResponse,
   parsePharmacyOwnerDocumentsResponse,
@@ -13,6 +14,7 @@ import type { OrderSalesStatisticsQueryParams } from '@e-pharmacy/api-client/res
 import { localApiRequest } from '@e-pharmacy/next-api/browser';
 
 import type {
+  AdminPharmacyOptionsResponse,
   AdminPharmacyOwnerCommentResponse,
   AdminPharmacyOwnerCommentsResponse,
   AdminPharmacyOwnerDetail,
@@ -27,8 +29,6 @@ import type {
 
 import type { PharmacyOwnerDocumentsResponse } from '@e-pharmacy/types/pharmacy-owners';
 
-import { adminApiRoutes as ADMIN_API_ROUTES } from '@/lib/api/routes/admin-api-routes';
-
 import {
   parseAdminAuditListResponse,
   parseAdminAuditActorsResponse,
@@ -39,6 +39,13 @@ import {
   type AdminAuditQueryParams,
   type AdminAuditListResponse,
 } from '@e-pharmacy/validation/audit';
+
+import { adminApiRoutes as ADMIN_API_ROUTES } from '@/lib/api/routes/admin-api-routes';
+
+import {
+  parseAdminPharmacyLocationRows,
+  type AdminPharmacyRegistryOptionsQueryParams,
+} from '@/lib/api/browser/admin-pharmacy-registry.api';
 
 import {
   assertAdminPharmacyOwnerEntityId,
@@ -58,6 +65,7 @@ import {
 //===================================================================
 
 export type AdminPharmacyOwnerListQueryParams = Readonly<{
+  ownerId?: string;
   search?: string;
   status?: AdminPharmacyOwnerStatus;
   registeredFrom?: string;
@@ -69,6 +77,7 @@ export type AdminPharmacyOwnerListQueryParams = Readonly<{
 //===================================================================
 
 export type AdminPharmacyOwnerOptionsQueryParams = Readonly<{
+  ownerId?: string;
   page?: number;
   search?: string;
   limit?: number;
@@ -77,6 +86,9 @@ export type AdminPharmacyOwnerOptionsQueryParams = Readonly<{
 //===================================================================
 
 export type AdminPharmacyOwnerPharmaciesQueryParams = Readonly<{
+  pharmacyId?: string;
+  settlement?: string;
+  region?: string;
   search?: string;
   status?: AdminOwnerPharmacyStatus;
   createdFrom?: string;
@@ -214,6 +226,45 @@ export async function getAdminPharmacyOwnerPharmacies(
     await localApiRequest(path, { signal: options?.signal }),
 
     parseAdminPharmacyOwnerPharmaciesResponse,
+    { url: path, method: 'GET' }
+  );
+}
+
+//===================================================================
+
+export async function getAdminPharmacyOwnerLinkedPharmacyOptions(
+  rawOwnerId: string,
+  params: Omit<AdminPharmacyRegistryOptionsQueryParams, 'ownerId'> = {},
+  options?: Readonly<{ signal?: AbortSignal }>
+): Promise<AdminPharmacyOptionsResponse> {
+  const base = ADMIN_API_ROUTES.pharmacyOwners.pharmacyOptions(
+    ownerId(rawOwnerId)
+  );
+
+  const path = appendQueryParams(base, params);
+
+  return parseApiResponseData(
+    await localApiRequest(path, { signal: options?.signal }),
+
+    parseAdminPharmacyOptionsResponse,
+    { url: path, method: 'GET' }
+  );
+}
+
+//===================================================================
+
+export async function getAdminPharmacyOwnerLinkedPharmacyLocations(
+  rawOwnerId: string,
+  options?: Readonly<{ signal?: AbortSignal }>
+) {
+  const path = ADMIN_API_ROUTES.pharmacyOwners.pharmacyLocations(
+    ownerId(rawOwnerId)
+  );
+
+  return parseApiResponseData(
+    await localApiRequest(path, { signal: options?.signal }),
+
+    parseAdminPharmacyLocationRows,
     { url: path, method: 'GET' }
   );
 }
