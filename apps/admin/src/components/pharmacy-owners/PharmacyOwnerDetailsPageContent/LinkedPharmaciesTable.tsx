@@ -31,6 +31,7 @@ import css from './PharmacyOwnerDetailsPageContent.module.css';
 //===================================================================
 
 type LinkedPharmaciesTableProps = Readonly<{
+  canViewPharmacies: boolean;
   pharmacies: readonly AdminPharmacyOwnerPharmacySummary[];
   emptyMessage: string;
   isLoading?: boolean;
@@ -46,6 +47,7 @@ function buildPharmacyDetailsHref(pharmacyId: string): string {
 
 export function LinkedPharmaciesTable({
   pharmacies,
+  canViewPharmacies,
   emptyMessage,
   isLoading = false,
 }: LinkedPharmaciesTableProps) {
@@ -74,28 +76,34 @@ export function LinkedPharmaciesTable({
         key: 'id',
         title: <TableHeaderTitle parts={['Pharmacy', 'ID']} />,
 
-        render: (pharmacy) => (
-          <TextActionButton
-            className={css.breakableLink}
-            href={buildPharmacyDetailsHref(pharmacy.id)}
-          >
-            {pharmacy.id}
-          </TextActionButton>
-        ),
+        render: (pharmacy) =>
+          canViewPharmacies ? (
+            <TextActionButton
+              className={css.breakableLink}
+              href={buildPharmacyDetailsHref(pharmacy.id)}
+            >
+              {pharmacy.id}
+            </TextActionButton>
+          ) : (
+            <span className={css.breakableLink}>{pharmacy.id}</span>
+          ),
       },
       {
         key: 'name',
         width: '20%',
         title: <TableHeaderTitle parts={['Pharmacy', 'name']} />,
 
-        render: (pharmacy) => (
-          <TextActionButton
-            className={css.breakableName}
-            href={buildPharmacyDetailsHref(pharmacy.id)}
-          >
-            {pharmacy.name}
-          </TextActionButton>
-        ),
+        render: (pharmacy) =>
+          canViewPharmacies ? (
+            <TextActionButton
+              className={css.breakableName}
+              href={buildPharmacyDetailsHref(pharmacy.id)}
+            >
+              {pharmacy.name}
+            </TextActionButton>
+          ) : (
+            <span className={css.breakableName}>{pharmacy.name}</span>
+          ),
       },
       {
         key: 'addedProductsCount',
@@ -143,10 +151,12 @@ export function LinkedPharmaciesTable({
         render: (pharmacy) => (
           <div style={{ display: 'grid', justifyItems: 'start', gap: 5 }}>
             <StatusBadge {...PHARMACY_STATUS_PRESENTATION[pharmacy.status]} />
+
             <PharmacyBlockSourceBadge
               status={pharmacy.status}
               blockSource={pharmacy.blockSource}
             />
+
             {pharmacy.reviewState === 'changes_requested' &&
             ['on_verification', 'on_moderation', 'on_reactivation'].includes(
               pharmacy.status
@@ -157,7 +167,7 @@ export function LinkedPharmaciesTable({
         ),
       },
     ],
-    []
+    [canViewPharmacies]
   );
 
   return (

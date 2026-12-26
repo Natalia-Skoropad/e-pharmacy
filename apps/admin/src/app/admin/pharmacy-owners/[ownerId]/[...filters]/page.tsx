@@ -12,6 +12,7 @@ import {
 } from '@/lib/audit/admin-activity-url';
 
 import { ADMIN_ROUTES } from '@/lib/routes';
+
 import { resolveAdminOrdersPath } from '@/lib/orders/admin-orders-paths';
 import { resolveAdminOwnerClientsPath } from '@/lib/clients/admin-clients-paths';
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
@@ -134,13 +135,15 @@ export default async function AdminPharmacyOwnersFilteredPage({
 
     return (
       <AdminPermissionGate permission={ADMIN_PERMISSIONS.pharmacyOwners.view}>
-        <PharmacyOwnerDetailsPageContent
-          ownerId={ownerId}
-          initialState={{ tab: 'products' }}
-          initialPharmaciesState={parseAdminPharmacyOwnerPharmaciesSearchParams(
-            {}
-          )}
-        />
+        <AdminPermissionGate permission={ADMIN_PERMISSIONS.products.view}>
+          <PharmacyOwnerDetailsPageContent
+            ownerId={ownerId}
+            initialState={{ tab: 'products' }}
+            initialPharmaciesState={parseAdminPharmacyOwnerPharmaciesSearchParams(
+              {}
+            )}
+          />
+        </AdminPermissionGate>
       </AdminPermissionGate>
     );
   }
@@ -162,13 +165,17 @@ export default async function AdminPharmacyOwnersFilteredPage({
 
     return (
       <AdminPermissionGate permission={ADMIN_PERMISSIONS.pharmacyOwners.view}>
-        <PharmacyOwnerDetailsPageContent
-          ownerId={ownerId}
-          initialState={{ tab: 'product-requests' }}
-          initialPharmaciesState={parseAdminPharmacyOwnerPharmaciesSearchParams(
-            query
-          )}
-        />
+        <AdminPermissionGate
+          permission={ADMIN_PERMISSIONS.productRequests.view}
+        >
+          <PharmacyOwnerDetailsPageContent
+            ownerId={ownerId}
+            initialState={{ tab: 'product-requests' }}
+            initialPharmaciesState={parseAdminPharmacyOwnerPharmaciesSearchParams(
+              query
+            )}
+          />
+        </AdminPermissionGate>
       </AdminPermissionGate>
     );
   }
@@ -189,6 +196,7 @@ export default async function AdminPharmacyOwnersFilteredPage({
           filters[0] === 'statistics' ? filters.slice(1) : filters,
           { allowPharmacy: true }
         ),
+
         { allowPharmacy: true }
       );
     } catch {

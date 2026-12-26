@@ -779,8 +779,22 @@ assert.match(
   /<ActivitySectionLink item=\{item\} navigation=\{navigation\} \/>/
 );
 
-assert.match(activityHistory, /scopeEntityType:\s*'pharmacyOwner'/);
-assert.match(activityHistory, /scopeEntityId:\s*scopeOwnerId/);
+assert.match(
+  activityHistory,
+  /getAdminPharmacyOwnerActivity\(scopeOwnerId, listParams,/
+);
+
+assert.match(
+  activityHistory,
+  /getAdminPharmacyOwnerActivityActors\(scopeOwnerId,/
+);
+
+assert.match(
+  activityHistory,
+  /getAdminPharmacyOwnerActivityDetails\(scopeOwnerId, selectedAuditId,/
+);
+
+assert.doesNotMatch(activityHistory, /scopeEntityId:\s*scopeOwnerId/);
 assert.match(activityHistory, /buildAdminActivityUrl/);
 
 const sectionColumn = activityHistory.match(

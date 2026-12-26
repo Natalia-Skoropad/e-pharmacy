@@ -409,3 +409,83 @@ test('order drawer shares labelled controls, real panel ID and clearing applied 
   assert.match(date, /allowEmptyApply && !hasAnyDate/);
   assert.match(date, /areDatesEqual\(currentValue, value\)/);
 });
+
+//===================================================================
+
+test('floating help keeps hover and keyboard access and escapes clipped containers', async () => {
+  const tooltip = await readSource('../overlays/InfoTooltip/InfoTooltip.tsx');
+
+  const styles = await readSource(
+    '../overlays/InfoTooltip/InfoTooltip.module.css'
+  );
+
+  const metrics = await readSource(
+    '../overlays/OrderMetricsTooltip/OrderMetricsTooltip.tsx'
+  );
+
+  assert.match(metrics, /escapeOverflow/);
+  assert.match(metrics, /preferTopLayer=\{preferTopLayer\}/);
+  assert.match(tooltip, /onPointerEnter=\{showFloatingTooltip\}/);
+  assert.match(tooltip, /onMouseEnter=\{showFloatingTooltip\}/);
+  assert.match(tooltip, /onMouseLeave=\{hideFloatingTooltip\}/);
+
+  // Ordinary tooltips open on focus; scrollable help can be pinned by clicking
+  // its native button (including keyboard activation).
+  assert.match(
+    tooltip,
+    /onFocus=\{scrollable \? undefined : showFloatingTooltip\}/
+  );
+
+  assert.match(
+    tooltip,
+    /onFocusCapture=\{scrollable \? undefined : showFloatingTooltip\}/
+  );
+
+  assert.match(tooltip, /aria-label=\{label\}/);
+
+  assert.match(
+    tooltip,
+    /onClick=\{\(\) => \{[\s\S]*?showFloatingTooltip\(\);\s*setIsPinned\(true\)/
+  );
+
+  assert.match(tooltip, /createPortal\(tooltipContent, document\.body\)/);
+
+  // Native top-layer popovers are opt-in; unsupported browsers retain the
+  // portal because showPopover is feature-detected.
+  assert.match(
+    tooltip,
+    /popover=\{escapeOverflow && preferTopLayer \? 'manual' : undefined\}/
+  );
+
+  assert.match(tooltip, /typeof tooltip\.showPopover !== 'function'/);
+  assert.match(tooltip, /tooltip\.showPopover\(\)/);
+
+  assert.match(
+    styles,
+    /\.floatingTooltipTopLayer\[popover\]:not\(:popover-open\)\s*\{[^}]*display: none;/
+  );
+});
+
+//===================================================================
+
+test('reason modal provides required input, request error feedback and guarded confirmation', async () => {
+  const source = await readSource('../overlays/ReasonModal/ReasonModal.tsx');
+
+  assert.match(
+    source,
+    /<CommentInput[\s\S]*?\brequired\b[\s\S]*?value=\{value\}/
+  );
+
+  assert.match(
+    source,
+    /requestError \? \([\s\S]*?role="alert"[\s\S]*?\{requestError\}/
+  );
+
+  assert.match(
+    source,
+    /disabled=\{confirmDisabled \|\| Boolean\(error\) \|\| isLoading\}/
+  );
+
+  assert.match(source, /onClick=\{onConfirm\}/);
+  assert.match(source, /onClick=\{handleCancel\}/);
+});

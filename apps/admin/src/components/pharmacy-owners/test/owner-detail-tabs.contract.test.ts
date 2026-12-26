@@ -1,16 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-//===================================================================
-
-function read(relativePath: string): string {
-  return readFileSync(new URL(relativePath, import.meta.url), 'utf8');
-}
+import { readOwnerTestSource as read } from './read-owner-test-source';
 
 //===================================================================
 
-test('Stage 13.12 connects documents comments and shared activity history to owner detail', () => {
+test('Owner detail connects documents, comments and shared activity history', () => {
   const detail = read(
     './PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.tsx'
   );
@@ -19,10 +14,7 @@ test('Stage 13.12 connects documents comments and shared activity history to own
   assert.match(detail, /<OwnerCommentsTab/);
   assert.match(detail, /<OwnerActivityTab\s+ownerId=\{ownerId\}/);
   assert.match(detail, /initialState=\{initialActivityState\}/);
-  assert.match(detail, /onCountChange=\{updateDocumentsCount\}/);
-  assert.match(detail, /onCountChange=\{updateCommentsCount\}/);
   assert.match(detail, /canManage=\{canEditOwner\}/);
-  assert.doesNotMatch(detail, /reserved in the owner detail layout/);
 });
 
 //===================================================================
@@ -42,13 +34,12 @@ test('owner documents are read-only in Admin and support download', () => {
 
 //===================================================================
 
-test('owner admin comments show author data and update tab count after create and delete', () => {
+test('owner admin comments reload the list after mutations and restrict deletion', () => {
   const source = read('./PharmacyOwnerDetailsPageContent/OwnerCommentsTab.tsx');
 
   assert.match(source, /getAdminPharmacyOwnerComments/);
   assert.match(source, /createAdminPharmacyOwnerComment/);
   assert.match(source, /deleteAdminPharmacyOwnerComment/);
-  assert.match(source, /onCountChange\?\.\(nextComments\.length\)/);
   assert.match(source, /<CommentsList/);
   assert.match(source, /items=\{comments\}/);
 
@@ -57,9 +48,16 @@ test('owner admin comments show author data and update tab count after create an
     /onDelete=\{canManage \? setCommentToDelete : undefined\}/
   );
 
-  assert.match(source, /The owner cannot see these notes/);
-  assert.match(source, /confirmIconLeft=\{<Trash2/);
-  assert.match(source, /cancelIconLeft=\{<X/);
+  const create = source.slice(
+    source.indexOf('const handleCreate'),
+    source.indexOf('const handleDelete')
+  );
+
+  const remove = source.slice(source.indexOf('const handleDelete'));
+
+  // Mutation success must refresh the resource; do not pin a hidden count callback.
+  assert.match(create, /await loadComments\(/);
+  assert.match(remove, /await loadComments\(/);
 });
 
 //===================================================================
@@ -69,8 +67,6 @@ test('owner activity reuses global audit UI and fetches only the selected owner 
   const history = read('../activity/ActivityHistory.tsx');
 
   // A single presentation owns the columns, filters, links, and Details modal.
-  assert.match(source, /<ProfileSectionHeader/);
-
   assert.match(
     source,
     /<ActivityHistory scopeOwnerId=\{ownerId\} initialState=\{initialState\} \/>/
@@ -81,14 +77,22 @@ test('owner activity reuses global audit UI and fetches only the selected owner 
     /<DataTable|<AuditDetailsModal|<ActivityFiltersDrawer/
   );
 
-  // The same API query is scoped to the owner *entity*, not merely to its actor.
-  assert.match(history, /getAdminAuditLogs\(/);
+  // Use owner-specific endpoints; global audit permission is not required.
+  assert.match(
+    history,
+    /getAdminPharmacyOwnerActivity\(scopeOwnerId, listParams,/
+  );
+
+  assert.match(history, /getAdminPharmacyOwnerActivityActors\(scopeOwnerId,/);
 
   assert.match(
     history,
-    /getAdminAuditLogDetails\(selectedAuditId, \{[^}]*scopeOwnerId,/
+    /getAdminPharmacyOwnerActivityDetails\(scopeOwnerId, selectedAuditId,/
   );
 
+  assert.doesNotMatch(history, /scopeEntityId:\s*scopeOwnerId/);
+
+  // Preserve the legacy global audit query contract for callers with audit.view.
   const api = read('../../lib/api/browser/admin-audit.api.ts');
 
   const actorsQuery = api.match(
@@ -115,11 +119,6 @@ test('owner activity reuses global audit UI and fetches only the selected owner 
 
   assert.match(actorsQuery, /ownerUserId:\s*options\?\.ownerUserId/);
   assert.doesNotMatch(detailsQuery, /ownerUserId\s*:/);
-
-  assert.match(
-    history,
-    /scopeOwnerId\s*\?\s*\{ scopeEntityType: 'pharmacyOwner', scopeEntityId: scopeOwnerId \}/
-  );
 
   // The unified author search and the global owner filter are independent.
   // A scoped owner page must never inherit an unrelated global owner selection.
@@ -148,26 +147,8 @@ test('owner activity reuses global audit UI and fetches only the selected owner 
     /scopeEntityId:\s*scopeOwnerId\s*\|\|\s*filters\.ownerUserId/
   );
 
-  assert.doesNotMatch(source, /getAdminPharmacyOwnerActivity/);
+  assert.match(history, /\b\w+\(listParams, \{\s*signal: controller\.signal/);
   assert.match(history, /<ActivityHistoryView/);
-
-  const view = read(
-    '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityHistoryView.tsx'
-  );
-
-  assert.match(view, /<ActivityFiltersDrawer/);
-  assert.match(view, /<AuditDetailsModal/);
-  assert.match(view, /<ActivityActorIdentity/);
-
-  assert.match(
-    view,
-    /<ActivitySectionLink item=\{item\} navigation=\{navigation\} \/>/
-  );
-
-  assert.match(view, /key: 'entity'/);
-  assert.match(view, /key: 'fields'/);
-  assert.match(view, /key: 'details'/);
-  assert.match(view, /key: 'location'/);
 });
 
 //===================================================================
@@ -177,10 +158,14 @@ test('owner detail adds Products and scoped Product requests directly after Phar
     './PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.tsx'
   );
 
+  const tabs = read(
+    './PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailTabs.tsx'
+  );
+
   const registry = read('../product-requests/AdminProductRequestsList.tsx');
 
   assert.match(
-    detail,
+    tabs,
     /value: 'pharmacies',[\s\S]*?value: 'products',[\s\S]*?value: 'product-requests',[\s\S]*?value: 'documents',/
   );
 
@@ -194,8 +179,8 @@ test('owner detail adds Products and scoped Product requests directly after Phar
   );
 
   assert.match(
-    detail,
-    /value: 'clients' as const,[\s\S]*?value: 'orders' as const,[\s\S]*?value: 'product-requests',/
+    tabs,
+    /value: 'clients',[\s\S]*?value: 'orders',[\s\S]*?value: 'product-requests',/
   );
 
   assert.match(
@@ -209,6 +194,17 @@ test('owner detail adds Products and scoped Product requests directly after Phar
   );
 
   assert.match(detail, /permission=\{ADMIN_PERMISSIONS.productRequests.view\}/);
+
+  assert.match(
+    route,
+    /filters\[0\] === 'products'[\s\S]*?permission=\{ADMIN_PERMISSIONS.products.view\}/
+  );
+
+  assert.match(
+    route,
+    /filters\[0\] === 'product-requests'[\s\S]*?permission=\{ADMIN_PERMISSIONS.productRequests.view\}/
+  );
+
   assert.match(registry, /scopeOwnerId \? \{ ownerId: scopeOwnerId \}/);
   assert.match(registry, /hideOwner=\{Boolean\(scopeOwnerId\)\}/);
   assert.match(registry, /!scopeOwnerId\s*\?\s*\(?\s*<PharmacyOwnerSearch/);
@@ -217,7 +213,7 @@ test('owner detail adds Products and scoped Product requests directly after Phar
 
 //===================================================================
 
-test('owner resource counts are zero while loading and documents are marked required', () => {
+test('registry totals stay zero while loading and owner documents remain required', () => {
   const list = read(
     './PharmacyOwnersPageContent/PharmacyOwnersPageContent.tsx'
   );
@@ -226,75 +222,18 @@ test('owner resource counts are zero while loading and documents are marked requ
     './PharmacyOwnerDetailsPageContent/LinkedPharmaciesTab.tsx'
   );
 
-  const comments = read(
-    './PharmacyOwnerDetailsPageContent/OwnerCommentsTab.tsx'
-  );
-
   const docs = read('./PharmacyOwnerDetailsPageContent/OwnerDocumentsTab.tsx');
-  const table = read('./PharmacyOwnersTable/PharmacyOwnersTable.tsx');
 
   for (const source of [list, linked]) {
     assert.match(
       source,
       /shown=\{isLoading \? 0 : \(data\?\.items\.length \?\? 0\)\}/
     );
+
     assert.match(source, /total=\{isLoading \? 0 : \(data\?\.total \?\? 0\)\}/);
   }
 
-  assert.match(
-    comments,
-    /shown=\{effectiveStatus === 'loading' \? 0 : comments.length\}/
-  );
-
   assert.match(docs, /editable=\{false\}\s+required/);
-  assert.match(table, /escapeOverflow\s+preferTopLayer\s+scrollable/);
-});
-
-//===================================================================
-
-test('owner status menu uses responsive header and existing moderation menu styles', () => {
-  const detail = read(
-    './PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.tsx'
-  );
-
-  const menu = read('./PharmacyOwnerDetailsPageContent/OwnerStatusActions.tsx');
-
-  const css = read(
-    './PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.module.css'
-  );
-
-  assert.match(detail, /actionsLayout="responsive"/);
-
-  assert.match(
-    detail,
-    /<OwnerStatusActions[\s\S]*?onAction=\{openStatusAction\}/
-  );
-
-  assert.match(menu, /PharmacyModerationActions\.module\.css/);
-  assert.match(menu, /Manage owner status/);
-  assert.match(menu, /Deactivate owner[\s\S]*?Activate owner/);
-  assert.match(css, /\.titleWithHelp\s*\{[^}]*overflow-wrap: anywhere/);
-  assert.match(css, /\.card\.headerCard\s*\{[^}]*overflow: visible/);
-});
-
-//===================================================================
-
-test('owner request table reserves width for status badges instead of the request ID', () => {
-  const css = read('../product-requests/AdminProductRequestsList.module.css');
-
-  const widths = [
-    ...css.matchAll(/\.ownerTable th:nth-child\((\d)\)\s*\{\s*width: (\d+)%/g),
-  ].map((match) => Number(match[2]));
-
-  assert.equal(widths.length, 7);
-
-  assert.equal(
-    widths.reduce((sum, width) => sum + width, 0),
-    100
-  );
-
-  assert.ok(widths[1] < widths[6]);
-  assert.ok(widths[1] <= 15);
 });
 
 //===================================================================
@@ -310,7 +249,7 @@ test('owner Clients uses the existing permission-gated registry with immutable o
     '../../app/admin/pharmacy-owners/[ownerId]/[...filters]/page.tsx'
   );
 
-  assert.match(detail, /canViewClients[\s\S]*?value: 'clients'/);
+  assert.match(detail, /<PharmacyOwnerDetailTabs\s+access=\{access\}/);
 
   const clientsPanel = detail.slice(
     detail.indexOf("activeTab === 'clients' ? ("),

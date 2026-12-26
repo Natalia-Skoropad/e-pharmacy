@@ -196,6 +196,16 @@ test('uses resource-oriented backend route builders', () => {
   );
 
   assert.equal(
+    apiRoutes.admin.pharmacyOwners.activityActors(id),
+    `/admin/pharmacy-owners/${id}/activity/actors`
+  );
+
+  assert.equal(
+    apiRoutes.admin.pharmacyOwners.activityDetail(id, id),
+    `/admin/pharmacy-owners/${id}/activity/${id}`
+  );
+
+  assert.equal(
     apiRoutes.pharmacyOwners.myComments,
     '/pharmacy-owners/me/comments'
   );
@@ -265,7 +275,6 @@ test('uses resource-oriented backend route builders', () => {
 
   assert.equal(apiRoutes.admin.positions.list, '/admin/positions');
   assert.equal(apiRoutes.admin.positions.details(id), `/admin/positions/${id}`);
-
   assert.equal(apiRoutes.productCategories.list, '/product-categories');
 
   assert.equal(

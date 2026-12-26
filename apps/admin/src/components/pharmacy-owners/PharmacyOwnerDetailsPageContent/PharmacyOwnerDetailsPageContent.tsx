@@ -11,20 +11,14 @@ import {
   CircleCheckBig,
   CirclePlus,
   Clock3,
-  Files,
-  FilePlus2,
   Boxes,
-  History,
   ImageOff,
   Mail,
-  MessageSquareText,
   MonitorSmartphone,
   Phone,
   ShieldCheck,
-  ShoppingBag,
   UserCog,
   UserRound,
-  Users,
 } from 'lucide-react';
 
 import { isApiError } from '@e-pharmacy/api-client/transport';
@@ -46,7 +40,7 @@ import type { ActiveSession } from '@e-pharmacy/types/auth';
 import { ShimmerImage } from '@e-pharmacy/ui/media';
 import { ActiveSessionsPanel } from '@e-pharmacy/ui/profile';
 import { PageHeader } from '@e-pharmacy/ui/layout';
-import { LinkButton, Tabs, type TabItem } from '@e-pharmacy/ui/navigation';
+import { LinkButton } from '@e-pharmacy/ui/navigation';
 import { InfoTooltip, ReasonModal } from '@e-pharmacy/ui/overlays';
 import { CopyButton } from '@e-pharmacy/ui/primitives';
 import { NotFoundPage, StatusPageLayout } from '@e-pharmacy/ui/status-pages';
@@ -64,11 +58,20 @@ import {
   StatusBadge,
 } from '@e-pharmacy/ui/statistics';
 
+import { dispatchAdminBreadcrumbLabel } from '@/lib/layout/breadcrumb-label-event';
+import { STATUS_PAGE_IMAGE } from '@/lib/status-pages/status-page-image';
+import type { ActivityUrlState } from '@/lib/audit/admin-activity-url';
+
+import { canAdmin } from '@/lib/permissions/can-admin';
+import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
+
 import {
   getAdminPharmacyOwnerDetail,
   getAdminPharmacyOwnerSessions,
   updateAdminPharmacyOwnerStatus,
 } from '@/lib/api/browser/admin-pharmacy-owners.api';
+
+import { getCurrentAdminAccess } from '@/lib/api/browser/admin-access.api';
 
 import {
   buildAdminPharmacyOwnerDetailUrl,
@@ -79,16 +82,15 @@ import {
 
 import { requestPharmacyOwnerNavigationBadgeRefresh } from '@/lib/pharmacy-owners/pharmacy-owner-navigation-badge-refresh';
 
-import { canAdmin } from '@/lib/permissions/can-admin';
-import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
+import {
+  canManagePharmacyOwnerStatus,
+  canViewPharmacyOwnerTab,
+} from '@/lib/pharmacy-owners/admin-pharmacy-owner-permissions';
 
-import { dispatchAdminBreadcrumbLabel } from '@/lib/layout/breadcrumb-label-event';
-import { ADMIN_ROUTES } from '@/lib/routes';
 import { subscribeToPharmacyModerationRefresh } from '@/lib/pharmacies/pharmacy-moderation-refresh';
-import { STATUS_PAGE_IMAGE } from '@/lib/status-pages/status-page-image';
-import type { ActivityUrlState } from '@/lib/audit/admin-activity-url';
 
 import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
+import { ADMIN_ROUTES } from '@/lib/routes';
 
 import { PharmacySalesChart } from '@/components/pharmacies/PharmacyDetailsPageContent/PharmacySalesChart';
 
@@ -102,6 +104,7 @@ import { AdminScopedProductsTable } from '@/components/products/AdminScopedProdu
 import { AdminProductRequestsList } from '@/components/product-requests/AdminProductRequestsList';
 import { AdminPermissionGate } from '@/components/auth/AdminPermissionGate';
 
+import { PharmacyOwnerDetailTabs } from './PharmacyOwnerDetailTabs';
 import { LinkedPharmaciesTab } from './LinkedPharmaciesTab';
 import { OwnerActivityTab } from './OwnerActivityTab';
 import { OwnerCommentsTab } from './OwnerCommentsTab';
@@ -203,10 +206,8 @@ function PharmacyOwnerDetailsPageContent({
   const router = useRouter();
   const pathname = usePathname();
   const toast = useToast();
-  const { access } = useAdminAuthorization();
-  const canEditOwner = canAdmin(access, ADMIN_PERMISSIONS.pharmacyOwners.edit);
-  const canViewClients = canAdmin(access, ADMIN_PERMISSIONS.clients.view);
-  const canViewOrders = canAdmin(access, ADMIN_PERMISSIONS.orders.view);
+  const { access, retry: refreshAccess } = useAdminAuthorization();
+  const canEditOwner = canManagePharmacyOwnerStatus(access);
   const canViewPharmacies = canAdmin(access, ADMIN_PERMISSIONS.pharmacies.view);
 
   const copyContact = async (value: string, label: string) => {
@@ -238,6 +239,10 @@ function PharmacyOwnerDetailsPageContent({
 
   const [actionState, setActionState] = useState<OwnerActionState>(null);
   const [isMutating, setIsMutating] = useState(false);
+
+  useEffect(() => {
+    if (!canEditOwner) setActionState(null);
+  }, [canEditOwner]);
 
   useEffect(() => {
     setActiveTab(initialState.tab);
@@ -342,75 +347,9 @@ function PharmacyOwnerDetailsPageContent({
     [updateTabCount]
   );
 
-  const tabs: Array<TabItem<AdminPharmacyOwnerDetailTab>> = [
-    {
-      value: 'personal',
-      label: 'Personal info',
-      icon: <UserRound size={17} aria-hidden="true" />,
-    },
-    {
-      value: 'statistics',
-      label: 'Statistics',
-      icon: <ChartNoAxesCombined size={17} aria-hidden="true" />,
-    },
-    {
-      value: 'pharmacies',
-      label: 'Pharmacies',
-      icon: <Building2 size={17} aria-hidden="true" />,
-    },
-    {
-      value: 'products',
-      label: 'Products',
-      icon: <Boxes size={17} aria-hidden="true" />,
-    },
-
-    ...(canViewClients
-      ? [
-          {
-            value: 'clients' as const,
-            label: 'Clients',
-            icon: <Users size={17} aria-hidden="true" />,
-          },
-        ]
-      : []),
-
-    ...(canViewOrders
-      ? [
-          {
-            value: 'orders' as const,
-            label: 'Orders',
-            icon: <ShoppingBag size={17} aria-hidden="true" />,
-          },
-        ]
-      : []),
-    {
-      value: 'product-requests',
-      label: 'Product requests',
-      icon: <FilePlus2 size={17} aria-hidden="true" />,
-    },
-    {
-      value: 'documents',
-      label: 'Documents',
-      icon: <Files size={17} aria-hidden="true" />,
-    },
-    {
-      value: 'comments',
-      label: 'Comments',
-      icon: <MessageSquareText size={17} aria-hidden="true" />,
-    },
-    {
-      value: 'activity',
-      label: 'Activity history',
-      icon: <History size={17} aria-hidden="true" />,
-    },
-    {
-      value: 'sessions',
-      label: 'Active sessions',
-      icon: <MonitorSmartphone size={17} aria-hidden="true" />,
-    },
-  ];
-
   const handleTabChange = (nextTab: AdminPharmacyOwnerDetailTab) => {
+    if (!canViewPharmacyOwnerTab(access, nextTab)) return;
+
     // The Orders registry is driven by its canonical pathname. Keep the
     // previous panel until the Orders route commits instead of mounting an
     // empty registry against the previous tab's URL.
@@ -425,7 +364,7 @@ function PharmacyOwnerDetailsPageContent({
   };
 
   const openStatusAction = () => {
-    if (!detail || !canEditOwner) return;
+    if (!detail || !canEditOwner || detail.id !== ownerId.toLowerCase()) return;
 
     setActionState({
       targetStatus: detail.status === 'blocked' ? 'active' : 'blocked',
@@ -439,7 +378,8 @@ function PharmacyOwnerDetailsPageContent({
   };
 
   const handleStatusMutation = async () => {
-    if (!detail || !actionState || isMutating) return;
+    if (!canEditOwner || !detail || !actionState || isMutating) return;
+    if (detail.id !== ownerId.toLowerCase()) return;
 
     const reasonError = buildReasonError(actionState.reason);
 
@@ -456,6 +396,18 @@ function PharmacyOwnerDetailsPageContent({
     );
 
     try {
+      // The provider's snapshot may predate a permission change on the server.
+      // Refresh immediately before a status mutation; the PATCH still enforces
+      // its own authorization to close the race between the two requests.
+      const { access: currentAccess } = await getCurrentAdminAccess();
+
+      if (!canManagePharmacyOwnerStatus(currentAccess)) {
+        setActionState(null);
+        toast.error('Permission to manage this pharmacy owner was removed.');
+        refreshAccess();
+        return;
+      }
+
       await updateAdminPharmacyOwnerStatus(ownerId, {
         status: actionState.targetStatus,
         reason: actionState.reason.trim(),
@@ -478,6 +430,21 @@ function PharmacyOwnerDetailsPageContent({
           : 'Pharmacy owner was reactivated.'
       );
     } catch (error: unknown) {
+      if (
+        isApiError(error) &&
+        (error.httpStatus === 401 || error.httpStatus === 403)
+      ) {
+        setActionState(null);
+
+        toast.error(
+          'Your permission to manage this pharmacy owner could not be verified.'
+        );
+
+        refreshAccess();
+
+        return;
+      }
+
       setActionState((current) =>
         current
           ? { ...current, requestError: getMutationErrorMessage(error) }
@@ -655,13 +622,9 @@ function PharmacyOwnerDetailsPageContent({
 
       <section className={css.card}>
         <div className={css.tabsSection}>
-          <Tabs
-            idBase="pharmacy-owner-details"
-            items={tabs}
-            activeValue={activeTab}
-            ariaLabel="Pharmacy owner details tabs"
-            mobileVisibleCount={1}
-            tabletVisibleCount={3}
+          <PharmacyOwnerDetailTabs
+            access={access}
+            activeTab={activeTab}
             onChange={handleTabChange}
           />
 
@@ -731,25 +694,30 @@ function PharmacyOwnerDetailsPageContent({
                           />
                         </dd>
                       </div>
+
                       <div>
                         <dt>Owner ID</dt>
                         <dd>{detail.id}</dd>
                       </div>
+
                       <div>
                         <dt>Name</dt>
                         <dd>{detail.name}</dd>
                       </div>
+
                       <div>
                         <dt>Email</dt>
                         <dd>
                           <span className={css.contactValue}>
                             <Mail size={17} aria-hidden="true" />
+
                             <a
                               className={css.contactText}
                               href={`mailto:${detail.email}`}
                             >
                               {detail.email}
                             </a>
+
                             <CopyButton
                               label={`Copy owner email: ${detail.email}`}
                               onClick={() =>
@@ -759,17 +727,20 @@ function PharmacyOwnerDetailsPageContent({
                           </span>
                         </dd>
                       </div>
+
                       <div>
                         <dt>Phone</dt>
                         <dd>
                           <span className={css.contactValue}>
                             <Phone size={17} aria-hidden="true" />
+
                             <a
                               className={css.contactText}
                               href={`tel:${detail.phone}`}
                             >
                               {detail.phone}
                             </a>
+
                             <CopyButton
                               label={`Copy owner phone: ${detail.phone}`}
                               onClick={() =>
@@ -779,22 +750,26 @@ function PharmacyOwnerDetailsPageContent({
                           </span>
                         </dd>
                       </div>
+
                       <div>
                         <dt>Registration date</dt>
                         <dd>
                           <span className={css.detailValueWithIcon}>
                             <CircleCheckBig size={17} aria-hidden="true" />
+
                             <time dateTime={detail.registeredAt}>
                               {formatOwnerDate(detail.registeredAt)}
                             </time>
                           </span>
                         </dd>
                       </div>
+
                       <div>
                         <dt>Last personal data change</dt>
                         <dd>
                           <span className={css.detailValueWithIcon}>
                             <Clock3 size={17} aria-hidden="true" />
+
                             <time dateTime={detail.lastPersonalDataUpdateAt}>
                               {formatOwnerDate(detail.lastPersonalDataUpdateAt)}
                             </time>
@@ -846,6 +821,7 @@ function PharmacyOwnerDetailsPageContent({
                 icon={<ChartNoAxesCombined size={23} />}
                 description="Review successful sales for all pharmacies of this owner or one selected pharmacy."
               />
+
               {detail && !isLoading ? (
                 <PharmacySalesChart ownerId={ownerId} />
               ) : (
@@ -859,6 +835,7 @@ function PharmacyOwnerDetailsPageContent({
           ) : activeTab === 'pharmacies' ? (
             <LinkedPharmaciesTab
               ownerId={ownerId}
+              canViewPharmacies={canViewPharmacies}
               initialState={initialPharmaciesState}
             />
           ) : activeTab === 'products' ? (
@@ -947,6 +924,7 @@ function PharmacyOwnerDetailsPageContent({
             />
           ) : (
             <OwnerActivityTab
+              key={ownerId}
               ownerId={ownerId}
               initialState={initialActivityState}
             />
@@ -954,7 +932,7 @@ function PharmacyOwnerDetailsPageContent({
         </div>
       </section>
 
-      {actionState && detail ? (
+      {canEditOwner && actionState && detail ? (
         <ReasonModal
           isOpen
           reasonOptions={

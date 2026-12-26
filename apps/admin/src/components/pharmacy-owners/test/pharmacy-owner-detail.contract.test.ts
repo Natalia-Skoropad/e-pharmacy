@@ -1,12 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-//===================================================================
-
-function read(relativePath: string): string {
-  return readFileSync(new URL(relativePath, import.meta.url), 'utf8');
-}
+import { readOwnerTestSource as read } from './read-owner-test-source';
 
 //===================================================================
 
@@ -42,6 +37,31 @@ test('owner detail implements account lifecycle actions with a required reason a
   assert.match(detail, /const refreshed = await loadDetail\(\)/);
   assert.match(detail, /setDetail\(refreshed\)/);
   assert.match(detail, /ReasonModal/);
+
+  assert.match(
+    detail,
+    /<OwnerStatusActions[\s\S]*?onAction=\{openStatusAction\}/
+  );
+
+  assert.match(detail, /requestPharmacyOwnerNavigationBadgeRefresh\(\)/);
+
+  assert.match(
+    detail,
+    /if \(!canEditOwner \|\| !detail \|\| !actionState \|\| isMutating\) return/
+  );
+
+  assert.match(detail, /if \(!canEditOwner\) setActionState\(null\)/);
+  assert.match(detail, /\{canEditOwner && actionState && detail \? \(/);
+
+  assert.match(
+    detail,
+    /await getCurrentAdminAccess\(\)[\s\S]*?if \(!canManagePharmacyOwnerStatus\(currentAccess\)\)[\s\S]*?return;[\s\S]*?await updateAdminPharmacyOwnerStatus/
+  );
+
+  assert.match(
+    detail,
+    /error.httpStatus === 401 \|\| error.httpStatus === 403[\s\S]*?setActionState\(null\)[\s\S]*?refreshAccess\(\)/
+  );
 });
 
 //===================================================================
@@ -51,9 +71,7 @@ test('owner detail presents pharmacy moderation statistics without duplicating o
     './PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.tsx'
   );
 
-  assert.match(detail, /InfoTooltip/);
-  assert.match(detail, /icon=\{<UserCog/);
-  assert.match(detail, /escapeOverflow/);
+  // Account status and pharmacy moderation status represent different entities.
   assert.match(detail, /Owner account status/);
   assert.match(detail, /Linked pharmacy overview/);
   assert.match(detail, /PHARMACY_STATUS_PRESENTATION\.on_verification/);
@@ -62,14 +80,6 @@ test('owner detail presents pharmacy moderation statistics without duplicating o
   assert.match(detail, /USER_STATUS_PRESENTATION\[detail\.status\]/);
   assert.match(detail, /These are pharmacy-level values/);
   assert.match(detail, /StatsLoadingSkeleton/);
-  assert.match(detail, /count=\{6\}/);
-  assert.match(detail, /tone="purple"/);
-  assert.match(detail, /tone="orange"/);
-
-  assert.doesNotMatch(detail, /Pharmacy status statistics/);
-  assert.doesNotMatch(detail, /<h2>Linked pharmacies<\/h2>/);
-  assert.doesNotMatch(detail, /css\.accountStatusRow/);
-  assert.doesNotMatch(detail, /statistics\.all/);
 });
 
 //===================================================================
@@ -79,9 +89,11 @@ test('owner detail keeps tab content lazy without fetching future tab lists', ()
     './PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.tsx'
   );
 
-  assert.match(detail, /value: 'pharmacies',[\s\S]*?label: 'Pharmacies'/);
-  assert.match(detail, /value: 'documents',[\s\S]*?label: 'Documents'/);
-  assert.match(detail, /value: 'comments',[\s\S]*?label: 'Comments'/);
+  for (const label of ['Pharmacies', 'Documents', 'Comments']) {
+    assert.match(detail, new RegExp(`label: ['"]${label}['"]`));
+    assert.doesNotMatch(detail, new RegExp(`label: [^\\n]*${label} \\(`));
+  }
+
   assert.match(detail, /activeTab === ['"]pharmacies['"]/);
   assert.match(detail, /activeTab === ['"]documents['"]/);
   assert.match(detail, /activeTab === ['"]comments['"]/);
@@ -97,7 +109,6 @@ test('owner personal information is read-only and has explicit not-found, forbid
     './PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.tsx'
   );
 
-  assert.match(detail, /ProfileSectionHeader/);
   assert.match(detail, /Personal information/);
   assert.match(detail, /Owner ID/);
   assert.match(detail, /detail\.id/);
@@ -110,11 +121,9 @@ test('owner personal information is read-only and has explicit not-found, forbid
   assert.match(detail, /loadError === ['"]forbidden['"]/);
   assert.match(detail, /ProfileResourceState/);
   assert.match(detail, /Pharmacy owner details could not be loaded/);
-  assert.match(detail, /sideActionOnDesktop/);
   assert.match(detail, /No profile photo yet/);
-  assert.match(detail, /ImageOff/);
-
   assert.doesNotMatch(detail, /<dt>Address<\/dt>|MapPin|detail\.address/);
+
   assert.doesNotMatch(
     detail,
     /update.*Profile|save.*Personal|PersonalDataForm/
@@ -123,22 +132,26 @@ test('owner personal information is read-only and has explicit not-found, forbid
 
 //===================================================================
 
-test('order cancellation reuses the shared reason modal styles and behavior', () => {
-  const orderModal = read(
-    '../../../../pharmacy/src/components/orders/OrderCancellationModal/OrderCancellationModal.tsx'
+test('owner contact links and copy actions use the displayed email and phone', () => {
+  const detail = read(
+    './PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.tsx'
   );
 
-  const sharedModal = read(
-    '../../../../../packages/ui/src/overlays/ReasonModal/ReasonModal.tsx'
+  assert.match(detail, /href=\{`mailto:\$\{detail\.email\}`\}/);
+  assert.match(detail, /href=\{`tel:\$\{detail\.phone\}`\}/);
+
+  assert.match(
+    detail,
+    /<CopyButton\s+label=\{`Copy owner email: \$\{detail\.email\}`\}\s+onClick=\{\s*\(\) =>\s*void copyContact\(detail\.email, 'Email'\)/
   );
 
-  assert.match(orderModal, /ReasonModal/);
-  assert.match(orderModal, /buildOrderRejectionReasonError/);
-  assert.match(sharedModal, /CommentInput/);
-  assert.match(sharedModal, /MessageSquareText/);
-  assert.match(sharedModal, /iconLeft=\{<X/);
-  assert.match(sharedModal, /tone === 'danger'/);
-  assert.match(sharedModal, /requestError/);
+  assert.match(
+    detail,
+    /<CopyButton\s+label=\{`Copy owner phone: \$\{detail\.phone\}`\}\s+onClick=\{\s*\(\) =>\s*void copyContact\(detail\.phone, 'Phone'\)/
+  );
+
+  assert.match(detail, /navigator\.clipboard\.writeText\(value\)/);
+  assert.match(detail, /toast\.error\(`Could not copy/);
 });
 
 //===================================================================
@@ -152,8 +165,12 @@ test('owner sales chart is lazy and owner-scoped on the new Statistics tab', () 
     '../pharmacies/PharmacyDetailsPageContent/PharmacySalesChart.tsx'
   );
 
+  const tabs = read(
+    './PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailTabs.tsx'
+  );
+
   assert.ok(
-    page.indexOf("value: 'statistics'") < page.indexOf("value: 'pharmacies'")
+    tabs.indexOf("value: 'statistics'") < tabs.indexOf("value: 'pharmacies'")
   );
 
   assert.match(

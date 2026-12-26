@@ -1,16 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-//===================================================================
-
-function read(relativePath: string): string {
-  return readFileSync(new URL(relativePath, import.meta.url), 'utf8');
-}
+import { readOwnerTestSource as read } from './read-owner-test-source';
 
 //===================================================================
 
-test('owner detail route restores linked-pharmacy URL state and renders the pharmacies tab only for Tab 2', () => {
+test('owner detail route restores linked-pharmacy URL state and renders the pharmacies tab only when selected', () => {
   const page = read('../../app/admin/pharmacy-owners/[ownerId]/page.tsx');
 
   const detail = read(
@@ -19,12 +14,14 @@ test('owner detail route restores linked-pharmacy URL state and renders the phar
 
   assert.match(page, /parseAdminPharmacyOwnerPharmaciesSearchParams/);
   assert.match(page, /initialPharmaciesState/);
-
   assert.match(detail, /activeTab === ['"]pharmacies['"]/);
   assert.match(detail, /<LinkedPharmaciesTab/);
   assert.match(detail, /initialState=\{initialPharmaciesState\}/);
 
-  assert.match(detail, /value: 'pharmacies',[\s\S]*?label: 'Pharmacies'/);
+  assert.match(
+    read('./PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailTabs.tsx'),
+    /value: 'pharmacies',[\s\S]*?label: 'Pharmacies'/
+  );
 });
 
 //===================================================================
@@ -36,7 +33,6 @@ test('linked pharmacies tab is URL-driven and includes search, modal filters, ro
   assert.match(tab, /buildAdminPharmacyOwnerPharmaciesApiParams/);
   assert.match(tab, /buildAdminPharmacyOwnerPharmaciesUrl/);
   assert.match(tab, /PharmacySearch/);
-  assert.match(tab, /ProfileSectionHeader/);
   assert.match(tab, /Linked pharmacies/);
   assert.match(tab, /ProfileResourceState/);
   assert.match(tab, /LinkedPharmaciesFiltersDrawer/);
@@ -76,49 +72,16 @@ test('linked pharmacy search reuses the registry SearchableSelect and limits sug
   );
 
   assert.match(search, /SearchableSelect/);
-  assert.match(search, /TableImagePreview/);
-  assert.match(search, /pharmacy\.name/);
-  assert.match(search, /pharmacy\.email/);
-  assert.match(search, /pharmacy\.phone/);
-  assert.match(search, /Search fields/);
   assert.match(linked, /loadOptions=\{loadOwnerPharmacyOptions\}/);
-  assert.match(linked, /getAdminPharmacyOwnerPharmacies/);
+  assert.match(linked, /getAdminPharmacyOwnerPharmacies\(\s*ownerId,/);
 });
 
 //===================================================================
 
-test('linked pharmacies table exposes canonical owner metrics and keeps status read-only', () => {
+test('linked pharmacy order metrics use the pharmacy-scoped help contract', () => {
   const table = read(
     './PharmacyOwnerDetailsPageContent/LinkedPharmaciesTable.tsx'
   );
 
-  for (const key of [
-    'createdAt',
-    'photo',
-    'id',
-    'name',
-    'addedProductsCount',
-    'activeClientsCount',
-    'successfulOrdersCount',
-    'successfulRevenue',
-    'rating',
-    'status',
-  ]) {
-    assert.match(table, new RegExp(`key: ['"]${key}['"]`));
-  }
-
-  assert.match(table, /formatAmount\(pharmacy\.successfulRevenue\)/);
-  assert.match(table, /minWidth=\{960\}/);
-  assert.match(table, /RatingSummary/);
-  assert.match(table, /OrderMetricsTooltip/);
-  assert.match(table, /reviewsCount=\{pharmacy\.reviewsCount\}/);
-  assert.match(table, /StatusBadge/);
-  assert.match(table, /PHARMACY_STATUS_PRESENTATION\[pharmacy\.status\]/);
-  assert.match(table, /ADMIN_ROUTES\.PHARMACIES/);
-  assert.match(table, /TextActionButton/);
-
-  assert.doesNotMatch(
-    table,
-    /update.*PharmacyStatus|onStatusChange|ReasonModal/
-  );
+  assert.match(table, /<OrderMetricsTooltip\b[^>]*scope="pharmacy"/);
 });

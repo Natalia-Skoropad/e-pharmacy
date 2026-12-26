@@ -9,74 +9,175 @@ const read = (relativePath: string) =>
 
 //===================================================================
 
-test('owner BFF routes keep parity with canonical backend resource builders', async () => {
-  const routes = await Promise.all([
-    read('../../app/api/admin/pharmacy-owners/route.ts'),
-    read('../../app/api/admin/pharmacy-owners/summary/route.ts'),
-    read('../../app/api/admin/pharmacy-owners/options/route.ts'),
-    read('../../app/api/admin/pharmacy-owners/[ownerId]/route.ts'),
-    read('../../app/api/admin/pharmacy-owners/[ownerId]/status/route.ts'),
-    read('../../app/api/admin/pharmacy-owners/[ownerId]/pharmacies/route.ts'),
-    read('../../app/api/admin/pharmacy-owners/[ownerId]/documents/route.ts'),
-    read('../../app/api/admin/pharmacy-owners/[ownerId]/comments/route.ts'),
+const routeRoot = '../../app/api/admin/pharmacy-owners';
 
-    read(
-      '../../app/api/admin/pharmacy-owners/[ownerId]/comments/[commentId]/route.ts'
-    ),
+//===================================================================
 
-    read('../../app/api/admin/pharmacy-owners/[ownerId]/activity/route.ts'),
-  ]);
+const routes = [
+  { path: '', member: 'list', methods: ['GET'] },
+  { path: '/summary', member: 'summary', methods: ['GET'] },
+  { path: '/options', member: 'options', methods: ['GET'] },
+  {
+    path: '/[ownerId]',
+    member: 'details',
+    methods: ['GET'],
+    params: 'ownerId',
+  },
+  {
+    path: '/[ownerId]/status',
+    member: 'status',
+    methods: ['PATCH'],
+    params: 'ownerId',
+  },
+  {
+    path: '/[ownerId]/pharmacies',
+    member: 'pharmacies',
+    methods: ['GET'],
+    params: 'ownerId',
+  },
+  {
+    path: '/[ownerId]/documents',
+    member: 'documents',
+    methods: ['GET'],
+    params: 'ownerId',
+  },
+  {
+    path: '/[ownerId]/comments',
+    member: 'comments',
+    methods: ['GET', 'POST'],
+    params: 'ownerId',
+  },
+  {
+    path: '/[ownerId]/comments/[commentId]',
+    member: 'comment',
+    methods: ['DELETE'],
+    params: 'ownerId, commentId',
+  },
+  {
+    path: '/[ownerId]/activity',
+    member: 'activity',
+    methods: ['GET'],
+    params: 'ownerId',
+  },
+  {
+    path: '/[ownerId]/activity/actors',
+    member: 'activityActors',
+    methods: ['GET'],
+    params: 'ownerId',
+  },
+  {
+    path: '/[ownerId]/activity/[auditLogId]',
+    member: 'activityDetail',
+    methods: ['GET'],
+    params: 'ownerId, auditLogId',
+  },
+  {
+    path: '/[ownerId]/sessions',
+    member: 'sessions',
+    methods: ['GET'],
+    params: 'ownerId',
+  },
+  {
+    path: '/[ownerId]/sales-statistics',
+    member: 'salesStatistics',
+    methods: ['GET'],
+    params: 'ownerId',
+  },
+] as const;
 
-  const source = routes.join('\n');
+//===================================================================
 
-  for (const member of [
-    'list',
-    'summary',
-    'options',
-    'details',
-    'status',
-    'pharmacies',
-    'documents',
-    'comments',
-    'comment',
-    'activity',
-  ]) {
-    assert.match(
+test('each owner BFF route uses its canonical private backend builder and only its allowed methods', async () => {
+  for (const route of routes) {
+    const source = await read(`${routeRoot}${route.path}/route.ts`);
+    const message = route.path || '/';
+    const builder = `API_ROUTES.admin.pharmacyOwners.${route.member}`;
+
+    const expectedPath =
+      'params' in route ? `${builder}(${route.params})` : builder;
+
+    assert.match(source, /from '@e-pharmacy\/next-api\/proxy'/, message);
+
+    const exportedMethods = [
+      ...source.matchAll(
+        /export\s+(?:const|(?:async\s+)?function)\s+(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\b/g
+      ),
+    ].map((match) => match[1]);
+
+    assert.deepEqual(
+      exportedMethods.sort(),
+      [...route.methods].sort(),
+      message
+    );
+
+    for (const method of route.methods) {
+      const handler = source.match(
+        new RegExp(
+          `export const ${method} = createPrivateProxyRoute(?:<[^>]+>)?\\(\\{([\\s\\S]*?)\\}\\);`
+        )
+      )?.[1];
+
+      assert.ok(handler, `${message} ${method} must use the private proxy`);
+
+      assert.match(
+        handler,
+        new RegExp(`method:\\s*['"]${method}['"]`),
+        message
+      );
+
+      // The comments resource shares its path function between GET and POST.
+      // Resolve that local binding, otherwise require the builder in the handler.
+      if (/\bbackendPath\s*,/.test(handler)) {
+        const binding = source.match(/const backendPath\s*=([\s\S]*?);/)?.[1];
+
+        assert.ok(binding?.trim().endsWith(expectedPath), message);
+      } else {
+        const expression = handler.match(
+          /backendPath:\s*([\s\S]*?),\s*method:/
+        )?.[1];
+
+        assert.ok(expression?.trim().endsWith(expectedPath), message);
+      }
+    }
+
+    assert.doesNotMatch(
       source,
-      new RegExp(`API_ROUTES\\.admin\\.pharmacyOwners\\.${member}\\b`)
+      /fetch\(|NextResponse|NEXT_PUBLIC_API/,
+      message
     );
   }
-
-  assert.match(source, /export const PATCH/);
-  assert.match(source, /export const POST/);
-  assert.match(source, /export const DELETE/);
-  assert.doesNotMatch(source, /fetch\(|NextResponse|NEXT_PUBLIC_API/);
 });
 
 //===================================================================
 
-test('owner document download stays on the binary-safe private proxy', async () => {
+test('owner document download stays on the binary-safe private GET proxy', async () => {
   const route = await read(
-    '../../app/api/admin/pharmacy-owners/[ownerId]/documents/[documentId]/route.ts'
+    `${routeRoot}/[ownerId]/documents/[documentId]/route.ts`
   );
 
-  assert.match(route, /createPrivateDownloadProxyRoute/);
+  assert.match(route, /export const GET = createPrivateDownloadProxyRoute/);
 
   assert.match(
     route,
     /API_ROUTES\.admin\.pharmacyOwners\.document\(ownerId, documentId\)/
   );
 
-  assert.doesNotMatch(route, /createPrivateProxyRoute/);
+  assert.doesNotMatch(route, /createPrivateProxyRoute|fetch\(|NEXT_PUBLIC_API/);
+
+  assert.doesNotMatch(
+    route,
+    /export\s+(?:const|(?:async\s+)?function)\s+(POST|PUT|PATCH|DELETE)\b/
+  );
 });
 
 //===================================================================
 
-test('owner browser API stays same-origin, validates ids and treats downloads as blobs', async () => {
+test('owner browser API stays same-origin, validates ids and preserves response contracts', async () => {
   const source = await read('../api/browser/admin-pharmacy-owners.api.ts');
 
   assert.match(source, /localApiRequest/);
   assert.match(source, /assertAdminPharmacyOwnerEntityId/);
+  assert.match(source, /ownerId\(rawOwnerId\)/);
 
   assert.match(
     source,
@@ -86,6 +187,21 @@ test('owner browser API stays same-origin, validates ids and treats downloads as
   assert.match(
     source,
     /deleteAdminPharmacyOwnerComment[\s\S]*?nestedId\(rawCommentId, 'comment id'\)[\s\S]*?responseType: 'no-content'/
+  );
+
+  assert.match(
+    source,
+    /getAdminPharmacyOwnerSalesStatistics[\s\S]*?salesStatistics\(ownerId\(rawOwnerId\)\)[\s\S]*?normalizeOrderSalesStatistics/
+  );
+
+  assert.match(
+    source,
+    /getAdminPharmacyOwnerSessions[\s\S]*?sessions\(ownerId\(rawOwnerId\)\)[\s\S]*?parseActiveSessionsResponse/
+  );
+
+  assert.doesNotMatch(
+    source,
+    /(?:create|upload|update|delete)AdminPharmacyOwnerDocument/
   );
 
   assert.doesNotMatch(source, /fetch\(|NEXT_PUBLIC_API|process\.env/);

@@ -1,12 +1,6 @@
 import { z } from 'zod';
 
 import {
-  PHARMACY_OWNER_ACCOUNT_STATUSES,
-  PHARMACY_STATUSES,
-  USER_STATUSES,
-} from '../../../constants/auth/auth';
-
-import {
   DATE_RANGE_MESSAGE,
   dateQuerySchema,
   isDateRangeOrdered,
@@ -16,6 +10,12 @@ import {
   optionalTrimmedTextSchema,
   positivePageSchema,
 } from '../../shared/index';
+
+import {
+  PHARMACY_OWNER_ACCOUNT_STATUSES,
+  PHARMACY_STATUSES,
+  USER_STATUSES,
+} from '../../../constants/auth/auth';
 
 import { adminAuditListQuerySchema } from '../audit/admin-audit.schema';
 
@@ -53,6 +53,7 @@ const adminOwnerPerPageSchema = z.coerce
       ADMIN_OWNER_ALLOWED_PER_PAGE.includes(
         value as (typeof ADMIN_OWNER_ALLOWED_PER_PAGE)[number]
       ),
+
     { message: 'perPage must be 20, 50, or 100.' }
   )
 
@@ -111,7 +112,6 @@ export const adminPharmacyOwnerListQuerySchema = z.preprocess(
 export const adminPharmacyOwnerOptionsQuerySchema = z
   .object({
     search: adminOwnerSearchSchema,
-
     page: z.coerce.number().int().min(1).max(10000).default(1),
 
     limit: z.coerce
@@ -128,6 +128,7 @@ export const adminPharmacyOwnerOptionsQuerySchema = z
 
 export const adminPharmacyOwnerPharmaciesQuerySchema = z.preprocess(
   normalizePaginationQuery,
+
   z
     .object({
       search: adminOwnerSearchSchema,
@@ -152,13 +153,33 @@ export const adminPharmacyOwnerPharmaciesQuerySchema = z.preprocess(
 
 //===============================================================
 
-export const adminPharmacyOwnerActivityQuerySchema = adminAuditListQuerySchema;
+export const adminPharmacyOwnerActivityQuerySchema = z
+  .object({
+    page: adminAuditListQuerySchema.shape.page,
+    perPage: adminAuditListQuerySchema.shape.perPage,
+    dateFrom: adminAuditListQuerySchema.shape.dateFrom,
+    dateTo: adminAuditListQuerySchema.shape.dateTo,
+    action: adminAuditListQuerySchema.shape.action,
+    actorUserId: adminAuditListQuerySchema.shape.actorUserId,
+    actorType: adminAuditListQuerySchema.shape.actorType,
+    section: z.literal('pharmacyOwners').optional(),
+  })
+
+  .strict()
+
+  .refine(({ dateFrom, dateTo }) => isDateRangeOrdered(dateFrom, dateTo), {
+    message: DATE_RANGE_MESSAGE,
+    path: ['dateTo'],
+  });
 
 //===============================================================
 
 export const adminPharmacyOwnerParamsSchema = z.object({
   ownerId: mongoIdSchema,
 });
+
+export const adminPharmacyOwnerActivityParamsSchema =
+  adminPharmacyOwnerParamsSchema.extend({ auditLogId: mongoIdSchema });
 
 //===============================================================
 

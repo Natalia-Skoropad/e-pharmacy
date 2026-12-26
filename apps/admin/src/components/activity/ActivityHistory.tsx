@@ -53,7 +53,14 @@ import {
 
 import { getAdminProductDetail } from '@/lib/api/browser/admin-products.api';
 import { getAdminProductRequestDetail } from '@/lib/api/browser/admin-product-requests.api';
-import { getAdminPharmacyOwnerDetail } from '@/lib/api/browser/admin-pharmacy-owners.api';
+
+import {
+  getAdminPharmacyOwnerDetail,
+  getAdminPharmacyOwnerActivity,
+  getAdminPharmacyOwnerActivityActors,
+  getAdminPharmacyOwnerActivityDetails,
+} from '@/lib/api/browser/admin-pharmacy-owners.api';
+
 import { getAdminPharmacyDetail } from '@/lib/api/browser/admin-pharmacy-detail.api';
 
 import {
@@ -62,8 +69,6 @@ import {
   getAdminPharmacyActivityDetail,
   getAdminPharmacyComments,
 } from '@/lib/api/browser/admin-pharmacy-detail.api';
-
-import { buildAdminOrderHistoryPath } from '@/lib/orders/admin-orders-paths';
 
 import { buildAdminClientActivityPath } from '@/lib/clients/admin-clients-paths';
 import { getAdminClientDisplayName } from '@/lib/clients/client-display-name';
@@ -80,6 +85,7 @@ import {
   type ActivityUrlState,
 } from '@/lib/audit/admin-activity-url';
 
+import { buildAdminOrderHistoryPath } from '@/lib/orders/admin-orders-paths';
 import { buildAdminPharmacyDetailUrl } from '@/lib/pharmacies/admin-pharmacy-url';
 import { getProductRequestImageSrc } from '@/lib/product-requests/product-request-images';
 import { getAdminProductDisplayImage } from '@/lib/products/admin-product-image';
@@ -193,6 +199,7 @@ export function ActivityHistory({
   const {
     page: initialPage,
     perPage: initialPerPage,
+
     ...initialFilters
   } = initialState;
 
@@ -345,7 +352,11 @@ export function ActivityHistory({
     setPerPage(initialPerPage);
 
     if (
-      (scopeRequestId || scopeProductId || scopeClientId || scopeOrderId) &&
+      (scopeRequestId ||
+        scopeProductId ||
+        scopeClientId ||
+        scopeOrderId ||
+        scopeOwnerId) &&
       (filtersChanged || pageChanged)
     ) {
       setIsLoading(true);
@@ -426,6 +437,7 @@ export function ActivityHistory({
           : scopeOwnerId
             ? `/admin/pharmacy-owners/${scopeOwnerId}/activity${filterSuffix}`
             : globalUrl,
+
       { scroll: false }
     );
   };
@@ -450,12 +462,15 @@ export function ActivityHistory({
               ? getAdminPharmacyActivityActors(scopePharmacyId, {
                   signal: controller.signal,
                 })
-              : getAdminAuditActors({
-                  signal: controller.signal,
-                  scopeOwnerId,
-                  ownerUserId: filters.ownerUserId || undefined,
-                  orderId: scopeOrderId,
-                })
+              : scopeOwnerId
+                ? getAdminPharmacyOwnerActivityActors(scopeOwnerId, {
+                    signal: controller.signal,
+                  })
+                : getAdminAuditActors({
+                    signal: controller.signal,
+                    ownerUserId: filters.ownerUserId || undefined,
+                    orderId: scopeOrderId,
+                  })
     )
       .then((response) => {
         if (!controller.signal.aborted)
@@ -527,10 +542,6 @@ export function ActivityHistory({
         : {}),
 
       ...(scopeOrderId ? { orderId: scopeOrderId } : {}),
-
-      ...(scopeOwnerId
-        ? { scopeEntityType: 'pharmacyOwner', scopeEntityId: scopeOwnerId }
-        : {}),
     };
 
     void (
@@ -566,7 +577,11 @@ export function ActivityHistory({
               ? getAdminPharmacyActivity(scopePharmacyId, listParams, {
                   signal: controller.signal,
                 })
-              : getAdminAuditLogs(listParams, { signal: controller.signal })
+              : scopeOwnerId
+                ? getAdminPharmacyOwnerActivity(scopeOwnerId, listParams, {
+                    signal: controller.signal,
+                  })
+                : getAdminAuditLogs(listParams, { signal: controller.signal })
     )
       .then((response) => {
         if (controller.signal.aborted) return;
@@ -576,7 +591,7 @@ export function ActivityHistory({
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        if (scopeOrderId) setData(null);
+        if (scopeOrderId || scopeOwnerId) setData(null);
 
         setListError(getErrorMessage(error));
       })
@@ -625,11 +640,18 @@ export function ActivityHistory({
                     signal: controller.signal,
                   }
                 )
-              : getAdminAuditLogDetails(selectedAuditId, {
-                  orderId: scopeOrderId,
-                  scopeOwnerId,
-                  signal: controller.signal,
-                })
+              : scopeOwnerId
+                ? getAdminPharmacyOwnerActivityDetails(
+                    scopeOwnerId,
+                    selectedAuditId,
+                    {
+                      signal: controller.signal,
+                    }
+                  )
+                : getAdminAuditLogDetails(selectedAuditId, {
+                    orderId: scopeOrderId,
+                    signal: controller.signal,
+                  })
     )
       .then((response) => {
         if (!controller.signal.aborted) setDetails(response.auditLog);
@@ -742,6 +764,7 @@ export function ActivityHistory({
           setRequestPagePreview({
             id: request.id,
             name: request.name,
+
             pictureUrl: getProductRequestImageSrc(
               request.image?.dataUrl ?? request.productImageUrl
             ),
@@ -790,6 +813,7 @@ export function ActivityHistory({
   const auditNavigation = useMemo<AuditNavigation>(
     () => ({
       ...navigation,
+
       pageLocation: (item) => {
         const location = navigation.pageLocation(item);
 

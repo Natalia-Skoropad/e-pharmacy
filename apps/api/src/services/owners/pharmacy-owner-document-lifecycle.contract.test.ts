@@ -10,7 +10,7 @@ const read = (relative: string) =>
 
 //===============================================================
 
-test('14.18.3 migration requires registration provenance and preserves original source', () => {
+test('migration requires registration provenance and preserves original source', () => {
   const source = read(
     'src/services/migrations/pharmacy-owner-documents-migration.service.ts'
   );
@@ -40,7 +40,7 @@ test('14.18.3 migration requires registration provenance and preserves original 
 
 //===============================================================
 
-test('14.18.3 verification requires independent owner documents', () => {
+test('verification requires independent owner documents', () => {
   const source = read('src/services/pharmacies/pharmacy-moderation.service.ts');
 
   assert.match(
@@ -53,7 +53,7 @@ test('14.18.3 verification requires independent owner documents', () => {
 
 //===============================================================
 
-test('14.18.3 owner documents support atomic replace and guard the last file', () => {
+test('owner documents support atomic replace and guard the last file', () => {
   const service = read(
     'src/services/owners/pharmacy-owner-document.service.ts'
   );

@@ -1,5 +1,10 @@
 import { Types } from 'mongoose';
 
+import type {
+  AdminAuditActorDto,
+  AdminAuditActorsResponseDto,
+} from '../../../types/admin/audit/admin-audit';
+
 import {
   ADMIN_AUDIT_ACTOR_TYPES,
   ADMIN_AUDIT_ENTITY_TYPES,
@@ -13,15 +18,9 @@ import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
 import { User } from '../../../models/accounts/user.model';
 import { ProductRequest } from '../../../models/catalog/productRequest.model';
 
-import type {
-  AdminAuditActorDto,
-  AdminAuditActorsResponseDto,
-} from '../../../types/admin/audit/admin-audit';
-
 import { buildIdAwareSearchConditions } from '../owners/admin-pharmacy-owner-filters';
 
 import {
-  applyAuditSectionFilter,
   buildExactAuditScopeFilter,
   assertOrderAuditScopeAccess,
   buildAdminAuditVisibilityFilter,
@@ -55,11 +54,7 @@ export async function listAdminAuditActorsService(
   };
 
   if (exactScope) {
-    if ('ownerId' in exactScope) {
-      scopeFilter.scopeEntityType = ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER;
-      scopeFilter.scopeEntityId = exactScope.ownerId;
-      applyAuditSectionFilter(scopeFilter, 'pharmacyOwners');
-    } else if ('ownerUserId' in exactScope)
+    if ('ownerUserId' in exactScope)
       Object.assign(
         scopeFilter,
 

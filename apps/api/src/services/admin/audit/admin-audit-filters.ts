@@ -1,10 +1,8 @@
 import { Types } from 'mongoose';
 
-import { HTTP_STATUS } from '../../../constants/http/httpStatus';
 import { httpError } from '../../../utils/http/httpError';
 
-import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
-import { ProductRequest } from '../../../models/catalog/productRequest.model';
+import { HTTP_STATUS } from '../../../constants/http/httpStatus';
 
 import {
   ADMIN_AUDIT_ACTIONS,
@@ -14,6 +12,9 @@ import {
   type AdminAuditEntityType,
   type AdminAuditSection,
 } from '../../../constants/admin/audit/admin-audit';
+
+import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
+import { ProductRequest } from '../../../models/catalog/productRequest.model';
 
 //===============================================================
 
@@ -211,6 +212,7 @@ export function applyAuditSectionFilter(
     ...(section === ADMIN_AUDIT_SECTIONS.EMPLOYEES
       ? [{ section }, { section: ADMIN_AUDIT_SECTIONS.PROFILE }]
       : [{ section }]),
+
     {
       section: { $exists: false },
       entityType: { $in: LEGACY_AUDIT_SECTION_ENTITY_TYPES[section] },
@@ -319,14 +321,54 @@ export function buildExactAuditScopeFilter(scope: ExactAuditScope) {
   }
 
   if ('ownerId' in scope) {
-    const filter: Record<string, unknown> = {
-      scopeEntityType: 'pharmacyOwner',
-      scopeEntityId: scope.ownerId.toLowerCase(),
+    if (!Types.ObjectId.isValid(scope.ownerId))
+      throw new TypeError('Invalid owner audit scope.');
+
+    const id = scope.ownerId.toLowerCase();
+
+    return {
+      section: ADMIN_AUDIT_SECTIONS.PHARMACY_OWNERS,
+      scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER,
+      scopeEntityId: id,
+
+      $or: [
+        {
+          entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER,
+          entityId: id,
+
+          action: {
+            $in: [
+              ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_ACCOUNT_CREATED,
+              ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_REGISTRATION_DOCUMENTS_ATTACHED,
+              ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_PROFILE_UPDATED,
+              ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_PHOTO_UPDATED,
+              ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_STATUS_CHANGED,
+            ],
+          },
+        },
+        {
+          entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER_DOCUMENT,
+
+          action: {
+            $in: [
+              ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_DOCUMENT_UPLOADED,
+              ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_DOCUMENT_REPLACED,
+              ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_DOCUMENT_DELETED,
+            ],
+          },
+        },
+        {
+          entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER_COMMENT,
+
+          action: {
+            $in: [
+              ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_COMMENT_CREATED,
+              ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_COMMENT_DELETED,
+            ],
+          },
+        },
+      ],
     };
-
-    applyAuditSectionFilter(filter, 'pharmacyOwners');
-
-    return filter;
   }
 
   return 'pharmacyId' in scope

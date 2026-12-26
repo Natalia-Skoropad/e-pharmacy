@@ -33,7 +33,6 @@ test('S10.9 removes Admin Audit monolith and binds callers directly to canonical
     const source = read(file);
 
     assert.ok(source.trim().length > 100, `${file} must own behavior`);
-
     assert.doesNotMatch(source, /^export\s+\*\s+from\s+/m);
     assert.doesNotMatch(source, /^export\s+\{[^}]+\}\s+from\s+/m);
   }
@@ -129,7 +128,6 @@ test('S10.9 normalization rejects sensitive values and preserves the caller sess
   assert.match(normalization, /Array\.isArray\(value\)/);
   assert.match(normalization, /normalized\.length === 0/);
   assert.match(normalization, /\!\(field in before\) && \!\(field in after\)/);
-
   assert.match(write, /session\?: ClientSession/);
 
   assert.match(
@@ -218,7 +216,12 @@ test('S10.9 exact pharmacy audit scope cannot match another pharmacy or an owner
 
   assert.match(actors, /role: USER_ROLES\.CLIENT/);
   assert.match(actors, /ADMIN_AUDIT_ACTOR_TYPES\.CLIENT/);
-  assert.match(actors, /scopeFilter\.scopeEntityId = exactScope\.ownerId/);
+
+  assert.match(
+    actors,
+    /Object\.assign\(scopeFilter, buildExactAuditScopeFilter\(exactScope\)\)/
+  );
+
   assert.match(actors, /user\.role === USER_ROLES\.CLIENT \? '' : user\.email/);
   assert.match(actors, /Pharmacy\.distinct\('ownerId'\)/);
   assert.match(actors, /AdminAuditLog\.distinct\('actorUserId'/);

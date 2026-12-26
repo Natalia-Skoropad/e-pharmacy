@@ -18,6 +18,12 @@ import {
 } from '@/lib/api/browser/admin-audit.api';
 
 import {
+  getAdminPharmacyOwnerActivity,
+  getAdminPharmacyOwnerActivityActors,
+  getAdminPharmacyOwnerActivityDetails,
+} from '@/lib/api/browser/admin-pharmacy-owners.api';
+
+import {
   getAdminAuditActionLabel,
   getAdminAuditChangeTone,
   getAdminAuditStatusTransitionLabel,
@@ -84,6 +90,7 @@ test('audit list parser accepts the canonical paginated contract', () => {
       totalPages: 1,
       earliestCreatedAt: '2026-09-24',
     }).items[0]?.action,
+
     'pharmacy.status.changed'
   );
 });
@@ -95,6 +102,7 @@ test('audit list parser keeps status transition metadata and reason text', () =>
     items: [
       {
         ...item,
+
         statusBefore: 'active',
         statusAfter: 'blocked',
         reason: 'Verification documents expired.',
@@ -120,6 +128,7 @@ test('audit list parser accepts canonical Stage 10 profile and document actions'
     items: [
       {
         ...item,
+
         action: 'adminEmployee.profile.updated',
         section: 'profile',
         entityType: 'adminEmployee',
@@ -142,6 +151,7 @@ test('audit list parser accepts canonical Stage 10 profile and document actions'
     items: [
       {
         ...item,
+
         action: 'adminEmployee.document.uploaded',
         section: 'profile',
         entityType: 'adminEmployeeDocument',
@@ -170,6 +180,7 @@ test('audit parser accepts pharmacy owner lifecycle events', () => {
     items: [
       {
         ...item,
+
         action: 'pharmacyOwner.status.changed',
         section: 'pharmacyOwners',
         entityType: 'pharmacyOwner',
@@ -209,6 +220,7 @@ test('audit parser accepts owner account creation and registration document even
     items: [
       {
         ...item,
+
         action: 'pharmacyOwner.account.created',
         section: 'pharmacyOwners',
         entityType: 'pharmacyOwner',
@@ -221,6 +233,7 @@ test('audit parser accepts owner account creation and registration document even
       },
       {
         ...item,
+
         id: '507f1f77bcf86cd799439089',
         action: 'pharmacy.registrationDocuments.attached',
         section: 'pharmacies',
@@ -265,6 +278,7 @@ test('audit parser accepts reserved owner document and comment actions', () => {
     items: [
       {
         ...item,
+
         action: 'pharmacyOwner.document.uploaded',
         section: 'pharmacyOwners',
         entityType: 'pharmacyOwnerDocument',
@@ -276,6 +290,7 @@ test('audit parser accepts reserved owner document and comment actions', () => {
       },
       {
         ...item,
+
         id: '507f1f77bcf86cd799439082',
         action: 'pharmacyOwner.comment.created',
         section: 'pharmacyOwners',
@@ -539,6 +554,7 @@ test('audit list parser renders product-category and position dictionary events'
     items: [
       {
         ...item,
+
         action: 'productCategory.updated',
         section: 'categories',
         entityType: 'productCategory',
@@ -547,6 +563,7 @@ test('audit list parser renders product-category and position dictionary events'
       },
       {
         ...item,
+
         id: '507f1f77bcf86cd799439099',
         action: 'position.deleted',
         section: 'positions',
@@ -642,6 +659,7 @@ test('approved pharmacy lifecycle audit actions remain visible to Admin after re
       items: [
         {
           ...item,
+
           action,
           section: 'productRequests',
 
@@ -668,6 +686,7 @@ test('approved pharmacy lifecycle audit actions remain visible to Admin after re
       items: [
         {
           ...item,
+
           action,
           statusBefore: 'blocked',
           statusAfter: 'on_reactivation',
@@ -705,6 +724,7 @@ test('historic nested pharmacy details display safely without breaking Audit det
   const result = parseAdminAuditDetailsResponse({
     auditLog: {
       ...item,
+
       changedFields: ['bankDetails'],
       before: { bankDetails: { recipientName: 'Pharmacy Artsyz' } },
       after: { bankDetails: { recipientName: 'Pharmacy Artsyz Soborna' } },
@@ -811,6 +831,7 @@ test('order audit browser reads stay private, scoped and fail closed on mismatch
 
   const orderEvent = {
     ...item,
+
     section: 'orders',
     entityType: 'order',
     entityId: orderId,
@@ -928,4 +949,101 @@ test('order audit browser reads stay private, scoped and fail closed on mismatch
       });
     }
   }
+});
+
+//===================================================================
+
+test('owner activity browser requests use the owner path exclusively and reject mismatched identities', async (t) => {
+  const ownerId = 'a'.repeat(24);
+  const foreignId = 'b'.repeat(24);
+
+  const event = {
+    ...item,
+
+    section: 'pharmacyOwners',
+    entityType: 'pharmacyOwner',
+    entityId: ownerId,
+    scopeEntityType: 'pharmacyOwner',
+    scopeEntityId: ownerId,
+    action: 'pharmacyOwner.profile.updated',
+  };
+
+  const list = {
+    items: [event],
+    page: 1,
+    perPage: 20,
+    total: 1,
+    totalPages: 1,
+    earliestCreatedAt: '2026-09-24',
+  };
+
+  let payload: unknown = list;
+
+  const paths: string[] = [];
+
+  t.mock.method(
+    globalThis,
+    'fetch',
+
+    async (input: string, init: RequestInit) => {
+      paths.push(String(input));
+      assert.equal(init?.method, 'GET');
+      assert.equal(init?.cache, 'no-store');
+
+      return Response.json({ status: 'success', data: payload });
+    }
+  );
+
+  // Structural extras from the shared ActivityHistory query must not be forwarded.
+  const params = { page: 1, scopeEntityId: foreignId, ownerUserId: foreignId };
+
+  assert.equal(
+    (await getAdminPharmacyOwnerActivity(ownerId, params)).items[0]?.id,
+    item.id
+  );
+
+  payload = { ...list, items: [{ ...event, scopeEntityId: foreignId }] };
+
+  await assert.rejects(getAdminPharmacyOwnerActivity(ownerId), {
+    transportCode: 'INVALID_RESPONSE',
+  });
+
+  payload = { ...list, availableActions: ['order.comment.created'] };
+
+  await assert.rejects(getAdminPharmacyOwnerActivity(ownerId), {
+    transportCode: 'INVALID_RESPONSE',
+  });
+
+  payload = { items: [] };
+
+  assert.deepEqual(
+    (await getAdminPharmacyOwnerActivityActors(ownerId)).items,
+    []
+  );
+
+  payload = { auditLog: { ...event, before: {}, after: {} } };
+
+  assert.equal(
+    (await getAdminPharmacyOwnerActivityDetails(ownerId, item.id)).auditLog.id,
+    item.id
+  );
+
+  payload = {
+    auditLog: { ...event, scopeEntityId: foreignId, before: {}, after: {} },
+  };
+
+  await assert.rejects(getAdminPharmacyOwnerActivityDetails(ownerId, item.id), {
+    transportCode: 'INVALID_RESPONSE',
+  });
+
+  const path = `/api/admin/pharmacy-owners/${ownerId}/activity`;
+
+  assert.deepEqual(paths, [
+    `${path}?page=1`,
+    path,
+    path,
+    `${path}/actors`,
+    `${path}/${item.id}`,
+    `${path}/${item.id}`,
+  ]);
 });

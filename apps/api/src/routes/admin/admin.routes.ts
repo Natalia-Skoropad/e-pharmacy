@@ -1,5 +1,7 @@
 import { Router } from 'express';
 
+import { ctrlWrapper } from '../../utils/http/ctrlWrapper';
+
 import {
   listAdminOrders,
   listAdminOrderOptions,
@@ -109,6 +111,8 @@ import {
 
 import {
   listPharmacyOwnerActivityByAdmin,
+  listPharmacyOwnerActivityActorsByAdmin,
+  getPharmacyOwnerActivityDetailsByAdmin,
   listPharmacyActivityByAdmin,
   listPharmacyActivityActorsByAdmin,
   getPharmacyActivityDetailsByAdmin,
@@ -206,6 +210,7 @@ import {
 
 import {
   adminPharmacyOwnerActivityQuerySchema,
+  adminPharmacyOwnerActivityParamsSchema,
   adminPharmacyOwnerListQuerySchema,
   adminPharmacyOwnerOptionsQuerySchema,
   adminPharmacyOwnerParamsSchema,
@@ -307,8 +312,6 @@ import {
 } from '../../schemas/admin/orders/admin-order-read.schema';
 
 import { emptyQuerySchema } from '../../schemas/shared/index';
-
-import { ctrlWrapper } from '../../utils/http/ctrlWrapper';
 
 //=================================================================================
 
@@ -1187,6 +1190,24 @@ adminRoutes.get(
   }),
 
   ctrlWrapper(listPharmacyOwnerActivityByAdmin)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/pharmacy-owners/:ownerId/activity/actors',
+  requireAdminPermission(ADMIN_PERMISSIONS.pharmacyOwners.view),
+  validate({ params: adminPharmacyOwnerParamsSchema }),
+  ctrlWrapper(listPharmacyOwnerActivityActorsByAdmin)
+);
+
+//=================================================================================
+
+adminRoutes.get(
+  '/pharmacy-owners/:ownerId/activity/:auditLogId',
+  requireAdminPermission(ADMIN_PERMISSIONS.pharmacyOwners.view),
+  validate({ params: adminPharmacyOwnerActivityParamsSchema }),
+  ctrlWrapper(getPharmacyOwnerActivityDetailsByAdmin)
 );
 
 //=================================================================================

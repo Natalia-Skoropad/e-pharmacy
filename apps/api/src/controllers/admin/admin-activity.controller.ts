@@ -1,5 +1,8 @@
 import type { Request } from 'express';
 
+import { sendSuccessResponse } from '../../utils/http/apiResponse';
+import type { ValidatedResponse } from '../../types/http/validated-request';
+
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 
 import type { AdminAuditListQuery } from '../../schemas/admin/audit/admin-audit.schema';
@@ -10,16 +13,17 @@ import type {
   AdminPharmacyOwnerParams,
 } from '../../schemas/admin/owners/admin-pharmacy-owner.schema';
 
-import { listAdminPharmacyOwnerActivityService } from '../../services/admin/owners/admin-pharmacy-owner-activity.service';
+import {
+  getAdminPharmacyOwnerActivityDetailsService,
+  listAdminPharmacyOwnerActivityActorsService,
+  listAdminPharmacyOwnerActivityService,
+} from '../../services/admin/owners/admin-pharmacy-owner-activity.service';
 
 import {
   getAdminPharmacyActivityDetailsService,
   listAdminPharmacyActivityActorsService,
   listAdminPharmacyActivityService,
 } from '../../services/admin/audit/admin-pharmacy-activity.service';
-
-import type { ValidatedResponse } from '../../types/http/validated-request';
-import { sendSuccessResponse } from '../../utils/http/apiResponse';
 
 //===============================================================
 
@@ -82,6 +86,35 @@ export async function listPharmacyOwnerActivityByAdmin(
     res.locals.validated.query
   );
 
-  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Cache-Control', 'private, no-store');
   sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
+}
+
+//===============================================================
+
+export async function listPharmacyOwnerActivityActorsByAdmin(
+  _req: Request,
+  res: ValidatedResponse<unknown, AdminPharmacyOwnerParams>
+): Promise<void> {
+  const data = await listAdminPharmacyOwnerActivityActorsService(
+    res.locals.validated.params.ownerId
+  );
+
+  res.setHeader('Cache-Control', 'private, no-store');
+  sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data });
+}
+
+//===============================================================
+
+export async function getPharmacyOwnerActivityDetailsByAdmin(
+  _req: Request,
+  res: ValidatedResponse<unknown, { ownerId: string; auditLogId: string }>
+): Promise<void> {
+  const auditLog = await getAdminPharmacyOwnerActivityDetailsService(
+    res.locals.validated.params.ownerId,
+    res.locals.validated.params.auditLogId
+  );
+
+  res.setHeader('Cache-Control', 'private, no-store');
+  sendSuccessResponse({ res, statusCode: HTTP_STATUS.OK, data: { auditLog } });
 }

@@ -235,16 +235,24 @@ export const adminApiRoutes = {
 
     activity: (ownerId: string) =>
       `/api/admin/pharmacy-owners/${encodeURIComponent(ownerId)}/activity`,
+
+    activityActors: (ownerId: string) =>
+      `/api/admin/pharmacy-owners/${encodeURIComponent(ownerId)}/activity/actors`,
+
+    activityDetail: (ownerId: string, auditLogId: string) =>
+      `/api/admin/pharmacy-owners/${encodeURIComponent(ownerId)}/activity/${encodeURIComponent(auditLogId)}`,
   },
 
   productCategories: {
     list: '/api/admin/product-categories',
+
     details: (categoryId: string) =>
       `/api/admin/product-categories/${encodeURIComponent(categoryId)}`,
   },
 
   positions: {
     list: '/api/admin/positions',
+
     details: (positionId: string) =>
       `/api/admin/positions/${encodeURIComponent(positionId)}`,
   },
@@ -252,6 +260,7 @@ export const adminApiRoutes = {
   audit: {
     list: '/api/admin/audit',
     actors: '/api/admin/audit/actors',
+
     details: (auditLogId: string) =>
       `/api/admin/audit/${encodeURIComponent(auditLogId)}`,
   },

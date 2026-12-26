@@ -1,8 +1,22 @@
 import assert from 'node:assert/strict';
 import { randomInt } from 'node:crypto';
 import test from 'node:test';
-
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
 import mongoose, { Types } from 'mongoose';
+
+import { app } from '../../../app';
+import { env } from '../../../config/env';
+
+import { signToken } from '../../../utils/auth/jwt';
+import { hashPassword } from '../../../utils/auth/password';
+
+import type {
+  AdminAuditListResponseDto,
+  AdminAuditActorsResponseDto,
+} from '../../../types/admin/audit/admin-audit';
+
+import { ADMIN_PERMISSIONS } from '../../../constants/admin/access/admin-permissions';
 
 import {
   ADMIN_AUDIT_ACTIONS,
@@ -11,9 +25,13 @@ import {
 
 import { AdminAuditLog } from '../../../models/audit/adminAuditLog.model';
 import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
+import { AdminAccess } from '../../../models/admin/access/adminAccess.model';
+
 import { PharmacyPosition } from '../../../models/settings/pharmacy-position.model';
 import { Position } from '../../../models/settings/position.model';
+
 import { User } from '../../../models/accounts/user.model';
+import { Session } from '../../../models/accounts/session.model';
 
 import {
   createOwnerPositionService,
@@ -28,7 +46,6 @@ import {
   listOwnerAuditLogsService,
 } from '../../owners/owner-audit-read.service';
 
-import { hashPassword } from '../../../utils/auth/password';
 import { updateUserProfileService } from '../../auth/auth-profile.service';
 
 import { appendAdminAuditLog } from './admin-audit-write.service';
@@ -102,6 +119,8 @@ test(
     const ownerId = new Types.ObjectId();
     const adminId = new Types.ObjectId();
     const clientId = new Types.ObjectId();
+    const foreignOwnerId = new Types.ObjectId();
+    const adminSessionId = new Types.ObjectId();
 
     try {
       // Sequential writes avoid racing an unfinished insert against cleanup.
@@ -134,7 +153,7 @@ test(
         status: 'active',
       });
 
-      await Pharmacy.create({
+      const pharmacy = await Pharmacy.create({
         ownerId: owner._id,
         managerUserIds: [],
         documents: [],
@@ -245,7 +264,6 @@ test(
       assert.ok(photoLog);
       assert.deepEqual(photoLog.before, { profilePhotoChanged: false });
       assert.deepEqual(photoLog.after, { profilePhotoChanged: true });
-
       assert.deepEqual(photoLog.changedFields, ['profilePhotoChanged']);
       assert.doesNotMatch(JSON.stringify(photoLog), /example\.com|pictureUrl/i);
 
@@ -330,11 +348,284 @@ test(
         historical.historicalActors?.find(
           (actor) => actor.id === String(clientId)
         ),
+
         { id: String(clientId), name: client.name }
       );
+
+      // Use actual registered routes, an active session and a non-platform admin.
+      // Owner visibility is independent from global audit permission.
+      await User.create({
+        _id: foreignOwnerId,
+        name: 'Foreign owner',
+        ...uniqueIdentity('foreign-owner-activity'),
+        password: await hashPassword(TEST_PASSWORD),
+        role: 'pharmacy',
+        status: 'active',
+      });
+
+      await appendAdminAuditLog({
+        actorUserId: String(adminId),
+        action: ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_STATUS_CHANGED,
+        section: 'pharmacyOwners',
+        entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER,
+        entityId: String(foreignOwnerId),
+        entityLabel: 'Foreign owner',
+        scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER,
+        scopeEntityId: String(foreignOwnerId),
+        before: { status: 'new' },
+        after: { status: 'active' },
+        changedFields: ['status'],
+        requestId: String(new Types.ObjectId()),
+      });
+
+      await appendAdminAuditLog({
+        actorUserId: String(adminId),
+        action: ADMIN_AUDIT_ACTIONS.PHARMACY_STATUS_CHANGED,
+        section: 'pharmacies',
+        entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY,
+        entityId: String(pharmacy._id),
+        entityLabel: pharmacy.name,
+        scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER,
+        scopeEntityId: String(ownerId),
+        before: { status: 'new' },
+        after: { status: 'active' },
+        changedFields: ['status'],
+        requestId: String(new Types.ObjectId()),
+      });
+
+      const pharmacyLog = await AdminAuditLog.findOne({
+        entityId: String(pharmacy._id),
+        action: ADMIN_AUDIT_ACTIONS.PHARMACY_STATUS_CHANGED,
+      }).lean();
+
+      assert.ok(pharmacyLog);
+
+      const foreignLog = await AdminAuditLog.findOne({
+        scopeEntityId: String(foreignOwnerId),
+      }).lean();
+
+      assert.ok(foreignLog);
+
+      const ownLog = ownerActivity.items[0];
+
+      assert.ok(ownLog);
+
+      const now = new Date();
+
+      await AdminAccess.collection.insertOne({
+        userId: adminId,
+        status: 'active',
+        isPlatformOwner: false,
+        permissions: [ADMIN_PERMISSIONS.pharmacyOwners.view],
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      await Session.collection.insertOne({
+        _id: adminSessionId,
+        userId: adminId,
+        refreshTokenHash: String(new Types.ObjectId()),
+        roleAtLogin: 'admin',
+        expiresAt: new Date(now.getTime() + 3600000),
+        absoluteExpiresAt: new Date(now.getTime() + 3600000),
+        lastUsedAt: now,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      const server = app.listen(0, '127.0.0.1');
+
+      try {
+        await once(server, 'listening');
+
+        const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+        const bearer = signToken({
+          userId: String(adminId),
+          role: 'admin',
+          sessionId: String(adminSessionId),
+        });
+
+        const request = (path: string, method = 'GET') =>
+          fetch(origin + path, {
+            method,
+
+            headers: {
+              Authorization: `Bearer ${bearer}`,
+
+              ...(method === 'PATCH'
+                ? {
+                    Origin: env.TRUSTED_APP_ORIGINS[0]!,
+                    'Content-Type': 'application/json',
+                  }
+                : {}),
+            },
+
+            ...(method === 'PATCH'
+              ? {
+                  body: JSON.stringify({
+                    status: 'blocked',
+                    reason: 'Access denied fixture',
+                  }),
+                }
+              : {}),
+          });
+
+        const path = `/admin/pharmacy-owners/${ownerId}/activity`;
+        const listResponse = await request(path);
+
+        assert.equal(listResponse.status, 200);
+
+        const { data: list } = (await listResponse.json()) as {
+          data: AdminAuditListResponseDto;
+        };
+
+        assert.equal(list.total, 2);
+
+        assert.deepEqual(
+          new Set(list.items.map((row) => row.id)),
+          new Set(ownerActivity.items.map((row) => row.id))
+        );
+
+        assert.deepEqual(
+          new Set(list.availableActions),
+          new Set(ownerActivity.items.map((row) => row.action))
+        );
+
+        const filtered = await request(
+          `${path}?action=pharmacyOwner.photo.updated&actorUserId=${ownerId}`
+        );
+
+        assert.equal(filtered.status, 200);
+
+        assert.equal(
+          ((await filtered.json()) as { data: AdminAuditListResponseDto }).data
+            .total,
+          1
+        );
+
+        const nextPage = await request(`${path}?page=2&perPage=20`);
+
+        assert.equal(nextPage.status, 200);
+
+        const { data: empty } = (await nextPage.json()) as {
+          data: AdminAuditListResponseDto;
+        };
+
+        assert.equal(empty.total, 2);
+        assert.deepEqual(empty.items, []);
+
+        const actorResponse = await request(`${path}/actors`);
+
+        assert.equal(actorResponse.status, 200);
+
+        const { data: scoped } = (await actorResponse.json()) as {
+          data: AdminAuditActorsResponseDto;
+        };
+
+        assert.deepEqual(
+          scoped.items.map((actor) => actor.id),
+          [String(ownerId)]
+        );
+
+        const detailPath = `${path}/${ownLog.id}`;
+
+        assert.equal((await request(detailPath)).status, 200);
+        assert.equal((await request(`${path}/${foreignLog._id}`)).status, 404);
+        assert.equal((await request(`${path}/${pharmacyLog._id}`)).status, 404);
+
+        const privateAction = await request(
+          `${path}?action=order.comment.created`
+        );
+
+        assert.equal(privateAction.status, 200);
+
+        assert.equal(
+          ((await privateAction.json()) as { data: AdminAuditListResponseDto })
+            .data.total,
+          0
+        );
+
+        assert.equal(
+          (
+            await request(
+              `/admin/pharmacy-owners/${foreignOwnerId}/activity/${ownLog.id}`
+            )
+          ).status,
+          404
+        );
+
+        for (const query of [
+          `scopeEntityId=${foreignOwnerId}`,
+          `ownerUserId=${foreignOwnerId}`,
+          `orderId=${foreignLog._id}`,
+          'section=orders',
+        ]) {
+          assert.equal((await request(`${path}?${query}`)).status, 400);
+        }
+
+        for (const endpoint of [
+          `/admin/products?ownerId=${ownerId}`,
+          `/admin/clients?ownerId=${ownerId}`,
+          `/admin/orders?scope=owner&scopeId=${ownerId}`,
+          `/admin/product-requests?ownerId=${ownerId}`,
+        ]) {
+          assert.equal((await request(endpoint)).status, 403);
+        }
+
+        assert.equal((await request('/admin/audit')).status, 403);
+        assert.equal((await request('/admin/audit/actors')).status, 403);
+        assert.equal((await request(`/admin/audit/${ownLog.id}`)).status, 403);
+
+        // Removing edit rights must block a submission with the same session.
+        const statusPath = `/admin/pharmacy-owners/${ownerId}/status`;
+
+        assert.equal((await request(statusPath, 'PATCH')).status, 403);
+
+        await AdminAccess.updateOne(
+          { userId: adminId },
+          {
+            $set: {
+              permissions: [
+                ADMIN_PERMISSIONS.pharmacyOwners.view,
+                ADMIN_PERMISSIONS.pharmacyOwners.edit,
+              ],
+            },
+          }
+        );
+
+        await AdminAccess.updateOne(
+          { userId: adminId },
+          {
+            $set: { permissions: [ADMIN_PERMISSIONS.pharmacyOwners.view] },
+          }
+        );
+
+        assert.equal((await request(statusPath, 'PATCH')).status, 403);
+        assert.equal((await User.findById(ownerId).lean())?.status, 'active');
+
+        // Revocation of view permission invalidates all three scoped endpoints.
+        await AdminAccess.updateOne(
+          { userId: adminId },
+          { $set: { permissions: [] } }
+        );
+
+        for (const endpoint of [path, `${path}/actors`, detailPath]) {
+          assert.equal((await request(endpoint)).status, 403);
+        }
+      } finally {
+        await new Promise<void>((resolve, reject) =>
+          server.close((error) => (error ? reject(error) : resolve()))
+        );
+      }
     } finally {
       try {
-        await cleanup([ownerId, adminId, clientId]);
+        await Promise.all([
+          Session.deleteOne({ _id: adminSessionId }),
+          AdminAccess.deleteOne({ userId: adminId }),
+        ]);
+
+        await cleanup([ownerId, adminId, clientId, foreignOwnerId]);
       } finally {
         await mongoose.disconnect();
       }
@@ -370,7 +661,9 @@ test(
         await User.create({
           _id: id,
           name: 'Audit Fixture',
+
           ...uniqueIdentity('owner-activity'),
+
           password: await hashPassword(TEST_PASSWORD),
           role: id.equals(adminId) ? 'admin' : 'pharmacy',
           status: 'active',
@@ -411,6 +704,7 @@ test(
         { ...common, _id: foreignLogId, scopeEntityId: String(foreignId) },
         {
           ...common,
+
           _id: privateLogId,
           entityType: 'pharmacyOwnerComment',
           action: 'pharmacyOwner.comment.created',
@@ -419,6 +713,7 @@ test(
         },
         {
           ...common,
+
           _id: requestLogId,
           entityType: 'productRequest',
           entityId: String(deletedRequestId),
@@ -427,6 +722,7 @@ test(
         },
         {
           ...common,
+
           _id: legacyLogId,
           scopeEntityType: undefined,
           scopeEntityId: undefined,
@@ -463,6 +759,7 @@ test(
             ...query,
             pharmacyId: String(currentPharmacyId),
           }),
+
         { status: 404 }
       );
 
@@ -550,6 +847,7 @@ test(
             ...query,
             pharmacyId: String(new Types.ObjectId()),
           }),
+
         { status: 404 }
       );
     } finally {
@@ -593,7 +891,9 @@ test(
         await User.create({
           _id: id,
           name: 'Positions Fixture',
+
           ...uniqueIdentity('owner-positions'),
+
           password: await hashPassword(TEST_PASSWORD),
           role: id.equals(adminId) ? 'admin' : 'pharmacy',
           status: id.equals(ownerId) ? 'new' : 'active',
@@ -662,6 +962,7 @@ test(
             { name: name.toUpperCase() },
             key()
           ),
+
         { status: 409 }
       );
 
@@ -709,6 +1010,7 @@ test(
             { name: 'Senior Pharmacist' },
             key()
           ),
+
         { status: 409 }
       );
 

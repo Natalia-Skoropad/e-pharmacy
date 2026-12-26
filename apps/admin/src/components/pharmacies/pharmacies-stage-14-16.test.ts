@@ -92,7 +92,7 @@ test('14.16: pharmacy deep-links reuse the canonical activity filters without ex
     /buildAdminPharmacyDetailUrl\(scopePharmacyId, 'activity'\)\}\$\{filterSuffix\}/
   );
 
-  // Owner-entity and author filtering are covered by owner-detail-tabs.contract.test.ts.
+  // Owner-entity and author filtering are covered by pharmacy-owners/test/owner-detail-tabs.contract.test.ts.
   // This contract keeps the pharmacy route and its exact scope independent of authors.
   assert.match(
     activity,

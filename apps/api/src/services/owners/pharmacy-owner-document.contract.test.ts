@@ -8,6 +8,8 @@ import test from 'node:test';
 const root = process.cwd();
 const read = (path: string) => readFileSync(resolve(root, path), 'utf8');
 
+//===============================================================
+
 const serviceSource = read(
   'src/services/owners/pharmacy-owner-document.service.ts'
 );
@@ -149,7 +151,7 @@ test('owner document upload/delete and audit commit atomically without file secr
 
   assert.doesNotMatch(
     auditSnapshotSource,
-    /content|dataUrl|base64|sha256|binary/i
+    /content|dataUrl|base64|sha256|binary|pictureUrl/i
   );
 });
 

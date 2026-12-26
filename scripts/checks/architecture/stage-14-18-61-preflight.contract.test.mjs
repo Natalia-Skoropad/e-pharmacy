@@ -132,6 +132,7 @@ test('the existing twelve-gate QA sequence is preserved without a replacement ru
         'admin-permissions',
         'admin-auth-ui',
         'admin-profile',
+        'admin-pharmacy-owners',
       ],
     ],
     [

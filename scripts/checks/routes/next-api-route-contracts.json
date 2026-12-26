@@ -1287,6 +1287,22 @@
   },
   {
     "app": "admin",
+    "route": "/admin/pharmacy-owners/[ownerId]/activity/actors",
+    "backend": "/admin/pharmacy-owners/:ownerId/activity/actors",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
+    "route": "/admin/pharmacy-owners/[ownerId]/activity/[auditLogId]",
+    "backend": "/admin/pharmacy-owners/:ownerId/activity/:auditLogId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "app": "admin",
     "route": "/admin/pharmacy-owners/[ownerId]/comments/[commentId]",
     "backend": "/admin/pharmacy-owners/:ownerId/comments/:commentId",
     "methods": {

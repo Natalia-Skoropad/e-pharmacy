@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, randomInt } from 'node:crypto';
 import test from 'node:test';
-
 import mongoose, { Types } from 'mongoose';
 
 import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
@@ -170,6 +169,7 @@ test(
 test(
   'a pharmacy owner without linked pharmacies has an empty document list, not 404',
   { skip: shouldSkip },
+
   async () => {
     await mongoose.connect(getTestMongoUri());
 
@@ -190,8 +190,9 @@ test(
 //===============================================================
 
 test(
-  'Block 1.3: last Owner document is protected and replacing it preserves verified binary content',
+  'Last owner document is protected and replacing it preserves verified binary content',
   { skip: shouldSkip },
+
   async () => {
     await mongoose.connect(getTestMongoUri());
 
@@ -231,12 +232,14 @@ test(
           replacePharmacyOwnerDocumentService(
             String(owner._id),
             String(original._id),
+
             {
               name: 'identity.pdf',
               size: invalidContent.length,
               type: 'application/pdf',
               dataUrl: `data:application/pdf;base64,${invalidContent.toString('base64')}`,
             },
+
             `invalid-replacement-${new Types.ObjectId().toHexString()}`
           ),
         /Document/
@@ -252,12 +255,14 @@ test(
       const replacement = await replacePharmacyOwnerDocumentService(
         String(owner._id),
         String(original._id),
+
         {
           name: 'new-identity.pdf',
           size: replacementContent.length,
           type: 'application/pdf',
           dataUrl: `data:application/pdf;base64,${replacementContent.toString('base64')}`,
         },
+
         `valid-replacement-${new Types.ObjectId().toHexString()}`
       );
 

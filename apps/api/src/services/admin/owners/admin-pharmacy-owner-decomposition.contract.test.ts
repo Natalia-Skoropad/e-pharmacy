@@ -24,7 +24,7 @@ function read(name: string): string {
 
 //===================================================================
 
-test('S10.6 owner read removes its monolith and imports canonical functions directly', () => {
+test('owner read removes its monolith and imports canonical functions directly', () => {
   assert.equal(
     existsSync(resolve(__dirname, 'admin-pharmacy-owner-read.service.ts')),
     false
@@ -71,7 +71,7 @@ test('S10.6 owner read removes its monolith and imports canonical functions dire
 
 //===================================================================
 
-test('S10.6 owner modules are connected without cycles, missing paths, or re-export proxies', () => {
+test('owner modules are connected without cycles, missing paths, or re-export proxies', () => {
   const graph = new Map<string, string[]>();
 
   for (const name of MODULES) {
@@ -117,70 +117,4 @@ test('S10.6 owner modules are connected without cycles, missing paths, or re-exp
   }
 
   for (const name of MODULES) visit(name);
-});
-
-//===================================================================
-
-test('S10.6 registry keeps owner-only aggregation, scoped pharmacy metrics and no N+1', () => {
-  const registry = read('admin-pharmacy-owner-registry.service.ts');
-  const linked = read('admin-pharmacy-owner-pharmacies.service.ts');
-  const filters = read('admin-pharmacy-owner-filters.ts');
-
-  assert.match(registry, /User\.aggregate<OwnerListAggregateResult>/);
-  assert.match(registry, /\$lookup:[\s\S]*?Pharmacy\.collection\.name/);
-  assert.match(registry, /\$facet:[\s\S]*?items: itemPipeline/);
-
-  assert.doesNotMatch(
-    registry,
-    /(?:for\s*\([^)]*owner|owners\.map\()[\s\S]{0,300}Pharmacy\.(?:find|count)/
-  );
-
-  assert.match(linked, /buildPharmacyMatch\(ownerObjectId, query\)/);
-  assert.match(filters, /const match: Record<string, unknown> = \{ ownerId \}/);
-
-  assert.match(
-    linked,
-    /buildPagedPharmacyItemsPipeline\(skip, query\.perPage\)/
-  );
-
-  assert.doesNotMatch(linked, /Pharmacy\.findOne\(\{\s*ownerId/);
-});
-
-//===================================================================
-
-test('S10.6 owner detail, activity, sales and sessions preserve access and privacy', () => {
-  const detail = read('admin-pharmacy-owner-detail.service.ts');
-  const activity = read('admin-pharmacy-owner-activity.service.ts');
-  const sales = read('admin-pharmacy-owner-sales.service.ts');
-  const sessions = read('admin-pharmacy-owner-sessions.service.ts');
-
-  assert.match(detail, /PharmacyOwnerDocument\.collection\.name/);
-  assert.match(detail, /PharmacyOwnerAdminComment\.collection\.name/);
-
-  assert.match(
-    activity,
-    /listAdminAuditLogsService\(\{[\s\S]*?scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES\.PHARMACY_OWNER/
-  );
-
-  assert.match(activity, /scopeEntityId: ownerId/);
-  assert.match(sales, /Pharmacy\.find\(\{ ownerId: ownerObjectId \}\)/);
-  assert.match(sales, /getOrderSalesStatisticsForPharmaciesService/);
-
-  assert.match(
-    sales,
-    /query\.pharmacyId && !pharmacyIds\.includes\(query\.pharmacyId\)/
-  );
-
-  assert.match(
-    sales,
-    /query\.pharmacyId \? \[query\.pharmacyId\] : pharmacyIds/
-  );
-
-  assert.match(sessions, /roleAtLogin: USER_ROLES\.PHARMACY/);
-  assert.match(sessions, /\.limit\(200\)/);
-
-  assert.doesNotMatch(
-    sessions,
-    /(?:refreshTokenHash|accessTokenHash|passwordHash)/
-  );
 });

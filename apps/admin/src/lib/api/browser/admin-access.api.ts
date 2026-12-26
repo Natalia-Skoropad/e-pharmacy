@@ -18,7 +18,8 @@ export async function getCurrentAdminAccess(options?: {
   const path = ADMIN_API_ROUTES.adminAccess.current;
 
   return parseApiResponseData(
-    await localApiRequest(path, { signal: options?.signal }),
+    await localApiRequest(path, { signal: options?.signal, cache: 'no-store' }),
+
     parseAdminAccessResponse,
     { url: path, method: 'GET' }
   );

@@ -4,6 +4,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Building2 } from 'lucide-react';
 
+import {
+  loadCompletePharmacyLocations,
+  type PharmacyLocationRow,
+} from '@e-pharmacy/utils/collections';
+
 import { isApiError } from '@e-pharmacy/api-client/transport';
 import type { AdminPharmacyOwnerPharmaciesResponse } from '@e-pharmacy/types/admin';
 
@@ -16,11 +21,6 @@ import {
   ProfileResourceState,
   ProfileSectionHeader,
 } from '@e-pharmacy/ui/profile';
-
-import {
-  loadCompletePharmacyLocations,
-  type PharmacyLocationRow,
-} from '@e-pharmacy/utils/collections';
 
 import { getAdminPharmacyOwnerPharmacies } from '@/lib/api/browser/admin-pharmacy-owners.api';
 
@@ -44,6 +44,7 @@ import css from './PharmacyOwnerDetailsPageContent.module.css';
 
 type LinkedPharmaciesTabProps = Readonly<{
   ownerId: string;
+  canViewPharmacies: boolean;
   initialState: AdminPharmacyOwnerPharmaciesUrlState;
 }>;
 
@@ -101,6 +102,7 @@ function getStateKey(state: AdminPharmacyOwnerPharmaciesUrlState): string {
 
 export function LinkedPharmaciesTab({
   ownerId,
+  canViewPharmacies,
   initialState,
 }: LinkedPharmaciesTabProps) {
   const router = useRouter();
@@ -179,7 +181,6 @@ export function LinkedPharmaciesTab({
       .then((rows) => {
         if (!controller.signal.aborted) setLocationsSnapshot({ ownerId, rows });
       })
-
       .catch(() => {
         if (!controller.signal.aborted)
           setLocationsSnapshot({ ownerId, rows: [] });
@@ -222,6 +223,7 @@ export function LinkedPharmaciesTab({
             ...state,
             page: Math.max(1, response.totalPages),
           });
+
           return;
         }
 
@@ -291,6 +293,7 @@ export function LinkedPharmaciesTab({
         description="Review every pharmacy linked to this owner and narrow the list by pharmacy details, status, rating, or creation date."
         icon={<Building2 size={22} />}
       />
+
       <section className={css.tabSectionCard}>
         <div className={css.linkedPharmaciesSearchGrid}>
           <PharmacySearch
@@ -352,6 +355,7 @@ export function LinkedPharmaciesTab({
             />
           ) : (
             <LinkedPharmaciesTable
+              canViewPharmacies={canViewPharmacies}
               pharmacies={data?.items ?? []}
               isLoading={isLoading}
               emptyMessage={
@@ -383,6 +387,7 @@ export function LinkedPharmaciesTab({
               locationsSnapshot.rows.length
               ? locationsSnapshot.rows
               : (data?.items ?? []),
+
             state.settlement,
             state.region
           )}

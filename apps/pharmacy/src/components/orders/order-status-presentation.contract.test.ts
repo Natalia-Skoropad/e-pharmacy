@@ -278,3 +278,23 @@ test('persisted order edits guard navigation and disable status transitions', as
     /areStatusActionsDisabled \|\|\s*hasUnsavedChanges \|\|/
   );
 });
+
+//===================================================================
+
+test('order cancellation delegates reason validation and confirmation to the shared modal', async () => {
+  const source = await readFile(
+    path.join(
+      CURRENT_DIR,
+      'OrderCancellationModal',
+      'OrderCancellationModal.tsx'
+    ),
+    'utf8'
+  );
+
+  assert.match(source, /<ReasonModal/);
+  assert.match(source, /error=\{buildOrderRejectionReasonError\(value\)\}/);
+  assert.match(source, /maxLength=\{ORDER_REJECTION_REASON_MAX_LENGTH\}/);
+  assert.match(source, /onValueChange=\{onValueChange\}/);
+  assert.match(source, /onCancel=\{onCancel\}/);
+  assert.match(source, /onConfirm=\{onConfirm\}/);
+});

@@ -7,8 +7,9 @@ import {
   parsePharmacyOwnerDocumentsResponse,
 } from '@e-pharmacy/api-client/response';
 
-import { appendQueryParams } from '@e-pharmacy/api-client/transport';
+import { ApiError, appendQueryParams } from '@e-pharmacy/api-client/transport';
 import type { OrderSalesStatisticsQueryParams } from '@e-pharmacy/api-client/response';
+
 import { localApiRequest } from '@e-pharmacy/next-api/browser';
 
 import type {
@@ -30,6 +31,11 @@ import { adminApiRoutes as ADMIN_API_ROUTES } from '@/lib/api/routes/admin-api-r
 
 import {
   parseAdminAuditListResponse,
+  parseAdminAuditActorsResponse,
+  parseAdminAuditDetailsResponse,
+  type AdminAuditActorsResponse,
+  type AdminAuditDetailsResponse,
+  type AdminAuditListItem,
   type AdminAuditQueryParams,
   type AdminAuditListResponse,
 } from '@e-pharmacy/validation/audit';
@@ -90,7 +96,6 @@ export type AdminPharmacyOwnerActivityQueryParams = Readonly<
     | 'dateFrom'
     | 'dateTo'
     | 'action'
-    | 'section'
     | 'actorUserId'
     | 'actorType'
   >
@@ -310,15 +315,109 @@ export async function getAdminPharmacyOwnerActivity(
   params: AdminPharmacyOwnerActivityQueryParams = {},
   options?: Readonly<{ signal?: AbortSignal }>
 ): Promise<AdminAuditListResponse> {
-  const base = ADMIN_API_ROUTES.pharmacyOwners.activity(ownerId(rawOwnerId));
-  const path = appendQueryParams(base, params);
+  const id = ownerId(rawOwnerId);
+  const base = ADMIN_API_ROUTES.pharmacyOwners.activity(id);
 
-  return parseApiResponseData(
-    await localApiRequest(path, { signal: options?.signal }),
+  const { page, perPage, dateFrom, dateTo, action, actorUserId, actorType } =
+    params;
+
+  const path = appendQueryParams(base, {
+    page,
+    perPage,
+    dateFrom,
+    dateTo,
+    action,
+    actorUserId,
+    actorType,
+  });
+
+  const result = parseApiResponseData(
+    await localApiRequest(path, { signal: options?.signal, cache: 'no-store' }),
 
     parseAdminAuditListResponse,
     { url: path, method: 'GET' }
   );
+
+  if (
+    result.items.some((item) => !matchesOwnerActivityScope(item, id)) ||
+    result.availableActions?.some(
+      (action) => !action.startsWith('pharmacyOwner.')
+    ) ||
+    result.availableSections?.some((section) => section !== 'pharmacyOwners')
+  )
+    invalidOwnerActivityScope(path);
+
+  return result;
+}
+
+//===================================================================
+
+function matchesOwnerActivityScope(
+  item: AdminAuditListItem,
+  id: string
+): boolean {
+  return (
+    item.section === 'pharmacyOwners' &&
+    item.scopeEntityType === 'pharmacyOwner' &&
+    item.scopeEntityId === id.toLowerCase() &&
+    item.action.startsWith('pharmacyOwner.') &&
+    (item.entityType !== 'pharmacyOwner' || item.entityId === id.toLowerCase())
+  );
+}
+
+//===================================================================
+
+function invalidOwnerActivityScope(path: string): never {
+  throw new ApiError('Unexpected activity scope.', {
+    transportCode: 'INVALID_RESPONSE',
+    method: 'GET',
+    url: path,
+  });
+}
+
+//===================================================================
+
+export async function getAdminPharmacyOwnerActivityActors(
+  rawOwnerId: string,
+  options?: Readonly<{ signal?: AbortSignal }>
+): Promise<AdminAuditActorsResponse> {
+  const path = ADMIN_API_ROUTES.pharmacyOwners.activityActors(
+    ownerId(rawOwnerId)
+  );
+
+  return parseApiResponseData(
+    await localApiRequest(path, { signal: options?.signal, cache: 'no-store' }),
+
+    parseAdminAuditActorsResponse,
+    { url: path, method: 'GET' }
+  );
+}
+
+//===================================================================
+
+export async function getAdminPharmacyOwnerActivityDetails(
+  rawOwnerId: string,
+  rawAuditLogId: string,
+  options?: Readonly<{ signal?: AbortSignal }>
+): Promise<AdminAuditDetailsResponse> {
+  const id = ownerId(rawOwnerId);
+  const auditLogId = nestedId(rawAuditLogId, 'audit log id');
+  const path = ADMIN_API_ROUTES.pharmacyOwners.activityDetail(id, auditLogId);
+
+  const result = parseApiResponseData(
+    await localApiRequest(path, { signal: options?.signal, cache: 'no-store' }),
+
+    parseAdminAuditDetailsResponse,
+    { url: path, method: 'GET' }
+  );
+
+  if (
+    result.auditLog.id !== auditLogId.toLowerCase() ||
+    !matchesOwnerActivityScope(result.auditLog, id)
+  )
+    invalidOwnerActivityScope(path);
+
+  return result;
 }
 
 //===================================================================

@@ -404,6 +404,18 @@
     }
   },
   {
+    "backend": "/admin/pharmacy-owners/:ownerId/activity/actors",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
+    "backend": "/admin/pharmacy-owners/:ownerId/activity/:auditLogId",
+    "methods": {
+      "GET": "private"
+    }
+  },
+  {
     "backend": "/admin/pharmacy-owners/:ownerId/comments/:commentId",
     "methods": {
       "DELETE": "private"

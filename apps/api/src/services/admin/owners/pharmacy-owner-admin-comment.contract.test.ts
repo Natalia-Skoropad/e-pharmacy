@@ -8,8 +8,15 @@ import test from 'node:test';
 const root = process.cwd();
 const read = (path: string) => readFileSync(resolve(root, path), 'utf8');
 
-const modelSource = read('src/models/admin/comments/pharmacyOwnerAdminComment.model.ts');
-const schemaSource = read('src/schemas/owners/pharmacy-owner-admin-comment.schema.ts');
+//===============================================================
+
+const modelSource = read(
+  'src/models/admin/comments/pharmacyOwnerAdminComment.model.ts'
+);
+
+const schemaSource = read(
+  'src/schemas/owners/pharmacy-owner-admin-comment.schema.ts'
+);
 
 const serviceSource = read(
   'src/services/admin/owners/pharmacy-owner-admin-comment.service.ts'
@@ -50,17 +57,17 @@ test('comment routes enforce admin-only visibility and pharmacyOwners permission
 
   assert.match(
     adminRouteSource,
-    /adminRoutes\.get\(\s*['"]\/pharmacy-owners\/:ownerId\/comments['"][\s\S]*?ADMIN_PERMISSIONS\.pharmacyOwners\.view[\s\S]*?listPharmacyOwnerAdminCommentsByAdmin/
+    /adminRoutes\.get\(\s*['"]\/pharmacy-owners\/:ownerId\/comments['"]\s*,\s*requireAdminPermission\(ADMIN_PERMISSIONS\.pharmacyOwners\.view\)[\s\S]*?listPharmacyOwnerAdminCommentsByAdmin/
   );
 
   assert.match(
     adminRouteSource,
-    /adminRoutes\.post\(\s*['"]\/pharmacy-owners\/:ownerId\/comments['"][\s\S]*?ADMIN_PERMISSIONS\.pharmacyOwners\.edit[\s\S]*?createPharmacyOwnerAdminCommentByAdmin/
+    /adminRoutes\.post\(\s*['"]\/pharmacy-owners\/:ownerId\/comments['"]\s*,\s*requireAdminPermission\(ADMIN_PERMISSIONS\.pharmacyOwners\.edit\)[\s\S]*?createPharmacyOwnerAdminCommentByAdmin/
   );
 
   assert.match(
     adminRouteSource,
-    /adminRoutes\.delete\(\s*['"]\/pharmacy-owners\/:ownerId\/comments\/:commentId['"][\s\S]*?ADMIN_PERMISSIONS\.pharmacyOwners\.edit[\s\S]*?deletePharmacyOwnerAdminCommentByAdmin/
+    /adminRoutes\.delete\(\s*['"]\/pharmacy-owners\/:ownerId\/comments\/:commentId['"]\s*,\s*requireAdminPermission\(ADMIN_PERMISSIONS\.pharmacyOwners\.edit\)[\s\S]*?deletePharmacyOwnerAdminCommentByAdmin/
   );
 
   // /me/comments is a private Owner note endpoint, not an Admin Owner comment.
@@ -174,7 +181,7 @@ test('comment create and delete audit atomically and delete preserves original t
 
 //===============================================================
 
-test('shared Admin owner comment contracts are ready for the later BFF stage', () => {
+test('shared Admin owner comment contracts are exported for API and BFF consumers', () => {
   for (const typeName of [
     'AdminPharmacyOwnerComment',
     'AdminPharmacyOwnerCommentsResponse',
@@ -187,5 +194,41 @@ test('shared Admin owner comment contracts are ready for the later BFF stage', (
   assert.match(
     sharedTypesIndex,
     /export type \* from ['"]\.\/pharmacy-owner-comment['"]/
+  );
+});
+
+//===============================================================
+
+test('private pharmacy user note routes expose only their own validated endpoints', () => {
+  const ownerCommentRoutes = [
+    ...ownerRouteSource.matchAll(
+      /pharmacyOwnerRoutes\.(get|post|put|patch|delete)\(\s*['"]([^'"]*\/comments(?:\/[^'"]*)?)['"]/g
+    ),
+  ].map(([, method, route]) => `${method.toUpperCase()} ${route}`);
+
+  assert.deepEqual(ownerCommentRoutes, [
+    'GET /me/comments',
+    'POST /me/comments',
+    'DELETE /me/comments/:commentId',
+  ]);
+
+  assert.match(
+    ownerRouteSource,
+    /pharmacyOwnerRoutes\.get\(\s*['"]\/me\/comments['"]\s*,\s*validate\(\{\s*query:\s*pharmacyUserPrivateNotesQuerySchema\s*\}\),\s*ctrlWrapper\(listMyPharmacyUserPrivateNotes\)/
+  );
+
+  assert.match(
+    ownerRouteSource,
+    /pharmacyOwnerRoutes\.post\(\s*['"]\/me\/comments['"]\s*,\s*validate\(\{\s*body:\s*createPharmacyUserPrivateNoteSchema\s*\}\),\s*ctrlWrapper\(createMyPharmacyUserPrivateNote\)/
+  );
+
+  assert.match(
+    ownerRouteSource,
+    /pharmacyOwnerRoutes\.delete\(\s*['"]\/me\/comments\/:commentId['"]\s*,\s*validate\(\{\s*params:\s*pharmacyUserPrivateNoteParamsSchema\s*\}\),\s*ctrlWrapper\(deleteMyPharmacyUserPrivateNote\)/
+  );
+
+  assert.doesNotMatch(
+    ownerRouteSource,
+    /listPharmacyOwnerAdminCommentsByAdmin|createPharmacyOwnerAdminCommentByAdmin|deletePharmacyOwnerAdminCommentByAdmin/
   );
 });

@@ -242,6 +242,12 @@ export const backendRoutes = {
 
       activity: (ownerId: EntityId) =>
         `/admin/pharmacy-owners/${segment(ownerId)}/activity`,
+
+      activityActors: (ownerId: EntityId) =>
+        `/admin/pharmacy-owners/${segment(ownerId)}/activity/actors`,
+
+      activityDetail: (ownerId: EntityId, auditLogId: EntityId) =>
+        `/admin/pharmacy-owners/${segment(ownerId)}/activity/${segment(auditLogId)}`,
     },
 
     audit: {
