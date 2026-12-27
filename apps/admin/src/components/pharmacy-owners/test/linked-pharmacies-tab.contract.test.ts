@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { ADMIN_PHARMACY_RATINGS } from '../../../lib/pharmacies/admin-pharmacy';
+
 import { readOwnerTestSource as read } from './read-owner-test-source';
 
 //===================================================================
@@ -9,19 +11,35 @@ test('owner detail route restores linked-pharmacy URL state and renders the phar
   const page = read('../../app/admin/pharmacy-owners/[ownerId]/page.tsx');
 
   const detail = read(
-    './PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.tsx'
+    './PharmacyOwnerDetailsPageContent/OwnerDetailTabPanel.tsx'
   );
 
   assert.match(page, /parseAdminPharmacyOwnerPharmaciesSearchParams/);
   assert.match(page, /initialPharmaciesState/);
-  assert.match(detail, /activeTab === ['"]pharmacies['"]/);
-  assert.match(detail, /<LinkedPharmaciesTab/);
-  assert.match(detail, /initialState=\{initialPharmaciesState\}/);
-  const filtered = read('../../app/admin/pharmacy-owners/[ownerId]/[...filters]/page.tsx');
-  assert.match(filtered, /parseAdminPharmacyOwnerPharmaciesSegments\(segments, query\)/);
-  assert.match(filtered, /canonical !== incoming \|\| Object\.keys\(query\)\.length\)\s*redirect\(canonical\)/);
-  assert.match(page, /redirect\(\s*buildAdminPharmacyOwnerPharmaciesUrl/);
+  assert.match(detail, /case ['"]pharmacies['"]:/);
 
+  assert.match(
+    detail,
+    /<LinkedPharmaciesTab\s+key=\{ownerId\}\s+ownerId=\{ownerId\}/
+  );
+
+  assert.match(detail, /initialState=\{initialPharmaciesState\}/);
+
+  const filtered = read(
+    '../../app/admin/pharmacy-owners/[ownerId]/[...filters]/page.tsx'
+  );
+
+  assert.match(
+    filtered,
+    /parseAdminPharmacyOwnerPharmaciesSegments\(segments, query\)/
+  );
+
+  assert.match(
+    filtered,
+    /canonical !== encodedIncoming \|\| Object\.keys\(query\)\.length\)\s*redirect\(canonical\)/
+  );
+
+  assert.match(page, /redirect\(\s*buildAdminPharmacyOwnerPharmaciesUrl/);
 
   assert.match(
     read('./PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailTabs.tsx'),
@@ -37,6 +55,8 @@ test('linked pharmacies tab is URL-driven and includes search, modal filters, ro
   assert.match(tab, /getAdminPharmacyOwnerPharmacies/);
   assert.match(tab, /buildAdminPharmacyOwnerPharmaciesApiParams/);
   assert.match(tab, /buildAdminPharmacyOwnerPharmaciesUrl/);
+  assert.match(tab, /useOwnerRegistry\(\{\s*scopeKey: ownerId,/);
+  assert.match(tab, /onRetry=\{retry\}/);
   assert.match(tab, /PharmacySearch/);
   assert.match(tab, /Linked pharmacies/);
   assert.match(tab, /ProfileResourceState/);
@@ -56,15 +76,17 @@ test('linked pharmacy filter drawer exposes created date, all canonical statuses
 
   assert.match(drawer, /DateFilter/);
   assert.match(drawer, /Created date/);
-  assert.match(drawer, /ADMIN_OWNER_PHARMACY_STATUSES/);
+  assert.match(drawer, /PHARMACY_STATUSES/);
   assert.match(drawer, /PHARMACY_STATUS_PRESENTATION\[status\]\.label/);
+  assert.match(drawer, /ADMIN_PHARMACY_RATINGS\.map/);
 
-  for (const rating of ['0-0.9', '1-1.9', '2-2.9', '3-3.9', '4-5']) {
-    assert.match(
-      drawer,
-      new RegExp(`value: ['"]${rating.replace('.', '\\.')}['"]`)
-    );
-  }
+  assert.deepEqual(ADMIN_PHARMACY_RATINGS, [
+    '0-0.9',
+    '1-1.9',
+    '2-2.9',
+    '3-3.9',
+    '4-5',
+  ]);
 });
 
 //===================================================================
@@ -79,19 +101,63 @@ test('linked pharmacy search reuses the registry SearchableSelect and limits sug
   const hook = read('../../lib/search/use-admin-entity-search.ts');
 
   assert.match(search, /SearchableSelect/);
-  assert.match(linked, /<PharmacySearch[\s\S]*?ownerId=\{ownerId\}[\s\S]*?ownerScoped/);
-  assert.match(search, /getAdminPharmacyOwnerLinkedPharmacyOptions\(ownerId, params, \{ signal \}\)/);
-  assert.match(search, /const params = \{ pharmacyId: id, limit: ADMIN_ENTITY_SEARCH_PAGE_SIZE \}/);
+
+  assert.match(
+    linked,
+    /<PharmacySearch[\s\S]*?ownerId=\{ownerId\}[\s\S]*?ownerScoped/
+  );
+
+  assert.match(
+    search,
+    /getAdminPharmacyOwnerLinkedPharmacyOptions\(\s*ownerId,\s*params,\s*\{\s*signal\s*\}\s*\)/
+  );
+
+  assert.match(
+    search,
+    /const params = \{ pharmacyId: id, limit: ADMIN_ENTITY_SEARCH_PAGE_SIZE \}/
+  );
+
   assert.match(search, /onRetryOptions=\{search.retry\}/);
-  assert.match(hook, /source.loadSelected\(value, controller.signal\)/);
+
+  assert.match(
+    hook,
+    /source\s*\.loadSelected\(\s*value,\s*controller\.signal\s*\)/
+  );
+
   assert.match(hook, /if \(selectionFailed\) setSelection\(null\)/);
-  assert.match(hook, /selectionMissing = Boolean\(selected && !selected.failed && !selected.item\)/);
+
+  assert.match(
+    hook,
+    /selectionMissing\s*=\s*Boolean\(\s*selected\s*&&\s*!selected\.failed\s*&&\s*!selected\.item\s*\)/
+  );
 
   assert.match(linked, /if \(!isFiltersOpen \|\| locations\) return/);
   assert.match(linked, /getAdminPharmacyOwnerLinkedPharmacyLocations/);
-  assert.match(linked, /rows: null,\s*error: 'Pharmacy locations could not be loaded.'/);
+
+  assert.match(
+    linked,
+    /rows: null,\s*error: 'Pharmacy locations could not be loaded.'/
+  );
+
   assert.match(linked, /locations\?\.rows \?\? \[\]/);
-  assert.match(linked, /onRetryLocations=\{\(\) => setLocationsVersion/);
+  assert.match(linked, /onRetryLocations=\{retryLocations\}/);
+  assert.match(linked, /locationRequests.cancel\(\);\s*setLocationsVersion/);
+
+  assert.match(
+    linked,
+    /readOwnerResource\(\s*request,\s*\(signal\) => getAdminPharmacyOwnerLinkedPharmacyLocations\(ownerId, \{ signal \}\)/
+  );
+
+  assert.match(
+    linked,
+    /\(rows\) => setLocationsSnapshot\(\{ key: locationsKey, rows, error: null \}\)/
+  );
+
+  assert.match(
+    linked,
+    /subscribeToOwnerResourceRefresh\(ownerId,[\s\S]*?resource === 'status'\) retry\(\)/
+  );
+
   assert.doesNotMatch(linked, /loadCompletePharmacyLocations/);
 });
 

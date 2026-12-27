@@ -30,7 +30,10 @@ import {
 import {
   canManagePharmacyOwnerStatus,
   canViewPharmacyOwnerTab,
+  getPharmacyOwnerTabPermission,
 } from '@/lib/pharmacy-owners/admin-pharmacy-owner-permissions';
+
+import { AdminStatusActionMenu } from '../../profile/AdminStatusActionMenu/AdminStatusActionMenu';
 
 import { PharmacyOwnersTable } from '../PharmacyOwnersTable/PharmacyOwnersTable';
 import { LinkedPharmaciesTable } from '../PharmacyOwnerDetailsPageContent/LinkedPharmaciesTable';
@@ -251,6 +254,19 @@ test('owner status action renders disabled until permitted and starts with its m
     />
   );
 
+  const client = renderToStaticMarkup(
+    <AdminStatusActionMenu
+      menuLabel="Manage client status"
+      actionLabel="Block client"
+      isDeactivateAction
+      disabled={false}
+      onAction={() => undefined}
+    />
+  );
+
+  assert.match(client, /Manage client status/);
+  assert.match(client, /aria-expanded="false"/);
+  assert.doesNotMatch(client, /Block client|Manage owner status/);
   assert.match(disabled, /<button\b[^>]*\bdisabled/);
   assert.match(enabled, /Manage owner status/);
   assert.doesNotMatch(enabled, /<button\b[^>]*\bdisabled/);
@@ -419,6 +435,10 @@ test('owner tabs and pharmacy links respect permission combinations, including c
 
   const readOnlyTabs = renderTabs(readOnly);
 
+  assert.equal(getPharmacyOwnerTabPermission('personal'), undefined);
+  assert.equal(getPharmacyOwnerTabPermission('pharmacies'), undefined);
+  assert.equal(getPharmacyOwnerTabPermission('activity'), undefined);
+
   for (const label of [
     'Personal info',
     'Statistics',
@@ -432,6 +452,7 @@ test('owner tabs and pharmacy links respect permission combinations, including c
   }
 
   for (const [tab, label, permission] of extraTabs) {
+    assert.equal(getPharmacyOwnerTabPermission(tab), permission);
     assert.equal(canViewPharmacyOwnerTab(readOnly, tab), false);
     assert.ok(!readOnlyTabs.includes(`>${label}<`), label);
 
@@ -463,4 +484,226 @@ test('owner tabs and pharmacy links respect permission combinations, including c
 
   assert.equal(canManagePharmacyOwnerStatus(readOnly), false);
   assert.equal(canManagePharmacyOwnerStatus(null), false);
+});
+
+//===================================================================
+
+test('owner resource requests discard late results, including A → B → A and closing a tab', async () => {
+  const { createOwnerRequestSlot, readOwnerResource } =
+    await import('@/lib/pharmacy-owners/owner-async-operation');
+
+  const a = createOwnerRequestSlot();
+  const initial = a.start();
+
+  let release!: (value: string) => void;
+
+  const lateResponse = new Promise<string>((resolve) => {
+    release = resolve;
+  });
+
+  const visible: string[] = [];
+
+  const applyLate = readOwnerResource(
+    initial,
+    () => lateResponse,
+    (value) => visible.push(value),
+    () => assert.fail('obsolete read cannot show an error')
+  );
+
+  // Owner A unmounts; B and the next A have their own lifetimes.
+  a.cancel();
+
+  const b = createOwnerRequestSlot();
+  const bRead = b.start();
+
+  b.cancel();
+
+  const reopened = createOwnerRequestSlot();
+  const current = reopened.start();
+
+  release('old A');
+
+  await applyLate;
+
+  assert.equal(visible.length, 0);
+  assert.equal(initial.signal.aborted, true);
+  assert.equal(bRead.isCurrent(), false);
+  assert.equal(current.isCurrent(), true);
+
+  // Retrying a failed location read or refreshing a session/detail read
+  // supersedes even a transport that resolves after abort.
+  const failedLocations = reopened.start();
+
+  assert.equal(current.signal.aborted, true);
+  assert.equal(current.isCurrent(), false);
+  current.finish();
+
+  const errors: string[] = [];
+
+  await readOwnerResource(
+    failedLocations,
+
+    async () => {
+      throw new Error('locations unavailable');
+    },
+
+    () => assert.fail('failed locations cannot show successful data'),
+    (error) => errors.push(String(error))
+  );
+
+  assert.deepEqual(errors, ['Error: locations unavailable']);
+
+  const retry = reopened.start();
+
+  await readOwnerResource(
+    retry,
+
+    async () => ['Kyiv'],
+    (rows) => visible.push(...rows),
+    () => assert.fail('retry should succeed')
+  );
+
+  assert.deepEqual(visible, ['Kyiv']);
+
+  const obsolete = reopened.start();
+
+  reopened.cancel();
+
+  await readOwnerResource(
+    obsolete,
+
+    async () => {
+      throw new Error('stale failure');
+    },
+
+    () => assert.fail('obsolete success'),
+    () => assert.fail('obsolete error')
+  );
+});
+
+//===================================================================
+
+test('confirmed owner writes are independent of a failed reload and invalidation targets only mounted owner resources', async () => {
+  const { settleOwnerMutation, createOwnerRequestSlot, readOwnerResource } =
+    await import('@/lib/pharmacy-owners/owner-async-operation');
+
+  const { requestOwnerResourceRefresh, subscribeToOwnerResourceRefresh } =
+    await import('@/lib/pharmacy-owners/owner-resource-refresh');
+
+  const target = new EventTarget();
+  const events: string[] = [];
+
+  const stopA = subscribeToOwnerResourceRefresh(
+    ownerId,
+
+    (resource) => {
+      events.push(`A:${resource}`);
+    },
+
+    target
+  );
+
+  const stopB = subscribeToOwnerResourceRefresh(
+    pharmacyId,
+
+    (resource) => {
+      events.push(`B:${resource}`);
+    },
+
+    target
+  );
+
+  for (const resource of ['status', 'comments', 'comments'] as const) {
+    let writes = 0;
+    let reads = 0;
+
+    const mutation = await settleOwnerMutation(async () => {
+      writes++;
+      return 'committed';
+    });
+
+    assert.equal(mutation.confirmed, true);
+    requestOwnerResourceRefresh(ownerId, resource, target);
+
+    const readSlot = createOwnerRequestSlot();
+    const failedRead = readSlot.start();
+
+    let loadError = '';
+
+    await readOwnerResource(
+      failedRead,
+
+      async () => {
+        reads++;
+        throw new Error('GET failed after commit');
+      },
+
+      () => assert.fail('GET should fail'),
+
+      (error) => {
+        loadError = String(error);
+      }
+    );
+
+    assert.match(loadError, /GET failed after commit/);
+
+    const retryRead = readSlot.start();
+
+    let data = 0;
+
+    await readOwnerResource(
+      retryRead,
+
+      async () => ++reads,
+      (value) => {
+        data = value;
+        loadError = '';
+      },
+
+      () => assert.fail('GET retry should succeed')
+    );
+
+    assert.equal(data, 2);
+    assert.equal(loadError, '');
+    assert.equal(writes, 1, 'GET retry must never repeat the committed write');
+  }
+
+  assert.deepEqual(events, ['A:status', 'A:comments', 'A:comments']);
+
+  const writeError = new Error('PATCH rejected');
+
+  const failed = await settleOwnerMutation(async () => {
+    throw writeError;
+  });
+
+  assert.equal(failed.confirmed, false);
+
+  if (!failed.confirmed) assert.equal(failed.error, writeError);
+
+  assert.equal(events.length, 3);
+  stopA();
+  requestOwnerResourceRefresh(ownerId, 'status', target);
+  assert.equal(events.length, 3, 'closed tabs must not trigger refresh');
+
+  const stopReopened = subscribeToOwnerResourceRefresh(
+    ownerId,
+
+    (resource) => {
+      events.push(`reopened:${resource}`);
+    },
+
+    target
+  );
+
+  requestOwnerResourceRefresh(ownerId, 'status', target);
+
+  assert.deepEqual(events, [
+    'A:status',
+    'A:comments',
+    'A:comments',
+    'reopened:status',
+  ]);
+
+  stopReopened();
+  stopB();
 });

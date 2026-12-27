@@ -3,6 +3,8 @@ import { randomInt, randomUUID } from 'node:crypto';
 import test from 'node:test';
 import mongoose, { Types } from 'mongoose';
 
+import { hashPassword } from '../../../utils/auth/password';
+
 import {
   ADMIN_AUDIT_ACTIONS,
   ADMIN_AUDIT_ENTITY_TYPES,
@@ -13,8 +15,6 @@ import { User } from '../../../models/accounts/user.model';
 
 import { PharmacyOwnerAdminComment } from '../../../models/admin/comments/pharmacyOwnerAdminComment.model';
 import { ClientAdminComment } from '../../../models/admin/comments/clientAdminComment.model';
-
-import { hashPassword } from '../../../utils/auth/password';
 
 import {
   getAdminAuditLogService,
@@ -200,6 +200,7 @@ test(
 
       assert.equal(ownerAComments.length, 1);
       assert.equal(ownerAComments[0]?.text, text);
+      assert.equal(ownerAComments[0]?.id, first.id);
       assert.equal(ownerAComments[0]?.author.userId, String(creator._id));
       assert.deepEqual(ownerBComments, []);
 
@@ -227,6 +228,26 @@ test(
       assert.equal(
         await PharmacyOwnerAdminComment.countDocuments({ _id: first.id }),
         0
+      );
+
+      // Read-only retry after a confirmed DELETE sees the new list without
+      // needing to repeat the mutation or produce an additional audit record.
+      assert.deepEqual(
+        await listPharmacyOwnerAdminCommentsService(String(ownerA._id)),
+        []
+      );
+
+      assert.deepEqual(
+        await listPharmacyOwnerAdminCommentsService(String(ownerB._id)),
+        []
+      );
+
+      assert.equal(
+        await AdminAuditLog.countDocuments({
+          action: ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_COMMENT_DELETED,
+          entityId: first.id,
+        }),
+        1
       );
 
       const deletedAudit = await AdminAuditLog.findOne({
@@ -286,6 +307,7 @@ test(
 
   async () => {
     await mongoose.connect(getTestMongoUri());
+
     const clientA = new Types.ObjectId();
     const clientB = new Types.ObjectId();
     const adminId = new Types.ObjectId();
@@ -337,6 +359,7 @@ test(
             { ...input, text: 'Different text' },
             randomUUID()
           ),
+
         { status: 409 }
       );
 
@@ -348,6 +371,7 @@ test(
             String(ownerId),
             randomUUID()
           ),
+
         { status: 403 }
       );
 
@@ -369,6 +393,7 @@ test(
             input,
             randomUUID()
           ),
+
         { status: 409 }
       );
 
@@ -380,6 +405,7 @@ test(
             input,
             randomUUID()
           ),
+
         { status: 403 }
       );
 
@@ -391,6 +417,7 @@ test(
             String(adminId),
             randomUUID()
           ),
+
         { status: 404 }
       );
 
@@ -581,6 +608,7 @@ test(
                 true,
                 includeClients
               ),
+
             { status: 404 }
           );
         }

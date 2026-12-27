@@ -1,82 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 
-import {
-  BadgeCheck,
-  Ban,
-  ChartNoAxesCombined,
-  Building2,
-  CircleCheckBig,
-  CirclePlus,
-  Clock3,
-  Boxes,
-  ImageOff,
-  Mail,
-  MonitorSmartphone,
-  Phone,
-  ShieldCheck,
-  UserCog,
-  UserRound,
-} from 'lucide-react';
-
-import { isApiError } from '@e-pharmacy/api-client/transport';
-import { formatDateTime } from '@e-pharmacy/utils/date';
-
-import {
-  ADMIN_OWNER_BLOCK_REASONS,
-  ADMIN_ACCOUNT_REACTIVATION_REASONS,
-} from '@e-pharmacy/config/reasons';
-
-import {
-  PHARMACY_STATUS_PRESENTATION,
-  USER_STATUS_PRESENTATION,
-} from '@e-pharmacy/config/presentation';
-
-import type {
-  AdminPharmacyOwnerDetail,
-  AdminPharmacyOwnerReactivationReasonCode,
-  UpdateAdminPharmacyOwnerStatusPayload,
-} from '@e-pharmacy/types/admin';
-
-import type { ActiveSession } from '@e-pharmacy/types/auth';
-
-import { ShimmerImage } from '@e-pharmacy/ui/media';
-import { ActiveSessionsPanel } from '@e-pharmacy/ui/profile';
-import { PageHeader } from '@e-pharmacy/ui/layout';
 import { LinkButton } from '@e-pharmacy/ui/navigation';
-import { InfoTooltip, ReasonModal } from '@e-pharmacy/ui/overlays';
-import { CopyButton } from '@e-pharmacy/ui/primitives';
 import { NotFoundPage, StatusPageLayout } from '@e-pharmacy/ui/status-pages';
-import { useToast } from '@e-pharmacy/ui/feedback';
+import { ProfileResourceState } from '@e-pharmacy/ui/profile';
 
-import {
-  ProfileResourceState,
-  ProfileSectionHeader,
-} from '@e-pharmacy/ui/profile';
-
-import {
-  StatsCard,
-  StatsGrid,
-  StatsLoadingSkeleton,
-  StatusBadge,
-} from '@e-pharmacy/ui/statistics';
-
-import { dispatchAdminBreadcrumbLabel } from '@/lib/layout/breadcrumb-label-event';
-import { STATUS_PAGE_IMAGE } from '@/lib/status-pages/status-page-image';
 import type { ActivityUrlState } from '@/lib/audit/admin-activity-url';
 
 import { canAdmin } from '@/lib/permissions/can-admin';
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
-
-import {
-  getAdminPharmacyOwnerDetail,
-  getAdminPharmacyOwnerSessions,
-  updateAdminPharmacyOwnerStatus,
-} from '@/lib/api/browser/admin-pharmacy-owners.api';
-
-import { getCurrentAdminAccess } from '@/lib/api/browser/admin-access.api';
 
 import {
   buildAdminPharmacyOwnerDetailUrl,
@@ -86,46 +19,22 @@ import {
 } from '@/lib/pharmacy-owners/admin-pharmacy-owner-url';
 
 import {
-  getAdminPharmacyOwnerStatusMutationErrorMessage,
-  isAdminPharmacyOwnerReactivationReasonCode,
-} from '@/lib/pharmacy-owners/admin-pharmacy-owner-lifecycle';
-
-import { requestPharmacyOwnerNavigationBadgeRefresh } from '@/lib/pharmacy-owners/pharmacy-owner-navigation-badge-refresh';
-
-import {
   canManagePharmacyOwnerStatus,
   canViewPharmacyOwnerTab,
 } from '@/lib/pharmacy-owners/admin-pharmacy-owner-permissions';
 
-import { subscribeToPharmacyModerationRefresh } from '@/lib/pharmacies/pharmacy-moderation-refresh';
-
 import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
 import { ADMIN_ROUTES } from '@/lib/routes';
-
-import { PharmacySalesChart } from '@/components/pharmacies/PharmacyDetailsPageContent/PharmacySalesChart';
-
-import {
-  AdminClientsList,
-  AdminScopedClientsLoading,
-} from '@/components/clients/AdminClientsList/AdminClientsList';
-
-import { AdminOrdersPageContent } from '@/components/orders/AdminOrdersPageContent/AdminOrdersPageContent';
-import { AdminScopedProductsTable } from '@/components/products/AdminScopedProductsTable';
-import { AdminProductRequestsList } from '@/components/product-requests/AdminProductRequestsList';
-import { AdminPermissionGate } from '@/components/auth/AdminPermissionGate';
+import { STATUS_PAGE_IMAGE } from '@/lib/status-pages/status-page-image';
 
 import { PharmacyOwnerDetailTabs } from './PharmacyOwnerDetailTabs';
-import { LinkedPharmaciesTab } from './LinkedPharmaciesTab';
-import { OwnerActivityTab } from './OwnerActivityTab';
-import { OwnerCommentsTab } from './OwnerCommentsTab';
-import { OwnerDocumentsTab } from './OwnerDocumentsTab';
-import { OwnerStatusActions } from './OwnerStatusActions';
+import { OwnerDetailsHeader } from './OwnerDetailsHeader';
+import { OwnerDetailTabPanel } from './OwnerDetailTabPanel';
+import { OwnerStatusDialog } from './OwnerStatusDialog';
+import { useOwnerDetail } from './useOwnerDetail';
+import { useOwnerStatusAction } from './useOwnerStatusAction';
 
 import css from './PharmacyOwnerDetailsPageContent.module.css';
-
-//===================================================================
-
-const OWNER_STATUS_REASON_MAX_LENGTH = 500;
 
 //===================================================================
 
@@ -138,323 +47,46 @@ type PharmacyOwnerDetailsPageContentProps = Readonly<{
 
 //===================================================================
 
-type DetailLoadError = 'not-found' | 'forbidden' | 'error' | null;
-
-//===================================================================
-
-type OwnerActionState =
-  | Readonly<{
-      targetStatus: 'blocked';
-      reasonCode?: never;
-      reason: string;
-      requestError: string;
-    }>
-  | Readonly<{
-      targetStatus: 'active';
-      reasonCode?: AdminPharmacyOwnerReactivationReasonCode;
-      reason: string;
-      requestError: string;
-    }>
-  | null;
-
-//===================================================================
-
-function buildReasonError(value: string): string {
-  const reason = value.trim();
-
-  if (!reason) return 'Reason is required.';
-
-  if (reason.length > OWNER_STATUS_REASON_MAX_LENGTH) {
-    return `Reason must be at most ${OWNER_STATUS_REASON_MAX_LENGTH} characters.`;
-  }
-
-  return '';
+function PharmacyOwnerDetailsPageContent(
+  props: PharmacyOwnerDetailsPageContentProps
+) {
+  // The owner is the lifetime boundary of every tab, draft, dialog and request.
+  return <OwnerDetailsScope key={props.ownerId.toLowerCase()} {...props} />;
 }
 
 //===================================================================
 
-function classifyLoadError(error: unknown): DetailLoadError {
-  if (!isApiError(error)) return 'error';
-  if (error.httpStatus === 404) return 'not-found';
-  if (error.httpStatus === 403) return 'forbidden';
-
-  return 'error';
-}
-
-//===================================================================
-
-function formatOwnerDate(value: string): string {
-  return formatDateTime(value) ?? '—';
-}
-
-//===================================================================
-
-function PharmacyOwnerDetailsPageContent({
+function OwnerDetailsScope({
   ownerId,
   initialState,
   initialPharmaciesState,
   initialActivityState,
 }: PharmacyOwnerDetailsPageContentProps) {
   const router = useRouter();
-  const pathname = usePathname();
-  const toast = useToast();
   const { access, retry: refreshAccess } = useAdminAuthorization();
   const canEditOwner = canManagePharmacyOwnerStatus(access);
   const canViewPharmacies = canAdmin(access, ADMIN_PERMISSIONS.pharmacies.view);
+  const activeTab = initialState.tab;
+  const { detail, isLoading, loadError, retry } = useOwnerDetail(ownerId);
 
-  const copyContact = async (value: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
-
-      toast.success(`${label} copied.`);
-    } catch {
-      toast.error(`Could not copy ${label.toLowerCase()}.`);
-    }
-  };
-
-  const [detail, setDetail] = useState<AdminPharmacyOwnerDetail | null>(null);
-  const [loadError, setLoadError] = useState<DetailLoadError>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [reloadVersion, setReloadVersion] = useState(0);
-
-  useEffect(
-    () =>
-      subscribeToPharmacyModerationRefresh(() => {
-        setReloadVersion((version) => version + 1);
-      }),
-    []
-  );
-
-  const [activeTab, setActiveTab] = useState<AdminPharmacyOwnerDetailTab>(
-    initialState.tab
-  );
-
-  const [actionState, setActionState] = useState<OwnerActionState>(null);
-  const [isMutating, setIsMutating] = useState(false);
-
-  useEffect(() => {
-    if (!canEditOwner) setActionState(null);
-  }, [canEditOwner]);
-
-  useEffect(() => {
-    setActiveTab(initialState.tab);
-  }, [initialState.tab]);
-
-  useEffect(() => {
-    dispatchAdminBreadcrumbLabel(detail?.name || `Owner #${ownerId}`);
-  }, [pathname, detail?.name, ownerId]);
-
-  const loadDetail = useCallback(
-    async (signal?: AbortSignal): Promise<AdminPharmacyOwnerDetail> => {
-      return getAdminPharmacyOwnerDetail(ownerId, { signal });
-    },
-
-    [ownerId]
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    setIsLoading(true);
-    setLoadError(null);
-
-    void loadDetail(controller.signal)
-      .then((response) => {
-        if (controller.signal.aborted) return;
-
-        setDetail(response);
-        setIsLoading(false);
-      })
-
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-
-        setDetail(null);
-        setLoadError(classifyLoadError(error));
-        setIsLoading(false);
-      });
-
-    return () => controller.abort();
-  }, [loadDetail, reloadVersion]);
-
-  const [ownerSessions, setOwnerSessions] = useState<readonly ActiveSession[]>(
-    []
-  );
-
-  const [sessionsStatus, setSessionsStatus] = useState<
-    'loading' | 'success' | 'error'
-  >('loading');
-
-  const [sessionsReloadKey, setSessionsReloadKey] = useState(0);
-
-  useEffect(() => {
-    if (activeTab !== 'sessions') return;
-
-    const controller = new AbortController();
-
-    setSessionsStatus('loading');
-
-    void getAdminPharmacyOwnerSessions(ownerId, { signal: controller.signal })
-      .then((response) => {
-        if (!controller.signal.aborted) {
-          setOwnerSessions(response.sessions);
-          setSessionsStatus('success');
-        }
-      })
-
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          setOwnerSessions([]);
-          setSessionsStatus('error');
-        }
-      });
-
-    return () => controller.abort();
-  }, [activeTab, ownerId, sessionsReloadKey]);
-
-  const updateTabCount = useCallback(
-    (key: 'documents' | 'comments', count: number) => {
-      setDetail((current) =>
-        current
-          ? {
-              ...current,
-
-              tabCounts: {
-                ...current.tabCounts,
-                [key]: count,
-              },
-            }
-          : current
-      );
-    },
-    []
-  );
-
-  const updateDocumentsCount = useCallback(
-    (count: number) => updateTabCount('documents', count),
-    [updateTabCount]
-  );
-
-  const updateCommentsCount = useCallback(
-    (count: number) => updateTabCount('comments', count),
-    [updateTabCount]
-  );
+  const action = useOwnerStatusAction({
+    ownerId,
+    detail,
+    canEditOwner,
+    refreshAccess,
+  });
 
   const handleTabChange = (nextTab: AdminPharmacyOwnerDetailTab) => {
     if (!canViewPharmacyOwnerTab(access, nextTab)) return;
 
-    // The Orders registry is driven by its canonical pathname. Keep the
-    // previous panel until the Orders route commits instead of mounting an
-    // empty registry against the previous tab's URL.
-    if (nextTab !== 'orders') setActiveTab(nextTab);
-
+    // Mount the next panel only after its route commits. Scoped registries
+    // must never initialize from a previous tab's pathname.
     router.replace(
       buildAdminPharmacyOwnerDetailUrl(ownerId, { tab: nextTab }),
       {
         scroll: false,
       }
     );
-  };
-
-  const openStatusAction = () => {
-    if (!detail || !canEditOwner || detail.id !== ownerId.toLowerCase()) return;
-
-    setActionState({
-      targetStatus: detail.status === 'blocked' ? 'active' : 'blocked',
-      reason: '',
-      requestError: '',
-    });
-  };
-
-  const closeStatusAction = () => {
-    if (!isMutating) setActionState(null);
-  };
-
-  const handleStatusMutation = async () => {
-    if (!canEditOwner || !detail || !actionState || isMutating) return;
-    if (detail.id !== ownerId.toLowerCase()) return;
-
-    const reasonError = buildReasonError(actionState.reason);
-
-    if (reasonError) return;
-
-    const reason = actionState.reason.trim();
-
-    let payload: UpdateAdminPharmacyOwnerStatusPayload;
-
-    if (actionState.targetStatus === 'active') {
-      if (!actionState.reasonCode) return;
-
-      payload = {
-        status: 'active',
-        reason,
-        reasonCode: actionState.reasonCode,
-      };
-    } else {
-      payload = { status: 'blocked', reason };
-    }
-
-    setIsMutating(true);
-
-    setActionState((current) =>
-      current ? { ...current, requestError: '' } : current
-    );
-
-    try {
-      // The provider's snapshot may predate a permission change on the server.
-      // Refresh immediately before a status mutation; the PATCH still enforces
-      // its own authorization to close the race between the two requests.
-      const { access: currentAccess } = await getCurrentAdminAccess();
-
-      if (!canManagePharmacyOwnerStatus(currentAccess)) {
-        setActionState(null);
-        toast.error('Permission to manage this pharmacy owner was removed.');
-        refreshAccess();
-        return;
-      }
-
-      await updateAdminPharmacyOwnerStatus(ownerId, payload);
-
-      const refreshed = await loadDetail();
-
-      setDetail(refreshed);
-      requestPharmacyOwnerNavigationBadgeRefresh();
-      setLoadError(null);
-      setActionState(null);
-
-      toast.success(
-        actionState.targetStatus === 'blocked'
-          ? 'Pharmacy owner was deactivated.'
-          : 'Pharmacy owner was reactivated.'
-      );
-    } catch (error: unknown) {
-      if (
-        isApiError(error) &&
-        (error.httpStatus === 401 || error.httpStatus === 403)
-      ) {
-        setActionState(null);
-
-        toast.error(
-          'Your permission to manage this pharmacy owner could not be verified.'
-        );
-
-        refreshAccess();
-
-        return;
-      }
-
-      setActionState((current) =>
-        current
-          ? {
-              ...current,
-              requestError:
-                getAdminPharmacyOwnerStatusMutationErrorMessage(error),
-            }
-          : current
-      );
-    } finally {
-      setIsMutating(false);
-    }
   };
 
   if (!isLoading && loadError === 'not-found') {
@@ -499,128 +131,21 @@ function PharmacyOwnerDetailsPageContent({
             description="The pharmacy owner may no longer be available, or the profile could not be loaded right now."
             retryLabel="Try again"
             sideActionOnDesktop
-            onRetry={() => setReloadVersion((version) => version + 1)}
+            onRetry={retry}
           />
         </section>
       </main>
     );
   }
 
-  const statistics = detail?.pharmacyStatistics;
-  const isDeactivateAction = detail ? detail.status !== 'blocked' : true;
-  const actionTarget = actionState?.targetStatus;
-
-  const actionReasonError = actionState
-    ? buildReasonError(actionState.reason)
-    : '';
-
   return (
     <main className={css.page} aria-labelledby="pharmacy-owner-details-title">
-      <section className={`${css.card} ${css.headerCard}`}>
-        <div className={css.headerStack}>
-          <PageHeader
-            className={css.ownerPageHeader}
-            actionsLayout="responsive"
-            title={
-              <span className={css.titleWithHelp}>
-                {detail?.name ?? 'Pharmacy owner'}
-                <InfoTooltip
-                  label="About pharmacy owner details"
-                  title="Pharmacy owner details"
-                  icon={<UserCog size={20} aria-hidden="true" />}
-                  escapeOverflow
-                  items={[
-                    {
-                      title: 'Owner account status',
-                      description:
-                        'The account status controls whether the owner can access the cabinet. Activate or Deactivate changes this owner-level access state.',
-                      icon: <ShieldCheck size={17} aria-hidden="true" />,
-                    },
-                    {
-                      title: 'Linked pharmacy overview',
-                      description:
-                        'The colored cards summarize linked pharmacies by their current moderation status. These are pharmacy-level values, not a second owner account status.',
-                      icon: <Building2 size={17} aria-hidden="true" />,
-                    },
-                  ]}
-                />
-              </span>
-            }
-            titleId="pharmacy-owner-details-title"
-            icon={<UserCog size={23} aria-hidden="true" />}
-            actions={
-              detail && canEditOwner ? (
-                <OwnerStatusActions
-                  key={`${detail.id}:${detail.status}`}
-                  isDeactivateAction={isDeactivateAction}
-                  disabled={isMutating}
-                  onAction={openStatusAction}
-                />
-              ) : undefined
-            }
-          />
-
-          <div className={css.statisticsSection}>
-            {statistics ? (
-              <StatsGrid
-                className={css.statistics}
-                ariaLabel="Linked pharmacy status statistics"
-                columns={3}
-                tabletColumns={3}
-              >
-                <StatsCard
-                  title={PHARMACY_STATUS_PRESENTATION.new.label}
-                  value={statistics.new}
-                  tone="blue"
-                  icon={<CirclePlus size={26} aria-hidden="true" />}
-                />
-
-                <StatsCard
-                  title={PHARMACY_STATUS_PRESENTATION.on_verification.label}
-                  value={statistics.onVerification}
-                  tone="purple"
-                  icon={<BadgeCheck size={26} aria-hidden="true" />}
-                />
-
-                <StatsCard
-                  title={PHARMACY_STATUS_PRESENTATION.active.label}
-                  value={statistics.active}
-                  tone="green"
-                  icon={<ShieldCheck size={26} aria-hidden="true" />}
-                />
-
-                <StatsCard
-                  title={PHARMACY_STATUS_PRESENTATION.on_moderation.label}
-                  value={statistics.onModeration}
-                  tone="orange"
-                  icon={<Clock3 size={26} aria-hidden="true" />}
-                />
-
-                <StatsCard
-                  title={PHARMACY_STATUS_PRESENTATION.on_reactivation.label}
-                  value={statistics.onReactivation}
-                  tone="mustard"
-                  icon={<CircleCheckBig size={26} aria-hidden="true" />}
-                />
-
-                <StatsCard
-                  title={PHARMACY_STATUS_PRESENTATION.blocked.label}
-                  value={statistics.blocked}
-                  tone="red"
-                  icon={<Ban size={26} aria-hidden="true" />}
-                />
-              </StatsGrid>
-            ) : (
-              <StatsLoadingSkeleton
-                count={6}
-                columns={3}
-                tabletColumns={3}
-                label="Loading pharmacy statistics"
-              />
-            )}
-          </div>
-        </div>
-      </section>
+      <OwnerDetailsHeader
+        detail={detail}
+        canEditOwner={canEditOwner}
+        isMutating={action.isMutating || isLoading}
+        openStatusAction={action.openStatusAction}
+      />
 
       <section className={css.card}>
         <div className={css.tabsSection}>
@@ -630,387 +155,21 @@ function PharmacyOwnerDetailsPageContent({
             onChange={handleTabChange}
           />
 
-          {activeTab === 'personal' ? (
-            <div className={css.personalTabStack}>
-              <ProfileSectionHeader
-                title="Personal information"
-                titleId="owner-personal-information-title"
-                description="Review the pharmacy owner's account identity and read-only contact details."
-                icon={<UserRound size={22} />}
-              />
-
-              {isLoading || !detail ? (
-                <ProfileResourceState
-                  variant="loading"
-                  title="Loading personal information"
-                  description="Please wait while the pharmacy owner details are loaded."
-                />
-              ) : (
-                <div className={css.detailsGrid}>
-                  <section className={css.visualCard} aria-label="Owner photo">
-                    {detail.pictureUrl ? (
-                      <span className={css.imageFrame}>
-                        <ShimmerImage
-                          src={detail.pictureUrl}
-                          alt={detail.name}
-                          className={css.ownerImage}
-                          sizes="(min-width: 1440px) 44vw, (min-width: 768px) 360px, min(303px, calc(100vw - 72px))"
-                          unoptimized
-                        />
-                      </span>
-                    ) : (
-                      <div className={css.imagePlaceholder}>
-                        <div
-                          className={css.imagePlaceholderVisual}
-                          aria-hidden="true"
-                        >
-                          <span className={css.imagePlaceholderIcon}>
-                            <UserRound size={58} />
-                          </span>
-
-                          <span className={css.imagePlaceholderBadge}>
-                            <ImageOff size={16} />
-                          </span>
-                        </div>
-
-                        <div className={css.imagePlaceholderCopy}>
-                          <strong>No profile photo yet</strong>
-
-                          <span>
-                            The pharmacy owner has not uploaded a profile photo.
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                  </section>
-
-                  <section
-                    className={css.detailsCard}
-                    aria-labelledby="owner-personal-information-title"
-                  >
-                    <dl className={css.detailsList}>
-                      <div>
-                        <dt>Account status</dt>
-
-                        <dd>
-                          <StatusBadge
-                            {...USER_STATUS_PRESENTATION[detail.status]}
-                          />
-                        </dd>
-                      </div>
-
-                      <div>
-                        <dt>Owner ID</dt>
-                        <dd>{detail.id}</dd>
-                      </div>
-
-                      <div>
-                        <dt>Name</dt>
-                        <dd>{detail.name}</dd>
-                      </div>
-
-                      <div>
-                        <dt>Email</dt>
-
-                        <dd>
-                          <span className={css.contactValue}>
-                            <Mail size={17} aria-hidden="true" />
-
-                            <a
-                              className={css.contactText}
-                              href={`mailto:${detail.email}`}
-                            >
-                              {detail.email}
-                            </a>
-
-                            <CopyButton
-                              label={`Copy owner email: ${detail.email}`}
-                              onClick={() =>
-                                void copyContact(detail.email, 'Email')
-                              }
-                            />
-                          </span>
-                        </dd>
-                      </div>
-
-                      <div>
-                        <dt>Phone</dt>
-
-                        <dd>
-                          <span className={css.contactValue}>
-                            <Phone size={17} aria-hidden="true" />
-
-                            <a
-                              className={css.contactText}
-                              href={`tel:${detail.phone}`}
-                            >
-                              {detail.phone}
-                            </a>
-
-                            <CopyButton
-                              label={`Copy owner phone: ${detail.phone}`}
-                              onClick={() =>
-                                void copyContact(detail.phone, 'Phone')
-                              }
-                            />
-                          </span>
-                        </dd>
-                      </div>
-
-                      <div>
-                        <dt>Registration date</dt>
-
-                        <dd>
-                          <span className={css.detailValueWithIcon}>
-                            <CircleCheckBig size={17} aria-hidden="true" />
-
-                            <time dateTime={detail.registeredAt}>
-                              {formatOwnerDate(detail.registeredAt)}
-                            </time>
-                          </span>
-                        </dd>
-                      </div>
-
-                      <div>
-                        <dt>Last personal data change</dt>
-
-                        <dd>
-                          <span className={css.detailValueWithIcon}>
-                            <Clock3 size={17} aria-hidden="true" />
-
-                            <time dateTime={detail.lastPersonalDataUpdateAt}>
-                              {formatOwnerDate(detail.lastPersonalDataUpdateAt)}
-                            </time>
-                          </span>
-                        </dd>
-                      </div>
-                    </dl>
-
-                    {detail.status === 'blocked' ? (
-                      <div
-                        className={`${css.statusSummary} ${css.statusSummaryBlocked}`}
-                      >
-                        <strong>Blocked owner</strong>
-
-                        <p>
-                          {detail.statusReason ||
-                            'The owner account is blocked and cannot access pharmacy management.'}
-                        </p>
-                      </div>
-                    ) : detail.status === 'active' ? (
-                      <div
-                        className={`${css.statusSummary} ${css.statusSummaryActive}`}
-                      >
-                        <strong>Active owner</strong>
-
-                        <p>
-                          The owner account is active and can access pharmacy
-                          management without account restrictions.
-                        </p>
-                      </div>
-                    ) : (
-                      <div
-                        className={`${css.statusSummary} ${css.statusSummaryNew}`}
-                      >
-                        <strong>New owner</strong>
-
-                        <p>
-                          The account is waiting for the first linked pharmacy
-                          to complete verification or moderation before it
-                          becomes active.
-                        </p>
-                      </div>
-                    )}
-                  </section>
-                </div>
-              )}
-            </div>
-          ) : activeTab === 'statistics' ? (
-            <section className={css.personalTabStack}>
-              <ProfileSectionHeader
-                title="Statistics"
-                icon={<ChartNoAxesCombined size={23} />}
-                description="Review successful sales for all pharmacies of this owner or one selected pharmacy."
-              />
-
-              {detail && !isLoading ? (
-                <PharmacySalesChart ownerId={ownerId} />
-              ) : (
-                <ProfileResourceState
-                  variant="loading"
-                  title="Loading owner details"
-                  description="The pharmacy owner overview is being loaded."
-                />
-              )}
-            </section>
-          ) : activeTab === 'pharmacies' ? (
-            <LinkedPharmaciesTab
-              ownerId={ownerId}
-              canViewPharmacies={canViewPharmacies}
-              initialState={initialPharmaciesState}
-            />
-          ) : activeTab === 'products' ? (
-            <section className={css.personalTabStack}>
-              <ProfileSectionHeader
-                title="Products"
-                icon={<Boxes size={22} />}
-                description="Products linked to this pharmacy owner."
-              />
-              <AdminScopedProductsTable key={ownerId} ownerId={ownerId} />
-            </section>
-          ) : activeTab === 'clients' ? (
-            <AdminPermissionGate
-              permission={ADMIN_PERMISSIONS.clients.view}
-              fallback={
-                <ProfileResourceState
-                  variant="error"
-                  title="Clients are unavailable"
-                  description="You do not have permission to view clients."
-                />
-              }
-            >
-              {detail && detail.id === ownerId.toLowerCase() && !isLoading ? (
-                <AdminClientsList
-                  key={ownerId}
-                  scopeOwnerId={ownerId}
-                  allowPharmacySearch={canViewPharmacies}
-                />
-              ) : isLoading ? (
-                <AdminScopedClientsLoading ownerId={ownerId} />
-              ) : (
-                <ProfileResourceState
-                  variant="error"
-                  title="Clients are unavailable"
-                  description="The pharmacy owner details could not be confirmed."
-                />
-              )}
-            </AdminPermissionGate>
-          ) : activeTab === 'orders' ? (
-            <AdminPermissionGate
-              permission={ADMIN_PERMISSIONS.orders.view}
-              fallback={
-                <ProfileResourceState
-                  variant="error"
-                  title="Orders are unavailable"
-                  description="You do not have permission to view orders."
-                />
-              }
-            >
-              <AdminOrdersPageContent key={ownerId} scopeOwnerId={ownerId} />
-            </AdminPermissionGate>
-          ) : activeTab === 'product-requests' ? (
-            <AdminPermissionGate
-              permission={ADMIN_PERMISSIONS.productRequests.view}
-              fallback={
-                <ProfileResourceState
-                  variant="error"
-                  title="Product requests are unavailable"
-                  description="You do not have permission to view product requests."
-                />
-              }
-            >
-              <AdminProductRequestsList key={ownerId} scopeOwnerId={ownerId} />
-            </AdminPermissionGate>
-          ) : activeTab === 'documents' ? (
-            <OwnerDocumentsTab
-              ownerId={ownerId}
-              onCountChange={updateDocumentsCount}
-            />
-          ) : activeTab === 'comments' ? (
-            <OwnerCommentsTab
-              ownerId={ownerId}
-              canManage={canEditOwner}
-              onCountChange={updateCommentsCount}
-            />
-          ) : activeTab === 'sessions' ? (
-            <ActiveSessionsPanel
-              sessions={ownerSessions}
-              status={sessionsStatus}
-              idPrefix="owner-active-sessions"
-              title="Active sessions and devices"
-              showIp
-              emptyIcon={<MonitorSmartphone size={24} />}
-              description="Read-only login sessions for this pharmacy owner. Administrators cannot revoke sessions here."
-              onRetry={() => setSessionsReloadKey((value) => value + 1)}
-            />
-          ) : (
-            <OwnerActivityTab
-              key={ownerId}
-              ownerId={ownerId}
-              initialState={initialActivityState}
-            />
-          )}
+          <OwnerDetailTabPanel
+            activeTab={activeTab}
+            ownerId={ownerId}
+            detail={detail}
+            isLoading={isLoading}
+            canEditOwner={canEditOwner}
+            canViewPharmacies={canViewPharmacies}
+            initialPharmaciesState={initialPharmaciesState}
+            initialActivityState={initialActivityState}
+          />
         </div>
       </section>
 
-      {canEditOwner && actionState && detail ? (
-        <ReasonModal
-          isOpen
-          reasonOptions={
-            actionTarget === 'blocked'
-              ? ADMIN_OWNER_BLOCK_REASONS
-              : ADMIN_ACCOUNT_REACTIVATION_REASONS
-          }
-          selectedReasonCode={
-            actionTarget === 'active' ? actionState.reasonCode : undefined
-          }
-          onReasonCodeChange={
-            actionTarget === 'active'
-              ? (reasonCode) =>
-                  setActionState((current) =>
-                    current?.targetStatus === 'active' &&
-                    isAdminPharmacyOwnerReactivationReasonCode(reasonCode)
-                      ? { ...current, reasonCode, requestError: '' }
-                      : current
-                  )
-              : undefined
-          }
-          confirmDisabled={
-            actionTarget === 'active' &&
-            (!actionState.reasonCode || !actionState.reason.trim())
-          }
-          eyebrow={
-            actionTarget === 'blocked' ? 'Deactivate owner' : 'Activate owner'
-          }
-          title={
-            actionTarget === 'blocked'
-              ? 'Explain the deactivation reason'
-              : 'Explain the reactivation reason'
-          }
-          description={
-            actionTarget === 'blocked'
-              ? 'Deactivation signs the owner out and blocks every linked pharmacy. The action is rejected while a linked pharmacy has an active order.'
-              : 'Reactivation restores the owner account only. Linked pharmacies remain blocked and must be handled separately in pharmacy moderation.'
-          }
-          value={actionState.reason}
-          fieldName="pharmacyOwnerStatusReason"
-          fieldLabel={
-            actionTarget === 'blocked'
-              ? 'Deactivation reason'
-              : 'Reactivation reason'
-          }
-          placeholder={
-            actionTarget === 'blocked'
-              ? 'Describe why this owner account must be deactivated...'
-              : 'Describe why this owner account can be reactivated...'
-          }
-          confirmLabel={
-            actionTarget === 'blocked' ? 'Deactivate owner' : 'Activate owner'
-          }
-          cancelLabel="Cancel"
-          maxLength={OWNER_STATUS_REASON_MAX_LENGTH}
-          error={actionReasonError}
-          requestError={actionState.requestError}
-          isLoading={isMutating}
-          tone={actionTarget === 'blocked' ? 'danger' : 'accent'}
-          onValueChange={(reason) =>
-            setActionState((current) =>
-              current ? { ...current, reason, requestError: '' } : current
-            )
-          }
-          onCancel={closeStatusAction}
-          onConfirm={() => void handleStatusMutation()}
-        />
+      {canEditOwner && action.actionState && detail ? (
+        <OwnerStatusDialog action={action} />
       ) : null}
     </main>
   );

@@ -2,6 +2,7 @@
   display: grid;
   gap: 20px;
   min-width: 0;
+  padding: 14px;
 }
 
 .permissionNote {
@@ -16,16 +17,6 @@
 .dangerConfirmButton {
   background-color: var(--color-error) !important;
   border-color: var(--color-error) !important;
-}
-
-.activityStack {
-  display: grid;
-  gap: 18px;
-  min-width: 0;
-}
-
-.resourceCard {
-  padding: 14px;
 }
 
 .activitySection {

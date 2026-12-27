@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Files } from 'lucide-react';
 
 import type { PharmacyOwnerDocument } from '@e-pharmacy/types/pharmacy-owners';
+
 import type { BrowserUploadFile } from '@e-pharmacy/ui/forms';
 import { useToast } from '@e-pharmacy/ui/feedback';
 import { DocumentsPanel, ProfileResourceState } from '@e-pharmacy/ui/profile';
@@ -38,48 +39,29 @@ function toBrowserUploadFile(
 
 //===================================================================
 
-function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-
-    reader.addEventListener('load', () => {
-      if (typeof reader.result === 'string') {
-        resolve(reader.result);
-        return;
-      }
-
-      reject(new Error('Downloaded document could not be read.'));
-    });
-
-    reader.addEventListener('error', () => {
-      reject(
-        reader.error ?? new Error('Downloaded document could not be read.')
-      );
-    });
-
-    reader.readAsDataURL(blob);
-  });
-}
-
-//===================================================================
-
 type OwnerDocumentsTabProps = Readonly<{
   ownerId: string;
-  onCountChange?: (count: number) => void;
 }>;
 
 //===================================================================
 
-export function OwnerDocumentsTab({
-  ownerId,
-  onCountChange,
-}: OwnerDocumentsTabProps) {
+export function OwnerDocumentsTab({ ownerId }: OwnerDocumentsTabProps) {
   const toast = useToast();
   const [documents, setDocuments] = useState<PharmacyOwnerDocument[]>([]);
   const [loadedOwnerId, setLoadedOwnerId] = useState<string | null>(null);
   const [status, setStatus] = useState<ResourceStatus>('loading');
   const [loadError, setLoadError] = useState('');
   const [reloadVersion, setReloadVersion] = useState(0);
+  const downloadsRef = useRef(new Set<AbortController>());
+
+  useLayoutEffect(() => {
+    const downloads = downloadsRef.current;
+
+    return () => {
+      for (const controller of downloads) controller.abort();
+      downloads.clear();
+    };
+  }, [ownerId]);
 
   const effectiveStatus: ResourceStatus =
     loadedOwnerId === ownerId ? status : 'loading';
@@ -92,22 +74,23 @@ export function OwnerDocumentsTab({
         if (controller.signal.aborted) return;
 
         const nextDocuments = [...response.documents];
+
         setDocuments(nextDocuments);
         setLoadedOwnerId(ownerId);
-        onCountChange?.(nextDocuments.length);
         setLoadError('');
         setStatus('success');
       })
 
       .catch(() => {
         if (controller.signal.aborted) return;
+
         setLoadedOwnerId(ownerId);
         setLoadError('Could not load owner documents. Please try again.');
         setStatus('error');
       });
 
     return () => controller.abort();
-  }, [onCountChange, ownerId, reloadVersion]);
+  }, [ownerId, reloadVersion]);
 
   const retryDocuments = () => {
     setStatus('loading');
@@ -117,19 +100,31 @@ export function OwnerDocumentsTab({
 
   const values = useMemo(() => documents.map(toBrowserUploadFile), [documents]);
 
-  const handleDownload = async (file: BrowserUploadFile): Promise<string> => {
+  const handleDownload = async (
+    file: BrowserUploadFile
+  ): Promise<Blob | string> => {
     if (!file.documentId) return '';
+
+    const controller = new AbortController();
+
+    downloadsRef.current.add(controller);
 
     try {
       const blob = await downloadAdminPharmacyOwnerDocument(
         ownerId,
-        file.documentId
+        file.documentId,
+        { signal: controller.signal }
       );
 
-      return await blobToDataUrl(blob);
+      return controller.signal.aborted ? '' : blob;
     } catch {
-      toast.error('Could not download the owner document. Please try again.');
+      if (!controller.signal.aborted) {
+        toast.error('Could not download the owner document. Please try again.');
+      }
+
       return '';
+    } finally {
+      downloadsRef.current.delete(controller);
     }
   };
 

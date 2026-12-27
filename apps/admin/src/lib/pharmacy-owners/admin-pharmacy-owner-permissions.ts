@@ -22,11 +22,19 @@ const TAB_PERMISSIONS: Partial<
 
 //===================================================================
 
+export function getPharmacyOwnerTabPermission(
+  tab: AdminPharmacyOwnerDetailTab
+): AdminPermission | undefined {
+  return TAB_PERMISSIONS[tab];
+}
+
+//===================================================================
+
 export function canViewPharmacyOwnerTab(
   access: AdminAccess | null | undefined,
   tab: AdminPharmacyOwnerDetailTab
 ): boolean {
-  const permission = TAB_PERMISSIONS[tab];
+  const permission = getPharmacyOwnerTabPermission(tab);
 
   return (
     canAdmin(access, ADMIN_PERMISSIONS.pharmacyOwners.view) &&

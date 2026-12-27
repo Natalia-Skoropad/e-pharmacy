@@ -1,16 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { Building2 } from 'lucide-react';
 
 import type { PharmacyLocationRow } from '@e-pharmacy/utils/collections';
 
 import { isApiError } from '@e-pharmacy/api-client/transport';
-import type { AdminPharmacyOwnerPharmaciesResponse } from '@e-pharmacy/types/admin';
 
 import { CountLabel } from '@e-pharmacy/ui/data-display';
-import { RowsPerPageSelect, type RowsPerPageValue } from '@e-pharmacy/ui/forms';
+import { RowsPerPageSelect } from '@e-pharmacy/ui/forms';
 import { PaginationView } from '@e-pharmacy/ui/navigation';
 import { FiltersButton } from '@e-pharmacy/ui/primitives';
 
@@ -29,6 +27,15 @@ import {
   buildAdminPharmacyOwnerPharmaciesUrl,
   type AdminPharmacyOwnerPharmaciesUrlState,
 } from '@/lib/pharmacy-owners/admin-pharmacy-owner-url';
+
+import {
+  createOwnerRequestSlot,
+  readOwnerResource,
+} from '@/lib/pharmacy-owners/owner-async-operation';
+
+import { useOwnerRegistry } from '@/lib/pharmacy-owners/use-owner-registry';
+
+import { subscribeToOwnerResourceRefresh } from '@/lib/pharmacy-owners/owner-resource-refresh';
 
 import { subscribeToPharmacyModerationRefresh } from '@/lib/pharmacies/pharmacy-moderation-refresh';
 import { getPharmacyLocationFilterOptions } from '@/lib/pharmacies/pharmacy-location-filter-options';
@@ -84,68 +91,69 @@ function getPharmaciesErrorMessage(error: unknown): string {
 
 //===================================================================
 
-function getStateKey(state: AdminPharmacyOwnerPharmaciesUrlState): string {
-  return [
-    state.search,
-    state.settlement,
-    state.region,
-    state.status,
-    state.createdFrom,
-    state.createdTo,
-    state.rating,
-    state.page,
-    state.perPage,
-  ].join('|');
-}
-
-//===================================================================
-
 export function LinkedPharmaciesTab({
   ownerId,
   canViewPharmacies,
   initialState,
 }: LinkedPharmaciesTabProps) {
-  const router = useRouter();
-  const initialStateKey = getStateKey(initialState);
+  const buildUrl = useCallback(
+    (state: AdminPharmacyOwnerPharmaciesUrlState) =>
+      buildAdminPharmacyOwnerPharmaciesUrl(ownerId, state),
+    [ownerId]
+  );
 
-  const [optimisticNavigation, setOptimisticNavigation] = useState<Readonly<{
-    fromKey: string;
-    state: AdminPharmacyOwnerPharmaciesUrlState;
-  }> | null>(null);
+  const load = useCallback(
+    (state: AdminPharmacyOwnerPharmaciesUrlState, signal: AbortSignal) =>
+      getAdminPharmacyOwnerPharmacies(
+        ownerId,
+        buildAdminPharmacyOwnerPharmaciesApiParams(state),
+        { signal }
+      ),
+    [ownerId]
+  );
 
-  const state =
-    optimisticNavigation &&
-    (optimisticNavigation.fromKey === initialStateKey ||
-      getStateKey(optimisticNavigation.state) === initialStateKey)
-      ? optimisticNavigation.state
-      : initialState;
+  const {
+    state,
+    data,
+    isLoading,
+    listError,
+    navigate,
+    retry,
+    changePage,
+    changeRowsPerPage,
+  } = useOwnerRegistry({
+    scopeKey: ownerId,
+    initialState,
+    buildUrl,
+    load,
+    getErrorMessage: getPharmaciesErrorMessage,
+  });
 
-  const [reloadVersion, setReloadVersion] = useState(0);
   const [locationsVersion, setLocationsVersion] = useState(0);
+  const [isFiltersOpen, setIsFiltersOpen] = useState(false);
+  const [locationRequests] = useState(createOwnerRequestSlot);
+
+  const retryLocations = useCallback(() => {
+    locationRequests.cancel();
+    setLocationsVersion((version) => version + 1);
+  }, [locationRequests]);
 
   useEffect(
     () =>
       subscribeToPharmacyModerationRefresh(() => {
-        setReloadVersion((value) => value + 1);
-        setLocationsVersion((value) => value + 1);
+        retry();
+        retryLocations();
       }),
-    []
+    [retry, retryLocations]
   );
 
-  const requestKey = `${getStateKey(state)}|${reloadVersion}`;
-
-  const [result, setResult] = useState<
-    Readonly<{
-      requestKey: string;
-      data: AdminPharmacyOwnerPharmaciesResponse | null;
-      error: string | null;
-    }>
-  >({ requestKey: '', data: null, error: null });
-
-  const data = result.data;
-  const isLoading = result.requestKey !== requestKey;
-  const listError = result.requestKey === requestKey ? result.error : null;
-  const [isFiltersOpen, setIsFiltersOpen] = useState(false);
+  useEffect(
+    () =>
+      subscribeToOwnerResourceRefresh(ownerId, (resource) => {
+        if (resource === 'status') retry();
+      }),
+    [ownerId, retry]
+  );
 
   const locationsKey = useMemo(
     () => ({ ownerId, version: locationsVersion }),
@@ -166,84 +174,26 @@ export function LinkedPharmaciesTab({
   useEffect(() => {
     if (!isFiltersOpen || locations) return;
 
-    const controller = new AbortController();
+    const request = locationRequests.start();
 
-    void getAdminPharmacyOwnerLinkedPharmacyLocations(ownerId, {
-      signal: controller.signal,
-    })
-      .then((rows) => {
-        if (!controller.signal.aborted)
-          setLocationsSnapshot({ key: locationsKey, rows, error: null });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted)
-          setLocationsSnapshot({
-            key: locationsKey,
-            rows: null,
-            error: 'Pharmacy locations could not be loaded.',
-          });
-      });
+    void readOwnerResource(
+      request,
 
-    return () => controller.abort();
-  }, [isFiltersOpen, locations, locationsKey, ownerId]);
+      (signal) =>
+        getAdminPharmacyOwnerLinkedPharmacyLocations(ownerId, { signal }),
 
-  const navigate = useCallback(
-    (nextState: AdminPharmacyOwnerPharmaciesUrlState) => {
-      setOptimisticNavigation({
-        fromKey: initialStateKey,
-        state: nextState,
-      });
+      (rows) => setLocationsSnapshot({ key: locationsKey, rows, error: null }),
 
-      router.replace(buildAdminPharmacyOwnerPharmaciesUrl(ownerId, nextState), {
-        scroll: false,
-      });
-    },
-    [initialStateKey, ownerId, router]
-  );
+      () =>
+        setLocationsSnapshot({
+          key: locationsKey,
+          rows: null,
+          error: 'Pharmacy locations could not be loaded.',
+        })
+    );
 
-  useEffect(() => {
-    const controller = new AbortController();
-    const currentRequestKey = requestKey;
-
-    void getAdminPharmacyOwnerPharmacies(
-      ownerId,
-      buildAdminPharmacyOwnerPharmaciesApiParams(state),
-      { signal: controller.signal }
-    )
-      .then((response) => {
-        if (controller.signal.aborted) return;
-
-        if (
-          state.page > 1 &&
-          (response.totalPages === 0 || state.page > response.totalPages)
-        ) {
-          navigate({
-            ...state,
-            page: Math.max(1, response.totalPages),
-          });
-
-          return;
-        }
-
-        setResult({
-          requestKey: currentRequestKey,
-          data: response,
-          error: null,
-        });
-      })
-
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-
-        setResult({
-          requestKey: currentRequestKey,
-          data: null,
-          error: getPharmaciesErrorMessage(error),
-        });
-      });
-
-    return () => controller.abort();
-  }, [navigate, ownerId, requestKey, state]);
+    return request.cancel;
+  }, [isFiltersOpen, locations, locationsKey, ownerId, locationRequests]);
 
   const hasDateFilters = Boolean(state.createdFrom || state.createdTo);
 
@@ -277,10 +227,6 @@ export function LinkedPharmaciesTab({
       page: 1,
       perPage: state.perPage,
     });
-  };
-
-  const handleRowsPerPageChange = (perPage: RowsPerPageValue) => {
-    navigate({ ...state, perPage, page: 1 });
   };
 
   return (
@@ -329,7 +275,7 @@ export function LinkedPharmaciesTab({
                 id="owner-linked-pharmacies-rows-per-page"
                 value={state.perPage}
                 disabled={isLoading && !data}
-                onChange={handleRowsPerPageChange}
+                onChange={changeRowsPerPage}
               />
             </div>
 
@@ -351,7 +297,7 @@ export function LinkedPharmaciesTab({
               description={listError}
               sideActionOnDesktop
               retryLabel="Try again"
-              onRetry={() => setReloadVersion((version) => version + 1)}
+              onRetry={retry}
             />
           ) : (
             <LinkedPharmaciesTable
@@ -372,7 +318,7 @@ export function LinkedPharmaciesTab({
               totalPages={data.totalPages}
               disabled={isLoading}
               ariaLabel="Linked pharmacies pagination"
-              onPageChange={(page) => navigate({ ...state, page })}
+              onPageChange={changePage}
             />
           ) : null}
         </div>
@@ -383,7 +329,7 @@ export function LinkedPharmaciesTab({
           state={state}
           locationsLoading={!locations}
           locationsError={locations?.error ?? undefined}
-          onRetryLocations={() => setLocationsVersion((version) => version + 1)}
+          onRetryLocations={retryLocations}
           locationOptions={getPharmacyLocationFilterOptions(
             locations?.rows ?? [],
             state.settlement,

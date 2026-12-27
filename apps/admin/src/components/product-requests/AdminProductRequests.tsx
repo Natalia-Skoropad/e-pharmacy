@@ -33,11 +33,14 @@ import {
 
 import { localApiRequest } from '@e-pharmacy/next-api/browser';
 
-import { buildAdminProductDetailPath } from '@/lib/products/admin-products-paths';
-import { ADMIN_ROUTES } from '@/lib/routes';
-import { adminApiRoutes } from '@/lib/api/routes/admin-api-routes';
 import { getAdminProductRequestDetail } from '@/lib/api/browser/admin-product-requests.api';
 import { productRequestCommentsApi } from '@/lib/api/browser/admin-product-request-resources.api';
+
+import { ADMIN_ROUTES } from '@/lib/routes';
+import { adminApiRoutes } from '@/lib/api/routes/admin-api-routes';
+
+import { dispatchAdminBreadcrumbLabel } from '@/lib/layout/breadcrumb-label-event';
+import type { ActivityUrlState } from '@/lib/audit/admin-activity-url';
 
 import {
   REQUEST_TABS,
@@ -50,8 +53,7 @@ import {
 
 import { requestProductRequestNavigationRefresh } from '@/lib/product-requests/product-request-navigation-refresh';
 
-import { dispatchAdminBreadcrumbLabel } from '@/lib/layout/breadcrumb-label-event';
-import type { ActivityUrlState } from '@/lib/audit/admin-activity-url';
+import { buildAdminProductDetailPath } from '@/lib/products/admin-products-paths';
 
 import { canAdmin } from '@/lib/permissions/can-admin';
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
@@ -63,13 +65,13 @@ import { PharmacyCommentsTab } from '@/components/pharmacies/PharmacyDetailsPage
 
 import { AdminProductRequestOverview } from './AdminProductRequestOverview';
 import { AdminProductRequestPanels } from './AdminProductRequestPanels';
-import menuCss from '../pharmacies/PharmacyDetailsPageContent/PharmacyModerationActions.module.css';
 
 import {
   AdminProductRequestModerationModal,
   type ModerationAction,
 } from './AdminProductRequestModerationModal';
 
+import menuCss from '../profile/AdminStatusActionMenu/AdminStatusActionMenu.module.css';
 import css from './AdminProductRequests.module.css';
 
 //===================================================================
@@ -437,6 +439,7 @@ export function AdminProductRequestDetails({
               router.push(requestTabPath(requestId, tab), { scroll: false });
           }}
         />
+
         {activeTab === 'comments' ? (
           <PharmacyCommentsTab
             key={requestId}
@@ -456,6 +459,7 @@ export function AdminProductRequestDetails({
               description={descriptions[activeTab]}
               icon={<Icon size={21} />}
             />
+
             {activeTab === 'activity' ? (
               <ActivityHistory
                 key={requestId}
@@ -496,6 +500,7 @@ export function AdminProductRequestDetails({
           </section>
         )}
       </section>
+
       {action && canDecide && request ? (
         <AdminProductRequestModerationModal
           action={action}

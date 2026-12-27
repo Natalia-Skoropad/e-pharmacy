@@ -9,6 +9,12 @@ const PRIVATE_PRODUCT_MEDIA_URL =
 
 //===================================================================
 
+export function isPublicManagedPhotoUrl(source: string): boolean {
+  return MEDIA_URL.test(source);
+}
+
+//===================================================================
+
 export function isPrivateProductPhotoUrl(source: string): boolean {
   return PRIVATE_PRODUCT_MEDIA_URL.test(source);
 }

@@ -19,6 +19,7 @@ import type {
 } from '@e-pharmacy/types/admin';
 
 import type { AdminPharmacyStatus } from '@/lib/pharmacies/admin-pharmacy';
+import type { AdminPharmacyRating } from '@/lib/pharmacies/admin-pharmacy';
 
 import { adminApiRoutes } from '@/lib/api/routes/admin-api-routes';
 
@@ -32,7 +33,7 @@ export type AdminPharmacyRegistryQueryParams = Readonly<{
   status?: AdminPharmacyStatus;
   createdFrom?: string;
   createdTo?: string;
-  rating?: '0-0.9' | '1-1.9' | '2-2.9' | '3-3.9' | '4-5';
+  rating?: AdminPharmacyRating;
   sort?: 'created_desc' | 'created_asc';
   page?: number;
   perPage?: 20 | 50 | 100;

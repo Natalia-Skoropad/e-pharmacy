@@ -1,6 +1,8 @@
 import { isCalendarDateString } from '@e-pharmacy/validation/dates';
 import { isValidObjectId, slugifyStatus } from '@e-pharmacy/validation/url';
 
+import { PHARMACY_STATUSES } from '@e-pharmacy/config/pharmacies';
+
 import { ADMIN_ROUTES } from '@/lib/routes/admin-routes';
 
 import {
@@ -9,9 +11,9 @@ import {
   readPharmacyLocationSegment,
 } from '../pharmacies/pharmacy-location-filter-options';
 
+import { ADMIN_PHARMACY_RATINGS } from '../pharmacies/admin-pharmacy';
+
 import {
-  ADMIN_OWNER_PHARMACY_STATUSES,
-  ADMIN_OWNER_RATING_FILTERS,
   ADMIN_PHARMACY_OWNER_STATUSES,
   assertAdminPharmacyOwnerEntityId,
   type AdminOwnerPharmacyStatus,
@@ -149,8 +151,7 @@ function isOwnerStatus(value?: string): value is AdminPharmacyOwnerStatus {
 
 function isPharmacyStatus(value?: string): value is AdminOwnerPharmacyStatus {
   return Boolean(
-    value &&
-    (ADMIN_OWNER_PHARMACY_STATUSES as readonly string[]).includes(value)
+    value && (PHARMACY_STATUSES as readonly string[]).includes(value)
   );
 }
 
@@ -158,7 +159,7 @@ function isPharmacyStatus(value?: string): value is AdminOwnerPharmacyStatus {
 
 function isRating(value?: string): value is AdminOwnerRatingFilter {
   return Boolean(
-    value && (ADMIN_OWNER_RATING_FILTERS as readonly string[]).includes(value)
+    value && (ADMIN_PHARMACY_RATINGS as readonly string[]).includes(value)
   );
 }
 

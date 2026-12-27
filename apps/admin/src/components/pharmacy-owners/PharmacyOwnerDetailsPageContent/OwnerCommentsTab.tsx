@@ -1,9 +1,18 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+
 import { MessageSquareText, Trash2, X } from 'lucide-react';
 
+import { PHARMACY_OWNER_ADMIN_COMMENT_MAX_LENGTH } from '@e-pharmacy/config/notes';
 import type { AdminPharmacyOwnerComment } from '@e-pharmacy/types/admin';
+
 import { CountLabel } from '@e-pharmacy/ui/data-display';
 
 import {
@@ -25,11 +34,20 @@ import {
   getAdminPharmacyOwnerComments,
 } from '@/lib/api/browser/admin-pharmacy-owners.api';
 
+import {
+  createOwnerRequestSlot,
+  readOwnerResource,
+  settleOwnerMutation,
+} from '@/lib/pharmacy-owners/owner-async-operation';
+
+import {
+  requestOwnerResourceRefresh,
+  subscribeToOwnerResourceRefresh,
+} from '@/lib/pharmacy-owners/owner-resource-refresh';
+
 import css from './OwnerResourceTabs.module.css';
 
 //===================================================================
-
-const OWNER_COMMENT_MAX_LENGTH = 1000;
 
 type ResourceStatus = 'loading' | 'success' | 'error';
 
@@ -48,7 +66,6 @@ function createCommentRequestId(): string {
 type OwnerCommentsTabProps = Readonly<{
   ownerId: string;
   canManage: boolean;
-  onCountChange?: (count: number) => void;
 }>;
 
 //===================================================================
@@ -56,7 +73,6 @@ type OwnerCommentsTabProps = Readonly<{
 export function OwnerCommentsTab({
   ownerId,
   canManage,
-  onCountChange,
 }: OwnerCommentsTabProps) {
   const toast = useToast();
 
@@ -76,8 +92,8 @@ export function OwnerCommentsTab({
 
   const [reloadVersion, setReloadVersion] = useState(0);
 
-  const createControllerRef = useRef<AbortController | null>(null);
-  const deleteControllerRef = useRef<AbortController | null>(null);
+  const [reads] = useState(createOwnerRequestSlot);
+  const [mutations] = useState(createOwnerRequestSlot);
 
   const createRequestRef = useRef<{
     text: string;
@@ -91,143 +107,154 @@ export function OwnerCommentsTab({
     (nextComments: readonly AdminPharmacyOwnerComment[]) => {
       setComments(nextComments);
       setLoadedOwnerId(ownerId);
-      onCountChange?.(nextComments.length);
       setLoadError('');
       setStatus('success');
     },
-    [onCountChange, ownerId]
+    [ownerId]
   );
 
-  const loadComments = useCallback(
-    async (signal?: AbortSignal) => {
-      const response = await getAdminPharmacyOwnerComments(ownerId, { signal });
+  const retryComments = useCallback(() => {
+    reads.cancel();
+    setStatus('loading');
+    setLoadError('');
+    setCommentToDelete(null);
+    setReloadVersion((value) => value + 1);
+  }, [reads]);
 
-      applyComments(response.comments);
-    },
-    [applyComments, ownerId]
+  useEffect(
+    () =>
+      subscribeToOwnerResourceRefresh(ownerId, (resource) => {
+        if (resource === 'comments') retryComments();
+      }),
+    [ownerId, retryComments]
   );
+
+  useLayoutEffect(() => () => mutations.cancel(), [mutations]);
 
   useEffect(() => {
-    const controller = new AbortController();
+    const request = reads.start();
 
-    void getAdminPharmacyOwnerComments(ownerId, { signal: controller.signal })
-      .then((response) => {
-        if (controller.signal.aborted) return;
+    void readOwnerResource(
+      request,
+      (signal) => getAdminPharmacyOwnerComments(ownerId, { signal }),
+      (response) => applyComments(response.comments),
 
-        const nextComments = response.comments;
-
-        setComments(nextComments);
-        setLoadedOwnerId(ownerId);
-        onCountChange?.(nextComments.length);
-        setLoadError('');
-        setStatus('success');
-      })
-
-      .catch(() => {
-        if (controller.signal.aborted) return;
-
+      () => {
         setLoadedOwnerId(ownerId);
         setLoadError('Could not load manager comments. Please try again.');
         setStatus('error');
-      });
+      }
+    );
 
-    return () => {
-      controller.abort();
-      createControllerRef.current?.abort();
-      deleteControllerRef.current?.abort();
-    };
-  }, [onCountChange, ownerId, reloadVersion]);
-
-  const retryComments = () => {
-    setStatus('loading');
-    setLoadError('');
-    setReloadVersion((value) => value + 1);
-  };
+    return request.cancel;
+  }, [applyComments, ownerId, reads, reloadVersion]);
 
   const setDraft = useCallback((value: string) => {
     createRequestRef.current = null;
-    setDraftState(value.slice(0, OWNER_COMMENT_MAX_LENGTH));
+    setDraftState(value.slice(0, PHARMACY_OWNER_ADMIN_COMMENT_MAX_LENGTH));
   }, []);
 
   const handleCreate = async () => {
     const text = draft.trim();
 
-    if (!canManage || !text || isSaving || deletingId) return;
+    if (
+      !canManage ||
+      !text ||
+      isSaving ||
+      deletingId ||
+      effectiveStatus !== 'success' ||
+      mutations.isPending()
+    )
+      return;
 
     const existing = createRequestRef.current;
 
-    const request =
-      existing?.text === text
-        ? existing
-        : { text, clientRequestId: createCommentRequestId() };
+    let request: { text: string; clientRequestId: string };
+
+    try {
+      request =
+        existing?.text === text
+          ? existing
+          : { text, clientRequestId: createCommentRequestId() };
+    } catch {
+      toast.error('Could not prepare the comment. Please try again.');
+      return;
+    }
 
     createRequestRef.current = request;
-    createControllerRef.current?.abort();
 
-    const controller = new AbortController();
+    const operation = mutations.start();
 
-    createControllerRef.current = controller;
     setIsSaving(true);
 
     try {
-      await createAdminPharmacyOwnerComment(ownerId, request, {
-        signal: controller.signal,
-      });
+      // Allow a dispatched write to settle after navigation. Only its current
+      // owner/tab may update local state; a confirmed write invalidates any
+      // newly mounted view of that same owner.
+      const result = await settleOwnerMutation(() =>
+        createAdminPharmacyOwnerComment(ownerId, request)
+      );
 
-      if (controller.signal.aborted) return;
+      if (!result.confirmed) {
+        if (operation.isCurrent()) {
+          // An uncertain write keeps its original idempotency key for retry.
+          toast.error('Could not add the comment. Please try again.');
+        }
 
-      createRequestRef.current = null;
-      setDraftState('');
-
-      await loadComments(controller.signal);
-
-      toast.success('Comment was added.');
-    } catch {
-      if (!controller.signal.aborted) {
-        toast.error('Could not add the comment. Please try again.');
+        return;
       }
+
+      if (operation.isCurrent()) {
+        createRequestRef.current = null;
+        setDraftState('');
+        toast.success('Comment was added.');
+      }
+
+      requestOwnerResourceRefresh(ownerId, 'comments');
     } finally {
-      if (!controller.signal.aborted) setIsSaving(false);
+      if (operation.isCurrent()) setIsSaving(false);
 
-      if (createControllerRef.current === controller) {
-        createControllerRef.current = null;
-      }
+      operation.finish();
     }
   };
 
   const handleDelete = async () => {
     const comment = commentToDelete;
 
-    if (!canManage || !comment || deletingId || isSaving) return;
+    if (
+      !canManage ||
+      !comment ||
+      deletingId ||
+      isSaving ||
+      effectiveStatus !== 'success' ||
+      mutations.isPending()
+    )
+      return;
 
     setCommentToDelete(null);
     setDeletingId(comment.id);
-    deleteControllerRef.current?.abort();
 
-    const controller = new AbortController();
-
-    deleteControllerRef.current = controller;
+    const operation = mutations.start();
 
     try {
-      await deleteAdminPharmacyOwnerComment(ownerId, comment.id, {
-        signal: controller.signal,
-      });
+      const result = await settleOwnerMutation(() =>
+        deleteAdminPharmacyOwnerComment(ownerId, comment.id)
+      );
 
-      if (controller.signal.aborted) return;
+      if (!result.confirmed) {
+        if (operation.isCurrent()) {
+          toast.error('Could not delete the comment. Please try again.');
+        }
 
-      await loadComments(controller.signal);
-
-      toast.success('Comment was deleted.');
-    } catch {
-      if (!controller.signal.aborted) {
-        toast.error('Could not delete the comment. Please try again.');
+        return;
       }
+
+      if (operation.isCurrent()) toast.success('Comment was deleted.');
+
+      requestOwnerResourceRefresh(ownerId, 'comments');
     } finally {
-      if (!controller.signal.aborted) setDeletingId(null);
-
-      if (deleteControllerRef.current === controller) {
-        deleteControllerRef.current = null;
-      }
+      if (operation.isCurrent()) setDeletingId(null);
+      operation.finish();
     }
   };
 
@@ -259,7 +286,7 @@ export function OwnerCommentsTab({
           label="New comment"
           placeholder="Write an internal comment about this pharmacy owner..."
           value={draft}
-          maxLength={OWNER_COMMENT_MAX_LENGTH}
+          maxLength={PHARMACY_OWNER_ADMIN_COMMENT_MAX_LENGTH}
           disabled={effectiveStatus !== 'success' || Boolean(deletingId)}
           isSaving={isSaving}
           onValueChange={setDraft}

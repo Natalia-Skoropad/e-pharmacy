@@ -17,18 +17,19 @@ import {
   X,
 } from 'lucide-react';
 
+import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
+import { ADMIN_PRODUCT_DEACTIVATION_REASONS } from '@e-pharmacy/config/reasons';
+
+import type { AdminProductDetail } from '@e-pharmacy/types/products';
+
 import { Button } from '@e-pharmacy/ui/primitives';
+import { StatusBadge } from '@e-pharmacy/ui/statistics';
 
 import {
   ConfirmationModal,
   InfoTooltip,
   ReasonModal,
 } from '@e-pharmacy/ui/overlays';
-
-import { StatusBadge } from '@e-pharmacy/ui/statistics';
-import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
-import { ADMIN_PRODUCT_DEACTIVATION_REASONS } from '@e-pharmacy/config/reasons';
-import type { AdminProductDetail } from '@e-pharmacy/types/products';
 
 import {
   getProductStatusActions,
@@ -37,7 +38,7 @@ import {
 
 import { productPublicationChanges } from '@/lib/products/admin-product-editor';
 
-import menuCss from '../pharmacies/PharmacyDetailsPageContent/PharmacyModerationActions.module.css';
+import menuCss from '../profile/AdminStatusActionMenu/AdminStatusActionMenu.module.css';
 import css from './AdminCreateProduct.module.css';
 
 //===============================================================
@@ -55,12 +56,16 @@ const actionIcons = {
 const descriptions = {
   publish:
     'All saved unpublished changes will become visible to clients on the website. Supporting documents and internal comments remain private.',
+
   activate:
     'The product will become Active and available in the global catalog.',
+
   deactivate:
     'The product will become Blocked. It will no longer be available for new purchases or additions to pharmacies. Existing history will be preserved.',
+
   reactivate:
     'The product will become Active again. Any saved unpublished changes will be published. Existing offers, prices and historical records will be preserved.',
+
   delete:
     'This draft, its private files and internal comments will be permanently deleted. Any unsaved changes will be lost. The audit history will be retained.',
 };
@@ -155,6 +160,7 @@ export function AdminProductStatusActions({
       <div className={menuCss.statusTransition}>
         <StatusBadge {...PRODUCT_STATUS_PRESENTATION[detail.status]} />
         <span aria-hidden="true">→</span>
+
         <StatusBadge
           {...PRODUCT_STATUS_PRESENTATION[
             action === 'deactivate' ? 'blocked' : 'active'
@@ -229,6 +235,7 @@ export function AdminProductStatusActions({
                   <Icon size={17} aria-hidden="true" />
                   {choice.label}
                 </button>
+
                 {disabled ? (
                   <InfoTooltip
                     label={`Why ${choice.label} is unavailable`}
@@ -320,6 +327,7 @@ export function AdminProductStatusActions({
 
                       <div>
                         <strong>{section}</strong>
+
                         {fields.length ? (
                           <span>
                             {' '}

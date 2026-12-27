@@ -14,10 +14,16 @@ import {
 
 import clsx from 'clsx';
 
+import ConfirmationModal from '../../overlays/ConfirmationModal/ConfirmationModal';
+
 import type { BrowserUploadFile } from '../types';
 
-import ConfirmationModal from '../../overlays/ConfirmationModal/ConfirmationModal';
 import { mergeUploadFileSelection } from './document-upload-selection';
+
+import {
+  downloadDocumentSource,
+  type DocumentDownloadSource,
+} from './download-document-source';
 
 import { DocumentUploadErrorNotice } from './DocumentUploadErrorNotice';
 import { useDocumentUploadFeedback } from './useDocumentUploadFeedback';
@@ -60,7 +66,7 @@ export type DocumentUploadProps = {
   onChange: (files: BrowserUploadFile[]) => void;
   validateSelection?: (files: readonly BrowserUploadFile[]) => string;
   onSelectionError?: (message: string) => void;
-  onDownloadFile?: (file: BrowserUploadFile) => Promise<string>;
+  onDownloadFile?: (file: BrowserUploadFile) => Promise<DocumentDownloadSource>;
   onPreviewFile?: (file: BrowserUploadFile) => Promise<void> | void;
 };
 
@@ -172,6 +178,7 @@ function DocumentUpload({
 
     if (typeof maxFiles === 'number' && selection.files.length > maxFiles) {
       rejectSelection(`You can upload up to ${maxFiles} files.`);
+
       return;
     }
 
@@ -179,6 +186,7 @@ function DocumentUpload({
 
     if (selectionError) {
       rejectSelection(selectionError);
+
       return;
     }
 
@@ -187,6 +195,7 @@ function DocumentUpload({
       selection.files.length === value.length
     ) {
       rejectSelection('The selected file is already in the list.');
+
       return;
     }
 
@@ -199,6 +208,7 @@ function DocumentUpload({
 
     if (confirmRemove) {
       setPendingRemoveFileId(fileId);
+
       return;
     }
 
@@ -214,32 +224,13 @@ function DocumentUpload({
   };
 
   const handleDownload = async (file: BrowserUploadFile) => {
-    let downloadUrl = file.dataUrl ?? '';
-    let objectUrl = '';
+    let source: DocumentDownloadSource = file.dataUrl || file.file || '';
 
-    if (!downloadUrl && file.file) {
-      objectUrl = URL.createObjectURL(file.file);
-      downloadUrl = objectUrl;
+    if (!source && onDownloadFile) {
+      source = await onDownloadFile(file);
     }
 
-    if (!downloadUrl && onDownloadFile) {
-      downloadUrl = await onDownloadFile(file);
-    }
-
-    if (!downloadUrl) return;
-
-    const anchor = document.createElement('a');
-
-    anchor.href = downloadUrl;
-    anchor.download = file.name;
-    anchor.rel = 'noopener';
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-
-    if (objectUrl) {
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
-    }
+    downloadDocumentSource(source, file.name);
   };
 
   return (
@@ -278,7 +269,9 @@ function DocumentUpload({
         aria-disabled={readOnly || disabled || hasReachedLimit || undefined}
       >
         <UploadCloud className={css.icon} size={28} aria-hidden="true" />
+
         <span className={css.title}>{mergedLabels.dropzoneTitle}</span>
+
         <span className={css.text} id={hint ? hintId : undefined}>
           {hint || mergedLabels.dropzoneText}
         </span>
@@ -323,6 +316,7 @@ function DocumentUpload({
                     download={file.name}
                   >
                     <span className={css.fileName}>{file.name}</span>
+
                     <Download size={14} aria-hidden="true" />
                   </a>
                 ) : file.file || onDownloadFile ? (
@@ -340,6 +334,7 @@ function DocumentUpload({
                 )}
                 <p className={css.fileSize}>{formatFileSize(file.size)}</p>
               </div>
+
               {onPreviewFile &&
               PREVIEWABLE_DOCUMENT_TYPES.has(file.type.toLowerCase()) ? (
                 <button
@@ -352,6 +347,7 @@ function DocumentUpload({
                   <Eye size={16} aria-hidden="true" />
                 </button>
               ) : null}
+
               {!readOnly && allowRemove ? (
                 <button
                   className={css.removeButton}

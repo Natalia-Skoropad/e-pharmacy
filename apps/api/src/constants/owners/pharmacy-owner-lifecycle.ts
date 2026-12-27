@@ -11,7 +11,13 @@ export const PHARMACY_OWNER_LIFECYCLE_ERROR_CODES = {
 export const PHARMACY_OWNER_AUTO_ACTIVATION_REASON =
   'Automatically activated when the first linked pharmacy became active.';
 
+//===============================================================
+
 export const PHARMACY_OWNER_ACTIVE_ORDER_STATUSES = [
   'new',
   'in_progress',
 ] as const;
+
+//===============================================================
+
+export const ADMIN_OWNER_STATUS_REASON_MAX_LENGTH = 500;

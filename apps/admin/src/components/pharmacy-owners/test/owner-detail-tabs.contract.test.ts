@@ -7,16 +7,19 @@ import { readOwnerTestSource as read } from './read-owner-test-source';
 
 test('Owner detail connects documents, comments and shared activity history', () => {
   const detail = read(
-    './PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.tsx'
+    './PharmacyOwnerDetailsPageContent/OwnerDetailTabPanel.tsx'
   );
 
-  assert.match(detail, /<OwnerDocumentsTab/);
-  assert.match(detail, /<OwnerCommentsTab/);
+  assert.match(detail, /<OwnerDocumentsTab key=\{ownerId\}/);
+  assert.match(detail, /<OwnerCommentsTab key=\{ownerId\}/);
+
   assert.match(
     detail,
     /<OwnerActivityTab\s+key=\{ownerId\}\s+ownerId=\{ownerId\}\s+initialState=\{initialActivityState\}/
   );
+
   assert.match(detail, /canManage=\{canEditOwner\}/);
+  assert.doesNotMatch(detail, /onCountChange/);
 });
 
 //===================================================================
@@ -27,10 +30,19 @@ test('owner documents are read-only in Admin and support download', () => {
   );
 
   assert.match(source, /getAdminPharmacyOwnerDocuments/);
+  assert.doesNotMatch(source, /onCountChange/);
   assert.match(source, /downloadAdminPharmacyOwnerDocument/);
   assert.match(source, /editable=\{false\}/);
   assert.match(source, /readOnlyUploadView=\{effectiveStatus === 'success'\}/);
   assert.match(source, /onDownloadFile=\{handleDownload\}/);
+  assert.doesNotMatch(source, /FileReader|readAsDataURL|blobToDataUrl/);
+
+  assert.match(
+    source,
+    /downloadAdminPharmacyOwnerDocument\(\s*ownerId,\s*file.documentId,\s*\{ signal: controller.signal \}/
+  );
+
+  assert.match(source, /return controller.signal.aborted \? '' : blob/);
   assert.doesNotMatch(source, /onUploadFiles|onDeleteFile|canUpload|canDelete/);
 });
 
@@ -39,7 +51,18 @@ test('owner documents are read-only in Admin and support download', () => {
 test('owner admin comments reload the list after mutations and restrict deletion', () => {
   const source = read('./PharmacyOwnerDetailsPageContent/OwnerCommentsTab.tsx');
 
-  assert.match(source, /getAdminPharmacyOwnerComments/);
+  assert.equal(
+    (source.match(/getAdminPharmacyOwnerComments\(/g) ?? []).length,
+    1
+  );
+
+  assert.match(
+    source,
+    /readOwnerResource\(\s*request,\s*\(signal\) => getAdminPharmacyOwnerComments\(ownerId, \{ signal \}\)/
+  );
+
+  assert.match(source, /\(response\) => applyComments\(response.comments\)/);
+  assert.doesNotMatch(source, /onCountChange/);
   assert.match(source, /createAdminPharmacyOwnerComment/);
   assert.match(source, /deleteAdminPharmacyOwnerComment/);
   assert.match(source, /<CommentsList/);
@@ -58,8 +81,31 @@ test('owner admin comments reload the list after mutations and restrict deletion
   const remove = source.slice(source.indexOf('const handleDelete'));
 
   // Mutation success must refresh the resource; do not pin a hidden count callback.
-  assert.match(create, /await loadComments\(/);
-  assert.match(remove, /await loadComments\(/);
+  for (const mutation of [create, remove]) {
+    assert.match(mutation, /await settleOwnerMutation\(/);
+
+    assert.match(
+      mutation,
+      /if \(!result.confirmed\)[\s\S]*?return;[\s\S]*?toast.success\([\s\S]*?requestOwnerResourceRefresh\(ownerId, 'comments'\)/
+    );
+
+    assert.doesNotMatch(mutation, /getAdminPharmacyOwnerComments\(/);
+  }
+
+  assert.match(create, /existing\?\.text === text[\s\S]*?\? existing/);
+
+  assert.match(
+    create,
+    /if \(!result.confirmed\)[\s\S]*?return;[\s\S]*?createRequestRef.current = null;\s*setDraftState\(''\)/
+  );
+
+  assert.match(
+    source,
+    /subscribeToOwnerResourceRefresh\(ownerId,[\s\S]*?resource === 'comments'\) retryComments\(\)/
+  );
+
+  assert.match(source, /onRetry=\{retryComments\}/);
+  assert.match(source, /reads.cancel\(\);[\s\S]*?setReloadVersion/);
 });
 
 //===================================================================
@@ -86,6 +132,11 @@ test('owner activity reuses global audit UI and fetches only the selected owner 
   );
 
   assert.match(history, /getAdminPharmacyOwnerActivityActors\(scopeOwnerId,/);
+
+  assert.match(
+    history,
+    /subscribeToOwnerResourceRefresh\(scopeOwnerId,[\s\S]*?listController.current\?\.abort\(\)[\s\S]*?actorsController.current\?\.abort\(\)[\s\S]*?setReloadVersion/
+  );
 
   assert.match(
     history,
@@ -157,7 +208,7 @@ test('owner activity reuses global audit UI and fetches only the selected owner 
 
 test('owner detail adds Products and scoped Product requests directly after Pharmacies', () => {
   const detail = read(
-    './PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.tsx'
+    './PharmacyOwnerDetailsPageContent/OwnerDetailTabPanel.tsx'
   );
 
   const tabs = read(
@@ -187,24 +238,48 @@ test('owner detail adds Products and scoped Product requests directly after Phar
 
   assert.match(
     detail,
-    /activeTab === 'orders'[\s\S]*?permission=\{ADMIN_PERMISSIONS.orders.view\}[\s\S]*?<AdminOrdersPageContent key=\{ownerId\} scopeOwnerId=\{ownerId\}/
+    /case 'orders':[\s\S]*?permission=\{ADMIN_PERMISSIONS.orders.view\}[\s\S]*?<AdminOrdersPageContent key=\{ownerId\} scopeOwnerId=\{ownerId\}/
   );
 
   assert.match(
     route,
-    /filters\[0\] === 'orders'[\s\S]*?resolveAdminOrdersPath\(filters.slice\(1\), \{[\s\S]*?scope: 'owner',[\s\S]*?scopeId: ownerId,[\s\S]*?ADMIN_PERMISSIONS.pharmacyOwners.view[\s\S]*?ADMIN_PERMISSIONS.orders.view/
+    /filters\[0\] === 'orders'[\s\S]*?resolveAdminOrdersPath\(filters.slice\(1\), \{[\s\S]*?scope: 'owner',[\s\S]*?scopeId: ownerId,[\s\S]*?return renderOwnerDetail\(ownerId, 'orders'\)/
   );
 
+  const routeGate = route.slice(
+    route.indexOf('function renderOwnerDetail'),
+    route.indexOf('export default async function')
+  );
+
+  assert.match(
+    routeGate,
+    /const permission = getPharmacyOwnerTabPermission\(tab\)/
+  );
+
+  assert.match(
+    routeGate,
+    /<AdminPermissionGate permission=\{ADMIN_PERMISSIONS\.pharmacyOwners\.view\}>[\s\S]*?permission \? \([\s\S]*?<AdminPermissionGate permission=\{permission\}>/
+  );
+
+  assert.match(routeGate, /<PharmacyOwnerDetailsPageContent\s+key=\{ownerId\}/);
+  assert.match(route, /const validOwnerId = isValidObjectId\(ownerId\)/);
+
+  assert.match(
+    route,
+    /const base = `\$\{ADMIN_ROUTES\.PHARMACY_OWNERS\}\/\$\{ownerId\}`/
+  );
+
+  assert.doesNotMatch(route, /\^\[a-f0-9\]\{24\}\$/);
   assert.match(detail, /permission=\{ADMIN_PERMISSIONS.productRequests.view\}/);
 
   assert.match(
     route,
-    /filters\[0\] === 'products'[\s\S]*?permission=\{ADMIN_PERMISSIONS.products.view\}/
+    /filters\[0\] === 'products'[\s\S]*?return renderOwnerDetail\(ownerId, 'products'\)/
   );
 
   assert.match(
     route,
-    /filters\[0\] === 'product-requests'[\s\S]*?permission=\{ADMIN_PERMISSIONS.productRequests.view\}/
+    /filters\[0\] === 'product-requests'[\s\S]*?return renderOwnerDetail\(\s*ownerId,\s*'product-requests'/
   );
 
   assert.match(registry, /scopeOwnerId \? \{ ownerId: scopeOwnerId \}/);
@@ -242,7 +317,7 @@ test('registry totals stay zero while loading and owner documents remain require
 
 test('owner Clients uses the existing permission-gated registry with immutable owner scope', () => {
   const detail = read(
-    './PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.tsx'
+    './PharmacyOwnerDetailsPageContent/OwnerDetailTabPanel.tsx'
   );
 
   const registry = read('../clients/AdminClientsList/AdminClientsList.tsx');
@@ -251,11 +326,15 @@ test('owner Clients uses the existing permission-gated registry with immutable o
     '../../app/admin/pharmacy-owners/[ownerId]/[...filters]/page.tsx'
   );
 
-  assert.match(detail, /<PharmacyOwnerDetailTabs\s+access=\{access\}/);
+  const page = read(
+    './PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.tsx'
+  );
+
+  assert.match(page, /<PharmacyOwnerDetailTabs\s+access=\{access\}/);
 
   const clientsPanel = detail.slice(
-    detail.indexOf("activeTab === 'clients' ? ("),
-    detail.indexOf("activeTab === 'orders' ? (")
+    detail.indexOf("case 'clients':"),
+    detail.indexOf("case 'orders':")
   );
 
   assert.match(
@@ -282,12 +361,12 @@ test('owner Clients uses the existing permission-gated registry with immutable o
 
   assert.match(
     detail,
-    /activeTab === 'clients'[\s\S]*?permission=\{ADMIN_PERMISSIONS.clients.view\}[\s\S]*?detail && detail.id === ownerId.toLowerCase\(\) && !isLoading[\s\S]*?<AdminClientsList[\s\S]*?scopeOwnerId=\{ownerId\}/
+    /case 'clients':[\s\S]*?permission=\{ADMIN_PERMISSIONS.clients.view\}[\s\S]*?detail && detail.id === ownerId.toLowerCase\(\) && !isLoading[\s\S]*?<AdminClientsList[\s\S]*?scopeOwnerId=\{ownerId\}/
   );
 
   assert.match(
     route,
-    /filters\[0\] === 'clients'[\s\S]*?resolveAdminOwnerClientsPath[\s\S]*?ADMIN_PERMISSIONS.pharmacyOwners.view[\s\S]*?ADMIN_PERMISSIONS.clients.view/
+    /filters\[0\] === 'clients'[\s\S]*?resolveAdminOwnerClientsPath\(ownerId, filters.slice\(1\)\)[\s\S]*?return renderOwnerDetail\(ownerId, 'clients'\)/
   );
 
   assert.match(

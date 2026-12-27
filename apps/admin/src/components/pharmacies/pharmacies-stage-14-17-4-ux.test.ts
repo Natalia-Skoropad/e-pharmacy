@@ -18,6 +18,7 @@ test('14.17.4: pharmacy overview preserves four metrics and uses the shared titl
     [...page.matchAll(/<StatsCard\s+title="([^"]+)"/g)].map(
       (match) => match[1]
     ),
+
     [
       'Active clients',
       'Successful orders',
@@ -80,12 +81,12 @@ test('14.17.4: moderation dropdown is color-coded and transitions display canoni
   );
 
   const styles = read(
-    './PharmacyDetailsPageContent/PharmacyModerationActions.module.css'
+    '../profile/AdminStatusActionMenu/AdminStatusActionMenu.module.css'
   );
 
-  assert.match(actions, /css\.approveAction/);
-  assert.match(actions, /css\.correctionsAction/);
-  assert.match(actions, /css\.dangerAction/);
+  assert.match(actions, /menuCss\.approveAction/);
+  assert.match(actions, /menuCss\.correctionsAction/);
+  assert.match(actions, /menuCss\.dangerAction/);
 
   // The extra badge shows Needs changes on the previous side of a returned
   // request; it must not be dropped when a new decision is being reviewed.

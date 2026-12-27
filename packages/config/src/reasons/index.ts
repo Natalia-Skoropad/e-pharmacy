@@ -206,3 +206,7 @@ export const ADMIN_CLIENT_REACTIVATION_REASONS: readonly ReasonOption[] = [
   },
   { code: 'other', label: 'Other reason' },
 ];
+
+//===================================================================
+
+export const ADMIN_OWNER_STATUS_REASON_MAX_LENGTH = 500;

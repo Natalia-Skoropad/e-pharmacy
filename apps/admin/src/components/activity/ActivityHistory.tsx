@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { isApiError } from '@e-pharmacy/api-client/transport';
@@ -89,6 +89,7 @@ import { buildAdminOrderHistoryPath } from '@/lib/orders/admin-orders-paths';
 import { buildAdminPharmacyDetailUrl } from '@/lib/pharmacies/admin-pharmacy-url';
 import { getProductRequestImageSrc } from '@/lib/product-requests/product-request-images';
 import { getAdminProductDisplayImage } from '@/lib/products/admin-product-image';
+import { subscribeToOwnerResourceRefresh } from '@/lib/pharmacy-owners/owner-resource-refresh';
 
 import { canAdmin } from '@/lib/permissions/can-admin';
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
@@ -227,6 +228,21 @@ export function ActivityHistory({
   const [isLoading, setIsLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
   const [reloadVersion, setReloadVersion] = useState(0);
+  const listController = useRef<AbortController | null>(null);
+  const actorsController = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (!scopeOwnerId) return;
+
+    return subscribeToOwnerResourceRefresh(scopeOwnerId, () => {
+      listController.current?.abort();
+      actorsController.current?.abort();
+      setData(null);
+      setIsLoading(true);
+      setListError(null);
+      setReloadVersion((value) => value + 1);
+    });
+  }, [scopeOwnerId]);
 
   const actorScopeKey = JSON.stringify([
     scopeOwnerId,
@@ -445,6 +461,8 @@ export function ActivityHistory({
   useEffect(() => {
     const controller = new AbortController();
 
+    actorsController.current = controller;
+
     void (
       scopeClientId
         ? getAdminClientActivityActors(scopeClientId, {
@@ -509,6 +527,8 @@ export function ActivityHistory({
 
   useEffect(() => {
     const controller = new AbortController();
+
+    listController.current = controller;
 
     const listParams: AdminAuditQueryParams = {
       page,

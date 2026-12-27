@@ -1,7 +1,6 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import {
   Ban,
@@ -13,10 +12,8 @@ import {
 
 import { isApiError } from '@e-pharmacy/api-client/transport';
 
-import type { AdminPharmacyOwnerListResponse } from '@e-pharmacy/types/admin';
-
 import { CountLabel } from '@e-pharmacy/ui/data-display';
-import { RowsPerPageSelect, type RowsPerPageValue } from '@e-pharmacy/ui/forms';
+import { RowsPerPageSelect } from '@e-pharmacy/ui/forms';
 import { PageHeader } from '@e-pharmacy/ui/layout';
 import { PaginationView } from '@e-pharmacy/ui/navigation';
 import { InfoTooltip } from '@e-pharmacy/ui/overlays';
@@ -36,6 +33,8 @@ import {
   buildAdminPharmacyOwnersListUrl,
   type AdminPharmacyOwnersListUrlState,
 } from '@/lib/pharmacy-owners/admin-pharmacy-owner-url';
+
+import { useOwnerRegistry } from '@/lib/pharmacy-owners/use-owner-registry';
 
 import { useAdminPharmacyOwnerNavigationBadge } from '@/providers/AdminPharmacyOwnerNavigationBadgeProvider';
 
@@ -83,15 +82,13 @@ function getOwnersErrorMessage(error: unknown): string {
 
 //===================================================================
 
-function getStateKey(state: AdminPharmacyOwnersListUrlState): string {
-  return [
-    state.search,
-    state.status,
-    state.registeredFrom,
-    state.registeredTo,
-    state.page,
-    state.perPage,
-  ].join('|');
+function loadOwners(
+  state: AdminPharmacyOwnersListUrlState,
+  signal: AbortSignal
+) {
+  return getAdminPharmacyOwners(buildAdminPharmacyOwnerListApiParams(state), {
+    signal,
+  });
 }
 
 //===================================================================
@@ -99,37 +96,22 @@ function getStateKey(state: AdminPharmacyOwnersListUrlState): string {
 export function PharmacyOwnersPageContent({
   initialState,
 }: PharmacyOwnersPageContentProps) {
-  const router = useRouter();
-  const initialStateKey = getStateKey(initialState);
-
-  const [optimisticNavigation, setOptimisticNavigation] = useState<Readonly<{
-    fromKey: string;
-    state: AdminPharmacyOwnersListUrlState;
-  }> | null>(null);
-
-  const state =
-    optimisticNavigation &&
-    (optimisticNavigation.fromKey === initialStateKey ||
-      getStateKey(optimisticNavigation.state) === initialStateKey)
-      ? optimisticNavigation.state
-      : initialState;
-
-  const [listReloadVersion, setListReloadVersion] = useState(0);
-  const listRequestKey = `${getStateKey(state)}|${listReloadVersion}`;
-
-  const [listResult, setListResult] = useState<
-    Readonly<{
-      requestKey: string;
-      data: AdminPharmacyOwnerListResponse | null;
-      error: string | null;
-    }>
-  >({ requestKey: '', data: null, error: null });
-
-  const data = listResult.data;
-  const isLoading = listResult.requestKey !== listRequestKey;
-
-  const listError =
-    listResult.requestKey === listRequestKey ? listResult.error : null;
+  const {
+    state,
+    data,
+    isLoading,
+    listError,
+    navigate,
+    retry,
+    changePage,
+    changeRowsPerPage,
+  } = useOwnerRegistry({
+    scopeKey: 'pharmacy-owners',
+    initialState,
+    buildUrl: buildAdminPharmacyOwnersListUrl,
+    load: loadOwners,
+    getErrorMessage: getOwnersErrorMessage,
+  });
 
   const {
     statistics,
@@ -138,59 +120,6 @@ export function PharmacyOwnersPageContent({
   } = useAdminPharmacyOwnerNavigationBadge();
 
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
-
-  const navigate = useCallback(
-    (nextState: AdminPharmacyOwnersListUrlState) => {
-      setOptimisticNavigation({
-        fromKey: initialStateKey,
-        state: nextState,
-      });
-
-      router.replace(buildAdminPharmacyOwnersListUrl(nextState), {
-        scroll: false,
-      });
-    },
-    [initialStateKey, router]
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const requestKey = listRequestKey;
-
-    void getAdminPharmacyOwners(buildAdminPharmacyOwnerListApiParams(state), {
-      signal: controller.signal,
-    })
-      .then((response) => {
-        if (controller.signal.aborted) return;
-
-        if (
-          state.page > 1 &&
-          (response.totalPages === 0 || state.page > response.totalPages)
-        ) {
-          navigate({
-            ...state,
-            page: Math.max(1, response.totalPages),
-          });
-
-          return;
-        }
-
-        setListResult({ requestKey, data: response, error: null });
-      })
-
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-
-        setListResult({
-          requestKey,
-          data: null,
-          error: getOwnersErrorMessage(error),
-        });
-      });
-
-    return () => controller.abort();
-  }, [listRequestKey, navigate, state]);
-
   const hasDateFilters = Boolean(state.registeredFrom || state.registeredTo);
 
   const hasActiveFilters = Boolean(
@@ -212,10 +141,6 @@ export function PharmacyOwnersPageContent({
       page: 1,
       perPage: state.perPage,
     });
-  };
-
-  const handleRowsPerPageChange = (perPage: RowsPerPageValue) => {
-    navigate({ ...state, perPage, page: 1 });
   };
 
   const analytics = useMemo(
@@ -358,7 +283,7 @@ export function PharmacyOwnersPageContent({
             description={listError}
             retryLabel="Try again"
             sideActionOnDesktop
-            onRetry={() => setListReloadVersion((version) => version + 1)}
+            onRetry={retry}
           />
         </section>
       ) : (
@@ -402,7 +327,7 @@ export function PharmacyOwnersPageContent({
                   id="pharmacy-owners-rows-per-page"
                   value={state.perPage}
                   disabled={isLoading && !data}
-                  onChange={handleRowsPerPageChange}
+                  onChange={changeRowsPerPage}
                 />
               </div>
 
@@ -433,7 +358,7 @@ export function PharmacyOwnersPageContent({
                 totalPages={data.totalPages}
                 disabled={isLoading}
                 ariaLabel="Pharmacy owners pagination"
-                onPageChange={(page) => navigate({ ...state, page })}
+                onPageChange={changePage}
               />
             ) : null}
           </section>

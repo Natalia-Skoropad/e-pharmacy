@@ -46,6 +46,7 @@ import { requestPharmacyOwnerNavigationBadgeRefresh } from '@/lib/pharmacy-owner
 import { PharmacySubmittedChangesSummary } from './PharmacyReviewSummary';
 
 import css from './PharmacyModerationActions.module.css';
+import menuCss from '../../profile/AdminStatusActionMenu/AdminStatusActionMenu.module.css';
 
 //===================================================================
 
@@ -137,7 +138,6 @@ export function PharmacyModerationActions({
   const [action, setAction] = useState<ActionState | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
-
   const options = getPharmacyModerationOptions(detail);
 
   const correctionsAwaitingOwner =
@@ -426,7 +426,7 @@ export function PharmacyModerationActions({
   return (
     <>
       {visibleMenuEntries.length > 0 ? (
-        <div className={css.menuWrapper} ref={containerRef}>
+        <div className={menuCss.menuWrapper} ref={containerRef}>
           <Button
             type="button"
             size="sm"
@@ -443,9 +443,10 @@ export function PharmacyModerationActions({
           >
             Manage pharmacy status <ChevronDown size={16} aria-hidden="true" />
           </Button>
+
           {menuOpen ? (
             <div
-              className={css.menu}
+              className={menuCss.menu}
               id="pharmacy-moderation-menu"
               role="menu"
               aria-label="Available pharmacy moderation actions"
@@ -453,7 +454,7 @@ export function PharmacyModerationActions({
               {visibleMenuEntries.map((option) => (
                 <div
                   key={option.action}
-                  className={css.menuActionRow}
+                  className={menuCss.menuActionRow}
                   role="none"
                 >
                   <button
@@ -461,10 +462,10 @@ export function PharmacyModerationActions({
                     role="menuitem"
                     className={
                       option.danger
-                        ? css.dangerAction
+                        ? menuCss.dangerAction
                         : option.action === 'request_corrections'
-                          ? css.correctionsAction
-                          : css.approveAction
+                          ? menuCss.correctionsAction
+                          : menuCss.approveAction
                     }
                     disabled={option.disabled}
                     title={option.disabled ? option.hint : undefined}
@@ -486,6 +487,7 @@ export function PharmacyModerationActions({
                     )}
                     {option.label}
                   </button>
+
                   {option.disabled ? (
                     <InfoTooltip
                       label={`Why ${option.label} is unavailable`}
@@ -509,6 +511,7 @@ export function PharmacyModerationActions({
           ) : null}
         </div>
       ) : null}
+
       {action ? (
         <ReasonModal
           isOpen
@@ -520,28 +523,34 @@ export function PharmacyModerationActions({
           }
           title={action.option.label}
           headerDetails={
-            <div className={css.statusTransition}>
+            <div className={menuCss.statusTransition}>
               <StatusBadge {...PHARMACY_STATUS_PRESENTATION[detail.status]} />
+
               <PharmacyBlockSourceBadge
                 status={detail.status}
                 blockSource={detail.blockSource}
               />
+
               {detail.reviewState === 'changes_requested' &&
               (detail.status === 'on_verification' ||
                 detail.status === 'on_moderation' ||
                 detail.status === 'on_reactivation') ? (
                 <StatusBadge label="Needs changes" tone="neutral" />
               ) : null}
+
               <span aria-hidden="true">→</span>
+
               <StatusBadge
                 {...PHARMACY_STATUS_PRESENTATION[action.option.targetStatus]}
               />
+
               {action.option.targetStatus === 'blocked' ? (
                 <PharmacyBlockSourceBadge
                   status="blocked"
                   blockSource="admin_blocked"
                 />
               ) : null}
+
               {action.option.action === 'request_corrections' ? (
                 <StatusBadge label="Needs changes" tone="neutral" />
               ) : null}
@@ -554,11 +563,13 @@ export function PharmacyModerationActions({
               </span>
 
               <span>{action.option.description}</span>
+
               {action.option.feedbackVisibleToOwner ? (
                 <strong>
                   The owner will see this reason in the pharmacy profile.
                 </strong>
               ) : null}
+
               <span className={css.requestId}>
                 Request ID: {action.clientRequestId}
               </span>

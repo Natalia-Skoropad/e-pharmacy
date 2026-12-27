@@ -8,11 +8,6 @@ import {
 } from '../product-requests/admin-product-request-paths';
 
 import {
-  buildSalesChartPath,
-  parseSalesChartSegments,
-} from './owner-sales-chart-paths';
-
-import {
   buildAdminPharmacyOwnerDetailUrl,
   buildAdminPharmacyOwnerListApiParams,
   buildAdminPharmacyOwnerPharmaciesApiParams,
@@ -25,6 +20,17 @@ import {
   parseAdminPharmacyOwnersListSegments,
   resolveAdminPharmacyOwnersRoute,
 } from './admin-pharmacy-owner-url';
+
+import {
+  buildSalesChartPath,
+  parseSalesChartSegments,
+} from './owner-sales-chart-paths';
+
+import {
+  getOwnerRegistryPageCorrection,
+  reconcileOwnerRegistryNavigation,
+  updateOwnerRegistryNavigation,
+} from './owner-registry-navigation';
 
 //===================================================================
 
@@ -469,4 +475,135 @@ test('owner statistics supports owner-only pharmacy and date segments, without a
   assert.throws(() =>
     parseSalesChartSegments(['pharmacy-id-invalid'], { allowPharmacy: true })
   );
+});
+
+//===================================================================
+
+test('owner registry reconciles optimistic navigation once, preserves state identity and honors Back/Forward', () => {
+  const first = parseAdminPharmacyOwnersListSegments();
+  const second = { ...first, page: 2, perPage: 50 as const };
+  const firstUrl = buildAdminPharmacyOwnersListUrl(first);
+  const secondUrl = buildAdminPharmacyOwnersListUrl(second);
+  const initial = { committedUrl: firstUrl, url: firstUrl, state: first };
+
+  const pending = updateOwnerRegistryNavigation(initial, secondUrl, second);
+
+  assert.equal(pending.committedUrl, firstUrl);
+  assert.equal(pending.url, secondUrl);
+  assert.equal(pending.state, second);
+
+  assert.equal(
+    reconcileOwnerRegistryNavigation(pending, firstUrl, { ...first }),
+    pending
+  );
+
+  const committed = reconcileOwnerRegistryNavigation(pending, secondUrl, {
+    ...second,
+  });
+
+  assert.equal(committed.committedUrl, secondUrl);
+  assert.equal(committed.url, secondUrl);
+
+  assert.equal(
+    committed.state,
+    second,
+    'URL confirmation keeps request state stable'
+  );
+
+  assert.equal(
+    reconcileOwnerRegistryNavigation(committed, secondUrl, { ...second }),
+    committed
+  );
+
+  const freshFirst = { ...first };
+
+  const back = reconcileOwnerRegistryNavigation(
+    committed,
+    firstUrl,
+    freshFirst
+  );
+
+  assert.equal(back.state, freshFirst);
+  assert.equal(back.url, firstUrl);
+  assert.equal(back.committedUrl, firstUrl);
+
+  const freshSecond = { ...second };
+
+  const forward = reconcileOwnerRegistryNavigation(
+    back,
+    secondUrl,
+    freshSecond
+  );
+
+  assert.equal(forward.state, freshSecond);
+
+  assert.notEqual(
+    forward.state,
+    second,
+    'Do not resurrect earlier optimistic state'
+  );
+
+  assert.equal(
+    updateOwnerRegistryNavigation(forward, secondUrl, { ...freshSecond }),
+    forward,
+    'Equivalent navigation must not restart the request'
+  );
+});
+
+//===================================================================
+
+test('linked pharmacy registry reconciles owner scope changes even with identical filters', () => {
+  const first = parseAdminPharmacyOwnerPharmaciesSegments(['page-2']);
+  const otherOwnerId = 'f'.repeat(24);
+  const firstUrl = buildAdminPharmacyOwnerPharmaciesUrl(OWNER_ID, first);
+  const pendingState = { ...first, page: 3 };
+
+  const pending = updateOwnerRegistryNavigation(
+    { committedUrl: firstUrl, url: firstUrl, state: first },
+
+    buildAdminPharmacyOwnerPharmaciesUrl(OWNER_ID, pendingState),
+    pendingState
+  );
+
+  const otherState = { ...first };
+
+  const otherUrl = buildAdminPharmacyOwnerPharmaciesUrl(
+    otherOwnerId,
+    otherState
+  );
+
+  const changedOwner = reconcileOwnerRegistryNavigation(
+    pending,
+    otherUrl,
+    otherState
+  );
+
+  assert.equal(changedOwner.committedUrl, otherUrl);
+  assert.equal(changedOwner.url, otherUrl);
+  assert.equal(changedOwner.state, otherState);
+  assert.equal(changedOwner.state.page, 2);
+  assert.notEqual(changedOwner.state, pendingState);
+});
+
+//===================================================================
+
+test('registry page correction keeps filters and rows per page, including when the list becomes empty', () => {
+  const state = parseAdminPharmacyOwnersListSegments({
+    filters: ['status-active', 'page-5', 'per-page-100'],
+  });
+
+  assert.equal(getOwnerRegistryPageCorrection(state, 5), null);
+  assert.equal(getOwnerRegistryPageCorrection(state, 6), null);
+
+  assert.deepEqual(getOwnerRegistryPageCorrection(state, 2), {
+    ...state,
+    page: 2,
+  });
+
+  assert.deepEqual(getOwnerRegistryPageCorrection(state, 0), {
+    ...state,
+    page: 1,
+  });
+
+  assert.equal(getOwnerRegistryPageCorrection({ ...state, page: 1 }, 0), null);
 });

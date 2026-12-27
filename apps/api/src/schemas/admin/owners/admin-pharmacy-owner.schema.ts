@@ -11,6 +11,8 @@ import {
   positivePageSchema,
 } from '../../shared/index';
 
+import { ADMIN_OWNER_STATUS_REASON_MAX_LENGTH } from '../../../constants/owners/pharmacy-owner-lifecycle';
+
 import {
   PHARMACY_OWNER_ACCOUNT_STATUSES,
   PHARMACY_STATUSES,
@@ -19,23 +21,16 @@ import {
 
 import { adminAuditListQuerySchema } from '../audit/admin-audit.schema';
 
-import { adminPharmacyRegistryOptionsQuerySchema } from '../pharmacies/admin-pharmacy-registry.schema';
+import {
+  ADMIN_PHARMACY_REGISTRY_RATINGS,
+  adminPharmacyRegistryOptionsQuerySchema,
+} from '../pharmacies/admin-pharmacy-registry.schema';
 
 //===============================================================
 
 const ADMIN_OWNER_SEARCH_MAX_LENGTH = 120;
 const ADMIN_OWNER_OPTION_LIMIT = 20;
 const ADMIN_OWNER_ALLOWED_PER_PAGE = [20, 50, 100] as const;
-
-//===============================================================
-
-export const ADMIN_OWNER_RATING_FILTERS = [
-  '0-0.9',
-  '1-1.9',
-  '2-2.9',
-  '3-3.9',
-  '4-5',
-] as const;
 
 //===============================================================
 
@@ -70,20 +65,13 @@ const adminOwnerStatusQuerySchema = optionalSchema(
 //===============================================================
 
 const adminPharmacyStatusQuerySchema = optionalSchema(
-  z.enum([
-    PHARMACY_STATUSES.NEW,
-    PHARMACY_STATUSES.ON_VERIFICATION,
-    PHARMACY_STATUSES.ON_MODERATION,
-    PHARMACY_STATUSES.ON_REACTIVATION,
-    PHARMACY_STATUSES.ACTIVE,
-    PHARMACY_STATUSES.BLOCKED,
-  ])
+  z.enum(PHARMACY_STATUSES)
 );
 
 //===============================================================
 
 const adminPharmacyRatingQuerySchema = optionalSchema(
-  z.enum(ADMIN_OWNER_RATING_FILTERS)
+  z.enum(ADMIN_PHARMACY_REGISTRY_RATINGS)
 );
 
 //===============================================================
@@ -212,7 +200,7 @@ const ownerStatusReasonSchema = z
   .string()
   .trim()
   .min(1, 'Reason is required.')
-  .max(500);
+  .max(ADMIN_OWNER_STATUS_REASON_MAX_LENGTH);
 
 //===============================================================
 

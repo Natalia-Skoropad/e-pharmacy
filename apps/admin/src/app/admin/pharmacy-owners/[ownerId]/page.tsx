@@ -71,6 +71,7 @@ export default async function AdminPharmacyOwnerDetailsPage({
   return (
     <AdminPermissionGate permission={ADMIN_PERMISSIONS.pharmacyOwners.view}>
       <PharmacyOwnerDetailsPageContent
+        key={route.ownerId}
         ownerId={route.ownerId}
         initialState={initialState}
         initialPharmaciesState={initialPharmaciesState}

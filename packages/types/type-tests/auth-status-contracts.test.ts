@@ -71,10 +71,11 @@ const missingReactivationCode: UpdateAdminPharmacyOwnerStatusPayload = {
 
 //===================================================================
 
-// @ts-expect-error A reactivation code cannot be used to block an owner.
 const blockWithReactivationCode: UpdateAdminPharmacyOwnerStatusPayload = {
   status: 'blocked',
   reason: 'Review',
+
+  // @ts-expect-error A reactivation code cannot be used to block an owner.
   reasonCode: 'issue_resolved',
 };
 

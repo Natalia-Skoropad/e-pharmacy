@@ -14,13 +14,20 @@ import type {
 } from '@e-pharmacy/types/admin';
 
 import { PHARMACY_OWNER_ACCOUNT_STATUSES } from '@e-pharmacy/config/users';
+import { PHARMACY_STATUSES } from '@e-pharmacy/config/pharmacies';
 
 import type { PharmacyOwnerAccountStatus } from '@e-pharmacy/types/auth';
-import type { PharmacyLocationDraft } from '@e-pharmacy/types/pharmacies';
 import type { ISODateTimeString } from '@e-pharmacy/types/primitives';
+
+import type {
+  PharmacyLocationDraft,
+  PharmacyStatus,
+} from '@e-pharmacy/types/pharmacies';
 
 import { isISODateTimeString } from '@e-pharmacy/validation/dates';
 import { isValidObjectId } from '@e-pharmacy/validation/url';
+
+import type { AdminPharmacyRating } from '../pharmacies/admin-pharmacy';
 
 //===================================================================
 
@@ -28,34 +35,9 @@ export const ADMIN_PHARMACY_OWNER_STATUSES = PHARMACY_OWNER_ACCOUNT_STATUSES;
 
 //===================================================================
 
-export const ADMIN_OWNER_PHARMACY_STATUSES = [
-  'new',
-  'on_verification',
-  'on_moderation',
-  'on_reactivation',
-  'active',
-  'blocked',
-] as const;
-
-//===================================================================
-
-export const ADMIN_OWNER_RATING_FILTERS = [
-  '0-0.9',
-  '1-1.9',
-  '2-2.9',
-  '3-3.9',
-  '4-5',
-] as const;
-
-//===================================================================
-
 export type AdminPharmacyOwnerStatus = PharmacyOwnerAccountStatus;
-
-export type AdminOwnerPharmacyStatus =
-  (typeof ADMIN_OWNER_PHARMACY_STATUSES)[number];
-
-export type AdminOwnerRatingFilter =
-  (typeof ADMIN_OWNER_RATING_FILTERS)[number];
+export type AdminOwnerPharmacyStatus = PharmacyStatus;
+export type AdminOwnerRatingFilter = AdminPharmacyRating;
 
 //===================================================================
 
@@ -154,7 +136,7 @@ function isOwnerStatus(value: unknown): value is AdminPharmacyOwnerStatus {
 function isPharmacyStatus(value: unknown): value is AdminOwnerPharmacyStatus {
   return (
     typeof value === 'string' &&
-    (ADMIN_OWNER_PHARMACY_STATUSES as readonly string[]).includes(value)
+    (PHARMACY_STATUSES as readonly string[]).includes(value)
   );
 }
 

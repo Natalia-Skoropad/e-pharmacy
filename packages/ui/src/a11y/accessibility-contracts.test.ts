@@ -124,7 +124,8 @@ test('document upload delegates file rules to validation and exposes a labelled 
   assert.match(source, /required=\{required\}/);
   assert.match(source, /aria-errormessage/);
   assert.match(source, /file\.file \|\| onDownloadFile/);
-  assert.match(source, /URL\.createObjectURL\(file\.file\)/);
+  assert.match(source, /file\.dataUrl \|\| file\.file/);
+  assert.match(source, /downloadDocumentSource\(source, file.name\)/);
   assert.doesNotMatch(source, /type DocumentUploadFile/);
 });
 

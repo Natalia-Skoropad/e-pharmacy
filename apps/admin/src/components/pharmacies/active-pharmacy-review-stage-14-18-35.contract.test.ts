@@ -8,6 +8,8 @@ import test from 'node:test';
 
 const projectRoot = fileURLToPath(new URL('../../../../../', import.meta.url));
 
+//===================================================================
+
 const source = (relativePath: string) =>
   readFileSync(path.join(projectRoot, relativePath), 'utf8');
 
@@ -63,7 +65,10 @@ test('Stage 14.18.35: active Admin actions include disabled approval and full-wi
     'apps/admin/src/components/pharmacies/PharmacyDetailsPageContent/';
 
   const actions = source(`${base}PharmacyModerationActions.tsx`);
-  const styles = source(`${base}PharmacyModerationActions.module.css`);
+
+  const styles = source(
+    'apps/admin/src/components/profile/AdminStatusActionMenu/AdminStatusActionMenu.module.css'
+  );
 
   assert.match(actions, /detail\.status === 'active'/);
   assert.match(actions, /label: 'Approve changes'/);

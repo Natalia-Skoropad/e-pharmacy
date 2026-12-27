@@ -20,10 +20,16 @@ import {
 import { DocumentUploadErrorNotice } from '../forms/DocumentUpload/DocumentUploadErrorNotice';
 import { useDocumentUploadFeedback } from '../forms/DocumentUpload/useDocumentUploadFeedback';
 
+import {
+  downloadDocumentSource,
+  type DocumentDownloadSource,
+} from '../forms/DocumentUpload/download-document-source';
+
 import type { BrowserUploadFile } from '../forms/types';
 
 import ConfirmationModal from '../overlays/ConfirmationModal/ConfirmationModal';
 import { Button } from '../primitives/Button/Button';
+
 import { ProfileSectionHeader } from './ProfileSectionHeader';
 
 import css from './Profile.module.css';
@@ -61,10 +67,9 @@ export type DocumentsPanelProps = Readonly<{
   onChange?: (files: BrowserUploadFile[]) => void;
   validateSelection?: (files: readonly BrowserUploadFile[]) => string;
   onSelectionError?: (message: string) => void;
-  onDownloadFile?: (file: BrowserUploadFile) => Promise<string>;
+  onDownloadFile?: (file: BrowserUploadFile) => Promise<DocumentDownloadSource>;
   onPreviewFile?: (file: BrowserUploadFile) => Promise<void> | void;
   onSubmit?: () => Promise<void> | void;
-
   canUpload?: boolean;
   canReplace?: boolean;
   canDelete?: boolean;
@@ -154,7 +159,6 @@ export function DocumentsPanel({
 
   const visibleError = selectionError || error || '';
   const resourceErrorId = `${id}-upload-error`;
-
   const canEdit = editable && Boolean(onChange);
 
   const usesResourceActions = Boolean(
@@ -175,18 +179,9 @@ export function DocumentsPanel({
   const handleDownload = async (file: BrowserUploadFile) => {
     if (!onDownloadFile) return;
 
-    const downloadUrl = await onDownloadFile(file);
+    const source = await onDownloadFile(file);
 
-    if (!downloadUrl || typeof document === 'undefined') return;
-
-    const anchor = document.createElement('a');
-
-    anchor.href = downloadUrl;
-    anchor.download = file.name;
-    anchor.rel = 'noopener';
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
+    downloadDocumentSource(source, file.name);
   };
 
   const handleUploadSelection = async (
@@ -203,6 +198,7 @@ export function DocumentsPanel({
 
     if (typeof maxFiles === 'number' && nextFiles.length > maxFiles) {
       rejectSelection(`You can upload up to ${maxFiles} files.`);
+
       return;
     }
 
@@ -210,6 +206,7 @@ export function DocumentsPanel({
 
     if (selectionError) {
       rejectSelection(selectionError);
+
       return;
     }
 
@@ -238,6 +235,7 @@ export function DocumentsPanel({
 
     if (selectionError) {
       rejectSelection(selectionError);
+
       return;
     }
 

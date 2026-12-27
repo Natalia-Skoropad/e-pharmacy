@@ -33,7 +33,7 @@
   display: grid;
   gap: 20px;
   width: 100%;
-  padding: 20px;
+  padding: 16px;
   overflow: hidden;
   box-shadow: var(--shadow-card);
 }
@@ -75,7 +75,6 @@
 
 .visualCard,
 .detailsCard {
-  padding: 14px;
   box-shadow: var(--shadow-card-soft);
 }
 
@@ -173,6 +172,7 @@
 }
 
 .detailsCard {
+  padding: 14px;
   display: grid;
   gap: 14px;
   align-content: start;
@@ -271,49 +271,6 @@
   color: var(--color-info);
 }
 
-.futureTabState {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 14px;
-  align-items: start;
-  padding: 22px;
-  color: var(--color-text-secondary);
-  background-color: var(--color-background);
-  border: 1px dashed var(--color-border-strong);
-  border-radius: var(--radius-lg);
-}
-
-.futureTabState h2 {
-  margin: 0;
-  font-size: var(--fz-24);
-  font-weight: var(--fw-bold);
-  line-height: var(--lh-heading);
-  color: var(--color-text-primary);
-}
-
-.futureTabState > svg {
-  color: var(--color-accent);
-}
-
-.futureTabState p {
-  max-width: 700px;
-  margin: 6px 0 0;
-  line-height: var(--lh-base);
-}
-
-.card {
-  padding: 16px;
-}
-
-.visualCard,
-.detailsCard {
-  padding: 14px;
-}
-
-.visualCard {
-  padding: 0;
-}
-
 .linkedPharmaciesStack,
 .linkedPharmaciesTableStack {
   display: grid;
@@ -368,17 +325,8 @@
   text-align: center;
 }
 
-.breakableLink,
-.breakableText,
-.addressCell {
+.breakableLink {
   overflow-wrap: anywhere;
-}
-
-.addressCell {
-  display: inline-block;
-  min-width: 180px;
-  max-width: 320px;
-  line-height: var(--lh-base);
 }
 
 /* Keep the contact icon and copy action fixed; only the address may wrap. */

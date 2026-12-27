@@ -3,7 +3,12 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 
 import { chooseSeedImageSize, normalizeImageSource } from './image-source';
-import { chooseManagedPhotoSize } from './managed-photo-url';
+
+import {
+  chooseManagedPhotoSize,
+  isPublicManagedPhotoUrl,
+} from './managed-photo-url';
+
 import { PHOTO_PRESETS } from './photo-presets';
 
 //===================================================================
@@ -31,6 +36,7 @@ test('keeps non-seed image sources unchanged', () => {
     normalizeImageSource('https://images.unsplash.com/photo.jpg'),
     'https://images.unsplash.com/photo.jpg'
   );
+
   assert.equal(
     normalizeImageSource('/images/profile/client.png'),
     '/images/profile/client.png'
@@ -54,7 +60,25 @@ test('selects the correct managed photo derivative and preserves old sources', (
 
   assert.equal(chooseManagedPhotoSize(image, 'large'), image);
 
+  // Only the actual public BFF derivative may use the server optimizer.
+  for (const size of ['thumb', 'medium', 'large'] as const) {
+    assert.equal(
+      isPublicManagedPhotoUrl(chooseManagedPhotoSize(image, size)),
+      true
+    );
+  }
+
+  assert.equal(
+    isPublicManagedPhotoUrl(image.replace('/large', '/master')),
+    false
+  );
+
+  assert.equal(isPublicManagedPhotoUrl(`https://example.com${image}`), false);
+  assert.equal(isPublicManagedPhotoUrl('data:image/png;base64,AA=='), false);
+
   const privatePhoto = `/api/products/${'a'.repeat(24)}/photo/${'b'.repeat(24)}/large`;
+
+  assert.equal(isPublicManagedPhotoUrl(privatePhoto), false);
 
   assert.equal(
     chooseManagedPhotoSize(privatePhoto, 'thumb'),

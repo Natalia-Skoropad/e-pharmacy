@@ -1,5 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 
+import { isValidObjectId } from '@e-pharmacy/validation/url';
+
 import {
   buildAdminScopedProductsPath,
   isAdminProductsFilterRoute,
@@ -9,6 +11,7 @@ import {
 import {
   buildAdminActivityUrl,
   parseAdminActivityUrl,
+  type ActivityUrlState,
 } from '@/lib/audit/admin-activity-url';
 
 import { ADMIN_ROUTES } from '@/lib/routes';
@@ -26,7 +29,11 @@ import {
   buildAdminPharmacyOwnerPharmaciesUrl,
   ADMIN_PHARMACY_OWNER_DETAIL_TABS,
   resolveAdminPharmacyOwnersRoute,
+  type AdminPharmacyOwnerDetailTab,
+  type AdminPharmacyOwnerPharmaciesUrlState,
 } from '@/lib/pharmacy-owners/admin-pharmacy-owner-url';
+
+import { getPharmacyOwnerTabPermission } from '@/lib/pharmacy-owners/admin-pharmacy-owner-permissions';
 
 import {
   buildSalesChartPath,
@@ -53,6 +60,43 @@ type AdminPharmacyOwnersFilteredPageProps = Readonly<{
 
 //===================================================================
 
+function renderOwnerDetail(
+  ownerId: string,
+  tab: AdminPharmacyOwnerDetailTab,
+
+  initialPharmaciesState: AdminPharmacyOwnerPharmaciesUrlState = parseAdminPharmacyOwnerPharmaciesSearchParams(
+    {}
+  ),
+
+  initialActivityState?: ActivityUrlState
+) {
+  const permission = getPharmacyOwnerTabPermission(tab);
+
+  const content = (
+    <PharmacyOwnerDetailsPageContent
+      key={ownerId}
+      ownerId={ownerId}
+      initialState={{ tab }}
+      initialPharmaciesState={initialPharmaciesState}
+      initialActivityState={initialActivityState}
+    />
+  );
+
+  return (
+    <AdminPermissionGate permission={ADMIN_PERMISSIONS.pharmacyOwners.view}>
+      {permission ? (
+        <AdminPermissionGate permission={permission}>
+          {content}
+        </AdminPermissionGate>
+      ) : (
+        content
+      )}
+    </AdminPermissionGate>
+  );
+}
+
+//===================================================================
+
 export default async function AdminPharmacyOwnersFilteredPage({
   params,
   searchParams,
@@ -62,32 +106,22 @@ export default async function AdminPharmacyOwnersFilteredPage({
     searchParams,
   ]);
 
-  if (/^[a-f0-9]{24}$/i.test(ownerId) && filters[0] === 'clients') {
+  const validOwnerId = isValidObjectId(ownerId);
+  const base = `${ADMIN_ROUTES.PHARMACY_OWNERS}/${ownerId}`;
+  const incoming = `${base}/${filters.join('/')}`;
+
+  if (validOwnerId && filters[0] === 'clients') {
     const resolved = resolveAdminOwnerClientsPath(ownerId, filters.slice(1));
 
     if (resolved.kind !== 'registry') notFound();
 
-    const incoming = `/admin/pharmacy-owners/${ownerId}/${filters.join('/')}`;
-
     if (incoming !== resolved.canonicalPath || Object.keys(query).length)
       redirect(resolved.canonicalPath);
 
-    return (
-      <AdminPermissionGate permission={ADMIN_PERMISSIONS.pharmacyOwners.view}>
-        <AdminPermissionGate permission={ADMIN_PERMISSIONS.clients.view}>
-          <PharmacyOwnerDetailsPageContent
-            ownerId={ownerId}
-            initialState={{ tab: 'clients' }}
-            initialPharmaciesState={parseAdminPharmacyOwnerPharmaciesSearchParams(
-              {}
-            )}
-          />
-        </AdminPermissionGate>
-      </AdminPermissionGate>
-    );
+    return renderOwnerDetail(ownerId, 'clients');
   }
 
-  if (/^[a-f0-9]{24}$/i.test(ownerId) && filters[0] === 'orders') {
+  if (validOwnerId && filters[0] === 'orders') {
     const resolved = resolveAdminOrdersPath(filters.slice(1), {
       scope: 'owner',
       scopeId: ownerId,
@@ -95,27 +129,13 @@ export default async function AdminPharmacyOwnersFilteredPage({
 
     if (resolved.kind !== 'registry') notFound();
 
-    const incoming = `/admin/pharmacy-owners/${ownerId}/${filters.join('/')}`;
-
     if (incoming !== resolved.canonicalPath || Object.keys(query).length)
       redirect(resolved.canonicalPath);
 
-    return (
-      <AdminPermissionGate permission={ADMIN_PERMISSIONS.pharmacyOwners.view}>
-        <AdminPermissionGate permission={ADMIN_PERMISSIONS.orders.view}>
-          <PharmacyOwnerDetailsPageContent
-            ownerId={ownerId}
-            initialState={{ tab: 'orders' }}
-            initialPharmaciesState={parseAdminPharmacyOwnerPharmaciesSearchParams(
-              {}
-            )}
-          />
-        </AdminPermissionGate>
-      </AdminPermissionGate>
-    );
+    return renderOwnerDetail(ownerId, 'orders');
   }
 
-  if (/^[a-f0-9]{24}$/i.test(ownerId) && filters[0] === 'products') {
+  if (validOwnerId && filters[0] === 'products') {
     const segments = filters.slice(1);
 
     if (!isAdminProductsFilterRoute(segments)) notFound();
@@ -128,28 +148,13 @@ export default async function AdminPharmacyOwnersFilteredPage({
       parsed.pagination
     );
 
-    if (
-      canonical !== `/admin/pharmacy-owners/${ownerId}/${filters.join('/')}` ||
-      Object.keys(query).length
-    )
+    if (canonical !== incoming || Object.keys(query).length)
       redirect(canonical);
 
-    return (
-      <AdminPermissionGate permission={ADMIN_PERMISSIONS.pharmacyOwners.view}>
-        <AdminPermissionGate permission={ADMIN_PERMISSIONS.products.view}>
-          <PharmacyOwnerDetailsPageContent
-            ownerId={ownerId}
-            initialState={{ tab: 'products' }}
-            initialPharmaciesState={parseAdminPharmacyOwnerPharmaciesSearchParams(
-              {}
-            )}
-          />
-        </AdminPermissionGate>
-      </AdminPermissionGate>
-    );
+    return renderOwnerDetail(ownerId, 'products');
   }
 
-  if (/^[a-f0-9]{24}$/i.test(ownerId) && filters[0] === 'product-requests') {
+  if (validOwnerId && filters[0] === 'product-requests') {
     const segments = filters.slice(1);
 
     if (!isProductRequestsFilterRoute(segments)) notFound();
@@ -160,33 +165,19 @@ export default async function AdminPharmacyOwnersFilteredPage({
       ownerId
     );
 
-    const incoming = `/admin/pharmacy-owners/${ownerId}/${filters.join('/')}`;
-
     if (incoming !== canonical) redirect(canonical);
 
-    return (
-      <AdminPermissionGate permission={ADMIN_PERMISSIONS.pharmacyOwners.view}>
-        <AdminPermissionGate
-          permission={ADMIN_PERMISSIONS.productRequests.view}
-        >
-          <PharmacyOwnerDetailsPageContent
-            ownerId={ownerId}
-            initialState={{ tab: 'product-requests' }}
-            initialPharmaciesState={parseAdminPharmacyOwnerPharmaciesSearchParams(
-              query
-            )}
-          />
-        </AdminPermissionGate>
-      </AdminPermissionGate>
+    return renderOwnerDetail(
+      ownerId,
+      'product-requests',
+      parseAdminPharmacyOwnerPharmaciesSearchParams(query)
     );
   }
 
   if (
-    /^[a-f0-9]{24}$/i.test(ownerId) &&
+    validOwnerId &&
     (filters[0] === 'statistics' || /^(year|month)-/.test(filters[0] ?? ''))
   ) {
-    const base = `/admin/pharmacy-owners/${ownerId}`;
-
     let canonical: string;
 
     try {
@@ -204,22 +195,16 @@ export default async function AdminPharmacyOwnersFilteredPage({
       notFound();
     }
 
-    if (`${base}/${filters.join('/')}` !== canonical) redirect(canonical);
+    if (incoming !== canonical) redirect(canonical);
 
-    return (
-      <AdminPermissionGate permission={ADMIN_PERMISSIONS.pharmacyOwners.view}>
-        <PharmacyOwnerDetailsPageContent
-          ownerId={ownerId}
-          initialState={{ tab: 'statistics' }}
-          initialPharmaciesState={parseAdminPharmacyOwnerPharmaciesSearchParams(
-            query
-          )}
-        />
-      </AdminPermissionGate>
+    return renderOwnerDetail(
+      ownerId,
+      'statistics',
+      parseAdminPharmacyOwnerPharmaciesSearchParams(query)
     );
   }
 
-  if (/^[a-f0-9]{24}$/i.test(ownerId) && filters[0] === 'pharmacies') {
+  if (validOwnerId && filters[0] === 'pharmacies') {
     const segments = filters.slice(1);
 
     if (
@@ -229,23 +214,15 @@ export default async function AdminPharmacyOwnersFilteredPage({
 
     const parsed = parseAdminPharmacyOwnerPharmaciesSegments(segments, query);
     const canonical = buildAdminPharmacyOwnerPharmaciesUrl(ownerId, parsed);
-    const incoming = `/admin/pharmacy-owners/${ownerId}/${filters.map(encodeURIComponent).join('/')}`;
+    const encodedIncoming = `${base}/${filters.map(encodeURIComponent).join('/')}`;
 
-    if (canonical !== incoming || Object.keys(query).length)
+    if (canonical !== encodedIncoming || Object.keys(query).length)
       redirect(canonical);
 
-    return (
-      <AdminPermissionGate permission={ADMIN_PERMISSIONS.pharmacyOwners.view}>
-        <PharmacyOwnerDetailsPageContent
-          ownerId={ownerId}
-          initialState={{ tab: 'pharmacies' }}
-          initialPharmaciesState={parsed}
-        />
-      </AdminPermissionGate>
-    );
+    return renderOwnerDetail(ownerId, 'pharmacies', parsed);
   }
 
-  if (/^[a-f0-9]{24}$/i.test(ownerId) && filters[0] === 'activity') {
+  if (validOwnerId && filters[0] === 'activity') {
     const parsed = parseAdminActivityUrl(filters.slice(1));
 
     const activityState = {
@@ -259,42 +236,27 @@ export default async function AdminPharmacyOwnersFilteredPage({
       ADMIN_ROUTES.SETTINGS_ACTIVITY.length
     );
 
-    const canonical = `/admin/pharmacy-owners/${ownerId}/activity${suffix}`;
+    const canonical = `${base}/activity${suffix}`;
 
-    if (canonical !== `/admin/pharmacy-owners/${ownerId}/${filters.join('/')}`)
-      redirect(canonical);
+    if (canonical !== incoming) redirect(canonical);
 
-    return (
-      <AdminPermissionGate permission={ADMIN_PERMISSIONS.pharmacyOwners.view}>
-        <PharmacyOwnerDetailsPageContent
-          ownerId={ownerId}
-          initialState={{ tab: 'activity' }}
-          initialPharmaciesState={parseAdminPharmacyOwnerPharmaciesSearchParams(
-            query
-          )}
-          initialActivityState={activityState}
-        />
-      </AdminPermissionGate>
+    return renderOwnerDetail(
+      ownerId,
+      'activity',
+      parseAdminPharmacyOwnerPharmaciesSearchParams(query),
+      activityState
     );
   }
 
   if (
-    /^[a-f0-9]{24}$/i.test(ownerId) &&
+    validOwnerId &&
     filters.length === 1 &&
     (ADMIN_PHARMACY_OWNER_DETAIL_TABS as readonly string[]).includes(filters[0])
   ) {
-    return (
-      <AdminPermissionGate permission={ADMIN_PERMISSIONS.pharmacyOwners.view}>
-        <PharmacyOwnerDetailsPageContent
-          ownerId={ownerId}
-          initialState={{
-            tab: filters[0] as (typeof ADMIN_PHARMACY_OWNER_DETAIL_TABS)[number],
-          }}
-          initialPharmaciesState={parseAdminPharmacyOwnerPharmaciesSearchParams(
-            query
-          )}
-        />
-      </AdminPermissionGate>
+    return renderOwnerDetail(
+      ownerId,
+      filters[0] as AdminPharmacyOwnerDetailTab,
+      parseAdminPharmacyOwnerPharmaciesSearchParams(query)
     );
   }
 

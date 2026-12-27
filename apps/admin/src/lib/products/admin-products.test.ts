@@ -1781,7 +1781,7 @@ test('owner and pharmacy Products tabs share permission-gated published scoped i
 
   const [owner, pharmacy, scoped, table] = await Promise.all([
     read(
-      '../../components/pharmacy-owners/PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.tsx'
+      '../../components/pharmacy-owners/PharmacyOwnerDetailsPageContent/OwnerDetailTabPanel.tsx'
     ),
 
     read(
@@ -2008,27 +2008,38 @@ test('Product statistics retains owner and pharmacy chart filters without summar
   const read = (path: string) =>
     readFile(new URL(path, import.meta.url), 'utf8');
 
-  const [tab, editor, owner, ownerTabs, pharmacyChart, clientChart] =
-    await Promise.all([
-      read('../../components/products/AdminProductStatisticsTab.tsx'),
-      read('../../components/products/AdminCreateProduct.tsx'),
+  const [
+    tab,
+    editor,
+    owner,
+    ownerPanel,
+    ownerTabs,
+    pharmacyChart,
+    clientChart,
+  ] = await Promise.all([
+    read('../../components/products/AdminProductStatisticsTab.tsx'),
+    read('../../components/products/AdminCreateProduct.tsx'),
 
-      read(
-        '../../components/pharmacy-owners/PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.tsx'
-      ),
+    read(
+      '../../components/pharmacy-owners/PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailsPageContent.tsx'
+    ),
 
-      read(
-        '../../components/pharmacy-owners/PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailTabs.tsx'
-      ),
+    read(
+      '../../components/pharmacy-owners/PharmacyOwnerDetailsPageContent/OwnerDetailTabPanel.tsx'
+    ),
 
-      read(
-        '../../components/pharmacies/PharmacyDetailsPageContent/PharmacySalesChart.tsx'
-      ),
+    read(
+      '../../components/pharmacy-owners/PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailTabs.tsx'
+    ),
 
-      read(
-        '../../components/clients/AdminClientDetailsPlaceholder/AdminClientSalesChart.tsx'
-      ),
-    ]);
+    read(
+      '../../components/pharmacies/PharmacyDetailsPageContent/PharmacySalesChart.tsx'
+    ),
+
+    read(
+      '../../components/clients/AdminClientDetailsPlaceholder/AdminClientSalesChart.tsx'
+    ),
+  ]);
 
   assert.match(tab, /<SalesValueChart[\s\S]*?headerContent=\{filters\}/);
   assert.match(tab, /<SalesPeriodFilters/);
@@ -2082,7 +2093,7 @@ test('Product statistics retains owner and pharmacy chart filters without summar
     /label: 'Statistics',\s*icon: <ChartNoAxesCombined size=\{17\}/
   );
 
-  assert.match(owner, /icon=\{<ChartNoAxesCombined size=\{23\}/);
+  assert.match(ownerPanel, /icon=\{<ChartNoAxesCombined size=\{23\}/);
 });
 
 //===================================================================

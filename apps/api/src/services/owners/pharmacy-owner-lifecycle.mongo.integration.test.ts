@@ -3,6 +3,8 @@ import { randomInt } from 'node:crypto';
 import test from 'node:test';
 import mongoose, { Types } from 'mongoose';
 
+import { hashPassword } from '../../utils/auth/password';
+
 import { ADMIN_AUDIT_ACTIONS } from '../../constants/admin/audit/admin-audit';
 import { AUTH_ERROR_CODES } from '../../constants/auth/auth';
 import { PHARMACY_OWNER_LIFECYCLE_ERROR_CODES } from '../../constants/owners/pharmacy-owner-lifecycle';
@@ -15,13 +17,19 @@ import { Pharmacy } from '../../models/pharmacies/pharmacy.model';
 import { Session } from '../../models/accounts/session.model';
 import { User } from '../../models/accounts/user.model';
 
-import { hashPassword } from '../../utils/auth/password';
-import { adminPharmacyOwnerPharmaciesQuerySchema } from '../../schemas/admin/owners/admin-pharmacy-owner.schema';
+import {
+  adminPharmacyOwnerActivityQuerySchema,
+  adminPharmacyOwnerPharmaciesQuerySchema,
+} from '../../schemas/admin/owners/admin-pharmacy-owner.schema';
 
-import { appendAdminAuditLog } from '../admin/audit/admin-audit-write.service';
+import { getAdminPharmacyOwnerDetailService } from '../admin/owners/admin-pharmacy-owner-detail.service';
+import { listAdminPharmacyOwnerSessionsService } from '../admin/owners/admin-pharmacy-owner-sessions.service';
+import { listAdminPharmacyOwnerActivityService } from '../admin/owners/admin-pharmacy-owner-activity.service';
 import { listAdminPharmacyOwnerPharmaciesService } from '../admin/owners/admin-pharmacy-owner-pharmacies.service';
+
 import { updatePharmacyStatusByAdminService } from '../admin/pharmacies/admin.service';
 import { updateAdminClientStatusService } from '../admin/clients/admin-client-status.service';
+import { appendAdminAuditLog } from '../admin/audit/admin-audit-write.service';
 
 import { loginUserService } from '../auth/auth-login.service';
 
@@ -177,6 +185,7 @@ function createActiveOrder(
 test(
   'first pharmacy activation activates a new owner once and second activation does not duplicate the owner event',
   { skip: shouldSkip },
+
   async () => {
     await mongoose.connect(getTestMongoUri());
 
@@ -553,6 +562,42 @@ test(
       );
 
       assert.equal(registry.total, 5);
+      assert.ok(registry.items.every((item) => item.status === 'blocked'));
+
+      // The actual Admin read services must reflect a committed lifecycle
+      // change immediately, independently of any preceding UI snapshot.
+      const [refreshedDetail, refreshedSessions, refreshedActivity] =
+        await Promise.all([
+          getAdminPharmacyOwnerDetailService(String(owner._id)),
+          listAdminPharmacyOwnerSessionsService(String(owner._id)),
+
+          listAdminPharmacyOwnerActivityService(
+            String(owner._id),
+
+            adminPharmacyOwnerActivityQuerySchema.parse({
+              page: 1,
+              perPage: 20,
+              action: ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_STATUS_CHANGED,
+            })
+          ),
+        ]);
+
+      assert.equal(refreshedDetail.status, 'blocked');
+      assert.equal(refreshedDetail.pharmacyStatistics.blocked, 5);
+
+      assert.equal(
+        refreshedSessions.sessions.find(
+          (session) => session.id === String(activeSession._id)
+        )?.revokedReason,
+        'user_blocked'
+      );
+
+      assert.ok(
+        refreshedActivity.items.some(
+          (item) =>
+            item.requestId === blockRequestId && item.statusAfter === 'blocked'
+        )
+      );
 
       const registryById = new Map(
         registry.items.map((item) => [item.id, item])
@@ -637,6 +682,23 @@ test(
 
       assert.equal(reactivated.status, 'active');
       assert.equal(reactivated.blockedPharmacies, 0);
+
+      const activeDetail = await getAdminPharmacyOwnerDetailService(
+        String(owner._id)
+      );
+
+      assert.equal(activeDetail.status, 'active');
+      assert.equal(activeDetail.pharmacyStatistics.blocked, 5);
+
+      const sessionsAfterReactivation =
+        await listAdminPharmacyOwnerSessionsService(String(owner._id));
+
+      assert.equal(
+        sessionsAfterReactivation.sessions.find(
+          (session) => session.id === String(activeSession._id)
+        )?.revokedReason,
+        'user_blocked'
+      );
 
       assert.equal(
         (await User.findById(owner._id).select('status').lean())?.status,

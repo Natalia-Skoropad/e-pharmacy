@@ -1,0 +1,158 @@
+.menuWrapper {
+  position: relative;
+  display: inline-grid;
+  min-width: 0;
+}
+
+.menuWrapper > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.menu {
+  position: absolute;
+  z-index: var(--z-dropdown);
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  gap: 4px;
+  /* The menu must fit both disabled actions and their help icons. */
+  width: max-content;
+  min-width: 100%;
+  max-width: min(350px, calc(100vw - 32px));
+  padding: 6px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+}
+
+.approveAction,
+.correctionsAction,
+.dangerAction {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 10px 12px;
+  color: var(--color-text-primary);
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.approveAction:hover,
+.approveAction:focus-visible,
+.correctionsAction:hover,
+.correctionsAction:focus-visible,
+.dangerAction:hover,
+.dangerAction:focus-visible {
+  filter: brightness(0.96);
+}
+
+.approveAction {
+  color: #167e46;
+  background: #e7f6eb;
+}
+
+.correctionsAction {
+  color: #8d6000;
+  background: #fff4d6;
+}
+
+.dangerAction {
+  color: var(--color-error);
+  background: #fff0ef;
+}
+
+.statusTransition {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.menuWrapper,
+.menuWrapper > button {
+  width: 100%;
+}
+
+.menuWrapper > button {
+  justify-content: center;
+}
+
+.menu {
+  left: 0;
+  right: auto;
+  width: min(350px, calc(100vw - 32px));
+}
+
+/* Keep ineligible decisions visible after Admin requests owner corrections. */
+
+.approveAction:disabled,
+.correctionsAction:disabled,
+.dangerAction:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+  filter: none;
+}
+
+/* Disabled moderation choices remain visible with their own accessible explanation. */
+
+.menuActionRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.menuActionRow > button:first-child {
+  width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+  flex-wrap: nowrap;
+}
+
+.menuActionRow > button:first-child svg {
+  flex-shrink: 0;
+}
+
+.menuActionRow > :last-child:not(:first-child) {
+  flex-shrink: 0;
+}
+
+/* All choices fill the dropdown, including the lone Block pharmacy option. */
+
+.menuActionRow {
+  width: 100%;
+}
+
+.menuActionRow:not(:has(> :nth-child(2))) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.menuActionRow > button {
+  justify-content: flex-start;
+}
+
+@media only screen and (min-width: 768px) {
+  .menuWrapper {
+    width: auto;
+  }
+
+  .menuWrapper > button {
+    width: auto;
+  }
+
+  .menu {
+    right: 0;
+    width: max-content;
+    left: auto;
+  }
+}

@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { resolveObjectURL } from 'node:buffer';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { ActiveSession } from '@e-pharmacy/types/auth';
 import type { ISODateTimeString } from '@e-pharmacy/types/primitives';
+
+import { downloadDocumentSource } from '../forms/DocumentUpload/download-document-source';
 
 import { ActiveSessionsPanel } from './ActiveSessionsPanel';
 import { ChangePasswordForm } from './ChangePasswordForm';
@@ -81,6 +85,93 @@ test('read-only documents panel does not expose upload controls', () => {
   assert.match(markup, /employment\.pdf/);
   assert.match(markup, />Download</);
   assert.doesNotMatch(markup, /type="file"/);
+});
+
+//===================================================================
+
+test('document download releases only its own Blob URLs, even after a failed click', async (t) => {
+  const originalDocument = Object.getOwnPropertyDescriptor(
+    globalThis,
+    'document'
+  );
+
+  t.after(() => {
+    if (originalDocument) {
+      Object.defineProperty(globalThis, 'document', originalDocument);
+    } else {
+      Reflect.deleteProperty(globalThis, 'document');
+    }
+  });
+
+  let shouldFail = false;
+  let removed = 0;
+
+  const anchor = {
+    href: '',
+    download: '',
+    rel: '',
+
+    click() {
+      assert.ok(
+        resolveObjectURL(anchor.href),
+        'URL must remain valid at click'
+      );
+
+      if (shouldFail) throw new Error('click failed');
+    },
+
+    remove() {
+      removed++;
+    },
+  };
+
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+
+    value: {
+      createElement: () => anchor,
+      body: { appendChild: () => undefined },
+    },
+  });
+
+  const blob = new Blob(['private file'], { type: 'application/pdf' });
+
+  downloadDocumentSource(blob, 'owner.pdf');
+
+  const successfulUrl = anchor.href;
+
+  assert.equal(anchor.download, 'owner.pdf');
+  assert.equal(anchor.rel, 'noopener');
+  assert.equal(removed, 1);
+  shouldFail = true;
+
+  assert.throws(
+    () => downloadDocumentSource(blob, 'owner.pdf'),
+    /click failed/
+  );
+
+  const failedUrl = anchor.href;
+
+  assert.notEqual(failedUrl, successfulUrl);
+  assert.equal(removed, 2);
+
+  // A URL returned by existing callbacks belongs to the caller.
+  const borrowedUrl = URL.createObjectURL(blob);
+
+  try {
+    shouldFail = false;
+    downloadDocumentSource(borrowedUrl, 'existing.pdf');
+    assert.equal(anchor.href, borrowedUrl);
+
+    await delay(0);
+
+    assert.equal(resolveObjectURL(successfulUrl), undefined);
+    assert.equal(resolveObjectURL(failedUrl), undefined);
+    assert.ok(resolveObjectURL(borrowedUrl));
+    assert.equal(removed, 3);
+  } finally {
+    URL.revokeObjectURL(borrowedUrl);
+  }
 });
 
 //===================================================================
@@ -163,6 +254,7 @@ test('session history remains visible with an empty active-session state', () =>
 test('sessions use one combined ten-record batch and only a load-more button', () => {
   const activeSessions: ActiveSession[] = Array.from(
     { length: 2 },
+
     (_, index) => ({
       id: `active-${index}`,
       deviceName: `Active device ${index}`,

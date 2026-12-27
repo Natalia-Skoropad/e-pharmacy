@@ -65,7 +65,7 @@ import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
 
 import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
 
-import { OwnerStatusActions } from '@/components/pharmacy-owners/PharmacyOwnerDetailsPageContent/OwnerStatusActions';
+import { AdminStatusActionMenu } from '@/components/profile/AdminStatusActionMenu/AdminStatusActionMenu';
 import { ActivityHistory } from '@/components/activity/ActivityHistory';
 import { AdminPermissionGate } from '@/components/auth/AdminPermissionGate';
 import { AdminOrdersPageContent } from '@/components/orders/AdminOrdersPageContent/AdminOrdersPageContent';
@@ -311,8 +311,13 @@ export function AdminClientDetails({
             actionsLayout="responsive"
             actions={
               client && access?.canChangeStatus && !client.isDefault ? (
-                <OwnerStatusActions
-                  subject="client"
+                <AdminStatusActionMenu
+                  menuLabel="Manage client status"
+                  actionLabel={
+                    client.status === 'active'
+                      ? 'Block client'
+                      : 'Reactivate client'
+                  }
                   isDeactivateAction={client.status === 'active'}
                   disabled={pending}
                   onAction={() =>

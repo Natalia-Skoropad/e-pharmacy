@@ -16,7 +16,9 @@ test('pharmacy owners list page is permission-gated and URL-driven', () => {
   assert.match(page, /parseAdminPharmacyOwnersListSearchParams/);
   assert.match(content, /buildAdminPharmacyOwnersListUrl/);
   assert.match(content, /buildAdminPharmacyOwnerListApiParams/);
-  assert.match(content, /router\.replace/);
+  assert.match(content, /useOwnerRegistry\(\{/);
+  assert.match(content, /scopeKey: 'pharmacy-owners'/);
+  assert.match(content, /onRetry=\{retry\}/);
 });
 
 //===================================================================
@@ -49,12 +51,16 @@ test('pharmacy owners list covers analytics search filters pagination and distin
   assert.match(content, /Pharmacy owners could not be loaded/);
   assert.match(content, /StatsLoadingSkeleton/);
   assert.match(search, /getAdminPharmacyOwnerOptions/);
-  assert.match(search, /\{ ownerId: id, limit: ADMIN_ENTITY_SEARCH_PAGE_SIZE \}/);
+
+  assert.match(
+    search,
+    /\{ ownerId: id, limit: ADMIN_ENTITY_SEARCH_PAGE_SIZE \}/
+  );
+
   assert.match(search, /useAdminEntitySearch\(\{ source, value, disabled \}\)/);
   assert.match(search, /onRetryOptions=\{search.retry\}/);
   assert.match(search, /selectedFallbackLabel="Selected owner"/);
   assert.match(search, /Selected owner unavailable/);
-
   assert.match(search, /SearchableSelect/);
   assert.match(filters, /DateFilter/);
   assert.match(filters, /Registration date/);

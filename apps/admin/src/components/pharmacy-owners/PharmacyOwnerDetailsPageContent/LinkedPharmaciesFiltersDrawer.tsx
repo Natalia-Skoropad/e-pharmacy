@@ -1,6 +1,10 @@
 import { Star, MapPin, Map, MapPinned, Search } from 'lucide-react';
 
+import { PHARMACY_STATUSES } from '@e-pharmacy/config/pharmacies';
 import { PHARMACY_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
+
+import { ADMIN_PHARMACY_RATINGS } from '@/lib/pharmacies/admin-pharmacy';
+
 import { StatusBadge } from '@e-pharmacy/ui/statistics';
 
 import {
@@ -13,7 +17,6 @@ import { FilterDrawer, InfoTooltip } from '@e-pharmacy/ui/overlays';
 import { ProfileResourceState } from '@e-pharmacy/ui/profile';
 
 import {
-  ADMIN_OWNER_PHARMACY_STATUSES,
   type AdminOwnerPharmacyStatus,
   type AdminOwnerRatingFilter,
 } from '@/lib/pharmacy-owners/admin-pharmacy-owner';
@@ -48,7 +51,7 @@ const PHARMACY_STATUS_OPTIONS: Array<
 > = [
   { value: 'all', label: 'All statuses' },
 
-  ...ADMIN_OWNER_PHARMACY_STATUSES.map((status) => ({
+  ...PHARMACY_STATUSES.map((status) => ({
     value: status,
     label: PHARMACY_STATUS_PRESENTATION[status].label,
     content: <StatusBadge {...PHARMACY_STATUS_PRESENTATION[status]} />,
@@ -61,71 +64,19 @@ const PHARMACY_RATING_OPTIONS: Array<
   SelectOption<AdminOwnerRatingFilter | 'all'>
 > = [
   { value: 'all', label: 'All ratings' },
-  {
-    value: '0-0.9',
-    label: '0-0.9',
+  ...ADMIN_PHARMACY_RATINGS.map((rating) => ({
+    value: rating,
+    label: rating,
 
     content: (
       <span className={css.ratingOption}>
         <span className={css.ratingIcon} aria-hidden="true">
           <Star size={15} fill="currentColor" />
         </span>
-        <span>0-0.9</span>
+        <span>{rating}</span>
       </span>
     ),
-  },
-  {
-    value: '1-1.9',
-    label: '1-1.9',
-
-    content: (
-      <span className={css.ratingOption}>
-        <span className={css.ratingIcon} aria-hidden="true">
-          <Star size={15} fill="currentColor" />
-        </span>
-        <span>1-1.9</span>
-      </span>
-    ),
-  },
-  {
-    value: '2-2.9',
-    label: '2-2.9',
-
-    content: (
-      <span className={css.ratingOption}>
-        <span className={css.ratingIcon} aria-hidden="true">
-          <Star size={15} fill="currentColor" />
-        </span>
-        <span>2-2.9</span>
-      </span>
-    ),
-  },
-  {
-    value: '3-3.9',
-    label: '3-3.9',
-
-    content: (
-      <span className={css.ratingOption}>
-        <span className={css.ratingIcon} aria-hidden="true">
-          <Star size={15} fill="currentColor" />
-        </span>
-        <span>3-3.9</span>
-      </span>
-    ),
-  },
-  {
-    value: '4-5',
-    label: '4-5',
-
-    content: (
-      <span className={css.ratingOption}>
-        <span className={css.ratingIcon} aria-hidden="true">
-          <Star size={15} fill="currentColor" />
-        </span>
-        <span>4-5</span>
-      </span>
-    ),
-  },
+  })),
 ];
 
 //===================================================================

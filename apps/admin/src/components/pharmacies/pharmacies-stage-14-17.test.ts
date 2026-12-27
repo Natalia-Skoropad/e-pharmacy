@@ -27,6 +27,7 @@ function detail(
   return {
     id: '507f1f77bcf86cd799439011',
     status,
+
     ...(blockSource ? { blockSource } : {}),
 
     owner: {
@@ -43,6 +44,7 @@ function detail(
     dates: {
       createdAt: REV,
       updatedAt: REV,
+
       ...(activated ? { activatedAt: REV } : {}),
     },
 
@@ -254,7 +256,7 @@ test('14.17: error, conflict, A11y and mobile styles are available without proxy
         './PharmacyDetailsPageContent/PharmacyDetailsPageContent.module.css'
       ),
 
-      read('./PharmacyDetailsPageContent/PharmacyModerationActions.module.css'),
+      read('../profile/AdminStatusActionMenu/AdminStatusActionMenu.module.css'),
     ]);
 
   assert.match(detailUi, /title="Pharmacy not found"/);
