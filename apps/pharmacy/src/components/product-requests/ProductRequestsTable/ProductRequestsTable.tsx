@@ -2,24 +2,24 @@ import { useMemo } from 'react';
 
 import {
   DataTable,
+  EntityTableCell,
+  EntityTableCellSkeleton,
+  formatInitials,
   TableDateTime,
   TableHeaderTitle,
   type DataTableColumn,
 } from '@e-pharmacy/ui/data-display';
 
-import { TableImagePreview } from '@e-pharmacy/ui/media';
 import { TextActionButton } from '@e-pharmacy/ui/primitives';
-
 import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data';
 
 import type { ProductRequestRowViewModel } from '@/lib/product-requests/product-requests';
+import { getProductImageSrc } from '@/lib/products/product-images';
 
 import {
   getPharmacyAllProductPath,
   getPharmacyRequestPath,
 } from '@/lib/routes';
-
-import { getProductImageSrc } from '@/lib/products/product-images';
 
 import { ProductRequestCategory } from '../ProductRequestCategory';
 import { ProductRequestStatusBadges } from '../ProductRequestStatusBadges';
@@ -71,18 +71,6 @@ function ProductRequestsTable({
         ),
       },
       {
-        key: 'productPhoto',
-        title: <TableHeaderTitle parts={['Product', 'photo']} />,
-
-        render: (request) => (
-          <TableImagePreview
-            src={getProductImageSrc(request.productImageUrl)}
-            alt={`${request.productName} photo`}
-            fallback={request.productName.charAt(0)}
-          />
-        ),
-      },
-      {
         key: 'productArticle',
         title: <TableHeaderTitle parts={['Product', 'article']} />,
 
@@ -102,23 +90,25 @@ function ProductRequestsTable({
       },
       {
         key: 'productName',
-        width: '25%',
+        width: '30%',
         title: <TableHeaderTitle parts={['Product', 'name']} />,
+        skeleton: <EntityTableCellSkeleton photoSize={30} />,
 
         render: (request) => {
           const href = getProductHref(request);
 
-          return href ? (
-            <TextActionButton className={css.breakableLink} href={href}>
-              {request.productName}
-            </TextActionButton>
-          ) : (
-            <TextActionButton
-              className={`${css.disabledAction} ${css.breakableLink}`}
-              disabled
-            >
-              {request.productName}
-            </TextActionButton>
+          return (
+            <EntityTableCell
+              name={request.productName}
+              href={href}
+              disabled={!href}
+              photo={{
+                src: getProductImageSrc(request.productImageUrl),
+                alt: `${request.productName} photo`,
+                fallback: formatInitials(request.productName, 'P'),
+                size: 30,
+              }}
+            />
           );
         },
       },

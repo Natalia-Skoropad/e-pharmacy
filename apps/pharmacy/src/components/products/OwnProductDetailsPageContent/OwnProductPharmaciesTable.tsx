@@ -3,12 +3,13 @@ import { formatAmount } from '@e-pharmacy/utils/money';
 
 import {
   DataTable,
+  EntityTableCell,
+  EntityTableCellSkeleton,
   TableDateTime,
   TableHeaderTitle,
   formatInitials,
 } from '@e-pharmacy/ui/data-display';
 
-import { TableImagePreview } from '@e-pharmacy/ui/media';
 import { TextActionButton } from '@e-pharmacy/ui/primitives';
 import { StatusBadge } from '@e-pharmacy/ui/statistics';
 import { PharmacyBlockSourceBadge } from '@e-pharmacy/ui/statistics';
@@ -37,19 +38,6 @@ export function OwnProductPharmaciesTable({
       render: ({ offer }) => <TableDateTime value={offer.createdAt} />,
     },
     {
-      key: 'photo',
-      title: <TableHeaderTitle parts={['Pharmacy', 'photo']} />,
-
-      render: ({ pharmacy }) => (
-        <TableImagePreview
-          src={pharmacy.imageUrl}
-          alt={`${pharmacy.name} photo`}
-          fallback={formatInitials(pharmacy.name, 'P')}
-          size={34}
-        />
-      ),
-    },
-    {
       key: 'id',
       title: <TableHeaderTitle parts={['Pharmacy', 'ID']} />,
       width: '116px',
@@ -66,14 +54,20 @@ export function OwnProductPharmaciesTable({
     {
       key: 'name',
       title: <TableHeaderTitle parts={['Pharmacy', 'name']} />,
+      width: '20%',
+      skeleton: <EntityTableCellSkeleton photoSize={30} />,
 
       render: ({ pharmacy }) => (
-        <TextActionButton
-          className={css.pharmacyNameLink}
+        <EntityTableCell
+          name={pharmacy.name}
           href={buildOwnedPharmacyDetailUrl(pharmacy.id)}
-        >
-          {pharmacy.name}
-        </TextActionButton>
+          photo={{
+            src: pharmacy.imageUrl,
+            alt: `${pharmacy.name} photo`,
+            fallback: formatInitials(pharmacy.name, 'P'),
+            size: 30,
+          }}
+        />
       ),
     },
     {
@@ -127,6 +121,7 @@ export function OwnProductPharmaciesTable({
             status={pharmacy.status}
             blockSource={pharmacy.blockSource}
           />
+
           {pharmacy.reviewState === 'changes_requested' &&
           ['on_verification', 'on_moderation', 'on_reactivation'].includes(
             pharmacy.status

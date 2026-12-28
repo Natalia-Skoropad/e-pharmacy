@@ -179,12 +179,18 @@ test('four global statistics validate independently of the list', () => {
 
 //===============================================================
 
-test('rows preserve owner, long names, empty category, and review/cancellation status', () => {
+test('rows preserve owner and optional photo, long names, empty category, and review/cancellation status', () => {
   const name = 'A'.repeat(200);
 
   const row = {
     id: REQUEST,
-    owner: { id: OWNER, name },
+
+    owner: {
+      id: OWNER,
+      name,
+      pictureUrl: 'https://example.com/owner.png',
+    },
+
     requestNumber: REQUEST,
     createdAt: '2026-11-25T08:00:00.000Z',
     productName: name,
@@ -206,12 +212,24 @@ test('rows preserve owner, long names, empty category, and review/cancellation s
 
   assert.equal(result.items[0]?.productName, name);
   assert.equal(result.items[0]?.owner?.name, name);
+  assert.equal(result.items[0]?.owner?.pictureUrl, row.owner.pictureUrl);
+
+  for (const pictureUrl of [undefined, '', 123]) {
+    const withoutPicture = normalizeProductRequestsResponse({
+      ...payload,
+      items: [{ ...row, owner: { id: OWNER, name, pictureUrl } }],
+    });
+
+    assert.deepEqual(withoutPicture.items[0]?.owner, { id: OWNER, name });
+  }
+
   assert.equal(result.items[0]?.category, undefined);
   assert.equal(result.items[0]?.productArticle, '');
 
   assert.equal(
     normalizeProductRequestsResponse({
       ...payload,
+
       items: [
         { ...row, status: 'on_moderation', reviewState: 'changes_requested' },
       ],
@@ -672,6 +690,7 @@ test('request activity uses the shared section-dependent exact action filter', a
     read(
       '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityFiltersDrawer.tsx'
     ),
+
     read(
       '../../app/admin/product-requests/[requestId]/activity/[...filters]/page.tsx'
     ),
@@ -1084,6 +1103,7 @@ test('source response and moderation access distinguish a linked draft from an u
       { request, existingProduct: { id, status: 'new', linked } },
       REQUEST
     );
+
     assert.equal(result.existingProduct?.linked, linked);
   }
 
@@ -1097,7 +1117,7 @@ test('source response and moderation access distinguish a linked draft from an u
 
 //===============================================================
 
-test('approved product requests link article and name only to the valid accessible catalog product', async () => {
+test('product requests link owners and approved catalog products only with the corresponding access', async () => {
   const table = await readFile(
     new URL(
       '../../components/product-requests/ProductRequestsTable.tsx',
@@ -1107,6 +1127,16 @@ test('approved product requests link article and name only to the valid accessib
   );
 
   assert.match(table, /canAdmin\(access, ADMIN_PERMISSIONS\.products\.view\)/);
+
+  assert.match(
+    table,
+    /canAdmin\(access, ADMIN_PERMISSIONS\.pharmacyOwners\.view\)/
+  );
+
+  assert.match(
+    table,
+    /name=\{request\.owner\.name\}\s+href=\{\s*mayViewOwner\s*\? buildAdminPharmacyOwnerDetailUrl\(request\.owner\.id\)\s*:\s*undefined\s*\}/
+  );
 
   assert.equal(
     (
@@ -1123,7 +1153,12 @@ test('approved product requests link article and name only to the valid accessib
         /href=\{buildAdminProductDetailPath\(request\.productId\)\}/g
       ) ?? []
     ).length,
-    2
+    1
+  );
+
+  assert.match(
+    table,
+    /<EntityTableCell\s+name=\{request\.productName\}\s+href=\{\s*mayViewProduct &&\s*request\.status === 'approved' &&\s*isValidObjectId\(request\.productId\)\s*\? buildAdminProductDetailPath\(request\.productId\)\s*:\s*undefined\s*\}/
   );
 
   const search = await readFile(

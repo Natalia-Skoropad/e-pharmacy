@@ -40,6 +40,26 @@ Public folders contain the real component implementations, not forwarding barrel
 
 The root entrypoint intentionally exports only stable primitives. Do not use deep imports from `@e-pharmacy/ui/src/**`.
 
+## Entity table cells
+
+Use `EntityTableCell` from `@e-pharmacy/ui/data-display` for entity names in
+tables. Provide the display name, the optional authorized `href`, and (when a
+photo belongs in the cell) a `photo` object with the resolved source, optional
+fallback and rendered size. Without an authorized destination the name stays
+plain text. Without a source the photo uses the supplied fallback or initials.
+The underlying `TableImagePreview` retains the shared table photo preset,
+source normalization and image loading behavior.
+
+An optional `status` slot supports stacked or inline placement. The component
+does not resolve entity identities, permissions, routes or image URLs.
+
+For tables that enable `DataTable.skeletonRows`, set the matching column's
+`skeleton` to `<EntityTableCellSkeleton photoSize={size} />` (omit
+`photoSize` for a name-only cell). Use the actual preview size, including
+42px when using the default `TableImagePreview` size. The skeleton shares
+the table's loading styles and reduced-motion behavior. Tables that do not
+enable skeleton rows keep their existing loading state.
+
 ## Framework position
 
 The package is intentionally Next.js-specific. `LinkButton` in the navigation entrypoint is the explicit Next.js link adapter; button-like links are not exposed through a misleading `ButtonLink` alias. `next`, `react`, and `react-dom` are peer dependencies. Next-specific navigation and image components are exposed through explicit public entrypoints instead of hidden adapters.

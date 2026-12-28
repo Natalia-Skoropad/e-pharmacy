@@ -1,22 +1,23 @@
 import { useMemo } from 'react';
 
+import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
+import type { AdminProductListItem } from '@e-pharmacy/types/products';
+import { formatAmount } from '@e-pharmacy/utils/money';
+
 import { TextActionButton } from '@e-pharmacy/ui/primitives';
+import { ProductStatusBadges } from '@e-pharmacy/ui/statistics';
+import { ProductRequestCategoryLabel } from '@e-pharmacy/ui/cabinet';
 
 import {
   DataTable,
+  EntityTableCell,
+  EntityTableCellSkeleton,
+  formatInitials,
   RatingSummary,
   TableDateTime,
   TableHeaderTitle,
   type DataTableColumn,
 } from '@e-pharmacy/ui/data-display';
-
-import { TableImagePreview } from '@e-pharmacy/ui/media';
-import { ProductStatusBadges } from '@e-pharmacy/ui/statistics';
-import { ProductRequestCategoryLabel } from '@e-pharmacy/ui/cabinet';
-
-import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
-import type { AdminProductListItem } from '@e-pharmacy/types/products';
-import { formatAmount } from '@e-pharmacy/utils/money';
 
 import { getAdminProductThumbnail } from '@/lib/products/admin-product-image';
 import { buildAdminProductDetailPath } from '@/lib/products/admin-products-paths';
@@ -43,19 +44,6 @@ export function AdminProductsTable({
         title: <TableHeaderTitle parts={['Created', 'date']} />,
         width: '50px',
         render: (row) => <TableDateTime value={row.createdAt} />,
-      },
-      {
-        key: 'photo',
-        title: <TableHeaderTitle parts={['Product', 'photo']} />,
-        width: '50px',
-
-        render: (row) => (
-          <TableImagePreview
-            src={getAdminProductThumbnail(row)}
-            alt={`${row.name} photo`}
-            fallback={row.name.charAt(0)}
-          />
-        ),
       },
       {
         key: 'id',
@@ -91,15 +79,20 @@ export function AdminProductsTable({
       {
         key: 'name',
         title: <TableHeaderTitle parts={['Product', 'name']} />,
-        width: '160px',
+        width: '210px',
+        skeleton: <EntityTableCellSkeleton photoSize={30} />,
 
         render: (row) => (
-          <TextActionButton
-            className={css.breakableLink}
+          <EntityTableCell
+            name={row.name}
             href={buildAdminProductDetailPath(row.id)}
-          >
-            {row.name}
-          </TextActionButton>
+            photo={{
+              src: getAdminProductThumbnail(row),
+              alt: `${row.name} photo`,
+              fallback: formatInitials(row.name, 'P'),
+              size: 30,
+            }}
+          />
         ),
       },
       {

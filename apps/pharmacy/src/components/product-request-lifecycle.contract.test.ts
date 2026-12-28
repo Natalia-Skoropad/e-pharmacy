@@ -548,7 +548,7 @@ test('existing request save actions belong to editable tabs and long names do no
     ),
 
     read(
-      'src/components/product-requests/ProductRequestsTable/ProductRequestsTable.module.css'
+      '../../packages/ui/src/data-display/EntityTableCell/EntityTableCell.module.css'
     ),
 
     read('src/components/layout/PharmacyHeader/PharmacyHeader.tsx'),
@@ -560,11 +560,21 @@ test('existing request save actions belong to editable tabs and long names do no
   assert.doesNotMatch(editor, /Last updated/);
   assert.match(editor, /confirmIconLeft=\{<LogOut/);
   assert.match(editor, /cancelIconLeft=\{<X/);
-  assert.match(table, /key: 'productName',[\s\S]*?css\.breakableLink/);
-  assert.match(styles, /\.breakableLink\s*\{[^}]*overflow-wrap: anywhere/);
+
+  assert.match(
+    table,
+    /key: 'productName',[\s\S]*?<EntityTableCell\s+name=\{request\.productName\}\s+href=\{href\}\s+disabled=\{!href\}/
+  );
+
+  assert.match(styles, /\.nameRow \.name\s*\{[^}]*overflow-wrap: anywhere/);
   assert.match(topbar, /<CabinetTopBar\b[^>]*\bcompactOnMobile\b/);
   assert.match(topbar, /items=\{breadcrumbs\}/);
-  assert.match(styles, /\.requestTable \.breakableLink\s*\{[^}]*width: auto/);
+
+  assert.match(
+    styles,
+    /\.nameRow \.name\s*\{[^}]*min-width: 0[^}]*max-width: 100%/
+  );
+
   assert.match(table, /className=\{css\.requestTable\}/);
 
   assert.match(

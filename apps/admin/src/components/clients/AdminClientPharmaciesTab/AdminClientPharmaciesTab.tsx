@@ -6,6 +6,13 @@ import { Building2, ListOrdered, ShoppingBag, Wallet } from 'lucide-react';
 
 import { PHARMACY_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
 
+import {
+  loadCompletePharmacyLocations,
+  type PharmacyLocationRow,
+} from '@e-pharmacy/utils/collections';
+
+import { formatAmount } from '@e-pharmacy/utils/money';
+
 import type {
   AdminPharmacyOption,
   AdminPharmacyListItem,
@@ -14,6 +21,8 @@ import type {
 import {
   CountLabel,
   DataTable,
+  EntityTableCell,
+  EntityTableCellSkeleton,
   formatInitials,
   TableDateTime,
   TableHeaderTitle,
@@ -21,7 +30,6 @@ import {
 } from '@e-pharmacy/ui/data-display';
 
 import { RowsPerPageSelect, type RowsPerPageValue } from '@e-pharmacy/ui/forms';
-import { TableImagePreview } from '@e-pharmacy/ui/media';
 import { PaginationView } from '@e-pharmacy/ui/navigation';
 import { InfoTooltip } from '@e-pharmacy/ui/overlays';
 import { FiltersButton, TextActionButton } from '@e-pharmacy/ui/primitives';
@@ -35,13 +43,6 @@ import {
   StatusBadge,
   PharmacyBlockSourceBadge,
 } from '@e-pharmacy/ui/statistics';
-
-import { formatAmount } from '@e-pharmacy/utils/money';
-
-import {
-  loadCompletePharmacyLocations,
-  type PharmacyLocationRow,
-} from '@e-pharmacy/utils/collections';
 
 import { getAdminClientPharmacies } from '@/lib/api/browser/admin-clients.api';
 
@@ -237,19 +238,6 @@ export function AdminClientPharmaciesTab({
         render: (item) => <TableDateTime value={item.createdAt} />,
       },
       {
-        key: 'photo',
-        title: <TableHeaderTitle parts={['Pharmacy', 'photo']} />,
-        width: '60px',
-
-        render: (item) => (
-          <TableImagePreview
-            src={item.imageUrl}
-            alt={`${item.name} photo`}
-            fallback={formatInitials(item.name, 'P')}
-          />
-        ),
-      },
-      {
         key: 'pharmacyId',
         title: <TableHeaderTitle parts={['Pharmacy', 'ID']} />,
         width: '150px',
@@ -269,37 +257,55 @@ export function AdminClientPharmaciesTab({
       {
         key: 'name',
         title: <TableHeaderTitle parts={['Pharmacy', 'name']} />,
-        width: '160px',
+        width: '190px',
+        skeleton: <EntityTableCellSkeleton photoSize={30} />,
 
-        render: (item) =>
-          canViewPharmacies ? (
-            <TextActionButton
-              className={css.breakableName}
-              href={buildAdminPharmacyDetailUrl(item.id)}
-            >
-              {item.name}
-            </TextActionButton>
-          ) : (
-            <span className={css.breakableName}>{item.name}</span>
-          ),
+        render: (item) => (
+          <EntityTableCell
+            name={item.name}
+            href={
+              canViewPharmacies
+                ? buildAdminPharmacyDetailUrl(item.id)
+                : undefined
+            }
+            photo={{
+              src: item.imageUrl,
+              alt: `${item.name} photo`,
+              fallback: formatInitials(item.name, 'P'),
+              size: 30,
+            }}
+          />
+        ),
       },
       {
         key: 'owner',
         title: <TableHeaderTitle parts={['Pharmacy', 'owner']} />,
         width: '160px',
 
+        skeleton: (
+          <EntityTableCellSkeleton photoSize={canViewOwners ? 30 : undefined} />
+        ),
+
         render: (item) =>
           item.owner ? (
-            canViewOwners ? (
-              <TextActionButton
-                className={css.breakableName}
-                href={buildAdminPharmacyOwnerDetailUrl(item.owner.id)}
-              >
-                {item.owner.name}
-              </TextActionButton>
-            ) : (
-              <span className={css.breakableName}>{item.owner.name}</span>
-            )
+            <EntityTableCell
+              name={item.owner.name}
+              href={
+                canViewOwners
+                  ? buildAdminPharmacyOwnerDetailUrl(item.owner.id)
+                  : undefined
+              }
+              photo={
+                canViewOwners
+                  ? {
+                      src: item.owner.pictureUrl,
+                      alt: `${item.owner.name} photo`,
+                      fallback: formatInitials(item.owner.name, 'O'),
+                      size: 30,
+                    }
+                  : undefined
+              }
+            />
           ) : (
             '—'
           ),

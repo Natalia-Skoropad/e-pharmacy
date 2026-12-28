@@ -450,6 +450,7 @@ test('requires backend-provided typed public slug IDs', () => {
           ...product,
           offers: [{ ...validOffer, ...invalid }],
         }),
+
       ApiError
     );
   }
@@ -1824,6 +1825,7 @@ test('Product Pharmacies validates pagination, filter metadata and inventory wit
     id: '507f1f77bcf86cd799439011',
     ownerId: '507f1f77bcf86cd799439012',
     ownerName: 'Owner',
+    ownerPictureUrl: 'https://example.com/owner.png',
     name: 'Pharmacy',
     imageUrl: null,
     status: 'active',
@@ -1851,6 +1853,22 @@ test('Product Pharmacies validates pagination, filter metadata and inventory wit
   };
 
   assert.deepEqual(parseAdminProductPharmacies(page), page);
+
+  const withoutPicture = {
+    ...page,
+    items: [{ ...row, ownerPictureUrl: null }],
+  };
+
+  assert.deepEqual(parseAdminProductPharmacies(withoutPicture), withoutPicture);
+
+  for (const ownerPictureUrl of [undefined, 12, '']) {
+    assert.throws(() =>
+      parseAdminProductPharmacies({
+        ...page,
+        items: [{ ...row, ownerPictureUrl }],
+      })
+    );
+  }
 
   assert.deepEqual(
     parseAdminProductPharmacies({

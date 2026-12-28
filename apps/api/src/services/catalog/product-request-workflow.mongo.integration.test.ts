@@ -179,6 +179,7 @@ test(
 
   async (context) => {
     context.after(() => mongoose.disconnect());
+
     await mongoose.connect(getTestMongoUri());
     await Promise.all([Product.init(), ProductRequest.init()]);
 
@@ -244,6 +245,13 @@ test(
 
           requestIds.push(direct._id, legacy._id, other._id);
 
+          const ownerPictureUrl = 'https://example.com/owner-a.png';
+
+          await User.collection.updateOne(
+            { _id: ownerA },
+            { $set: { pictureUrl: ownerPictureUrl } }
+          );
+
           const scope = {
             page: 1,
             perPage: 20 as const,
@@ -263,6 +271,21 @@ test(
           assert.ok(
             list.items.every((item) => item.owner?.id === ownerA.toString())
           );
+
+          assert.ok(
+            list.items.every(
+              (item) => item.owner?.pictureUrl === ownerPictureUrl
+            )
+          );
+
+          const otherList = await getAdminProductRequestsService({
+            ...scope,
+            ownerId: ownerB.toString(),
+          });
+
+          assert.equal(otherList.total, 1);
+          assert.equal(otherList.items[0]?.owner?.id, ownerB.toString());
+          assert.equal(otherList.items[0]?.owner?.pictureUrl, undefined);
 
           const clamped = await getAdminProductRequestsService({
             ...scope,
@@ -302,6 +325,32 @@ test(
           assert.deepEqual(
             options.items.map((item) => item.id),
             [ownerA.toString()]
+          );
+
+          assert.equal(options.items[0]?.pictureUrl, ownerPictureUrl);
+
+          await User.collection.updateOne(
+            { _id: ownerA },
+            {
+              $set: { pictureUrl: `data:image/png;base64,${'A'.repeat(4096)}` },
+            }
+          );
+
+          const legacyPictureList = await getAdminProductRequestsService(scope);
+
+          assert.equal(legacyPictureList.total, 2);
+
+          assert.ok(
+            legacyPictureList.items.every(
+              (item) =>
+                item.owner?.id === ownerA.toString() &&
+                item.owner.pictureUrl === undefined
+            )
+          );
+
+          await User.collection.updateOne(
+            { _id: ownerA },
+            { $unset: { pictureUrl: '' } }
           );
 
           const secondPage = await getAdminProductRequestOwnerOptionsService({
@@ -376,6 +425,7 @@ test(
                 first.request.id
               )
             ).request.history?.[0]?.actorName,
+
             actor.name
           );
 
@@ -388,6 +438,7 @@ test(
           assert.equal(
             (await getAdminProductRequestByIdService(first.request.id)).request
               .history?.[0]?.actorName,
+
             actor.name
           );
 
@@ -398,6 +449,7 @@ test(
                 first.request.id
               )
             ).request.history?.[0]?.actorName,
+
             actor.name
           );
 
@@ -935,11 +987,13 @@ test(
 
           await moderateProductRequestByAdminService(
             id,
+
             {
               status: 'on_moderation',
               reviewState: 'changes_requested',
               reason: 'Provide additional information',
             },
+
             adminUserId.toString(),
             randomUUID()
           );
@@ -992,11 +1046,13 @@ test(
 
           await moderateProductRequestByAdminService(
             id,
+
             {
               status: 'on_moderation',
               reviewState: 'changes_requested',
               reason: 'Provide additional documents',
             },
+
             adminUserId.toString(),
             randomUUID()
           );
@@ -1049,6 +1105,7 @@ test(
 
       await context.test(
         'parallel creates keep one active request per article',
+
         async () => {
           const article = `REQ-RACE-${suffix.slice(-10)}`;
 
@@ -1283,6 +1340,7 @@ test(
 
       await context.test(
         'Private Admin product comments are scoped, audited and removed with their draft',
+
         async () => {
           const actor = String(adminUserId);
 
@@ -1433,10 +1491,12 @@ test(
           const retainedComment = await createProductAdminCommentService(
             first.id,
             actor,
+
             {
               text: 'Comment retained in audit',
               clientRequestId: randomUUID(),
             },
+
             randomUUID()
           );
 
@@ -3500,6 +3560,7 @@ test(
 
       await context.test(
         'concurrent source creation and rejection cannot both commit',
+
         async () => {
           const request = await ProductRequest.create({
             pharmacyId: pharmacyA,
@@ -3597,6 +3658,7 @@ test(
 test(
   'Product requires an article for new drafts; unique indexes protect articles and sources',
   { skip: shouldSkip },
+
   async (context) => {
     context.after(() => mongoose.disconnect());
 
@@ -4167,6 +4229,11 @@ test(
           [ownerId, anotherOwner].map((_id) => ({
             _id,
             name: 'Read Test Owner',
+
+            ...(String(_id) === String(ownerId)
+              ? { pictureUrl: 'https://example.com/owner.png' }
+              : {}),
+
             role: 'pharmacy',
             status: 'active',
             email: `${_id}@example.com`,
@@ -4378,6 +4445,31 @@ test(
 
           assert.equal(ownerInventory.total, 2);
 
+          assert.ok(
+            ownerInventory.items.every(
+              (row) =>
+                row.ownerId === String(ownerId) &&
+                row.ownerPictureUrl === 'https://example.com/owner.png'
+            )
+          );
+
+          const foreignInventory = await inventory({
+            ownerId: String(anotherOwner),
+          });
+
+          assert.equal(foreignInventory.total, 1);
+          assert.equal(foreignInventory.items[0].ownerPictureUrl, null);
+
+          assert.equal(
+            (
+              await inventory({
+                ownerId: String(ownerId),
+                pharmacyId: String(thirdPharmacy),
+              })
+            ).total,
+            0
+          );
+
           assert.equal(
             ownerInventory.items.reduce((sum, row) => sum + row.stock, 0),
             9
@@ -4392,6 +4484,33 @@ test(
           assert.equal(pharmacyInventory.items[0].stock, 4);
           assert.equal(pharmacyInventory.items[0].price, 200);
           assert.equal(pharmacyInventory.items[0].lastPriceUpdate, null);
+
+          // Oversized legacy data URLs never enter a paginated registry payload.
+          await userCollection.updateOne(
+            { _id: ownerId },
+            {
+              $set: { pictureUrl: `data:image/png;base64,${'A'.repeat(4096)}` },
+            }
+          );
+
+          try {
+            const boundedInventory = await inventory({
+              ownerId: String(ownerId),
+            });
+
+            assert.equal(boundedInventory.total, 2);
+
+            assert.ok(
+              boundedInventory.items.every(
+                (row) => row.ownerPictureUrl === null
+              )
+            );
+          } finally {
+            await userCollection.updateOne(
+              { _id: ownerId },
+              { $set: { pictureUrl: 'https://example.com/owner.png' } }
+            );
+          }
 
           const locationInventory = await inventory({
             region: 'cherkasy-region',

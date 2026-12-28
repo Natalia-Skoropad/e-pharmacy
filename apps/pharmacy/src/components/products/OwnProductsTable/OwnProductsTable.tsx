@@ -6,12 +6,14 @@ import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data'
 
 import {
   DataTable,
+  EntityTableCell,
+  EntityTableCellSkeleton,
+  formatInitials,
   TableDateTime,
   TableHeaderTitle,
   type DataTableColumn,
 } from '@e-pharmacy/ui/data-display';
 
-import { TableImagePreview } from '@e-pharmacy/ui/media';
 import { TextActionButton } from '@e-pharmacy/ui/primitives';
 import { ProductStatusBadges } from '@e-pharmacy/ui/statistics';
 import { CategoryIcon } from '@e-pharmacy/ui/forms';
@@ -55,19 +57,6 @@ function OwnProductsTable({
           product.addedAt ? <TableDateTime value={product.addedAt} /> : '—',
       },
       {
-        key: 'productPhoto',
-        width: '50px',
-        title: <TableHeaderTitle parts={['Product', 'photo']} />,
-
-        render: (product) => (
-          <TableImagePreview
-            src={getProductImageSrc(product.imageUrl)}
-            alt={`${product.name} photo`}
-            fallback={product.name.charAt(0)}
-          />
-        ),
-      },
-      {
         key: 'productId',
         width: '80px',
         title: <TableHeaderTitle parts={['Product', 'ID']} />,
@@ -94,16 +83,21 @@ function OwnProductsTable({
       },
       {
         key: 'name',
-        width: '140px',
+        width: '190px',
         title: <TableHeaderTitle parts={['Product', 'name']} />,
+        skeleton: <EntityTableCellSkeleton photoSize={30} />,
 
         render: (product) => (
-          <TextActionButton
-            className={css.breakableLink}
+          <EntityTableCell
+            name={product.name}
             href={getPharmacyProductPath(product.id)}
-          >
-            {product.name}
-          </TextActionButton>
+            photo={{
+              src: getProductImageSrc(product.imageUrl),
+              alt: `${product.name} photo`,
+              fallback: formatInitials(product.name, 'P'),
+              size: 30,
+            }}
+          />
         ),
       },
       {

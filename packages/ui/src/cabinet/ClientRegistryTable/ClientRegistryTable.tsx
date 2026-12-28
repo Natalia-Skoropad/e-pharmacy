@@ -8,6 +8,8 @@ import { formatAmount } from '@e-pharmacy/utils/money';
 
 import {
   DataTable,
+  EntityTableCell,
+  EntityTableCellSkeleton,
   formatInitials,
   TableDateTime,
   TableHeaderTitle,
@@ -15,7 +17,6 @@ import {
 } from '../../data-display';
 
 import { InfoTooltip, OrderMetricsTooltip } from '../../overlays';
-import { TableImagePreview } from '../../media';
 import { TextActionButton } from '../../primitives';
 import { StatusBadge, type StatusTone } from '../../statistics';
 
@@ -92,18 +93,6 @@ export function ClientRegistryTable<T extends RegistryRow>({
         width: '60px',
       },
       {
-        key: 'photo',
-        title: <TableHeaderTitle parts={['Client', 'photo']} />,
-
-        render: (client) => (
-          <TableImagePreview
-            src={getImageSrc(client)}
-            alt={`${client.name} photo`}
-            fallback={formatInitials(client.name, 'C')}
-          />
-        ),
-      },
-      {
         key: 'clientId',
         title: <TableHeaderTitle parts={['Client', 'ID']} />,
         width: '80px',
@@ -120,14 +109,20 @@ export function ClientRegistryTable<T extends RegistryRow>({
       {
         key: 'name',
         title: <TableHeaderTitle parts={['Client', 'name']} />,
+        width: '180px',
+        skeleton: <EntityTableCellSkeleton photoSize={30} />,
 
         render: (client) => (
-          <TextActionButton
-            className={css.breakableLink}
+          <EntityTableCell
+            name={getClientDisplayName(client)}
             href={getClientHref(client)}
-          >
-            {getClientDisplayName(client)}
-          </TextActionButton>
+            photo={{
+              src: getImageSrc(client),
+              alt: `${client.name} photo`,
+              fallback: formatInitials(client.name, 'C'),
+              size: 30,
+            }}
+          />
         ),
       },
       {
@@ -167,6 +162,7 @@ export function ClientRegistryTable<T extends RegistryRow>({
         title: (
           <span className={css.headerWithHelp}>
             <TableHeaderTitle parts={['Orders', 'count']} />
+
             {showProductQuantity ? (
               <InfoTooltip
                 label="Product orders count explanation"

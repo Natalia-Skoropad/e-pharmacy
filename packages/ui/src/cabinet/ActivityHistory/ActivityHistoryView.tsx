@@ -36,6 +36,7 @@ import type { AuditNavigation } from '@e-pharmacy/validation/audit';
 import {
   CountLabel,
   DataTable,
+  EntityTableCellSkeleton,
   formatInitials,
   TableDateTime,
   TableHeaderTitle,
@@ -229,26 +230,10 @@ export function ActivityHistoryView({
         render: (item) => <TableDateTime value={item.createdAt} />,
       },
       {
-        key: 'photo',
-        title: <TableHeaderTitle parts={['Profile', 'photo']} />,
-
-        render: (item) => {
-          const actor = actorById.get(item.actorUserId);
-
-          return (
-            <TableImagePreview
-              src={
-                actor?.pictureUrl ?? historicalActorPhotos?.[item.actorUserId]
-              }
-              alt={`${item.actorNameSnapshot} photo`}
-              fallback={formatInitials(item.actorNameSnapshot, 'A')}
-            />
-          );
-        },
-      },
-      {
         key: 'actor',
         title: <TableHeaderTitle parts={['Changed', 'by']} />,
+        width: '180px',
+        skeleton: <EntityTableCellSkeleton photoSize={30} showStatus />,
 
         render: (item) => {
           const actor = actorById.get(item.actorUserId);
@@ -258,6 +243,9 @@ export function ActivityHistoryView({
               actor={actor}
               navigation={navigation}
               actorNameSnapshot={item.actorNameSnapshot}
+              currentPhotoUrl={historicalActorPhotos?.[item.actorUserId]}
+              showPhoto
+              photoSize={30}
             />
           );
         },
@@ -279,6 +267,7 @@ export function ActivityHistoryView({
         title: (
           <span className={css.changeHeader}>
             <TableHeaderTitle parts={['Changed', 'type']} />
+
             <InfoTooltip
               label="Change color help"
               title="Change colors"

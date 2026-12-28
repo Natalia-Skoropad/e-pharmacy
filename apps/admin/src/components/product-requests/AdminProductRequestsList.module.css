@@ -142,28 +142,33 @@
   table-layout: fixed;
 }
 
+/* Created date, request number, article, product, owner, category, status. */
 .requestTable:not(.ownerTable) th:nth-child(1) {
   width: 8%;
 }
 
-.requestTable:not(.ownerTable) th:nth-child(3) {
+.requestTable:not(.ownerTable) th:nth-child(2) {
   width: 15%;
 }
 
+.requestTable:not(.ownerTable) th:nth-child(3) {
+  width: 9%;
+}
+
 .requestTable:not(.ownerTable) th:nth-child(4) {
-  width: 7%;
+  width: 22%;
 }
 
 .requestTable:not(.ownerTable) th:nth-child(5) {
-  width: 8%;
+  width: 17%;
+}
+
+.requestTable:not(.ownerTable) th:nth-child(6) {
+  width: 14%;
 }
 
 .requestTable:not(.ownerTable) th:nth-child(7) {
-  width: 12%;
-}
-
-.requestTable:not(.ownerTable) th:nth-child(8) {
-  width: 13%;
+  width: 15%;
 }
 
 .requestTable td,
@@ -188,30 +193,27 @@
 
 /* Scoped registry has no owner column: reserve space for both status badges,
    not an unbroken request ID. IDs and long names wrap as in the global list. */
+/* Created date, request number, article, product, category, status. */
 .ownerTable th:nth-child(1) {
   width: 8%;
 }
 
 .ownerTable th:nth-child(2) {
-  width: 12%;
-}
-
-.ownerTable th:nth-child(3) {
-  width: 7%;
-}
-
-.ownerTable th:nth-child(4) {
-  width: 8%;
-}
-
-.ownerTable th:nth-child(5) {
-  width: 30%;
-}
-
-.ownerTable th:nth-child(6) {
   width: 15%;
 }
 
-.ownerTable th:nth-child(7) {
+.ownerTable th:nth-child(3) {
+  width: 12%;
+}
+
+.ownerTable th:nth-child(4) {
+  width: 30%;
+}
+
+.ownerTable th:nth-child(5) {
+  width: 15%;
+}
+
+.ownerTable th:nth-child(6) {
   width: 20%;
 }

@@ -33,6 +33,22 @@ import {
   USER_STATUS_PRESENTATION,
 } from '@e-pharmacy/config/presentation';
 
+import { formatAmount } from '@e-pharmacy/utils/money';
+import { formatShortDate } from '@e-pharmacy/utils/date';
+import { countTrueConditions } from '@e-pharmacy/utils/collections';
+
+import type { ActiveSession, AuthUser } from '@e-pharmacy/types/auth';
+import type { PharmacyCardSummary } from '@e-pharmacy/types/pharmacies';
+import type { ProductCardSummary } from '@e-pharmacy/types/products';
+
+import type {
+  ClientOrder,
+  DeliveryMethod,
+  OrderCreatedByType,
+  OrderStatus,
+  PaymentMethod,
+} from '@e-pharmacy/types/orders';
+
 import { getAuthErrorCode } from '@e-pharmacy/auth/errors';
 import { useAuth } from '@e-pharmacy/auth/react';
 
@@ -51,6 +67,8 @@ import { Breadcrumbs } from '@e-pharmacy/ui/navigation';
 import {
   CountLabel,
   DataTable,
+  EntityTableCell,
+  EntityTableCellSkeleton,
   formatInitials,
   TableDateTime,
   TableHeaderTitle,
@@ -86,10 +104,6 @@ import {
   StatusBadge,
 } from '@e-pharmacy/ui/statistics';
 
-import { formatAmount } from '@e-pharmacy/utils/money';
-import { formatShortDate } from '@e-pharmacy/utils/date';
-import { countTrueConditions } from '@e-pharmacy/utils/collections';
-
 import {
   USER_ADDRESS_MAX_LENGTH,
   USER_NAME_MAX_LENGTH,
@@ -112,18 +126,6 @@ import {
   buildPictureFileError,
   buildPictureUrlError,
 } from '@e-pharmacy/validation/files';
-
-import type { ActiveSession, AuthUser } from '@e-pharmacy/types/auth';
-import type { PharmacyCardSummary } from '@e-pharmacy/types/pharmacies';
-import type { ProductCardSummary } from '@e-pharmacy/types/products';
-
-import type {
-  ClientOrder,
-  DeliveryMethod,
-  OrderCreatedByType,
-  OrderStatus,
-  PaymentMethod,
-} from '@e-pharmacy/types/orders';
 
 import { getClientPasswordChangeErrorMessage } from '@/lib/auth';
 import { PROFILE_TITLE } from '@/lib/seo/metadata-copy';
@@ -510,28 +512,22 @@ function AuthenticatedProfilePageContent({
         ),
       },
       {
-        key: 'pharmacyPhoto',
-        title: <TableHeaderTitle parts={['Pharmacy', 'photo']} />,
-
-        render: (order) => (
-          <TableImagePreview
-            src={order.pharmacyImageUrl}
-            alt={`${order.pharmacyName} photo`}
-            fallback={formatInitials(order.pharmacyName, 'P')}
-          />
-        ),
-      },
-      {
         key: 'pharmacy',
         title: <TableHeaderTitle parts={['Pharmacy', 'name']} />,
+        width: '160px',
+        skeleton: <EntityTableCellSkeleton photoSize={30} />,
 
         render: (order) => (
-          <TextActionButton
-            className={css.pharmacyLink}
+          <EntityTableCell
+            name={order.pharmacyName}
             href={buildPharmacyPath(order.pharmacyName, order.pharmacyId)}
-          >
-            {order.pharmacyName}
-          </TextActionButton>
+            photo={{
+              src: order.pharmacyImageUrl,
+              alt: `${order.pharmacyName} photo`,
+              fallback: formatInitials(order.pharmacyName, 'P'),
+              size: 30,
+            }}
+          />
         ),
       },
       {

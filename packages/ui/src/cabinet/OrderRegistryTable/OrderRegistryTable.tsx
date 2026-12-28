@@ -13,13 +13,14 @@ import { formatAmount } from '@e-pharmacy/utils/money';
 
 import {
   DataTable,
+  EntityTableCell,
+  EntityTableCellSkeleton,
   formatInitials,
   TableDateTime,
   TableHeaderTitle,
   type DataTableColumn,
 } from '../../data-display';
 
-import { TableImagePreview } from '../../media';
 import { TextActionButton } from '../../primitives';
 
 import {
@@ -44,6 +45,7 @@ export type OrderRegistryRow = Readonly<{
   owner?: RegistryRelation | null;
   ownerPhotoSrc?: string;
   pharmacy: RegistryRelation;
+  pharmacyPhotoSrc?: string;
   client: RegistryRelation;
   clientPhotoSrc?: string;
   deliveryMethod: DeliveryMethod;
@@ -95,26 +97,6 @@ const breakableNameStyle = {
   overflowWrap: 'anywhere',
   whiteSpace: 'normal',
 } satisfies CSSProperties;
-
-//===================================================================
-
-function RelationName({
-  relation,
-}: Readonly<{ relation: RegistryRelation | null | undefined }>) {
-  if (!relation) return '—';
-
-  return (
-    <span style={{ overflowWrap: 'anywhere' }}>
-      {relation.href ? (
-        <TextActionButton href={relation.href} style={breakableNameStyle}>
-          {relation.name}
-        </TextActionButton>
-      ) : (
-        relation.name
-      )}
-    </span>
-  );
-}
 
 //===================================================================
 
@@ -178,24 +160,23 @@ export function OrderRegistryTable({
                 />
               ),
 
-              width: '120px',
+              width: '160px',
+              skeleton: <EntityTableCellSkeleton photoSize={30} />,
 
               render: (order) =>
-                (productScoped || clientScoped) && order.owner ? (
-                  <span
-                    style={{ display: 'flex', alignItems: 'center', gap: 8 }}
-                  >
-                    <TableImagePreview
-                      src={order.ownerPhotoSrc}
-                      alt={`${order.owner.name} photo`}
-                      fallback={formatInitials(order.owner.name, 'O')}
-                      size={30}
-                    />
-
-                    <RelationName relation={order.owner} />
-                  </span>
+                order.owner ? (
+                  <EntityTableCell
+                    name={order.owner.name}
+                    href={order.owner.href}
+                    photo={{
+                      src: order.ownerPhotoSrc,
+                      alt: `${order.owner.name} photo`,
+                      fallback: formatInitials(order.owner.name, 'O'),
+                      size: 30,
+                    }}
+                  />
                 ) : (
-                  <RelationName relation={order.owner} />
+                  '—'
                 ),
             } satisfies DataTableColumn<OrderRegistryRow>,
           ]
@@ -206,28 +187,42 @@ export function OrderRegistryTable({
             {
               key: 'pharmacy',
               title: <TableHeaderTitle parts={['Pharmacy', 'name']} />,
-              width: '120px',
-              render: (order) => <RelationName relation={order.pharmacy} />,
+              width: '160px',
+              skeleton: <EntityTableCellSkeleton photoSize={30} />,
+
+              render: (order) => (
+                <EntityTableCell
+                  name={order.pharmacy.name}
+                  href={order.pharmacy.href}
+                  photo={{
+                    src: order.pharmacyPhotoSrc,
+                    alt: `${order.pharmacy.name} photo`,
+                    fallback: formatInitials(order.pharmacy.name, 'P'),
+                    size: 30,
+                  }}
+                />
+              ),
             } satisfies DataTableColumn<OrderRegistryRow>,
           ]
         : []),
       {
-        key: 'clientPhoto',
-        title: <TableHeaderTitle parts={['Client', 'photo']} />,
-
-        render: (order) => (
-          <TableImagePreview
-            src={order.clientPhotoSrc}
-            alt={`${order.client.name} photo`}
-            fallback={formatInitials(order.client.name, 'C')}
-          />
-        ),
-      },
-      {
         key: 'client',
         title: <TableHeaderTitle parts={['Client', 'name']} />,
-        width: '110px',
-        render: (order) => <RelationName relation={order.client} />,
+        width: '160px',
+        skeleton: <EntityTableCellSkeleton photoSize={30} />,
+
+        render: (order) => (
+          <EntityTableCell
+            name={order.client.name}
+            href={order.client.href}
+            photo={{
+              src: order.clientPhotoSrc,
+              alt: `${order.client.name} photo`,
+              fallback: formatInitials(order.client.name, 'C'),
+              size: 30,
+            }}
+          />
+        ),
       },
       {
         key: 'deliveryMethod',
@@ -250,8 +245,10 @@ export function OrderRegistryTable({
             {
               key: 'fixedUnitPrice',
               title: <TableHeaderTitle parts={['Fixed unit', 'price, ₴']} />,
+
               render: (order) => {
                 const price = order.productSelection?.unitPrice;
+
                 return price == null ? '—' : (formatAmount(price) ?? '—');
               },
             } satisfies DataTableColumn<OrderRegistryRow>,
@@ -324,9 +321,7 @@ export function OrderRegistryTable({
     return allColumns.filter((column) => {
       const key = String(column.key);
 
-      if (hideClient && (key === 'clientPhoto' || key === 'client'))
-        return false;
-
+      if (hideClient && key === 'client') return false;
       if (hideClientComment && key === 'clientComment') return false;
 
       if (

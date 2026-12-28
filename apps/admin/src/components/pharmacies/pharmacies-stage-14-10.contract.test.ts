@@ -25,7 +25,6 @@ test('Pharmacy registry table has the current operational columns in the request
 
   assert.deepEqual(keys, [
     'createdAt',
-    'photo',
     'id',
     'name',
     'owner',
@@ -37,7 +36,7 @@ test('Pharmacy registry table has the current operational columns in the request
     'status',
   ]);
 
-  assert.match(columns, /TableImagePreview/);
+  assert.match(columns, /<EntityTableCell/);
   assert.match(columns, /formatInitials/);
   assert.match(columns, /buildAdminPharmacyDetailUrl/);
   assert.match(columns, /buildAdminPharmacyOwnerDetailUrl/);

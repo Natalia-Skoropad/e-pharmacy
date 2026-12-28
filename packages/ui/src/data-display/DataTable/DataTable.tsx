@@ -11,6 +11,7 @@ export type DataTableColumn<TItem> = Readonly<{
   width?: string;
   align?: 'left' | 'right' | 'center';
   render: (item: TItem) => ReactNode;
+  skeleton?: ReactNode;
 }>;
 
 //===================================================================
@@ -19,6 +20,8 @@ export type DataTableLabels = Readonly<{
   loading?: string;
   empty?: string;
 }>;
+
+//===================================================================
 
 export type DataTableProps<TItem> = Readonly<{
   columns: readonly DataTableColumn<TItem>[];
@@ -81,13 +84,17 @@ function DataTable<TItem>({
                   {labels?.loading ?? 'Loading table data...'}
                 </td>
               </tr>
+
               {Array.from(
                 { length: Math.min(10, Math.floor(skeletonRows)) },
+
                 (_, index) => (
                   <tr key={index} aria-hidden="true">
                     {columns.map((column) => (
                       <td key={column.key}>
-                        <span className={css.skeletonCell} />
+                        {column.skeleton ?? (
+                          <span className={css.skeletonCell} />
+                        )}
                       </td>
                     ))}
                   </tr>

@@ -5,10 +5,13 @@ import { usePathname } from 'next/navigation';
 import { Boxes } from 'lucide-react';
 
 import { PRODUCT_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
+import { formatAmount } from '@e-pharmacy/utils/money';
 
 import {
   CountLabel,
   DataTable,
+  EntityTableCell,
+  EntityTableCellSkeleton,
   formatInitials,
   TableDateTime,
   TableHeaderTitle,
@@ -21,7 +24,6 @@ import {
   SelectField,
 } from '@e-pharmacy/ui/forms';
 
-import { TableImagePreview } from '@e-pharmacy/ui/media';
 import { PaginationView } from '@e-pharmacy/ui/navigation';
 import { FilterDrawer } from '@e-pharmacy/ui/overlays';
 import { FiltersButton, TextActionButton } from '@e-pharmacy/ui/primitives';
@@ -32,8 +34,6 @@ import {
   ProfileResourceState,
   ProfileSectionHeader,
 } from '@e-pharmacy/ui/profile';
-
-import { formatAmount } from '@e-pharmacy/utils/money';
 
 import { getAdminClientProducts } from '@/lib/api/browser/admin-clients.api';
 import { getAdminProductCategories } from '@/lib/api/browser/admin-products.api';
@@ -196,19 +196,6 @@ export function AdminClientProductsTab({
         render: (item) => <TableDateTime value={item.firstOrderDate} />,
       },
       {
-        key: 'photo',
-        width: '60px',
-        title: <TableHeaderTitle parts={['Product', 'photo']} />,
-
-        render: (item) => (
-          <TableImagePreview
-            src={getProductRequestImageSrc(item.photoUrl ?? undefined)}
-            alt={`${item.name} photo`}
-            fallback={formatInitials(item.name, 'P')}
-          />
-        ),
-      },
-      {
         key: 'productId',
         width: '90px',
         title: <TableHeaderTitle parts={['Product', 'ID']} />,
@@ -222,9 +209,26 @@ export function AdminClientProductsTab({
       },
       {
         key: 'name',
-        width: '160px',
+        width: '210px',
         title: <TableHeaderTitle parts={['Product', 'name']} />,
-        render: (item) => link(item, item.name),
+        skeleton: <EntityTableCellSkeleton photoSize={30} />,
+
+        render: (item) => (
+          <EntityTableCell
+            name={item.name}
+            href={
+              canViewProducts && item.currentProductExists
+                ? buildAdminProductDetailPath(item.productId)
+                : undefined
+            }
+            photo={{
+              src: getProductRequestImageSrc(item.photoUrl ?? undefined),
+              alt: `${item.name} photo`,
+              fallback: formatInitials(item.name, 'P'),
+              size: 30,
+            }}
+          />
+        ),
       },
       {
         key: 'category',

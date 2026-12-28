@@ -96,7 +96,11 @@ test('all Admin activity pages use the unified author search and current actor-t
     /title:\s*<TableHeaderTitle parts=\{\['Changed', 'by'\]\} \/>/
   );
 
-  assert.match(historySource, /<ActivityActorIdentity/);
+  assert.match(
+    historySource,
+    /<ActivityActorIdentity[\s\S]*?actorNameSnapshot=\{item\.actorNameSnapshot\}[\s\S]*?currentPhotoUrl=\{historicalActorPhotos\?\.\[item\.actorUserId\]\}/
+  );
+
   assert.doesNotMatch(historySource, /title: 'Employee'/);
 
   const employeeUpdater = historySource.match(
@@ -139,7 +143,7 @@ test('activity actor identity links employees and pharmacy owners to their canon
 
   assert.match(
     identitySource,
-    /<TextActionButton[\s\S]*?className=\{css\.actorIdentityNameLink\}[\s\S]*?href=\{href\}/
+    /<EntityTableCell\s+name=\{actorLabel\}\s+href=\{href\}/
   );
 
   assert.match(
@@ -195,7 +199,7 @@ test('audit details reuse actor identity with photo and profile link', async () 
     ),
 
     read(
-      '../../../../../packages/ui/src/cabinet/ActivityHistory/ActivityHistory.module.css'
+      '../../../../../packages/ui/src/data-display/EntityTableCell/EntityTableCell.module.css'
     ),
   ]);
 
@@ -204,20 +208,21 @@ test('audit details reuse actor identity with photo and profile link', async () 
     /<ActivityActorIdentity[\s\S]*?actor=\{actor\}[\s\S]*?showPhoto/
   );
 
-  assert.match(identitySource, /<TableImagePreview/);
-  assert.match(identitySource, /className=\{css\.actorIdentityPhoto\}/);
+  assert.match(identitySource, /<EntityTableCell/);
+  assert.match(identitySource, /src: actor\?\.pictureUrl \?\? currentPhotoUrl/);
 
   assert.match(
     identitySource,
-    /<TextActionButton[\s\S]*?className=\{css\.actorIdentityNameLink\}[\s\S]*?href=\{href\}/
+    /<EntityTableCell\s+name=\{actorLabel\}\s+href=\{href\}/
   );
 
   assert.match(modalSource, /statusPlacement="inline"/);
-  assert.match(identitySource, /css\.actorIdentityNameRowInline/);
+  assert.match(identitySource, /statusPlacement=\{statusPlacement\}/);
+  assert.match(identitySource, /showStatus && actor/);
 
   assert.match(
     styles,
-    /\.actorIdentityNameRowInline \{[\s\S]*?grid-template-columns: minmax\(0, 1fr\) auto;/
+    /\.nameRowInline \{[\s\S]*?grid-template-columns: minmax\(0, 1fr\) auto;/
   );
 });
 
@@ -369,12 +374,27 @@ test('Client cross-module links require current cabinet permissions as well as d
 
   assert.match(
     pharmacies,
-    /canViewOwners \? \([\s\S]*?href=\{buildAdminPharmacyOwnerDetailUrl\(item.owner.id\)\}/
+    /href=\{\s*canViewPharmacies\s*\? buildAdminPharmacyDetailUrl\(item\.id\)\s*:\s*undefined\s*\}/
+  );
+
+  assert.match(
+    pharmacies,
+    /href=\{\s*canViewOwners\s*\? buildAdminPharmacyOwnerDetailUrl\(item\.owner\.id\)\s*:\s*undefined\s*\}/
+  );
+
+  assert.match(
+    pharmacies,
+    /photo=\{\s*canViewOwners\s*\? \{\s*src: item\.owner\.pictureUrl,[\s\S]*?\}\s*:\s*undefined\s*\}/
   );
 
   assert.match(
     products,
     /canViewProducts && item.currentProductExists \? \([\s\S]*?href=\{buildAdminProductDetailPath\(item.productId\)\}/
+  );
+
+  assert.match(
+    products,
+    /<EntityTableCell\s+name=\{item\.name\}\s+href=\{\s*canViewProducts && item\.currentProductExists\s*\? buildAdminProductDetailPath\(item\.productId\)\s*:\s*undefined\s*\}/
   );
 
   assert.match(registry, /buildAdminClientDetailPath\(client.id\)/);

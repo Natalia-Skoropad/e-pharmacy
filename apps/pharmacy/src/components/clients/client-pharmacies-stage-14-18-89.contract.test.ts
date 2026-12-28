@@ -32,7 +32,6 @@ test('client pharmacies use the owner registry presentation, filters and table l
 
   for (const column of [
     'createdAt',
-    'photo',
     'pharmacyId',
     'name',
     'successfulOrdersCount',

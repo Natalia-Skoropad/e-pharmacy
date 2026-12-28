@@ -1,0 +1,82 @@
+.cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.copy {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  justify-items: start;
+}
+
+.nameRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.copyInline {
+  flex: 1;
+  width: 100%;
+}
+
+.nameRowInline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  width: 100%;
+}
+
+.nameRow .name {
+  display: inline-block;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.nameRow .disabledName,
+.nameRow .disabledName:hover {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.nameRow .disabledName::after {
+  display: none;
+}
+
+.cell .photoSkeleton {
+  flex-grow: 0;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+
+.skeletonCopy {
+  flex: 1;
+  width: 100%;
+}
+
+.skeletonCopy .nameRow {
+  width: 100%;
+}
+
+.cell .nameSkeleton {
+  width: 72%;
+  height: 14px;
+}
+
+.cell .statusSkeleton {
+  width: 44px;
+  max-width: 100%;
+  height: 18px;
+  border-radius: var(--radius-md);
+}

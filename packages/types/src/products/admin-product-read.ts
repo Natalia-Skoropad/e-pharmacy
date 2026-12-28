@@ -88,6 +88,8 @@ export type AdminProductListItem = AdminProductOption &
 export type AdminProductListResponse =
   ApiPaginationResponse<AdminProductListItem>;
 
+//===================================================================
+
 export type AdminProductOptionsResponse =
   ApiPaginationResponse<AdminProductOption>;
 
@@ -208,6 +210,7 @@ export type AdminProductPharmacyRow = Readonly<{
   id: EntityId;
   ownerId: EntityId;
   ownerName: string | null;
+  ownerPictureUrl: string | null;
   name: string;
   imageUrl: string | null;
   status: PharmacyStatus;

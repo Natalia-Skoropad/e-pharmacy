@@ -13,8 +13,6 @@ import type { AdminOrderListResponse } from '@e-pharmacy/types/admin';
 
 import type { AdminOrdersRouteQuery } from '@/lib/orders/admin-orders-paths';
 
-import { toAdminOrderTableRow } from './admin-order-table-row';
-
 import {
   getAdminOrderDetailCurrentResult,
   loadAdminOrderDetailResource,
@@ -28,6 +26,8 @@ import {
   loadAdminOrdersResource,
   type AdminOrdersSnapshot,
 } from './admin-orders-resource';
+
+import { toAdminOrderTableRow } from './admin-order-table-row';
 
 //===================================================================
 
@@ -65,6 +65,7 @@ test('one read retains the validated response including every statistic, even wh
 
   const response = {
     ...emptyResponse,
+
     statistics: {
       ...emptyResponse.statistics,
       successful: { count: 3, amount: 125.5 },
@@ -559,8 +560,22 @@ test('Admin table maps historical values, order destination, photos and only all
     totalPrice: 275.5,
     currency: '₴',
     clientComment: 'Historical order comment',
-    owner: { id: ownerId, name: 'Owner', exists: true, canOpen: true },
-    pharmacy: { id: pharmacyId, name: 'Pharmacy', exists: true, canOpen: true },
+
+    owner: {
+      id: ownerId,
+      name: 'Owner',
+      exists: true,
+      canOpen: true,
+      photoUrl: 'https://example.com/owner.png',
+    },
+
+    pharmacy: {
+      id: pharmacyId,
+      name: 'Pharmacy',
+      exists: true,
+      canOpen: true,
+      photoUrl: 'https://example.com/historical-pharmacy.png',
+    },
 
     client: {
       id: clientId,
@@ -594,7 +609,9 @@ test('Admin table maps historical values, order destination, photos and only all
     orderDate: storedRow.createdAt,
     orderHref: `/admin/orders/details/order-id-${id}`,
     owner: { name: 'Owner', href: `/admin/pharmacy-owners/${ownerId}` },
+    ownerPhotoSrc: storedRow.owner.photoUrl,
     pharmacy: { name: 'Pharmacy', href: `/admin/pharmacies/${pharmacyId}` },
+    pharmacyPhotoSrc: storedRow.pharmacy.photoUrl,
     client: { name: 'Walk-in client', href: `/admin/clients/${clientId}` },
     clientPhotoSrc: storedRow.client.photoUrl,
     deliveryMethod: 'pickup',
@@ -648,6 +665,8 @@ test('Admin table maps historical values, order destination, photos and only all
 
   assert.deepEqual(denied.owner, { name: 'Owner' });
   assert.deepEqual(denied.pharmacy, { name: 'Pharmacy' });
+  assert.equal(denied.ownerPhotoSrc, storedRow.owner.photoUrl);
+  assert.equal(denied.pharmacyPhotoSrc, storedRow.pharmacy.photoUrl);
   assert.deepEqual(denied.client, { name: 'Walk-in client' });
   assert.equal(denied.clientPhotoSrc, undefined);
   assert.equal(toAdminOrderTableRow({ ...row, owner: null }).owner, null);
@@ -705,7 +724,6 @@ test('table uses current list snapshot for rows, count and pagination, never ano
     'orderNumber',
     'owner',
     'pharmacy',
-    'clientPhoto',
     'client',
     'deliveryMethod',
     'paymentMethod',
@@ -717,7 +735,7 @@ test('table uses current list snapshot for rows, count and pagination, never ano
   ]);
 
   assert.match(shared, /<OrderRejectionSourceBadge/);
-  assert.match(shared, /fallback=\{formatInitials\(order.client.name, 'C'\)\}/);
+  assert.match(shared, /fallback: formatInitials\(order.client.name, 'C'\)/);
   assert.match(shared, /loading: 'Loading orders...'/);
 
   // The caller cannot accidentally show a valid but differently-sized response.

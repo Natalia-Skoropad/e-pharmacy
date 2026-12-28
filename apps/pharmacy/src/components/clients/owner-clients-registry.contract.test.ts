@@ -51,7 +51,7 @@ test('owner Clients page is global while embedded tab remains selected-pharmacy-
 
 //===================================================================
 
-test('owner Clients uses pharmacy scope and preserves the original columns without Pharmacy', () => {
+test('owner Clients uses pharmacy scope and preserves client and order data without Pharmacy', () => {
   const page = read(
     'components/clients/ClientsPageContent/ClientsPageContent.tsx'
   );
@@ -78,7 +78,6 @@ test('owner Clients uses pharmacy scope and preserves the original columns witho
 
   for (const name of [
     'firstOrderAt',
-    'photo',
     'clientId',
     'name',
     'email',

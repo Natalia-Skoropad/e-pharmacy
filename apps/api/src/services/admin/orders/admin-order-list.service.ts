@@ -94,7 +94,13 @@ export async function listAdminOrdersService(
   const availableOrderDates = dates.map((date) => date._id);
 
   return {
-    items: await projectAdminOrderRows(rows, access, query.scope === 'client'),
+    items: await projectAdminOrderRows(
+      rows,
+      access,
+      query.scope === 'client',
+      query.scope === 'global'
+    ),
+
     page,
     perPage: query.perPage,
     total,

@@ -7,8 +7,9 @@ import type { OrderRegistryRow } from '@e-pharmacy/ui/cabinet';
 
 import { buildAdminClientDetailPath } from '@/lib/clients/admin-clients-paths';
 import { getProductRequestImageSrc } from '@/lib/product-requests/product-request-images';
-import { ADMIN_ROUTES } from '@/lib/routes';
 import { buildAdminOrderDetailPath } from '@/lib/orders/admin-orders-paths';
+
+import { ADMIN_ROUTES } from '@/lib/routes';
 
 //===================================================================
 
@@ -45,6 +46,10 @@ export function toAdminOrderTableRow(order: AdminOrderRow): OrderRegistryRow {
       order.pharmacy,
       (id) => `${ADMIN_ROUTES.PHARMACIES}/${id}`
     ),
+
+    ...(order.pharmacy.photoUrl
+      ? { pharmacyPhotoSrc: getProductRequestImageSrc(order.pharmacy.photoUrl) }
+      : {}),
 
     client: relation(order.client, buildAdminClientDetailPath),
     clientPhotoSrc: getProductRequestImageSrc(order.client.photoUrl),

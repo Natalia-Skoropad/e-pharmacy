@@ -1146,6 +1146,7 @@ test('list service returns status-independent statistics and calendar, clamps pa
   assert.deepEqual(result.items[0].owner, {
     id: OWNER,
     name: 'Verified owner',
+    photoUrl: '/current/owner',
     exists: true,
     canOpen: false,
   });
@@ -1159,6 +1160,7 @@ test('list service returns status-independent statistics and calendar, clamps pa
   });
 
   assert.equal(result.items[0].pharmacy.name, 'Historical pharmacy');
+  assert.equal(result.items[0].pharmacy.photoUrl, '/historical/pharmacy');
   assert.equal(result.items[0].pharmacy.canOpen, false);
   assert.equal(result.items[0].clientComment, 'Client comment');
   assert.equal(result.items[1].owner, null);
@@ -1195,7 +1197,7 @@ test('list service returns status-independent statistics and calendar, clamps pa
   assert.deepEqual(
     projections.sort(),
     [
-      '_id name',
+      '_id name pictureUrl',
       '_id name pictureUrl isDefaultPharmacyClient',
       '_id ownerId name imageUrl',
     ].sort()
@@ -1209,6 +1211,7 @@ test('list service returns status-independent statistics and calendar, clamps pa
   assert.equal(unfiltered.total, 24);
   assert.deepEqual(unfiltered.statistics, result.statistics);
   assert.equal(unfiltered.items[0].owner?.canOpen, true);
+  assert.equal(unfiltered.items[0].owner?.photoUrl, '/current/owner');
   assert.equal(unfiltered.items[0].client.canOpen, true);
   assert.equal(unfiltered.items[0].pharmacy.canOpen, true);
   assert.equal(unfiltered.items[1].pharmacy.canOpen, false);

@@ -149,7 +149,7 @@ export function PharmacyOwnersPageContent({
         key: 'all' as const,
         title: 'All owners',
         value: statistics?.all,
-        tone: 'accent' as const,
+        tone: 'purple' as const,
         icon: <UsersRound size={26} aria-hidden="true" />,
         status: 'all' as const,
       },

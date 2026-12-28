@@ -180,6 +180,7 @@ function listItem(
 
   const result = {
     ...base(row),
+
     rating: amount(row.rating),
     reviewsCount: count(row.reviewsCount),
     pharmaciesCount: count(row.pharmaciesCount),
@@ -223,6 +224,7 @@ export function parseAdminProductListResponse(
     normalizePaginatedResponse(value, {
       normalizeItem: (item) => ({
         ...listItem(item),
+
         scopeInventory: scopeInventory(record(item).scopeInventory),
       }),
     })
@@ -346,6 +348,7 @@ export function parseAdminProductDetail(value: unknown): AdminProductDetail {
 
         productImage: nullable(published.productImage, (v) => ({
           ...file(v),
+
           mediaId: id(record(v).mediaId),
         })),
 
@@ -384,11 +387,13 @@ export function parseAdminProductDetail(value: unknown): AdminProductDetail {
 
     productImage: nullable(row.productImage, (v) => ({
       ...file(v),
+
       mediaId: id(record(v).mediaId),
     })),
 
     additionalFiles: row.additionalFiles.map((v: unknown) => ({
       ...file(v),
+
       documentId: id(record(v).documentId),
     })),
 
@@ -505,6 +510,7 @@ export function parseAdminProductPharmacies(
           id: id(row.id),
           ownerId: id(row.ownerId),
           ownerName: nullable(row.ownerName, nonempty),
+          ownerPictureUrl: nullable(row.ownerPictureUrl, nonempty),
           name: nonempty(row.name),
           imageUrl: nullable(row.imageUrl, nonempty),
           status,

@@ -5,6 +5,12 @@ import {
 
 import { ApiError } from '@e-pharmacy/api-client/transport';
 import { PRODUCT_REQUEST_STATUSES } from '@e-pharmacy/config/product-requests';
+
+import { isRecord } from '@e-pharmacy/utils/guards';
+import { getFiniteNumber } from '@e-pharmacy/utils/numbers';
+import { getTrimmedString } from '@e-pharmacy/utils/strings';
+
+import type { AdminPharmacyOwnerOption } from '@e-pharmacy/types/admin';
 import type { ApiPaginationResponse } from '@e-pharmacy/types/api';
 
 import type {
@@ -30,10 +36,6 @@ import {
 
 import { isProductCategory } from '@e-pharmacy/validation/products';
 import { isProductRequestStatus } from '@e-pharmacy/validation/product-requests';
-
-import { isRecord } from '@e-pharmacy/utils/guards';
-import { getFiniteNumber } from '@e-pharmacy/utils/numbers';
-import { getTrimmedString } from '@e-pharmacy/utils/strings';
 
 //===============================================================
 
@@ -73,10 +75,14 @@ function parseEarliestCreatedAt(payload: unknown): CalendarDateString | null {
 
 export const CUSTOM_PRODUCT_REQUEST_CATEGORY_FILTER = '__custom__' as const;
 
+//===================================================================
+
 export type ProductRequestCategoryFilter =
   | 'all'
   | ProductCategorySlug
   | typeof CUSTOM_PRODUCT_REQUEST_CATEGORY_FILTER;
+
+//===================================================================
 
 export type ProductRequestStatusFilter = 'all' | ProductRequestStatus;
 
@@ -89,6 +95,8 @@ export type ProductRequestsFilterState = Readonly<{
   category: ProductRequestCategoryFilter;
   status: ProductRequestStatusFilter;
 }>;
+
+//===================================================================
 
 export type ProductRequestsQueryParams = Readonly<{
   page?: number;
@@ -108,9 +116,11 @@ export type ProductRequestsQueryParams = Readonly<{
   status?: ProductRequestStatus;
 }>;
 
+//===================================================================
+
 export type ProductRequestRowViewModel = Readonly<{
   id: EntityId;
-  owner?: Readonly<{ id: EntityId; name: string }>;
+  owner?: Pick<AdminPharmacyOwnerOption, 'id' | 'name' | 'pictureUrl'>;
   requestNumber: string;
   createdAt: ISODateTimeString;
   productId?: EntityId;
@@ -125,11 +135,15 @@ export type ProductRequestRowViewModel = Readonly<{
   reviewState?: 'changes_requested';
 }>;
 
+//===================================================================
+
 export type ProductRequestsViewModelResponse = Readonly<
   ApiPaginationResponse<ProductRequestRowViewModel> & {
     earliestCreatedAt: CalendarDateString | null;
   }
 >;
+
+//===================================================================
 
 export type ProductRequestStatisticsCounts = Record<
   ProductRequestStatus,
@@ -199,6 +213,7 @@ export function normalizeProductRequestStatus(
   value: unknown
 ): ProductRequestStatusNormalizationResult {
   if (value === 'draft') return { success: true, value: 'new', legacy: true };
+
   if (isProductRequestStatus(value)) {
     return { success: true, value, legacy: false };
   }
@@ -243,7 +258,6 @@ export function normalizeProductRequest(
     normalizeDateTime(rawRequest.updatedAt);
 
   const status = normalizeProductRequestStatus(rawRequest.status);
-
   const categoryMode = rawRequest.categoryMode;
   const category = rawRequest.category;
   const customCategory = getTrimmedString(rawRequest.customCategory);
@@ -285,12 +299,19 @@ export function normalizeProductRequest(
   const owner = isRecord(rawRequest.owner) ? rawRequest.owner : undefined;
   const ownerId = getTrimmedString(owner?.id);
   const ownerName = getTrimmedString(owner?.name);
+  const ownerPictureUrl = getTrimmedString(owner?.pictureUrl);
 
   return {
     id,
 
     ...(ownerId && /^[a-f0-9]{24}$/i.test(ownerId) && ownerName
-      ? { owner: { id: ownerId, name: ownerName } }
+      ? {
+          owner: {
+            id: ownerId,
+            name: ownerName,
+            ...(ownerPictureUrl ? { pictureUrl: ownerPictureUrl } : {}),
+          },
+        }
       : {}),
 
     requestNumber: getTrimmedString(rawRequest.requestNumber) ?? id,

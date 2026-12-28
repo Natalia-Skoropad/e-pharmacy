@@ -132,6 +132,7 @@ async function buildProductRequestFilter(
         $or: [
           { name: expression },
           { article: expression },
+
           ...(Types.ObjectId.isValid(keyword)
             ? [{ _id: new Types.ObjectId(keyword) }]
             : []),
@@ -175,6 +176,8 @@ async function buildProductRequestFilter(
 
   return filter;
 }
+
+//===============================================================
 
 export async function getProductRequestsService(
   userId: string,
@@ -320,6 +323,19 @@ async function buildAdminProductRequestOwnerScope(ownerIdValue?: string) {
 
 //===============================================================
 
+// Keep registry images bounded without loading legacy large inline photos.
+function projectRegistryOwnerPicture(field: string) {
+  return {
+    $cond: [
+      { $lte: [{ $strLenCP: { $ifNull: [field, ''] } }, 4096] },
+      field,
+      '$$REMOVE',
+    ],
+  };
+}
+
+//===============================================================
+
 /** Admin read scope is separate from owner scope. Authorization is enforced
  * by the admin route permission guard, never by client-supplied owner IDs. */
 export async function getAdminProductRequestsService(
@@ -401,24 +417,36 @@ export async function getAdminProductRequestsService(
       )
     ),
 
-    User.find({
-      _id: {
-        $in: requests.flatMap((request) => {
-          const id = resolveOwnerId(request);
-          return id ? [id] : [];
-        }),
+    User.aggregate<{ _id: Types.ObjectId; name: string; pictureUrl?: string }>([
+      {
+        $match: {
+          _id: {
+            $in: requests.flatMap((request) => {
+              const id = resolveOwnerId(request);
+              return id ? [id] : [];
+            }),
+          },
+          role: USER_ROLES.PHARMACY,
+        },
       },
-
-      role: USER_ROLES.PHARMACY,
-    })
-      .select('name')
-      .lean<Array<{ _id: Types.ObjectId; name: string }>>(),
+      {
+        $project: {
+          name: 1,
+          pictureUrl: projectRegistryOwnerPicture('$pictureUrl'),
+        },
+      },
+    ]),
   ]);
 
   const ownerMap = new Map(
     owners.map((owner) => [
       String(owner._id),
-      { id: String(owner._id), name: owner.name },
+      {
+        id: String(owner._id),
+        name: owner.name,
+
+        ...(owner.pictureUrl ? { pictureUrl: owner.pictureUrl } : {}),
+      },
     ])
   );
 
@@ -577,18 +605,7 @@ export async function getAdminProductRequestOwnerOptionsService(
         id: { $toString: '$_id' },
         name: '$owner.name',
 
-        pictureUrl: {
-          $cond: [
-            {
-              $lte: [
-                { $strLenCP: { $ifNull: ['$owner.pictureUrl', ''] } },
-                4096,
-              ],
-            },
-            '$owner.pictureUrl',
-            '$$REMOVE',
-          ],
-        },
+        pictureUrl: projectRegistryOwnerPicture('$owner.pictureUrl'),
       },
     },
   ]);

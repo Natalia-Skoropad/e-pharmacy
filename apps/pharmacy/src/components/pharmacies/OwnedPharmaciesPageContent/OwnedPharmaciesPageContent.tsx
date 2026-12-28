@@ -18,6 +18,9 @@ import { useRouter } from 'next/navigation';
 import { isApiError } from '@e-pharmacy/api-client/transport';
 import { PHARMACY_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
 
+import { formatAmount } from '@e-pharmacy/utils/money';
+import type { PharmacyLocationRow } from '@e-pharmacy/utils/collections';
+
 import type {
   OwnedPharmacyListItem,
   OwnedPharmacyListResponse,
@@ -27,6 +30,8 @@ import type {
 import {
   CountLabel,
   DataTable,
+  EntityTableCell,
+  EntityTableCellSkeleton,
   formatInitials,
   RatingSummary,
   TableDateTime,
@@ -36,7 +41,6 @@ import {
 
 import { RowsPerPageSelect, type RowsPerPageValue } from '@e-pharmacy/ui/forms';
 import { PageHeader } from '@e-pharmacy/ui/layout';
-import { TableImagePreview } from '@e-pharmacy/ui/media';
 import { PaginationView } from '@e-pharmacy/ui/navigation';
 import { InfoTooltip, OrderMetricsTooltip } from '@e-pharmacy/ui/overlays';
 import { ProfileResourceState } from '@e-pharmacy/ui/profile';
@@ -55,15 +59,14 @@ import {
   PharmacyBlockSourceBadge,
 } from '@e-pharmacy/ui/statistics';
 
-import { formatAmount } from '@e-pharmacy/utils/money';
-import type { PharmacyLocationRow } from '@e-pharmacy/utils/collections';
-
 import {
   getOwnedPharmacies,
   getOwnedPharmacyStatistics,
   getOwnedPharmacyMemberships,
   getOwnedPharmacyLocationRows,
 } from '@/lib/api/browser/owned-pharmacy-registry.api';
+
+import { getOwnedPharmacyLocationFilterOptions } from '@/lib/pharmacies/owned-pharmacy-location-options';
 
 import {
   buildOwnedPharmaciesListApiParams,
@@ -72,7 +75,6 @@ import {
   type OwnedPharmacyListUrlState,
 } from '@/lib/pharmacies/owned-pharmacy-url';
 
-import { getOwnedPharmacyLocationFilterOptions } from '@/lib/pharmacies/owned-pharmacy-location-options';
 import { PHARMACY_ROUTES } from '@/lib/routes';
 
 import { OwnedPharmacySearch } from '../OwnedPharmacySearch/OwnedPharmacySearch';
@@ -153,7 +155,6 @@ export function OwnedPharmaciesPageContent({
       .then((rows) => {
         if (!controller.signal.aborted) setAllLocationRows(rows);
       })
-
       .catch(() => {
         if (!controller.signal.aborted) setAllLocationRows([]);
       });
@@ -185,7 +186,6 @@ export function OwnedPharmaciesPageContent({
 
         setMembershipReady(true);
       })
-
       .catch(() => {
         if (!controller.signal.aborted) setMembershipReady(false);
       });
@@ -256,7 +256,6 @@ export function OwnedPharmaciesPageContent({
         if (!controller.signal.aborted)
           setStatsResult({ retry, data: response, error: null });
       })
-
       .catch((error: unknown) => {
         if (!controller.signal.aborted)
           setStatsResult({
@@ -363,18 +362,6 @@ export function OwnedPharmaciesPageContent({
         render: (pharmacy) => <TableDateTime value={pharmacy.createdAt} />,
       },
       {
-        key: 'photo',
-        title: <TableHeaderTitle parts={['Pharmacy', 'photo']} />,
-
-        render: (pharmacy) => (
-          <TableImagePreview
-            src={pharmacy.imageUrl}
-            alt={`${pharmacy.name || 'Pharmacy'} photo`}
-            fallback={formatInitials(pharmacy.name || 'Pharmacy', 'P')}
-          />
-        ),
-      },
-      {
         key: 'id',
         title: <TableHeaderTitle parts={['Pharmacy', 'ID']} />,
         width: '80px',
@@ -391,14 +378,20 @@ export function OwnedPharmaciesPageContent({
       {
         key: 'name',
         title: <TableHeaderTitle parts={['Pharmacy', 'name']} />,
+        width: '20%',
+        skeleton: <EntityTableCellSkeleton photoSize={30} />,
 
         render: (pharmacy) => (
-          <TextActionButton
-            className={css.breakableName}
+          <EntityTableCell
+            name={pharmacy.name || 'Unnamed pharmacy'}
             href={buildOwnedPharmacyDetailUrl(pharmacy.id)}
-          >
-            {pharmacy.name || 'Unnamed pharmacy'}
-          </TextActionButton>
+            photo={{
+              src: pharmacy.imageUrl,
+              alt: `${pharmacy.name || 'Pharmacy'} photo`,
+              fallback: formatInitials(pharmacy.name || 'Pharmacy', 'P'),
+              size: 30,
+            }}
+          />
         ),
       },
       {
@@ -426,6 +419,7 @@ export function OwnedPharmaciesPageContent({
       {
         key: 'successfulRevenue',
         title: <TableHeaderTitle parts={['Orders', 'amount, ₴']} />,
+
         render: (pharmacy) =>
           pharmacy.successfulRevenue === undefined
             ? '—'
@@ -453,10 +447,12 @@ export function OwnedPharmaciesPageContent({
         render: (pharmacy) => (
           <div style={{ display: 'grid', justifyItems: 'start', gap: 5 }}>
             <StatusBadge {...PHARMACY_STATUS_PRESENTATION[pharmacy.status]} />
+
             <PharmacyBlockSourceBadge
               status={pharmacy.status}
               blockSource={pharmacy.blockSource}
             />
+
             {pharmacy.reviewState === 'changes_requested' &&
             ['on_verification', 'on_moderation', 'on_reactivation'].includes(
               pharmacy.status
@@ -658,6 +654,7 @@ export function OwnedPharmaciesPageContent({
                   : 'You haven’t created any pharmacies yet.',
               }}
             />
+
             {data && data.totalPages > 1 ? (
               <PaginationView
                 currentPage={data.page}

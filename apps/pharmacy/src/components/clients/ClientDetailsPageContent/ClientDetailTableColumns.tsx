@@ -3,20 +3,21 @@ import { formatAmount } from '@e-pharmacy/utils/money';
 
 import { TextActionButton } from '@e-pharmacy/ui/primitives';
 import { CategoryIcon } from '@e-pharmacy/ui/forms';
+import { ProductStatusBadges } from '@e-pharmacy/ui/statistics';
 
 import {
+  EntityTableCell,
+  EntityTableCellSkeleton,
   formatInitials,
   TableDateTime,
   TableHeaderTitle,
   type DataTableColumn,
 } from '@e-pharmacy/ui/data-display';
 
-import { TableImagePreview } from '@e-pharmacy/ui/media';
-import { ProductStatusBadges } from '@e-pharmacy/ui/statistics';
-
-import { getPharmacyProductPath } from '@/lib/routes';
 import { getProductImageSrc } from '@/lib/products/product-images';
 import type { PharmacyClientPurchasedProduct } from '@/lib/clients/clients';
+
+import { getPharmacyProductPath } from '@/lib/routes';
 
 import css from './ClientDetailsPageContent.module.css';
 
@@ -34,19 +35,6 @@ export const PRODUCT_COLUMNS: Array<
     title: <TableHeaderTitle parts={['First', 'addition']} />,
     width: '60px',
     render: (item) => <TableDateTime value={item.firstOrderDate} />,
-  },
-  {
-    key: 'photo',
-    title: <TableHeaderTitle parts={['Product', 'photo']} />,
-    width: '60px',
-
-    render: (item) => (
-      <TableImagePreview
-        src={getProductImageSrc(item.photoUrl ?? undefined)}
-        alt={`${item.name} photo`}
-        fallback={formatInitials(item.name, 'P')}
-      />
-    ),
   },
   {
     key: 'productId',
@@ -82,19 +70,25 @@ export const PRODUCT_COLUMNS: Array<
   {
     key: 'name',
     title: <TableHeaderTitle parts={['Product', 'name']} />,
-    width: '170px',
+    width: '220px',
+    skeleton: <EntityTableCellSkeleton photoSize={30} />,
 
-    render: (item) =>
-      item.currentProductExists ? (
-        <TextActionButton
-          className={css.breakableLink}
-          href={getPharmacyProductPath(item.productId)}
-        >
-          {item.name}
-        </TextActionButton>
-      ) : (
-        <span className={css.breakableLink}>{item.name}</span>
-      ),
+    render: (item) => (
+      <EntityTableCell
+        name={item.name}
+        href={
+          item.currentProductExists
+            ? getPharmacyProductPath(item.productId)
+            : undefined
+        }
+        photo={{
+          src: getProductImageSrc(item.photoUrl ?? undefined),
+          alt: `${item.name} photo`,
+          fallback: formatInitials(item.name, 'P'),
+          size: 30,
+        }}
+      />
+    ),
   },
   {
     key: 'category',

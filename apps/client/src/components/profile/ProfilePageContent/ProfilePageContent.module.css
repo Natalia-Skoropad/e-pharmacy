@@ -412,8 +412,7 @@
   margin-top: 6px;
 }
 
-.orderLink,
-.pharmacyLink {
+.orderLink {
   font-weight: var(--fw-regular);
   color: var(--color-accent);
   text-decoration: none;
@@ -421,9 +420,7 @@
 }
 
 .orderLink:hover,
-.orderLink:focus-visible,
-.pharmacyLink:hover,
-.pharmacyLink:focus-visible {
+.orderLink:focus-visible {
   color: var(--color-accent-hover);
 }
 

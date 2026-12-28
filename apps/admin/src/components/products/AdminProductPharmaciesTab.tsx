@@ -14,6 +14,8 @@ import { formatAmount } from '@e-pharmacy/utils/money';
 
 import {
   DataTable,
+  EntityTableCell,
+  EntityTableCellSkeleton,
   TableDateTime,
   TableHeaderTitle,
   CountLabel,
@@ -24,7 +26,6 @@ import {
 import { RowsPerPageSelect } from '@e-pharmacy/ui/forms';
 import { PaginationView } from '@e-pharmacy/ui/navigation';
 import { ProductEditorSection } from '@e-pharmacy/ui/product-editor';
-import { TableImagePreview } from '@e-pharmacy/ui/media';
 import { TextActionButton, FiltersButton } from '@e-pharmacy/ui/primitives';
 
 import {
@@ -52,6 +53,7 @@ import {
 
 import { normalizePharmacyLocationSlug } from '@/lib/pharmacies/pharmacy-location-filter-options';
 import { buildAdminPharmacyDetailUrl } from '@/lib/pharmacies/admin-pharmacy-url';
+
 import { buildAdminPharmacyOwnerDetailUrl } from '@/lib/pharmacy-owners/admin-pharmacy-owner-url';
 
 import { canAdmin } from '@/lib/permissions/can-admin';
@@ -89,34 +91,6 @@ const columns: DataTableColumn<AdminProductPharmacyRow>[] = [
     render: (row) => <TableDateTime value={row.addedAt} />,
   },
   {
-    key: 'owner',
-    title: <TableHeaderTitle parts={['Pharm', 'owner']} />,
-    width: '110px',
-
-    render: (row) => (
-      <TextActionButton
-        className={css.breakableLink}
-        href={buildAdminPharmacyOwnerDetailUrl(row.ownerId)}
-      >
-        {row.ownerName ?? row.ownerId}
-      </TextActionButton>
-    ),
-  },
-  {
-    key: 'photo',
-    title: <TableHeaderTitle parts={['Pharm', 'photo']} />,
-    width: '50px',
-
-    render: (row) => (
-      <TableImagePreview
-        src={row.imageUrl ?? undefined}
-        alt={`${row.name} photo`}
-        fallback={formatInitials(row.name, 'P')}
-        size={34}
-      />
-    ),
-  },
-  {
     key: 'id',
     title: <TableHeaderTitle parts={['Pharm', 'ID']} />,
     width: '80px',
@@ -133,15 +107,39 @@ const columns: DataTableColumn<AdminProductPharmacyRow>[] = [
   {
     key: 'name',
     title: <TableHeaderTitle parts={['Pharmacy', 'name']} />,
-    width: '120px',
+    width: '170px',
+    skeleton: <EntityTableCellSkeleton photoSize={30} />,
 
     render: (row) => (
-      <TextActionButton
-        className={css.breakableLink}
+      <EntityTableCell
+        name={row.name}
         href={buildAdminPharmacyDetailUrl(row.id)}
-      >
-        {row.name}
-      </TextActionButton>
+        photo={{
+          src: row.imageUrl ?? undefined,
+          alt: `${row.name} photo`,
+          fallback: formatInitials(row.name, 'P'),
+          size: 30,
+        }}
+      />
+    ),
+  },
+  {
+    key: 'owner',
+    title: <TableHeaderTitle parts={['Pharm', 'owner']} />,
+    width: '160px',
+    skeleton: <EntityTableCellSkeleton photoSize={30} />,
+
+    render: (row) => (
+      <EntityTableCell
+        name={row.ownerName ?? row.ownerId}
+        href={buildAdminPharmacyOwnerDetailUrl(row.ownerId)}
+        photo={{
+          src: row.ownerPictureUrl ?? undefined,
+          alt: `${row.ownerName ?? row.ownerId} photo`,
+          fallback: formatInitials(row.ownerName, 'O'),
+          size: 30,
+        }}
+      />
     ),
   },
   {

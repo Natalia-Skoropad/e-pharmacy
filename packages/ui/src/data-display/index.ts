@@ -1,6 +1,7 @@
 export * from './CountLabel';
 export * from './ProductCharacteristicsList';
 export * from './DataTable';
+export * from './EntityTableCell';
 export * from './RatingSummary';
 export * from './ReviewsList';
 export * from './TableDateTime';

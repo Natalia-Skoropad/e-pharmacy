@@ -840,7 +840,7 @@ assert.ok(pageLinkComponent, 'Page link component must be present.');
 
 //===================================================================
 
-// Same shared TextActionButton class as Changed by; no standalone link styles.
+// Section and page links retain their canonical TextActionButton styling.
 for (const component of [sectionLinkComponent, pageLinkComponent]) {
   assert.match(
     component,
@@ -867,12 +867,16 @@ assert.match(activityActorIdentity, /navigation\.actorHref\(actor\)/);
 
 assert.match(
   activityActorIdentity,
-  /<TextActionButton[\s\S]*?className=\{css\.actorIdentityNameLink\}[\s\S]*?href=\{href\}/
+  /<EntityTableCell\s+name=\{actorLabel\}\s+href=\{href\}/
 );
 
-assert.match(activityActorIdentity, /className=\{css\.actorIdentityPhoto\}/);
+assert.match(
+  activityActorIdentity,
+  /src: actor\?\.pictureUrl \?\? currentPhotoUrl/
+);
+
 assert.match(auditDetailsModal, /statusPlacement="inline"/);
-assert.match(activityActorIdentity, /<TableImagePreview/);
+assert.match(activityActorIdentity, /statusPlacement=\{statusPlacement\}/);
 assert.match(auditDetailsModal, /<ActivityActorIdentity[\s\S]*?showPhoto/);
 
 assert.match(

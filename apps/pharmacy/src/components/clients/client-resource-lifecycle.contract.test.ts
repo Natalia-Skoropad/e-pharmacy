@@ -90,6 +90,12 @@ test('deleted purchased products are rendered as history without a broken Produc
   );
 
   assert.match(source, /item\.currentProductExists \? \(/);
+
+  assert.match(
+    source,
+    /<EntityTableCell\s+name=\{item\.name\}\s+href=\{\s*item\.currentProductExists\s*\? getPharmacyProductPath\(item\.productId\)\s*:\s*undefined\s*\}/
+  );
+
   assert.match(source, /item\.currentStatus && item\.currentStatus !== 'new'/);
   assert.match(source, /'Unavailable'/);
   assert.match(source, /item\.firstOrderDate/);
@@ -312,7 +318,7 @@ test('client resources expose explicit local retry controls without clearing las
 
 //===================================================================
 
-test('registry count labels remain visible during loading and client names wrap', async () => {
+test('registry count labels remain visible during loading and client links preserve display names', async () => {
   const [registry, products, pharmacies, table, details] = await Promise.all([
     read('ClientsPageContent/ClientsPageContent.tsx'),
     read('ClientDetailsPageContent/ClientProductsTab.tsx'),
@@ -342,7 +348,7 @@ test('registry count labels remain visible during loading and client names wrap'
 
   assert.match(
     table,
-    /className=\{css\.breakableLink\}[\s\S]*?getClientDisplayName\(client\)/
+    /name=\{getClientDisplayName\(client\)\}\s+href=\{getClientHref\(client\)\}/
   );
 
   assert.match(details, /<EntityComments\s+showCountWhileLoading/);

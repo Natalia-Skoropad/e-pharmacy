@@ -8,6 +8,8 @@ import { formatAmount } from '@e-pharmacy/utils/money';
 
 import {
   DataTable,
+  EntityTableCell,
+  EntityTableCellSkeleton,
   formatInitials,
   RatingSummary,
   TableDateTime,
@@ -15,7 +17,6 @@ import {
   type DataTableColumn,
 } from '@e-pharmacy/ui/data-display';
 
-import { TableImagePreview } from '@e-pharmacy/ui/media';
 import { TextActionButton } from '@e-pharmacy/ui/primitives';
 import { OrderMetricsTooltip } from '@e-pharmacy/ui/overlays';
 
@@ -61,18 +62,6 @@ export function LinkedPharmaciesTable({
         render: (pharmacy) => <TableDateTime value={pharmacy.createdAt} />,
       },
       {
-        key: 'photo',
-        title: <TableHeaderTitle parts={['Pharmacy', 'photo']} />,
-
-        render: (pharmacy) => (
-          <TableImagePreview
-            src={pharmacy.imageUrl}
-            alt={`${pharmacy.name} photo`}
-            fallback={formatInitials(pharmacy.name, 'P')}
-          />
-        ),
-      },
-      {
         key: 'id',
         title: <TableHeaderTitle parts={['Pharmacy', 'ID']} />,
 
@@ -92,18 +81,24 @@ export function LinkedPharmaciesTable({
         key: 'name',
         width: '20%',
         title: <TableHeaderTitle parts={['Pharmacy', 'name']} />,
+        skeleton: <EntityTableCellSkeleton photoSize={30} />,
 
-        render: (pharmacy) =>
-          canViewPharmacies ? (
-            <TextActionButton
-              className={css.breakableName}
-              href={buildPharmacyDetailsHref(pharmacy.id)}
-            >
-              {pharmacy.name}
-            </TextActionButton>
-          ) : (
-            <span className={css.breakableName}>{pharmacy.name}</span>
-          ),
+        render: (pharmacy) => (
+          <EntityTableCell
+            name={pharmacy.name}
+            href={
+              canViewPharmacies
+                ? buildPharmacyDetailsHref(pharmacy.id)
+                : undefined
+            }
+            photo={{
+              src: pharmacy.imageUrl,
+              alt: `${pharmacy.name} photo`,
+              fallback: formatInitials(pharmacy.name, 'P'),
+              size: 30,
+            }}
+          />
+        ),
       },
       {
         key: 'addedProductsCount',

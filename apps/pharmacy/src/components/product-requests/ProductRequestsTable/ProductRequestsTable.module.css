@@ -18,14 +18,3 @@
 .requestTable {
   min-width: 0;
 }
-
-/* Override the shared TextActionButton layout independently of CSS load order. */
-.requestTable .breakableLink {
-  display: inline-block;
-  width: auto;
-  min-width: 0;
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: normal;
-}

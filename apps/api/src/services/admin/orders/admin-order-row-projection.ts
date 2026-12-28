@@ -97,7 +97,8 @@ function uniqueIds(ids: Types.ObjectId[]) {
 // bank details, passwords, internal comments, or full current profiles.
 async function loadReferences(
   rows: AdminOrderRowSource[],
-  clientScoped: boolean
+  clientScoped: boolean,
+  includeOwnerPhoto: boolean
 ) {
   const [clients, pharmacies] = await Promise.all([
     User.find({
@@ -123,9 +124,6 @@ async function loadReferences(
       pharmacy.ownerId ? [pharmacy.ownerId] : []
     )
   );
-
-  const includeOwnerPhoto =
-    clientScoped || rows.some((row) => row.productSelection !== undefined);
 
   const owners = ownerIds.length
     ? await User.find({ _id: { $in: ownerIds }, role: USER_ROLES.PHARMACY })
@@ -164,11 +162,19 @@ function relation(
 export async function projectAdminOrderRows(
   rows: AdminOrderRowSource[],
   access: AdminOrderAccess,
-  clientScoped = false
+  clientScoped = false,
+  globalRegistry = false
 ): Promise<AdminOrderRow[]> {
   if (!rows.length) return [];
 
-  const refs = await loadReferences(rows, clientScoped);
+  // A photo is needed wherever the owner column is visible. Keep owner and
+  // pharmacy scoped lists (and the detail response) on the original projection.
+  const includeOwnerPhoto =
+    globalRegistry ||
+    clientScoped ||
+    rows.some((row) => row.productSelection !== undefined);
+
+  const refs = await loadReferences(rows, clientScoped, includeOwnerPhoto);
 
   return rows.map((row) => {
     const client = refs.clients.get(String(row.userId));
@@ -221,7 +227,10 @@ export async function projectAdminOrderRows(
             owner.name || '—',
             true,
             access.canViewOwners,
-            row.productSelection || clientScoped ? owner.pictureUrl : undefined
+
+            globalRegistry || row.productSelection || clientScoped
+              ? owner.pictureUrl
+              : undefined
           )
         : null,
 

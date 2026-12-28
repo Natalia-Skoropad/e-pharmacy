@@ -14,16 +14,17 @@ import {
 } from '@e-pharmacy/ui/cabinet';
 
 import {
+  getOrderProductSelection,
+  type PharmacyOrderRow,
+} from '@/lib/orders/orders';
+
+import { getProductImageSrc } from '@/lib/products/product-images';
+
+import {
   getPharmacyClientPath,
   getPharmacyOrderPath,
   getOwnedPharmacyPath,
 } from '@/lib/routes';
-
-import {
-  getOrderProductSelection,
-  type PharmacyOrderRow,
-} from '@/lib/orders/orders';
-import { getProductImageSrc } from '@/lib/products/product-images';
 
 //===================================================================
 
@@ -74,6 +75,8 @@ function OrdersTable({
               ? getOwnedPharmacyPath(order.pharmacyId)
               : undefined,
           },
+
+          pharmacyPhotoSrc: getProductImageSrc(order.pharmacyImageUrl),
 
           client: {
             name: order.client,

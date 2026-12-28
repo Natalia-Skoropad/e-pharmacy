@@ -124,7 +124,43 @@ export async function getAdminProductPharmaciesService(
         localField: 'pharmacy.ownerId',
         foreignField: '_id',
         as: 'owner',
-        pipeline: [{ $project: { name: 1, role: 1, status: 1 } }],
+
+        pipeline: [
+          {
+            $project: {
+              name: 1,
+              role: 1,
+              status: 1,
+
+              // Keep the existing registry photo-size bound inside the join.
+              pictureUrl: {
+                $cond: [
+                  {
+                    $and: [
+                      { $eq: ['$role', USER_ROLES.PHARMACY] },
+                      {
+                        $lte: [
+                          { $strLenCP: { $ifNull: ['$pictureUrl', ''] } },
+                          4096,
+                        ],
+                      },
+                      {
+                        $ne: [
+                          {
+                            $trim: { input: { $ifNull: ['$pictureUrl', ''] } },
+                          },
+                          '',
+                        ],
+                      },
+                    ],
+                  },
+                  '$pictureUrl',
+                  null,
+                ],
+              },
+            },
+          },
+        ],
       },
     },
     { $set: { owner: { $first: '$owner' } } },
@@ -135,6 +171,7 @@ export async function getAdminProductPharmaciesService(
         id: { $toString: '$pharmacyId' },
         ownerId: { $toString: '$pharmacy.ownerId' },
         ownerName: { $ifNull: ['$owner.name', null] },
+        ownerPictureUrl: { $ifNull: ['$owner.pictureUrl', null] },
         name: '$pharmacy.name',
 
         imageUrl: {
@@ -264,6 +301,7 @@ export async function getAdminProductPharmaciesService(
     id: string;
     ownerId: string;
     ownerName: string | null;
+    ownerPictureUrl: string | null;
     name: string;
     imageUrl: string | null;
     status: string;

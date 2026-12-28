@@ -6,12 +6,8 @@ import {
   getAdminAuditActorTypeLabel,
 } from '@e-pharmacy/validation/audit';
 
-import { formatInitials } from '../../data-display';
-import { TableImagePreview } from '../../media';
-import { TextActionButton } from '../../primitives';
+import { EntityTableCell, formatInitials } from '../../data-display';
 import { StatusBadge } from '../../statistics';
-
-import css from './ActivityHistory.module.css';
 
 //===================================================================
 
@@ -51,50 +47,22 @@ export function ActivityActorIdentity({
       <StatusBadge {...getAuditActorStatusPresentation(actor.status)} />
     ) : null;
 
-  const isInlineStatus = statusPlacement === 'inline';
-
-  const name = href ? (
-    <TextActionButton className={css.actorIdentityNameLink} href={href}>
-      {actorLabel}
-    </TextActionButton>
-  ) : (
-    <span className={css.actorIdentityName}>{actorLabel}</span>
-  );
-
   return (
-    <span className={css.employeeCell}>
-      <span
-        className={`${css.actorIdentityMain} ${
-          isInlineStatus ? css.actorIdentityMainInline : ''
-        }`}
-      >
-        {showPhoto ? (
-          <TableImagePreview
-            className={css.actorIdentityPhoto}
-            src={actor?.pictureUrl ?? currentPhotoUrl}
-            alt={`${actorNameSnapshot} photo`}
-            fallback={formatInitials(actorNameSnapshot, 'A')}
-            size={photoSize}
-          />
-        ) : null}
-
-        <span
-          className={`${css.actorIdentityCopy} ${
-            isInlineStatus ? css.actorIdentityCopyInline : ''
-          }`}
-        >
-          <span
-            className={`${css.actorIdentityNameRow} ${
-              isInlineStatus ? css.actorIdentityNameRowInline : ''
-            }`}
-          >
-            {name}
-            {isInlineStatus ? status : null}
-          </span>
-
-          {statusPlacement === 'stacked' ? status : null}
-        </span>
-      </span>
-    </span>
+    <EntityTableCell
+      name={actorLabel}
+      href={href}
+      photo={
+        showPhoto
+          ? {
+              src: actor?.pictureUrl ?? currentPhotoUrl,
+              alt: `${actorNameSnapshot} photo`,
+              fallback: formatInitials(actorNameSnapshot, 'A'),
+              size: photoSize,
+            }
+          : undefined
+      }
+      status={status}
+      statusPlacement={statusPlacement}
+    />
   );
 }

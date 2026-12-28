@@ -1,18 +1,20 @@
 import { useMemo } from 'react';
 
+import { PRODUCT_REQUEST_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
+import { isValidObjectId } from '@e-pharmacy/validation/url';
+
 import {
   DataTable,
+  EntityTableCell,
+  EntityTableCellSkeleton,
+  formatInitials,
   TableDateTime,
   TableHeaderTitle,
   type DataTableColumn,
 } from '@e-pharmacy/ui/data-display';
 
-import { TableImagePreview } from '@e-pharmacy/ui/media';
 import { TextActionButton } from '@e-pharmacy/ui/primitives';
 import { StatusBadge } from '@e-pharmacy/ui/statistics';
-
-import { PRODUCT_REQUEST_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
-import { isValidObjectId } from '@e-pharmacy/validation/url';
 
 import { buildAdminProductDetailPath } from '@/lib/products/admin-products-paths';
 import { buildAdminPharmacyOwnerDetailUrl } from '@/lib/pharmacy-owners/admin-pharmacy-owner-url';
@@ -57,33 +59,10 @@ function ProductRequestsTable({
         key: 'createdAt',
         title: <TableHeaderTitle parts={['Created', 'date']} />,
         render: (request) => <TableDateTime value={request.createdAt} />,
-        width: '6%',
-      },
-      {
-        key: 'owner',
-        width: '15%',
-        title: <TableHeaderTitle parts={['Pharmacy', 'owner']} />,
-
-        render: (request) =>
-          request.owner ? (
-            mayViewOwner ? (
-              <TextActionButton
-                className={css.breakableLink}
-                href={buildAdminPharmacyOwnerDetailUrl(request.owner.id)}
-              >
-                {request.owner.name}
-              </TextActionButton>
-            ) : (
-              <span className={css.breakableLink}>{request.owner.name}</span>
-            )
-          ) : (
-            '—'
-          ),
       },
       {
         key: 'requestNumber',
         title: <TableHeaderTitle parts={['Request', 'number']} />,
-        width: '8%',
 
         render: (request) => (
           <TextActionButton
@@ -92,18 +71,6 @@ function ProductRequestsTable({
           >
             {request.requestNumber}
           </TextActionButton>
-        ),
-      },
-      {
-        key: 'productPhoto',
-        title: <TableHeaderTitle parts={['Product', 'photo']} />,
-
-        render: (request) => (
-          <TableImagePreview
-            src={getProductRequestImageSrc(request.productImageUrl)}
-            alt={`${request.productName} photo`}
-            fallback={request.productName.charAt(0)}
-          />
         ),
       },
       {
@@ -129,27 +96,56 @@ function ProductRequestsTable({
       },
       {
         key: 'productName',
-        width: '15%',
         title: <TableHeaderTitle parts={['Product', 'name']} />,
+        skeleton: <EntityTableCellSkeleton photoSize={30} />,
+
+        render: (request) => (
+          <EntityTableCell
+            name={request.productName}
+            href={
+              mayViewProduct &&
+              request.status === 'approved' &&
+              isValidObjectId(request.productId)
+                ? buildAdminProductDetailPath(request.productId)
+                : undefined
+            }
+            photo={{
+              src: getProductRequestImageSrc(request.productImageUrl),
+              alt: `${request.productName} photo`,
+              fallback: formatInitials(request.productName, 'P'),
+              size: 30,
+            }}
+          />
+        ),
+      },
+      {
+        key: 'owner',
+        title: <TableHeaderTitle parts={['Pharmacy', 'owner']} />,
+        skeleton: <EntityTableCellSkeleton photoSize={30} />,
 
         render: (request) =>
-          mayViewProduct &&
-          request.status === 'approved' &&
-          isValidObjectId(request.productId) ? (
-            <TextActionButton
-              className={css.breakableLink}
-              href={buildAdminProductDetailPath(request.productId)}
-            >
-              {request.productName}
-            </TextActionButton>
+          request.owner ? (
+            <EntityTableCell
+              name={request.owner.name}
+              href={
+                mayViewOwner
+                  ? buildAdminPharmacyOwnerDetailUrl(request.owner.id)
+                  : undefined
+              }
+              photo={{
+                src: request.owner.pictureUrl,
+                alt: `${request.owner.name} photo`,
+                fallback: formatInitials(request.owner.name, 'O'),
+                size: 30,
+              }}
+            />
           ) : (
-            <span className={css.breakableLink}>{request.productName}</span>
+            '—'
           ),
       },
       {
         key: 'category',
         title: <TableHeaderTitle parts={['Product', 'category']} />,
-
         render: (request) => <AdminProductRequestCategory request={request} />,
       },
       {
@@ -161,10 +157,12 @@ function ProductRequestsTable({
             <StatusBadge
               {...PRODUCT_REQUEST_STATUS_PRESENTATION[request.status]}
             />
+
             {request.status === 'on_moderation' &&
             request.reviewState === 'changes_requested' ? (
               <StatusBadge label="Needs changes" tone="neutral" />
             ) : null}
+
             {request.status === 'rejected' && request.cancelledBy ? (
               <StatusBadge
                 label={
@@ -186,11 +184,7 @@ function ProductRequestsTable({
     <DataTable
       className={`${css.requestTable} ${hideOwner ? css.ownerTable : ''}`}
       columns={
-        hideOwner
-          ? columns
-              .filter((column) => column.key !== 'owner')
-              .map((column) => ({ ...column, width: undefined }))
-          : columns
+        hideOwner ? columns.filter((column) => column.key !== 'owner') : columns
       }
       items={requests}
       getItemKey={(request) => String(request.id)}

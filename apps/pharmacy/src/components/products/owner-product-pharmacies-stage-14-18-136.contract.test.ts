@@ -79,7 +79,6 @@ import test from 'node:test';
 {
   // Originally covered in owner-product-pharmacies-stage-14-18-137.contract.test.ts.
   const read = (path: string) => readFile(resolve(process.cwd(), path), 'utf8');
-
   const prefix = 'src/components/products/OwnProductDetailsPageContent/';
 
   test('Pharmacy status remains available as a filter, without any statistics block', async () => {
@@ -125,7 +124,6 @@ import test from 'node:test';
 
     assert.deepEqual(keys, [
       'date',
-      'photo',
       'id',
       'name',
       'price',

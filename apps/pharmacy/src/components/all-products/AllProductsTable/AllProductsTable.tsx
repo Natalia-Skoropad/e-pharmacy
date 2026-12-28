@@ -9,18 +9,21 @@ import type { ProductCategoryReference } from '@e-pharmacy/types/reference-data'
 
 import {
   DataTable,
+  EntityTableCell,
+  EntityTableCellSkeleton,
+  formatInitials,
   TableDateTime,
   TableHeaderTitle,
   type DataTableColumn,
 } from '@e-pharmacy/ui/data-display';
 
-import { TableImagePreview } from '@e-pharmacy/ui/media';
 import { Button, TextActionButton } from '@e-pharmacy/ui/primitives';
 import { ProductStatusBadges } from '@e-pharmacy/ui/statistics';
 import { CategoryIcon } from '@e-pharmacy/ui/forms';
 
 import { getProductImageSrc } from '@/lib/products/product-images';
 import { resolveOwnerCatalogCategory } from '@/lib/products/owner-catalog-category';
+
 import { getPharmacyAllProductPath } from '@/lib/routes';
 
 import css from './AllProductsTable.module.css';
@@ -91,19 +94,6 @@ function AllProductsTable({
           product.createdAt ? <TableDateTime value={product.createdAt} /> : '—',
       },
       {
-        key: 'productPhoto',
-        title: <TableHeaderTitle parts={['Product', 'photo']} />,
-        width: '60px',
-
-        render: (product) => (
-          <TableImagePreview
-            src={getProductImageSrc(product.imageUrl)}
-            alt={`${product.name} photo`}
-            fallback={product.name.charAt(0)}
-          />
-        ),
-      },
-      {
         key: 'productId',
         title: <TableHeaderTitle parts={['Product', 'ID']} />,
         width: '80px',
@@ -131,15 +121,20 @@ function AllProductsTable({
       {
         key: 'name',
         title: <TableHeaderTitle parts={['Product', 'name']} />,
-        width: '180px',
+        width: '220px',
+        skeleton: <EntityTableCellSkeleton photoSize={30} />,
 
         render: (product) => (
-          <TextActionButton
-            className={css.breakableLink}
+          <EntityTableCell
+            name={product.name}
             href={getPharmacyAllProductPath(product.id)}
-          >
-            {product.name}
-          </TextActionButton>
+            photo={{
+              src: getProductImageSrc(product.imageUrl),
+              alt: `${product.name} photo`,
+              fallback: formatInitials(product.name, 'P'),
+              size: 30,
+            }}
+          />
         ),
       },
       {

@@ -369,17 +369,6 @@
   height: 24px;
 }
 
-/* Long names must wrap even without spaces. */
-
-.breakableName.breakableName {
-  display: inline-block;
-  min-width: 0;
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: break-all;
-}
-
 @media only screen and (min-width: 768px) {
   .statisticsSection {
     display: grid;

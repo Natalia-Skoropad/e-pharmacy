@@ -17,6 +17,9 @@ import { useRouter } from 'next/navigation';
 import { isApiError } from '@e-pharmacy/api-client/transport';
 import { PHARMACY_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
 
+import { formatAmount } from '@e-pharmacy/utils/money';
+import type { PharmacyLocationRow } from '@e-pharmacy/utils/collections';
+
 import type {
   AdminPharmacyListItem,
   AdminPharmacyListResponse,
@@ -26,6 +29,8 @@ import type {
 import {
   CountLabel,
   DataTable,
+  EntityTableCell,
+  EntityTableCellSkeleton,
   formatInitials,
   RatingSummary,
   TableDateTime,
@@ -35,7 +40,6 @@ import {
 
 import { RowsPerPageSelect, type RowsPerPageValue } from '@e-pharmacy/ui/forms';
 import { PageHeader } from '@e-pharmacy/ui/layout';
-import { TableImagePreview } from '@e-pharmacy/ui/media';
 import { PaginationView } from '@e-pharmacy/ui/navigation';
 import { InfoTooltip, OrderMetricsTooltip } from '@e-pharmacy/ui/overlays';
 import { ProfileResourceState } from '@e-pharmacy/ui/profile';
@@ -49,15 +53,15 @@ import {
   PharmacyBlockSourceBadge,
 } from '@e-pharmacy/ui/statistics';
 
-import { formatAmount } from '@e-pharmacy/utils/money';
-import type { PharmacyLocationRow } from '@e-pharmacy/utils/collections';
-
 import {
   getAdminPharmacies,
   getAdminPharmacySummary,
   getAdminPharmacyLocationRows,
   getAdminPharmacyRegistryOwnerOptions,
 } from '@/lib/api/browser/admin-pharmacy-registry.api';
+
+import { subscribeToPharmacyModerationRefresh } from '@/lib/pharmacies/pharmacy-moderation-refresh';
+import { getPharmacyLocationFilterOptions } from '@/lib/pharmacies/pharmacy-location-filter-options';
 
 import {
   buildAdminPharmaciesListApiParams,
@@ -66,9 +70,7 @@ import {
   type AdminPharmacyListUrlState,
 } from '@/lib/pharmacies/admin-pharmacy-url';
 
-import { subscribeToPharmacyModerationRefresh } from '@/lib/pharmacies/pharmacy-moderation-refresh';
 import { buildAdminPharmacyOwnerDetailUrl } from '@/lib/pharmacy-owners/admin-pharmacy-owner-url';
-import { getPharmacyLocationFilterOptions } from '@/lib/pharmacies/pharmacy-location-filter-options';
 
 // Reuse the Owners registry shell classes: no parallel container CSS.
 import shellCss from '@/components/pharmacy-owners/PharmacyOwnersPageContent/PharmacyOwnersPageContent.module.css';
@@ -148,7 +150,6 @@ export function PharmaciesPageContent({
       .then((rows) => {
         if (!controller.signal.aborted) setAllLocationRows(rows);
       })
-
       .catch(() => {
         if (!controller.signal.aborted) setAllLocationRows([]);
       });
@@ -250,7 +251,6 @@ export function PharmaciesPageContent({
         if (!controller.signal.aborted)
           setStatsResult({ retry, data: response, error: null });
       })
-
       .catch((error: unknown) => {
         if (!controller.signal.aborted)
           setStatsResult({
@@ -375,18 +375,6 @@ export function PharmaciesPageContent({
         render: (pharmacy) => <TableDateTime value={pharmacy.createdAt} />,
       },
       {
-        key: 'photo',
-        title: <TableHeaderTitle parts={['Pharmacy', 'photo']} />,
-
-        render: (pharmacy) => (
-          <TableImagePreview
-            src={pharmacy.imageUrl}
-            alt={`${pharmacy.name || 'Pharmacy'} photo`}
-            fallback={formatInitials(pharmacy.name || 'Pharmacy', 'P')}
-          />
-        ),
-      },
-      {
         key: 'id',
         title: <TableHeaderTitle parts={['Pharmacy', 'ID']} />,
 
@@ -402,27 +390,39 @@ export function PharmaciesPageContent({
       {
         key: 'name',
         title: <TableHeaderTitle parts={['Pharmacy', 'name']} />,
+        width: '20%',
+        skeleton: <EntityTableCellSkeleton photoSize={30} />,
 
         render: (pharmacy) => (
-          <TextActionButton
-            className={css.breakableName}
+          <EntityTableCell
+            name={pharmacy.name || 'Unnamed pharmacy'}
             href={buildAdminPharmacyDetailUrl(pharmacy.id)}
-          >
-            {pharmacy.name || 'Unnamed pharmacy'}
-          </TextActionButton>
+            photo={{
+              src: pharmacy.imageUrl,
+              alt: `${pharmacy.name || 'Pharmacy'} photo`,
+              fallback: formatInitials(pharmacy.name || 'Pharmacy', 'P'),
+              size: 30,
+            }}
+          />
         ),
       },
       {
         key: 'owner',
         title: <TableHeaderTitle parts={['Pharmacy', 'owner']} />,
+        skeleton: <EntityTableCellSkeleton photoSize={30} />,
 
         render: (pharmacy) =>
           pharmacy.owner ? (
-            <TextActionButton
+            <EntityTableCell
+              name={pharmacy.owner.name || pharmacy.owner.id}
               href={buildAdminPharmacyOwnerDetailUrl(pharmacy.owner.id)}
-            >
-              {pharmacy.owner.name || pharmacy.owner.id}
-            </TextActionButton>
+              photo={{
+                src: pharmacy.owner.pictureUrl,
+                alt: `${pharmacy.owner.name || 'Owner'} photo`,
+                fallback: formatInitials(pharmacy.owner.name, 'O'),
+                size: 30,
+              }}
+            />
           ) : (
             '—'
           ),
@@ -476,10 +476,12 @@ export function PharmaciesPageContent({
         render: (pharmacy) => (
           <div style={{ display: 'grid', justifyItems: 'start', gap: 5 }}>
             <StatusBadge {...PHARMACY_STATUS_PRESENTATION[pharmacy.status]} />
+
             <PharmacyBlockSourceBadge
               status={pharmacy.status}
               blockSource={pharmacy.blockSource}
             />
+
             {pharmacy.reviewState === 'changes_requested' &&
             ['on_verification', 'on_moderation', 'on_reactivation'].includes(
               pharmacy.status
@@ -612,6 +614,7 @@ export function PharmaciesPageContent({
         <h2 className={shellCss.visuallyHidden}>
           Pharmacies search and filters
         </h2>
+
         <div className={css.searchGrid}>
           <PharmacyOwnerSearch
             key={`owner-search:${state.pharmacyId}`}
@@ -623,6 +626,7 @@ export function PharmaciesPageContent({
               navigate({ ...state, ownerId, pharmacyId: '', page: 1 });
             }}
           />
+
           <PharmacySearch
             key={`pharmacy-search:${state.ownerId}`}
             disabled={!state.ownerId}
@@ -654,6 +658,7 @@ export function PharmaciesPageContent({
               onChange={changeRowsPerPage}
             />
           </div>
+
           {!listError ? (
             <CountLabel
               className={shellCss.countLabel}
@@ -685,11 +690,13 @@ export function PharmaciesPageContent({
               ariaLabel="Pharmacies"
               labels={{
                 loading: 'Loading pharmacies...',
+
                 empty: hasActiveFilters
                   ? 'No pharmacies match the selected filters.'
                   : 'No pharmacies have registered yet.',
               }}
             />
+
             {data ? (
               <PaginationView
                 currentPage={data.page}

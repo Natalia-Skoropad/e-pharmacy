@@ -8,13 +8,14 @@ import type { AdminPharmacyOwnerListItem } from '@e-pharmacy/types/admin';
 
 import {
   DataTable,
+  EntityTableCell,
+  EntityTableCellSkeleton,
   formatInitials,
   TableDateTime,
   TableHeaderTitle,
   type DataTableColumn,
 } from '@e-pharmacy/ui/data-display';
 
-import { TableImagePreview } from '@e-pharmacy/ui/media';
 import { InfoTooltip } from '@e-pharmacy/ui/overlays';
 import { TextActionButton } from '@e-pharmacy/ui/primitives';
 import { StatusBadge } from '@e-pharmacy/ui/statistics';
@@ -46,18 +47,6 @@ export function PharmacyOwnersTable({
         render: (owner) => <TableDateTime value={owner.registeredAt} />,
       },
       {
-        key: 'photo',
-        title: <TableHeaderTitle parts={["Owner's", 'photo']} />,
-
-        render: (owner) => (
-          <TableImagePreview
-            src={owner.pictureUrl}
-            alt={`${owner.name} photo`}
-            fallback={formatInitials(owner.name, 'O')}
-          />
-        ),
-      },
-      {
         key: 'id',
         title: <TableHeaderTitle parts={['Owner', 'ID']} />,
         width: '12%',
@@ -73,16 +62,21 @@ export function PharmacyOwnersTable({
       },
       {
         key: 'name',
-        width: '15%',
+        width: '20%',
         title: <TableHeaderTitle parts={["Owner's", 'name']} />,
+        skeleton: <EntityTableCellSkeleton photoSize={30} />,
 
         render: (owner) => (
-          <TextActionButton
-            className={css.breakableName}
+          <EntityTableCell
+            name={owner.name}
             href={buildAdminPharmacyOwnerDetailUrl(owner.id)}
-          >
-            {owner.name}
-          </TextActionButton>
+            photo={{
+              src: owner.pictureUrl,
+              alt: `${owner.name} photo`,
+              fallback: formatInitials(owner.name, 'O'),
+              size: 30,
+            }}
+          />
         ),
       },
       {

@@ -8,8 +8,17 @@ import { PHARMACY_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
 import type { OwnedPharmacyOption } from '@e-pharmacy/types/pharmacies';
 
 import {
+  loadCompletePharmacyLocations,
+  type PharmacyLocationRow,
+} from '@e-pharmacy/utils/collections';
+
+import { formatAmount } from '@e-pharmacy/utils/money';
+
+import {
   CountLabel,
   DataTable,
+  EntityTableCell,
+  EntityTableCellSkeleton,
   formatInitials,
   TableDateTime,
   TableHeaderTitle,
@@ -17,28 +26,19 @@ import {
 } from '@e-pharmacy/ui/data-display';
 
 import { RowsPerPageSelect, type RowsPerPageValue } from '@e-pharmacy/ui/forms';
-import { TableImagePreview } from '@e-pharmacy/ui/media';
 import { PaginationView } from '@e-pharmacy/ui/navigation';
 import { InfoTooltip } from '@e-pharmacy/ui/overlays';
+import { FiltersButton, TextActionButton } from '@e-pharmacy/ui/primitives';
 
 import {
   ProfileResourceState,
   ProfileSectionHeader,
 } from '@e-pharmacy/ui/profile';
 
-import { FiltersButton, TextActionButton } from '@e-pharmacy/ui/primitives';
-
 import {
   StatusBadge,
   PharmacyBlockSourceBadge,
 } from '@e-pharmacy/ui/statistics';
-
-import { formatAmount } from '@e-pharmacy/utils/money';
-
-import {
-  loadCompletePharmacyLocations,
-  type PharmacyLocationRow,
-} from '@e-pharmacy/utils/collections';
 
 import {
   getClientPharmacies,
@@ -46,19 +46,20 @@ import {
   type ClientPharmacyOrderSummary,
 } from '@/lib/api/browser/clients.api';
 
+import { getOwnedPharmacyLocationFilterOptions } from '@/lib/pharmacies/owned-pharmacy-location-options';
+
 import {
   OWNED_PHARMACIES_LIST_URL_DEFAULTS,
   buildOwnedPharmaciesListApiParams,
   type OwnedPharmacyListUrlState,
 } from '@/lib/pharmacies/owned-pharmacy-url';
 
-import { getOwnedPharmacyLocationFilterOptions } from '@/lib/pharmacies/owned-pharmacy-location-options';
-import { getOwnedPharmacyPath } from '@/lib/routes';
-
 import {
   buildClientPharmaciesPath,
   parseClientPharmaciesSegments,
 } from '@/lib/clients/client-pharmacies-path';
+
+import { getOwnedPharmacyPath } from '@/lib/routes';
 
 import { OwnedPharmacySearch } from '@/components/pharmacies/OwnedPharmacySearch/OwnedPharmacySearch';
 import { OwnedPharmaciesFiltersDrawer } from '@/components/pharmacies/OwnedPharmaciesFiltersDrawer/OwnedPharmaciesFiltersDrawer';
@@ -225,18 +226,6 @@ export function ClientPharmaciesTab({
         render: (item) => <TableDateTime value={item.createdAt} />,
       },
       {
-        key: 'photo',
-        title: <TableHeaderTitle parts={['Pharmacy', 'photo']} />,
-
-        render: (item) => (
-          <TableImagePreview
-            src={item.imageUrl}
-            alt={`${item.pharmacyName} photo`}
-            fallback={formatInitials(item.pharmacyName, 'P')}
-          />
-        ),
-      },
-      {
         key: 'pharmacyId',
         title: <TableHeaderTitle parts={['Pharmacy', 'ID']} />,
 
@@ -252,14 +241,20 @@ export function ClientPharmaciesTab({
       {
         key: 'name',
         title: <TableHeaderTitle parts={['Pharmacy', 'name']} />,
+        width: '20%',
+        skeleton: <EntityTableCellSkeleton photoSize={30} />,
 
         render: (item) => (
-          <TextActionButton
-            className={css.breakableName}
+          <EntityTableCell
+            name={item.pharmacyName}
             href={getOwnedPharmacyPath(item.pharmacyId)}
-          >
-            {item.pharmacyName}
-          </TextActionButton>
+            photo={{
+              src: item.imageUrl,
+              alt: `${item.pharmacyName} photo`,
+              fallback: formatInitials(item.pharmacyName, 'P'),
+              size: 30,
+            }}
+          />
         ),
       },
       {
@@ -268,6 +263,7 @@ export function ClientPharmaciesTab({
         title: (
           <span className={css.headerWithHelp}>
             <TableHeaderTitle parts={['Orders', 'count']} />
+
             <InfoTooltip
               label="About this client's successful orders"
               title="Successful orders – this client"
@@ -306,10 +302,12 @@ export function ClientPharmaciesTab({
         render: (item) => (
           <div className={css.statusCell}>
             <StatusBadge {...PHARMACY_STATUS_PRESENTATION[item.status]} />
+
             <PharmacyBlockSourceBadge
               status={item.status}
               blockSource={item.blockSource}
             />
+
             {item.reviewState === 'changes_requested' &&
             ['on_verification', 'on_moderation', 'on_reactivation'].includes(
               item.status
@@ -425,6 +423,7 @@ export function ClientPharmaciesTab({
                   : 'This client is not associated with any accessible pharmacies.',
               }}
             />
+
             {data && data.totalPages > 1 ? (
               <PaginationView
                 currentPage={data.page}

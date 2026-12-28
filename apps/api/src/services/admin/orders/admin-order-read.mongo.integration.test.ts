@@ -644,6 +644,20 @@ test(
           assert.equal(result.earliestCreatedAt, '2026-12-12');
           assert.equal(result.items[2]?.owner?.id, str(a));
           assert.equal(result.items[2]?.owner?.photoUrl, undefined);
+
+          const globalOrder = await listAdminOrdersService(full, {
+            scope: 'global',
+            orderId: str(o1),
+          });
+
+          assert.equal(globalOrder.total, 1);
+          assert.equal(globalOrder.items[0]?.owner?.id, str(a));
+
+          assert.equal(
+            globalOrder.items[0]?.owner?.photoUrl,
+            'https://example.com/owner.png'
+          );
+
           assert.equal(result.items[2]?.client.name, 'Historical client');
           assert.equal(result.items[2]?.client.canOpen, true);
           assert.equal(result.items[2]?.pharmacy.name, snapshotName);
