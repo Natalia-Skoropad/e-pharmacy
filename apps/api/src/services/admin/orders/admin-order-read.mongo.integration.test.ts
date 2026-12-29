@@ -12,9 +12,11 @@ import { ADMIN_PERMISSIONS } from '../../../constants/admin/access/admin-permiss
 import { User } from '../../../models/accounts/user.model';
 import { Session } from '../../../models/accounts/session.model';
 
+import { Product } from '../../../models/catalog/product.model';
+import { OwnerProductSelection } from '../../../models/catalog/ownerProductSelection.model';
+
 import { AdminAuditLog } from '../../../models/audit/adminAuditLog.model';
 import { AdminAccess } from '../../../models/admin/access/adminAccess.model';
-import { Product } from '../../../models/catalog/product.model';
 import { Order } from '../../../models/orders/order.model';
 import { Pharmacy } from '../../../models/pharmacies/pharmacy.model';
 
@@ -1536,6 +1538,123 @@ test(
             // schemas. Both grouping modes must reject 367 inclusive days.
             const adminBearer = token(admin);
             const pharmacyBearer = token(b, 'pharmacy');
+
+            // The same product is selected by both owners. Verify the explicit
+            // owner/pharmacy intersection over the registered Admin read routes.
+            try {
+              await OwnerProductSelection.collection.insertMany(
+                [a, b].map((ownerId) => ({
+                  productId: product,
+                  ownerId,
+                  createdAt: now,
+                  updatedAt: now,
+                }))
+              );
+
+              const ownerOverview = await request(
+                `/admin/pharmacy-owners/${str(a)}`,
+                adminBearer
+              );
+
+              assert.equal(ownerOverview.response.status, 200);
+
+              assert.deepEqual(
+                (
+                  ownerOverview.body as {
+                    data: { overviewStatistics: unknown };
+                  }
+                ).data.overviewStatistics,
+
+                {
+                  pharmacies: 3,
+                  clients: 3,
+                  orders: { count: 1, amount: 300 },
+                  products: 1,
+                  productRequests: 0,
+                }
+              );
+
+              for (const endpoint of [
+                '/admin/products',
+                '/admin/products/options',
+                '/admin/products/category-options',
+                '/admin/products/pharmacy-options',
+                '/admin/products/statistics',
+              ]) {
+                const scopeQuery = (pharmacyId: Types.ObjectId) =>
+                  new URLSearchParams({
+                    ownerId: str(a),
+                    pharmacyId: str(pharmacyId),
+
+                    ...(endpoint === '/admin/products/statistics'
+                      ? {}
+                      : { productId: str(product), perPage: '20' }),
+                  });
+
+                const validPath = `${endpoint}?${scopeQuery(a1)}`;
+                const foreignPath = `${endpoint}?${scopeQuery(b1)}`;
+                const valid = await request(validPath, adminBearer);
+                const foreign = await request(foreignPath, adminBearer);
+
+                assert.equal(valid.response.status, 200, endpoint);
+                assert.equal(foreign.response.status, 200, endpoint);
+
+                if (endpoint === '/admin/products/statistics') {
+                  assert.deepEqual((valid.body as { data: unknown }).data, {
+                    total: 1,
+                    new: 0,
+                    active: 0,
+                    blocked: 1,
+                  });
+
+                  assert.deepEqual((foreign.body as { data: unknown }).data, {
+                    total: 0,
+                    new: 0,
+                    active: 0,
+                    blocked: 0,
+                  });
+                } else if (endpoint === '/admin/products/category-options') {
+                  assert.deepEqual(
+                    (foreign.body as { data: unknown }).data,
+                    []
+                  );
+                } else {
+                  type Page = { items: { id: string }[]; total?: number };
+
+                  const validData = (valid.body as { data: Page }).data;
+                  const foreignData = (foreign.body as { data: Page }).data;
+
+                  assert.deepEqual(foreignData.items, []);
+
+                  if (endpoint === '/admin/products/pharmacy-options') {
+                    assert.deepEqual(
+                      validData.items.map((item) => item.id).sort(),
+                      [a1, a2, a3].map(str).sort()
+                    );
+                  } else {
+                    assert.equal(validData.total, 1);
+
+                    assert.deepEqual(
+                      validData.items.map((item) => item.id),
+                      [str(product)]
+                    );
+
+                    assert.equal(foreignData.total, 0);
+                  }
+                }
+
+                assert.equal(
+                  (await request(validPath, token(limited))).response.status,
+                  403,
+                  endpoint
+                );
+              }
+            } finally {
+              await OwnerProductSelection.deleteMany({
+                productId: product,
+                ownerId: { $in: [a, b] },
+              });
+            }
 
             const salesRoutes = [
               [

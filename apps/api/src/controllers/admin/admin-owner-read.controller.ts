@@ -107,11 +107,12 @@ export async function listPharmacyOwnerOptionsByAdmin(
 //===============================================================
 
 export async function getPharmacyOwnerDetailByAdmin(
-  _req: Request,
+  req: Request,
   res: ValidatedResponse<unknown, AdminPharmacyOwnerParams>
 ): Promise<void> {
   const data = await getAdminPharmacyOwnerDetailService(
-    res.locals.validated.params.ownerId
+    res.locals.validated.params.ownerId,
+    req.adminAuthorization
   );
 
   res.setHeader('Cache-Control', 'no-store');

@@ -79,6 +79,7 @@ test('shared Pharmacy Owners read contracts are exported from the admin types en
     'AdminPharmacyOwnerStatistics',
     'AdminPharmacyOwnerOption',
     'AdminPharmacyOwnerDetail',
+    'AdminPharmacyOwnerOverviewStatistics',
     'AdminPharmacyOwnerPharmacySummary',
     'AdminPharmacyOwnerPharmaciesResponse',
   ]) {
@@ -497,13 +498,48 @@ test('owner linked-pharmacy rating filters have gapless numeric bounds and prese
 
 //===================================================================
 
-test('owner detail aggregates all linked pharmacies', () => {
+test('owner overview uses scoped permission-gated counts and linked pharmacy statistics', () => {
   const service = read('./admin-pharmacy-owner-detail.service.ts');
+  const linked = read('./admin-pharmacy-owner-pharmacies.service.ts');
+
+  const controller = read(
+    '../../../controllers/admin/admin-owner-read.controller.ts'
+  );
+
+  for (const module of [
+    'pharmacies',
+    'clients',
+    'orders',
+    'products',
+    'productRequests',
+  ]) {
+    assert.ok(
+      service.includes(
+        `hasAdminPermission(authorization, ADMIN_PERMISSIONS.${module}.view)`
+      )
+    );
+  }
+
+  assert.match(service, /Pharmacy\.countDocuments\(\{ ownerId:/);
+  assert.match(service, /countAdminOwnerClientsService\(ownerId\)/);
 
   assert.match(
     service,
-    /getAdminPharmacyOwnerDetailService[\s\S]*?\$lookup:[\s\S]*?\$eq: \[['"]\$ownerId['"], ['"]\$\$ownerId['"]\][\s\S]*?\$group/
+    /buildAdminOrderStatisticsPipeline\(\{ \.\.\.datesMatch, status: 'successful' \}\)/
   );
+
+  assert.match(service, /getAdminProductStatisticsService\(\{ ownerId \}\)/);
+  assert.match(service, /getAdminProductRequestStatisticsService\(ownerId\)/);
+  assert.doesNotMatch(service, /pharmacyStatistics/);
+
+  assert.match(
+    controller,
+    /getAdminPharmacyOwnerDetailService\([\s\S]*?req\.adminAuthorization/
+  );
+
+  assert.match(linked, /\$match: scope/);
+  assert.match(linked, /statistics: buildAdminPharmacyStatisticsStages\(\)/);
+  assert.match(linked, /items: \[\s*\{ \$match: match \}/);
 });
 
 //===================================================================
@@ -557,7 +593,7 @@ test('owner detail bootstrap returns tab counts without loading tab lists', () =
 
   assert.match(
     contracts,
-    /tabCounts:\s*Readonly<\{[\s\S]*?pharmacies: number;[\s\S]*?documents: number;[\s\S]*?comments: number;/
+    /tabCounts:\s*Readonly<\{[\s\S]*?pharmacies\?: number;[\s\S]*?documents: number;[\s\S]*?comments: number;/
   );
 
   assert.match(
@@ -565,7 +601,7 @@ test('owner detail bootstrap returns tab counts without loading tab lists', () =
     /getAdminPharmacyOwnerDetailService[\s\S]*?PharmacyOwnerDocument\.collection\.name[\s\S]*?PharmacyOwnerAdminComment\.collection\.name[\s\S]*?tabCounts/
   );
 
-  assert.match(service, /pharmacies: ['"]\$pharmacyStatistics\.all['"]/);
+  assert.match(service, /pharmacies: overviewStatistics\.pharmacies/);
 
   assert.match(
     service,

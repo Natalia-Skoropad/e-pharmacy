@@ -8,7 +8,9 @@ import {
   getProductRequestCancellationLabel,
 } from './product-request-status-activity';
 
-import css from './AdminProductRequestOverview.module.css';
+import { StatusActivityCard } from '@/components/activity/StatusActivityCard';
+
+import css from '@/components/activity/StatusActivityCard.module.css';
 
 //===================================================================
 
@@ -25,56 +27,61 @@ export function ProductRequestStatusActivity({
       : null;
 
   return (
-    <section
-      className={css.activityCard}
-      aria-label="Product request status activity"
-    >
-      <h3 className={css.activityHeading}>Product request status activity</h3>
-      {activity ? (
-        <ol className={css.activityList}>
-          <li className={css.activityItem}>
-            <div className={css.activityTitle}>
-              {activity.created
+    <StatusActivityCard
+      heading="Product request status activity"
+      emptyMessage="No product request status changes to display yet."
+      entry={
+        activity
+          ? {
+              title: activity.created
                 ? 'Product request created'
-                : 'Product request status changed'}
-            </div>
-            <div className={css.activityTransition}>
-              {!activity.entry.isInferred && activity.created ? (
+                : 'Product request status changed',
+
+              transition: (
                 <>
-                  <span>Created</span>
-                  <span aria-hidden="true">→</span>
-                </>
-              ) : !activity.entry.isInferred &&
-                activity.previous &&
-                !activity.previous.isInferred ? (
-                <>
+                  {!activity.entry.isInferred && activity.created ? (
+                    <>
+                      <span>Created</span>
+                      <span aria-hidden="true">→</span>
+                    </>
+                  ) : !activity.entry.isInferred &&
+                    activity.previous &&
+                    !activity.previous.isInferred ? (
+                    <>
+                      <StatusBadge
+                        {...PRODUCT_REQUEST_STATUS_PRESENTATION[
+                          activity.previous.status
+                        ]}
+                      />
+
+                      {activity.previousNeedsChanges ? (
+                        <StatusBadge label="Needs changes" tone="neutral" />
+                      ) : null}
+                      <span aria-hidden="true">→</span>
+                    </>
+                  ) : null}
+
                   <StatusBadge
                     {...PRODUCT_REQUEST_STATUS_PRESENTATION[
-                      activity.previous.status
+                      activity.entry.status
                     ]}
                   />
-                  {activity.previousNeedsChanges ? (
+
+                  {activity.needsChanges ? (
                     <StatusBadge label="Needs changes" tone="neutral" />
                   ) : null}
-                  <span aria-hidden="true">→</span>
+
+                  {cancellationLabel ? (
+                    <StatusBadge
+                      label={cancellationLabel}
+                      tone="neutral"
+                      className={css.activityCancellationBadge}
+                    />
+                  ) : null}
                 </>
-              ) : null}
-              <StatusBadge
-                {...PRODUCT_REQUEST_STATUS_PRESENTATION[activity.entry.status]}
-              />
-              {activity.needsChanges ? (
-                <StatusBadge label="Needs changes" tone="neutral" />
-              ) : null}
-              {cancellationLabel ? (
-                <StatusBadge
-                  label={cancellationLabel}
-                  tone="neutral"
-                  className={css.activityCancellationBadge}
-                />
-              ) : null}
-            </div>
-            <div className={css.activityMeta}>
-              {activity.entry.isInferred ? (
+              ),
+
+              meta: activity.entry.isInferred ? (
                 <span>
                   Legacy history · exact transition and event time unavailable
                 </span>
@@ -89,20 +96,17 @@ export function ProductRequestStatusActivity({
                           ? `${activity.actorRole} (name not recorded)`
                           : 'Actor not recorded')}
                   </span>
+
                   <time dateTime={activity.entry.createdAt}>
                     {new Date(activity.entry.createdAt).toLocaleString('en-GB')}
                   </time>
                 </>
-              )}
-            </div>
-            <p className={css.activityReason}>{activity.entry.description}</p>
-          </li>
-        </ol>
-      ) : (
-        <p className={css.activityEmpty}>
-          No product request status changes to display yet.
-        </p>
-      )}
-    </section>
+              ),
+
+              reason: activity.entry.description,
+            }
+          : null
+      }
+    />
   );
 }

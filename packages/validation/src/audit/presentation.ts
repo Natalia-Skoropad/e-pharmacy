@@ -6,6 +6,8 @@ import {
   type StatusPresentationTone,
 } from '@e-pharmacy/config/presentation';
 
+import { getAdminPharmacyOwnerActivityAction } from './admin-audit';
+
 import type {
   AdminAuditAction,
   AdminAuditActor,
@@ -262,7 +264,25 @@ export function getAdminAuditActionLabel(action: AdminAuditAction): string {
 
 //===================================================================
 
-export function getAdminAuditDisplayType(action: AdminAuditAction): string {
+export function getAdminAuditDisplayType(
+  action: AdminAuditAction,
+  cabinet: 'Admin' | 'Pharmacy' = 'Admin'
+): string {
+  if (cabinet === 'Admin') {
+    switch (getAdminPharmacyOwnerActivityAction(action)) {
+      case 'pharmacyOwner.account.created':
+        return 'Pharmacy owner account created';
+      case 'pharmacyOwner.status.changed':
+        return 'Status changed';
+      case 'pharmacyOwner.profile.updated':
+        return 'Data changed';
+      case 'pharmacyOwner.comment.created':
+        return 'Comment created';
+      case 'pharmacyOwner.comment.deleted':
+        return 'Comment deleted';
+    }
+  }
+
   return getAdminAuditActionLabel(action);
 }
 
@@ -316,8 +336,14 @@ function isKnownAuditStatus(value: string): value is KnownAuditStatus {
 //===================================================================
 
 export function getAdminAuditChangeTone(
-  item: Pick<AdminAuditListItem, 'action' | 'statusAfter'>
+  item: Pick<AdminAuditListItem, 'action' | 'statusAfter'>,
+  cabinet: 'Admin' | 'Pharmacy' = 'Admin'
 ): StatusPresentationTone {
+  const ownerGroup =
+    cabinet === 'Admin' ? getAdminPharmacyOwnerActivityAction(item.action) : '';
+
+  if (ownerGroup) item = { ...item, action: ownerGroup };
+
   if (item.action === 'order.status.changed' && item.statusAfter) {
     const orderStatus = getAuditOrderStatusPresentation(item.statusAfter);
 

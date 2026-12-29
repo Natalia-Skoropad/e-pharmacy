@@ -134,7 +134,7 @@ export function OrderRegistryTable({
       {
         key: 'orderNumber',
         title: <TableHeaderTitle parts={['Order', 'number']} />,
-        width: '120px',
+        width: '100px',
 
         render: (order) => (
           <TextActionButton

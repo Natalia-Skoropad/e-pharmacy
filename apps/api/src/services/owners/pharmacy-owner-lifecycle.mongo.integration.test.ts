@@ -7,7 +7,11 @@ import { hashPassword } from '../../utils/auth/password';
 
 import { ADMIN_AUDIT_ACTIONS } from '../../constants/admin/audit/admin-audit';
 import { AUTH_ERROR_CODES } from '../../constants/auth/auth';
-import { PHARMACY_OWNER_LIFECYCLE_ERROR_CODES } from '../../constants/owners/pharmacy-owner-lifecycle';
+
+import {
+  PHARMACY_OWNER_AUTO_ACTIVATION_REASON,
+  PHARMACY_OWNER_LIFECYCLE_ERROR_CODES,
+} from '../../constants/owners/pharmacy-owner-lifecycle';
 
 import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
 import { Client } from '../../models/clients/client.model';
@@ -208,6 +212,23 @@ test(
 
       createdUserIds.push(admin._id);
 
+      const authorization = {
+        userId: String(admin._id),
+        status: 'active' as const,
+        isPlatformOwner: true,
+        permissions: [],
+      };
+
+      assert.equal(
+        (
+          await getAdminPharmacyOwnerDetailService(
+            String(owner._id),
+            authorization
+          )
+        ).statusActivity,
+        null
+      );
+
       const [firstPharmacy, secondPharmacy] = await Pharmacy.create([
         {
           ownerId: owner._id,
@@ -251,6 +272,38 @@ test(
         1
       );
 
+      const autoActivation = await AdminAuditLog.findOne({
+        action: ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_STATUS_CHANGED,
+        entityId: String(owner._id),
+      }).lean();
+
+      assert.ok(autoActivation);
+
+      const expectedStatusActivity = {
+        before: 'new',
+        after: 'active',
+        actorName: admin.name,
+        reason: PHARMACY_OWNER_AUTO_ACTIVATION_REASON,
+        createdAt: autoActivation.createdAt.toISOString(),
+      };
+
+      assert.deepEqual(
+        (
+          await getAdminPharmacyOwnerDetailService(
+            String(owner._id),
+            authorization
+          )
+        ).statusActivity,
+
+        expectedStatusActivity
+      );
+
+      // Later account-name and pharmacy changes cannot rewrite the owner event.
+      await User.updateOne(
+        { _id: admin._id },
+        { $set: { name: 'Renamed administrator' } }
+      );
+
       await updatePharmacyStatusByAdminService(
         String(secondPharmacy._id),
 
@@ -270,6 +323,17 @@ test(
           entityId: String(owner._id),
         }),
         1
+      );
+
+      assert.deepEqual(
+        (
+          await getAdminPharmacyOwnerDetailService(
+            String(owner._id),
+            authorization
+          )
+        ).statusActivity,
+
+        expectedStatusActivity
       );
     } finally {
       try {
@@ -563,12 +627,20 @@ test(
 
       assert.equal(registry.total, 5);
       assert.ok(registry.items.every((item) => item.status === 'blocked'));
+      assert.equal(registry.statistics.blocked, 5);
+
+      const authorization = {
+        userId: String(admin._id),
+        status: 'active' as const,
+        isPlatformOwner: true,
+        permissions: [],
+      };
 
       // The actual Admin read services must reflect a committed lifecycle
       // change immediately, independently of any preceding UI snapshot.
       const [refreshedDetail, refreshedSessions, refreshedActivity] =
         await Promise.all([
-          getAdminPharmacyOwnerDetailService(String(owner._id)),
+          getAdminPharmacyOwnerDetailService(String(owner._id), authorization),
           listAdminPharmacyOwnerSessionsService(String(owner._id)),
 
           listAdminPharmacyOwnerActivityService(
@@ -583,7 +655,17 @@ test(
         ]);
 
       assert.equal(refreshedDetail.status, 'blocked');
-      assert.equal(refreshedDetail.pharmacyStatistics.blocked, 5);
+      assert.ok(ownerBlockAudit);
+
+      assert.deepEqual(refreshedDetail.statusActivity, {
+        before: 'active',
+        after: 'blocked',
+        actorName: admin.name,
+        reason: 'Compliance review.',
+        createdAt: ownerBlockAudit.createdAt.toISOString(),
+      });
+
+      assert.equal(refreshedDetail.overviewStatistics.pharmacies, 5);
 
       assert.equal(
         refreshedSessions.sessions.find(
@@ -684,11 +766,19 @@ test(
       assert.equal(reactivated.blockedPharmacies, 0);
 
       const activeDetail = await getAdminPharmacyOwnerDetailService(
-        String(owner._id)
+        String(owner._id),
+        authorization
       );
 
       assert.equal(activeDetail.status, 'active');
-      assert.equal(activeDetail.pharmacyStatistics.blocked, 5);
+      assert.equal(activeDetail.overviewStatistics.pharmacies, 5);
+
+      const reactivatedRegistry = await listAdminPharmacyOwnerPharmaciesService(
+        String(owner._id),
+        adminPharmacyOwnerPharmaciesQuerySchema.parse({ page: 1, perPage: 20 })
+      );
+
+      assert.equal(reactivatedRegistry.statistics.blocked, 5);
 
       const sessionsAfterReactivation =
         await listAdminPharmacyOwnerSessionsService(String(owner._id));
@@ -732,6 +822,23 @@ test(
         ownerReactivationAudit?.reason,
         'issue_resolved: Compliance review completed.'
       );
+
+      assert.ok(ownerReactivationAudit);
+
+      const reactivatedDetail = await getAdminPharmacyOwnerDetailService(
+        String(owner._id),
+        authorization
+      );
+
+      assert.equal(reactivatedDetail.status, 'active');
+
+      assert.deepEqual(reactivatedDetail.statusActivity, {
+        before: 'blocked',
+        after: 'active',
+        actorName: admin.name,
+        reason: ownerReactivationAudit.reason,
+        createdAt: ownerReactivationAudit.createdAt.toISOString(),
+      });
 
       assert.equal(
         await AdminAuditLog.countDocuments({

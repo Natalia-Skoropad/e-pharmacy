@@ -11,6 +11,7 @@ import { CountLabel } from '@e-pharmacy/ui/data-display';
 import { RowsPerPageSelect } from '@e-pharmacy/ui/forms';
 import { PaginationView } from '@e-pharmacy/ui/navigation';
 import { FiltersButton } from '@e-pharmacy/ui/primitives';
+import { StatsLoadingSkeleton } from '@e-pharmacy/ui/statistics';
 
 import {
   ProfileResourceState,
@@ -41,6 +42,7 @@ import { subscribeToPharmacyModerationRefresh } from '@/lib/pharmacies/pharmacy-
 import { getPharmacyLocationFilterOptions } from '@/lib/pharmacies/pharmacy-location-filter-options';
 
 import { PharmacySearch } from '../../pharmacies/PharmacySearch/PharmacySearch';
+import { PharmacyStatusCards } from '../../pharmacies/PharmacyStatusCards/PharmacyStatusCards';
 
 import { LinkedPharmaciesTable } from './LinkedPharmaciesTable';
 import { LinkedPharmaciesFiltersDrawer } from './LinkedPharmaciesFiltersDrawer';
@@ -115,6 +117,7 @@ export function LinkedPharmaciesTab({
   const {
     state,
     data,
+    dataState,
     isLoading,
     listError,
     navigate,
@@ -195,6 +198,13 @@ export function LinkedPharmaciesTab({
     return request.cancel;
   }, [isFiltersOpen, locations, locationsKey, ownerId, locationRequests]);
 
+  // The API returns counts for the selected pharmacy (or all owned
+  // pharmacies), not for the current status/page/other row filters.
+  // Reuse them during same-scope navigation, never across pharmacy changes
+  // or explicit refreshes.
+  const statistics =
+    dataState?.search === state.search ? (data?.statistics ?? null) : null;
+
   const hasDateFilters = Boolean(state.createdFrom || state.createdTo);
 
   const hasActiveFilters = Boolean(
@@ -231,14 +241,17 @@ export function LinkedPharmaciesTab({
 
   return (
     <div className={css.linkedPharmaciesStack}>
-      <ProfileSectionHeader
-        title="Linked pharmacies"
-        titleId="owner-linked-pharmacies-title"
-        description="Review every pharmacy linked to this owner and narrow the list by pharmacy details, status, rating, or creation date."
-        icon={<Building2 size={22} />}
-      />
+      <section
+        className={css.tabSectionCard}
+        aria-labelledby="owner-linked-pharmacies-title"
+      >
+        <ProfileSectionHeader
+          title="Linked pharmacies"
+          titleId="owner-linked-pharmacies-title"
+          description="Review every pharmacy linked to this owner and narrow the list by pharmacy details, status, rating, or creation date."
+          icon={<Building2 size={22} />}
+        />
 
-      <section className={css.tabSectionCard}>
         <div className={css.linkedPharmaciesSearchGrid}>
           <PharmacySearch
             key={ownerId}
@@ -262,44 +275,63 @@ export function LinkedPharmaciesTab({
             />
           </div>
         </div>
+
+        {listError ? (
+          <ProfileResourceState
+            variant="error"
+            title="Linked pharmacies could not be loaded"
+            description={listError}
+            sideActionOnDesktop
+            retryLabel="Try again"
+            onRetry={retry}
+          />
+        ) : (
+          <div className={css.statisticsSection}>
+            {statistics ? (
+              <PharmacyStatusCards
+                statistics={statistics}
+                status={state.status}
+                onChange={(status) => navigate({ ...state, status, page: 1 })}
+              />
+            ) : (
+              <StatsLoadingSkeleton
+                count={6}
+                columns={3}
+                tabletColumns={3}
+                label="Loading pharmacy status statistics"
+              />
+            )}
+          </div>
+        )}
       </section>
 
-      <section
-        className={css.tabSectionCard}
-        aria-label="Linked pharmacies table"
-      >
-        <div className={css.linkedPharmaciesTableStack}>
-          <div className={css.linkedPharmaciesToolbar}>
-            <div className={css.linkedPharmaciesRowsControl}>
-              <RowsPerPageSelect
-                id="owner-linked-pharmacies-rows-per-page"
-                value={state.perPage}
-                disabled={isLoading && !data}
-                onChange={changeRowsPerPage}
-              />
+      {!listError ? (
+        <section
+          className={css.tabSectionCard}
+          aria-label="Linked pharmacies table"
+        >
+          <div className={css.linkedPharmaciesTableStack}>
+            <div className={css.linkedPharmaciesToolbar}>
+              <div className={css.linkedPharmaciesRowsControl}>
+                <RowsPerPageSelect
+                  id="owner-linked-pharmacies-rows-per-page"
+                  value={state.perPage}
+                  disabled={isLoading && !data}
+                  onChange={changeRowsPerPage}
+                />
+              </div>
+
+              {isLoading || data ? (
+                <CountLabel
+                  className={css.linkedPharmaciesCountLabel}
+                  shown={isLoading ? 0 : (data?.items.length ?? 0)}
+                  total={isLoading ? 0 : (data?.total ?? 0)}
+                  label="pharmacies"
+                  fullWidthOnMobile
+                />
+              ) : null}
             </div>
 
-            {isLoading || (data && !listError) ? (
-              <CountLabel
-                className={css.linkedPharmaciesCountLabel}
-                shown={isLoading ? 0 : (data?.items.length ?? 0)}
-                total={isLoading ? 0 : (data?.total ?? 0)}
-                label="pharmacies"
-                fullWidthOnMobile
-              />
-            ) : null}
-          </div>
-
-          {listError ? (
-            <ProfileResourceState
-              variant="error"
-              title="Linked pharmacies could not be loaded"
-              description={listError}
-              sideActionOnDesktop
-              retryLabel="Try again"
-              onRetry={retry}
-            />
-          ) : (
             <LinkedPharmaciesTable
               canViewPharmacies={canViewPharmacies}
               pharmacies={data?.items ?? []}
@@ -310,19 +342,19 @@ export function LinkedPharmaciesTab({
                   : 'No pharmacies are linked to this owner yet.'
               }
             />
-          )}
 
-          {data && !listError ? (
-            <PaginationView
-              currentPage={data.page}
-              totalPages={data.totalPages}
-              disabled={isLoading}
-              ariaLabel="Linked pharmacies pagination"
-              onPageChange={changePage}
-            />
-          ) : null}
-        </div>
-      </section>
+            {data ? (
+              <PaginationView
+                currentPage={data.page}
+                totalPages={data.totalPages}
+                disabled={isLoading}
+                ariaLabel="Linked pharmacies pagination"
+                onPageChange={changePage}
+              />
+            ) : null}
+          </div>
+        </section>
+      ) : null}
 
       {isFiltersOpen ? (
         <LinkedPharmaciesFiltersDrawer

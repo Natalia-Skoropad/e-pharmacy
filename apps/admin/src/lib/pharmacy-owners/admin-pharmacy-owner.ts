@@ -7,6 +7,7 @@ import type {
   AdminPharmacyOwnerListResponse,
   AdminPharmacyOwnerOption,
   AdminPharmacyOwnerOptionsResponse,
+  AdminPharmacyOwnerOverviewStatistics,
   AdminPharmacyOwnerPharmaciesResponse,
   AdminPharmacyOwnerPharmacySummary,
   AdminPharmacyOwnerStatistics,
@@ -335,14 +336,82 @@ function parsePharmacyStatistics(value: unknown) {
 
 //===================================================================
 
+function parseOwnerOverviewStatistics(
+  value: unknown
+): AdminPharmacyOwnerOverviewStatistics {
+  const record = requireRecord(value, 'pharmacy owner overview statistics');
+
+  const orders =
+    record.orders === undefined
+      ? undefined
+      : requireRecord(record.orders, 'successful orders statistics');
+
+  return {
+    ...(record.pharmacies !== undefined
+      ? {
+          pharmacies: requireNonNegativeInteger(
+            record.pharmacies,
+            'pharmacies count'
+          ),
+        }
+      : {}),
+
+    ...(record.clients !== undefined
+      ? {
+          clients: requireNonNegativeInteger(record.clients, 'clients count'),
+        }
+      : {}),
+
+    ...(orders !== undefined
+      ? {
+          orders: {
+            count: requireNonNegativeInteger(
+              orders.count,
+              'successful orders count'
+            ),
+
+            amount: requireNonNegativeNumber(
+              orders.amount,
+              'successful orders amount'
+            ),
+          },
+        }
+      : {}),
+
+    ...(record.products !== undefined
+      ? {
+          products: requireNonNegativeInteger(
+            record.products,
+            'products count'
+          ),
+        }
+      : {}),
+
+    ...(record.productRequests !== undefined
+      ? {
+          productRequests: requireNonNegativeInteger(
+            record.productRequests,
+            'product requests count'
+          ),
+        }
+      : {}),
+  };
+}
+
+//===================================================================
+
 function parseTabCounts(value: unknown) {
   const record = requireRecord(value, 'pharmacy owner tab counts');
 
   return {
-    pharmacies: requireNonNegativeInteger(
-      record.pharmacies,
-      'pharmacies tab count'
-    ),
+    ...(record.pharmacies !== undefined
+      ? {
+          pharmacies: requireNonNegativeInteger(
+            record.pharmacies,
+            'pharmacies tab count'
+          ),
+        }
+      : {}),
 
     documents: requireNonNegativeInteger(
       record.documents,
@@ -350,6 +419,44 @@ function parseTabCounts(value: unknown) {
     ),
 
     comments: requireNonNegativeInteger(record.comments, 'comments tab count'),
+  };
+}
+
+//===================================================================
+
+function parseOwnerStatusActivity(
+  value: unknown,
+  currentStatus: AdminPharmacyOwnerStatus
+): AdminPharmacyOwnerDetail['statusActivity'] {
+  if (value === null) return null;
+
+  const activity = requireRecord(value, 'pharmacy owner status activity');
+  const { before, after, actorName, reason } = activity;
+
+  if (
+    (before !== null && !isOwnerStatus(before)) ||
+    (after !== 'active' && after !== 'blocked') ||
+    after !== currentStatus ||
+    before === after
+  ) {
+    throw new TypeError('Invalid pharmacy owner status transition.');
+  }
+
+  return {
+    before,
+    after,
+
+    actorName:
+      actorName === null
+        ? null
+        : requireNonEmptyString(actorName, 'status activity actor name'),
+
+    reason:
+      reason === null
+        ? null
+        : requireNonEmptyString(reason, 'status activity reason'),
+
+    createdAt: requireIsoDateTime(activity.createdAt, 'status activity date'),
   };
 }
 
@@ -379,10 +486,13 @@ export function parseAdminPharmacyOwnerDetail(
     'pharmacy owner statusReason'
   );
 
-  const pharmacyStatistics = parsePharmacyStatistics(record.pharmacyStatistics);
+  const overviewStatistics = parseOwnerOverviewStatistics(
+    record.overviewStatistics
+  );
+
   const tabCounts = parseTabCounts(record.tabCounts);
 
-  if (tabCounts.pharmacies !== pharmacyStatistics.all) {
+  if (tabCounts.pharmacies !== overviewStatistics.pharmacies) {
     throw new TypeError('Invalid pharmacy owner pharmacies tab count.');
   }
 
@@ -399,6 +509,11 @@ export function parseAdminPharmacyOwnerDetail(
 
     ...(statusReason ? { statusReason } : {}),
 
+    statusActivity: parseOwnerStatusActivity(
+      record.statusActivity,
+      record.status
+    ),
+
     registeredAt: requireIsoDateTime(
       record.registeredAt,
       'pharmacy owner registeredAt'
@@ -409,7 +524,7 @@ export function parseAdminPharmacyOwnerDetail(
       'pharmacy owner lastPersonalDataUpdateAt'
     ),
 
-    pharmacyStatistics,
+    overviewStatistics,
     tabCounts,
   };
 }
@@ -564,6 +679,7 @@ export function parseAdminPharmacyOwnerPharmaciesResponse(
 
   return {
     items: record.items.map(parseOwnerPharmacy),
+    statistics: parsePharmacyStatistics(record.statistics),
     ...parsePagination(record),
   };
 }

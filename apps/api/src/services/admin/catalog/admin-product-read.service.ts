@@ -516,7 +516,15 @@ export async function listAdminProductCategoryOptions(
 export async function listAdminProductPharmacyOptions(
   query: AdminProductReadQuery
 ) {
-  const scope = { ...query, pharmacyId: undefined, search: undefined };
+  // Do not let the facet's self-exclusion bypass validation of an explicit
+  // owner/pharmacy pair. A valid pair still expands to the owner's pharmacies;
+  // an incompatible pair cannot yield any candidates.
+  const scope = {
+    ...query,
+    pharmacyId: query.ownerId ? query.pharmacyId : undefined,
+    search: undefined,
+  };
+
   const regex = query.search ? createSafeRegExp(query.search) : null;
 
   const pharmacySearch: PipelineStage[] = regex

@@ -38,7 +38,7 @@ test('all supported activity filters round-trip through readable segments', () =
     ...DEFAULT_ACTIVITY_URL_STATE,
     dateFrom: '2026-09-10',
     dateTo: '2026-10-09',
-    action: 'pharmacyOwner.photo.updated' as const,
+    action: 'pharmacyOwner.profile.updated' as const,
     actorType: 'employee' as const,
     section: 'pharmacyOwners' as const,
     employeeUserId: '507f191e810c19729de860ea',
@@ -50,7 +50,7 @@ test('all supported activity filters round-trip through readable segments', () =
 
   assert.equal(
     url,
-    '/admin/settings/activity/date-from-2026-09-10/date-to-2026-10-09/change-type-pharmacy-owner-photo-updated/changed-by-admin-employee/section-pharmacy-owners/actor-id-507f191e810c19729de860ea/page-3/per-page-50'
+    '/admin/settings/activity/date-from-2026-09-10/date-to-2026-10-09/section-pharmacy-owners/change-type-pharmacy-owner-data-changed/changed-by-admin-employee/actor-id-507f191e810c19729de860ea/page-3/per-page-50'
   );
 
   assert.deepEqual(parseAdminActivityUrl(url.split('/').slice(4)), filters);
@@ -63,6 +63,54 @@ test('all supported activity filters round-trip through readable segments', () =
         .slice(4)
     ),
     filters
+  );
+
+  for (const [slug, action] of [
+    ['pharmacy-owner-photo-updated', 'pharmacyOwner.profile.updated'],
+    ['pharmacy-owner-document-uploaded', 'pharmacyOwner.profile.updated'],
+    ['pharmacy-owner-document-replaced', 'pharmacyOwner.profile.updated'],
+    ['pharmacy-owner-document-deleted', 'pharmacyOwner.profile.updated'],
+    [
+      'pharmacy-owner-registration-documents-attached',
+      'pharmacyOwner.account.created',
+    ],
+  ] as const) {
+    for (const scoped of [false, true]) {
+      const state = parseAdminActivityUrl(
+        [`change-type-${slug}`],
+        false,
+        false,
+        false,
+        scoped
+      );
+
+      assert.equal(state.section, 'pharmacyOwners');
+      assert.equal(state.action, action);
+
+      assert.deepEqual(
+        parseAdminActivityUrl(
+          buildAdminActivityUrl(state, true, false, false, false, scoped)
+            .split('/')
+            .slice(4),
+          false,
+          false,
+          false,
+          scoped
+        ),
+        state
+      );
+    }
+  }
+
+  assert.equal(
+    parseAdminActivityUrl(
+      ['section-orders', 'change-type-order-created'],
+      false,
+      false,
+      false,
+      true
+    ).action,
+    ''
   );
 
   const unifiedUrl = buildAdminActivityUrl(filters, true);

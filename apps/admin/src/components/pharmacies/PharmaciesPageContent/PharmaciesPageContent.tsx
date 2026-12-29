@@ -46,8 +46,6 @@ import { ProfileResourceState } from '@e-pharmacy/ui/profile';
 import { FiltersButton, TextActionButton } from '@e-pharmacy/ui/primitives';
 
 import {
-  StatsCard,
-  StatsGrid,
   StatsLoadingSkeleton,
   StatusBadge,
   PharmacyBlockSourceBadge,
@@ -77,6 +75,7 @@ import shellCss from '@/components/pharmacy-owners/PharmacyOwnersPageContent/Pha
 import { PharmacyOwnerSearch } from '@/components/pharmacy-owners/PharmacyOwnerSearch/PharmacyOwnerSearch';
 
 import { PharmacySearch } from '../PharmacySearch/PharmacySearch';
+import { PharmacyStatusCards } from '../PharmacyStatusCards/PharmacyStatusCards';
 import { PharmaciesFiltersDrawer } from '../PharmaciesFiltersDrawer/PharmaciesFiltersDrawer';
 
 import css from './PharmaciesPageContent.module.css';
@@ -86,8 +85,6 @@ import css from './PharmaciesPageContent.module.css';
 type PharmaciesPageContentProps = Readonly<{
   initialState: AdminPharmacyListUrlState;
 }>;
-
-type StatusKey = Exclude<AdminPharmacyListUrlState['status'], 'all'>;
 
 //===================================================================
 
@@ -317,54 +314,6 @@ export function PharmaciesPageContent({
   const changeRowsPerPage = (perPage: RowsPerPageValue) =>
     navigate({ ...state, perPage, page: 1 });
 
-  const cards = useMemo(
-    () => [
-      {
-        key: 'new' as StatusKey,
-        title: 'New',
-        value: statistics?.new ?? 0,
-        tone: 'blue' as const,
-        icon: <Store size={26} aria-hidden="true" />,
-      },
-      {
-        key: 'on_verification' as StatusKey,
-        title: 'On verification',
-        value: statistics?.onVerification ?? 0,
-        tone: 'purple' as const,
-        icon: <ClipboardCheck size={26} aria-hidden="true" />,
-      },
-      {
-        key: 'active' as StatusKey,
-        title: 'Active',
-        value: statistics?.active ?? 0,
-        tone: 'green' as const,
-        icon: <ShieldCheck size={26} aria-hidden="true" />,
-      },
-      {
-        key: 'on_moderation' as StatusKey,
-        title: 'On moderation',
-        value: statistics?.onModeration ?? 0,
-        tone: 'orange' as const,
-        icon: <Clock3 size={26} aria-hidden="true" />,
-      },
-      {
-        key: 'on_reactivation' as StatusKey,
-        title: 'Reactivation requested',
-        value: statistics?.onReactivation ?? 0,
-        tone: 'mustard' as const,
-        icon: <RotateCcw size={26} aria-hidden="true" />,
-      },
-      {
-        key: 'blocked' as StatusKey,
-        title: 'Blocked',
-        value: statistics?.blocked ?? 0,
-        tone: 'red' as const,
-        icon: <Ban size={26} aria-hidden="true" />,
-      },
-    ],
-    [statistics]
-  );
-
   // The same server aggregation used by Owner > Linked pharmacies supplies
   // all row metrics; no per-row client requests or inferred counters.
   const columns = useMemo<Array<DataTableColumn<AdminPharmacyListItem>>>(
@@ -377,6 +326,7 @@ export function PharmaciesPageContent({
       {
         key: 'id',
         title: <TableHeaderTitle parts={['Pharmacy', 'ID']} />,
+        width: '0.6%',
 
         render: (pharmacy) => (
           <TextActionButton
@@ -390,7 +340,7 @@ export function PharmaciesPageContent({
       {
         key: 'name',
         title: <TableHeaderTitle parts={['Pharmacy', 'name']} />,
-        width: '20%',
+        width: '15%',
         skeleton: <EntityTableCellSkeleton photoSize={30} />,
 
         render: (pharmacy) => (
@@ -555,38 +505,13 @@ export function PharmaciesPageContent({
 
         <div className={shellCss.statisticsBlock}>
           {statistics ? (
-            <StatsGrid
-              className={shellCss.statistics}
-              columns={3}
-              tabletColumns={3}
-              ariaLabel="Pharmacy status statistics"
-            >
-              {cards.map((card) => {
-                const active = state.status === card.key;
-                const target = active ? 'all' : card.key;
-
-                return (
-                  <StatsCard
-                    key={card.key}
-                    title={card.title}
-                    value={card.value}
-                    tone={card.tone}
-                    icon={card.icon}
-                    className={active ? css.activeCard : undefined}
-                    href={buildAdminPharmaciesListUrl({
-                      ...state,
-                      status: target,
-                      page: 1,
-                    })}
-                    ariaLabel={
-                      active
-                        ? `Clear ${card.title.toLowerCase()} pharmacy status filter`
-                        : `Filter pharmacies by ${card.title.toLowerCase()}`
-                    }
-                  />
-                );
-              })}
-            </StatsGrid>
+            <PharmacyStatusCards
+              statistics={statistics}
+              status={state.status}
+              buildHref={(status) =>
+                buildAdminPharmaciesListUrl({ ...state, status, page: 1 })
+              }
+            />
           ) : statsError ? (
             <ProfileResourceState
               variant="error"

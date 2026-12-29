@@ -90,6 +90,52 @@ export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];
 
 //===================================================================
 
+// Canonical Admin Owner Activity groups. Keep technical actions available
+// for immutable records and legacy links; the representative action is the
+// filter value, not a new persisted audit action.
+export const ADMIN_PHARMACY_OWNER_ACTIVITY_ACTIONS = [
+  'pharmacyOwner.account.created',
+  'pharmacyOwner.status.changed',
+  'pharmacyOwner.profile.updated',
+  'pharmacyOwner.comment.created',
+  'pharmacyOwner.comment.deleted',
+] as const satisfies readonly AdminAuditAction[];
+
+//===================================================================
+
+export function getAdminPharmacyOwnerActivityAction(
+  action: AdminAuditAction | ''
+): (typeof ADMIN_PHARMACY_OWNER_ACTIVITY_ACTIONS)[number] | '' {
+  switch (action) {
+    case 'pharmacyOwner.account.created':
+
+    case 'pharmacyOwner.registrationDocuments.attached':
+      return 'pharmacyOwner.account.created';
+
+    case 'pharmacyOwner.status.changed':
+      return 'pharmacyOwner.status.changed';
+
+    case 'pharmacyOwner.profile.updated':
+    case 'pharmacyOwner.photo.updated':
+    case 'pharmacyOwner.document.uploaded':
+    case 'pharmacyOwner.document.replaced':
+
+    case 'pharmacyOwner.document.deleted':
+      return 'pharmacyOwner.profile.updated';
+
+    case 'pharmacyOwner.comment.created':
+      return 'pharmacyOwner.comment.created';
+
+    case 'pharmacyOwner.comment.deleted':
+      return 'pharmacyOwner.comment.deleted';
+
+    default:
+      return '';
+  }
+}
+
+//===================================================================
+
 export const ADMIN_AUDIT_ENTITY_TYPES = [
   'pharmacy',
   'pharmacyAdminComment',
@@ -563,6 +609,7 @@ export function parseAdminAuditDetailsResponse(
   return {
     auditLog: {
       ...auditLog,
+
       before: parseAuditSnapshot(value.auditLog.before),
       after: parseAuditSnapshot(value.auditLog.after),
     },

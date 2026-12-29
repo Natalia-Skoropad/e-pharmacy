@@ -101,7 +101,7 @@ export function PharmacyOwnerDetailTabs({
       activeValue={activeTab}
       ariaLabel="Pharmacy owner details tabs"
       mobileVisibleCount={1}
-      tabletVisibleCount={3}
+      tabletVisibleCount={4}
       onChange={onChange}
     />
   );

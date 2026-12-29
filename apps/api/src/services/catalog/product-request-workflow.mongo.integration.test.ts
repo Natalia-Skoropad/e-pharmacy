@@ -37,8 +37,10 @@ import {
 } from '../../schemas/catalog/admin-product-mutation.schema';
 
 import type { HttpError } from '../../types/http/errors';
-import { resolveProductCategoryIcon } from '../../constants/catalog/product-category';
 import { inspectProductDraftIndexes } from '../../utils/catalog/product-draft-indexes';
+
+import { resolveProductCategoryIcon } from '../../constants/catalog/product-category';
+import { ADMIN_PERMISSIONS } from '../../constants/admin/access/admin-permissions';
 
 import {
   createProductRequestAdminCommentService,
@@ -78,6 +80,7 @@ import {
 } from '../admin/catalog/product-admin-comment.service';
 
 import { resolveProductRequestAuditCategoryNames } from '../admin/audit/admin-audit-product-request-category';
+import { getAdminPharmacyOwnerDetailService } from '../admin/owners/admin-pharmacy-owner-detail.service';
 
 import {
   listAdminAuditLogsService,
@@ -375,6 +378,37 @@ test(
 
           assert.equal(ownerStats.new, 2);
           assert.equal(otherStats.new, 1);
+
+          const authorization = {
+            userId: String(new Types.ObjectId()),
+            status: 'active' as const,
+            isPlatformOwner: false,
+
+            permissions: [
+              ADMIN_PERMISSIONS.pharmacyOwners.view,
+              ADMIN_PERMISSIONS.productRequests.view,
+            ],
+          };
+
+          const [ownerOverview, otherOverview] = await Promise.all([
+            getAdminPharmacyOwnerDetailService(
+              ownerA.toString(),
+              authorization
+            ),
+
+            getAdminPharmacyOwnerDetailService(
+              ownerB.toString(),
+              authorization
+            ),
+          ]);
+
+          assert.deepEqual(ownerOverview.overviewStatistics, {
+            productRequests: 2,
+          });
+
+          assert.deepEqual(otherOverview.overviewStatistics, {
+            productRequests: 1,
+          });
 
           await ProductRequest.deleteMany({
             _id: { $in: [direct._id, legacy._id, other._id] },
@@ -4165,10 +4199,79 @@ test(
             { total: 1, new: 0, active: 1, blocked: 0 }
           );
 
+          const inheritedScope = {
+            ownerId: String(ownerId),
+            pharmacyId: String(missingPharmacy),
+          };
+
+          const inheritedOptionsQuery = adminProductOptionsQuerySchema.parse({
+            ...inheritedScope,
+            search,
+            page: 99,
+            perPage: 1,
+          });
+
+          for (const optionsOnly of [false, true]) {
+            const result = await listAdminProductsService(
+              inheritedOptionsQuery,
+              optionsOnly
+            );
+
+            assert.equal(result.total, 1);
+            assert.equal(result.page, 1);
+            assert.equal(result.totalPages, 1);
+
+            assert.deepEqual(
+              result.items.map((item) => item.id),
+              [String(activeId)]
+            );
+
+            if (!optionsOnly) {
+              const inheritedRow = result.items[0];
+
+              assert.ok('scopeInventory' in inheritedRow);
+              assert.deepEqual(inheritedRow.scopeInventory, row.scopeInventory);
+            }
+          }
+
+          assert.deepEqual(
+            (await listAdminProductCategoryOptions(inheritedOptionsQuery)).map(
+              (category) => category.id
+            ),
+            [String(categoryId)]
+          );
+
+          assert.deepEqual(
+            await getAdminProductStatisticsService(inheritedScope),
+            { total: 1, new: 0, active: 1, blocked: 0 }
+          );
+
           assert.ok(
             (await listAdminProductPharmacyOptions(pharmacyScope)).items.some(
               (item) => item.id === String(missingPharmacy)
             )
+          );
+
+          const inheritedPharmacyOptions =
+            await listAdminProductPharmacyOptions({
+              ...pharmacyScope,
+              ...inheritedScope,
+            });
+
+          assert.deepEqual(
+            inheritedPharmacyOptions.items.map((item) => item.id).sort(),
+            [String(pharmacyId), String(missingPharmacy)].sort()
+          );
+
+          assert.deepEqual(
+            (
+              await listAdminProductPharmacyOptions({
+                ...pharmacyScope,
+                ...inheritedScope,
+                search: String(missingPharmacy),
+              })
+            ).items.map((item) => item.id),
+            [String(missingPharmacy)]
           );
 
           await assert.rejects(
@@ -4998,14 +5101,48 @@ test(
         assert.ok('scopeInventory' in pharmacyOnly);
         assert.deepEqual(pharmacyOnly.scopeInventory, single.scopeInventory);
 
-        assert.equal(
-          (
-            await read({
-              ownerId: String(ownerId),
-              pharmacyId: String(thirdPharmacy),
-            })
-          ).total,
-          0
+        const incompatible = {
+          ownerId: String(ownerId),
+          pharmacyId: String(thirdPharmacy),
+        };
+
+        const incompatibleQuery = adminProductOptionsQuerySchema.parse({
+          ...incompatible,
+          productId: String(activeId),
+          page: 99,
+          perPage: 1,
+        });
+
+        // Both owners actually selected this product. An explicit foreign
+        // pharmacy must not expand the owner catalog or any of its facets.
+        assert.equal((await read(incompatible)).total, 0);
+
+        for (const optionsOnly of [false, true]) {
+          assert.deepEqual(
+            await listAdminProductsService(incompatibleQuery, optionsOnly),
+
+            { items: [], page: 1, perPage: 1, total: 0, totalPages: 0 }
+          );
+        }
+
+        assert.deepEqual(
+          await listAdminProductCategoryOptions(incompatibleQuery),
+          []
+        );
+
+        assert.deepEqual(await getAdminProductStatisticsService(incompatible), {
+          total: 0,
+          new: 0,
+          active: 0,
+          blocked: 0,
+        });
+
+        assert.deepEqual(
+          await listAdminProductPharmacyOptions({
+            ...incompatibleQuery,
+            page: 1,
+          }),
+          { items: [] }
         );
 
         assert.deepEqual(

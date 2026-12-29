@@ -66,11 +66,13 @@ export function AdminProductSearch({
   value,
   relatedFilters,
   fixedScope,
+  onMissingSelection,
   onChange,
 }: Readonly<{
   value: string;
   relatedFilters: AdminProductQuery;
   fixedScope?: Pick<AdminProductQuery, 'ownerId' | 'pharmacyId'>;
+  onMissingSelection?: (id: string) => void;
   onChange: (id: string) => void;
 }>) {
   const [query, setQuery] = useState('');
@@ -87,6 +89,7 @@ export function AdminProductSearch({
   const [selected, setSelected] = useState<{
     id: string;
     row: AdminProductOption | null;
+    failed: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -156,14 +159,30 @@ export function AdminProductSearch({
     )
       .then((response) => {
         if (!controller.signal.aborted)
-          setSelected({ id: value, row: response.items[0] ?? null });
+          setSelected({
+            id: value,
+            row: response.items.find((item) => item.id === value) ?? null,
+            failed: false,
+          });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setSelected({ id: value, row: null });
+        if (!controller.signal.aborted)
+          setSelected({ id: value, row: null, failed: true });
       });
 
     return () => controller.abort();
   }, [value, selected?.id, fixedScope]);
+
+  // Only an authoritative empty result can invalidate a restored selection.
+  // A failed request retains the selected ID and exposes Retry instead.
+  useEffect(() => {
+    if (value && selected?.id === value && !selected.failed && !selected.row)
+      onMissingSelection?.(value);
+  }, [value, selected, onMissingSelection]);
+
+  const selectionFailed = Boolean(
+    selected && selected.id === value && selected.failed
+  );
 
   const current =
     result?.query === debouncedQuery && debouncedQuery === query.trim();
@@ -245,22 +264,24 @@ export function AdminProductSearch({
           ? 'Suggestions are temporarily unavailable.'
           : failedPage
             ? 'Could not load more products.'
-            : undefined
+            : selectionFailed
+              ? 'Could not load the selected product.'
+              : undefined
       }
       loadMoreErrorVariant="notice"
-      onLoadMore={() => {
-        if (initialError) {
-          setResult(null);
-          setRetry((v) => v + 1);
-          return;
-        }
+      onRetryOptions={() => {
+        if (selectionFailed) setSelected(null);
 
-        if (!current || loadingMore || !result?.hasMore) return;
+        if (initialError || failedPage) {
+          if (initialError) setResult(null);
 
-        if (failedPage) {
           setPageError(null);
           setRetry((v) => v + 1);
-        } else setPage((v) => v + 1);
+        }
+      }}
+      onLoadMore={() => {
+        if (!current || loadingMore || failedPage || !result?.hasMore) return;
+        setPage((v) => v + 1);
       }}
       onQueryChange={(next) => {
         setQuery(next);
@@ -270,7 +291,7 @@ export function AdminProductSearch({
       onChange={(id) => {
         const found = items.find((item) => item.id === id);
 
-        setSelected(found ? { id, row: found } : null);
+        setSelected(found ? { id, row: found, failed: false } : null);
         onChange(id);
       }}
     />

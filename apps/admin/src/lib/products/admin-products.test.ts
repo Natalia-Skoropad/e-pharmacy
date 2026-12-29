@@ -1810,7 +1810,7 @@ test('owner and pharmacy Products tabs share permission-gated published scoped i
     /if \(!isValidObjectId\(scope\.ownerId \?\? scope\.pharmacyId\)\) return null/
   );
 
-  assert.match(scoped, /singlePharmacy=\{Boolean\(pharmacyId\)\}/);
+  assert.match(scoped, /singlePharmacy=\{Boolean\(selectedPharmacyId\)\}/);
   assert.match(scoped, /controller\.abort\(\)/);
   assert.match(scoped, /parseAdminScopedProductsPath\(/);
   assert.match(scoped, /<RowsPerPageSelect/);
@@ -1829,7 +1829,7 @@ test('scoped Products URLs round-trip filters, preserve parent scope and normali
       : `/admin/pharmacies/${scope.pharmacyId}/products`;
 
     const suffix = `product-id-${productId}/category-aromatherapy/status-active/rating-0-0.9/created-from-2026-12-01/created-to-2026-12-10/page-2/per-page-50`;
-    const parsed = parseAdminScopedProductsPath(suffix.split('/'));
+    const parsed = parseAdminScopedProductsPath(scope, suffix.split('/'));
 
     assert.equal(
       buildAdminScopedProductsPath(scope, parsed.filters, parsed.pagination),
@@ -1852,10 +1852,11 @@ test('scoped Products URLs round-trip filters, preserve parent scope and normali
       }
     );
 
-    const bad = parseAdminScopedProductsPath([
+    const bad = parseAdminScopedProductsPath(scope, [
       'status-new',
       `owner-id-${productId}`,
-      `pharmacy-id-${productId}`,
+      'pharmacy-id-invalid',
+      ...(scope.ownerId ? [] : [`pharmacy-id-${productId}`]),
     ]);
 
     assert.equal(
@@ -1863,7 +1864,7 @@ test('scoped Products URLs round-trip filters, preserve parent scope and normali
       base
     );
 
-    const legacy = parseAdminScopedProductsPath([], {
+    const legacy = parseAdminScopedProductsPath(scope, [], {
       page: '2',
       perPage: '50',
     });
@@ -1878,6 +1879,76 @@ test('scoped Products URLs round-trip filters, preserve parent scope and normali
       base
     );
   }
+
+  const ownerScope = { ownerId: categoryId };
+  const ownerBase = `/admin/pharmacy-owners/${categoryId}/products`;
+
+  const scoped = parseAdminScopedProductsPath(ownerScope, [
+    `owner-id-${productId}`, // Cannot override the parent identity.
+    `product-id-${productId}`,
+    `pharmacy-id-${pharmacyId.toUpperCase()}`,
+    'page-3',
+    'per-page-100',
+  ]);
+
+  assert.equal(scoped.filters.ownerId, '');
+  assert.equal(scoped.filters.pharmacyId, pharmacyId);
+  assert.equal(scoped.filters.productId, productId);
+  assert.equal(countProductFilters(scoped.filters), 2);
+  assert.deepEqual(scoped.pagination, { page: 3, perPage: 100 });
+
+  assert.equal(
+    buildAdminScopedProductsPath(ownerScope, scoped.filters, scoped.pagination),
+    `${ownerBase}/pharmacy-id-${pharmacyId}/product-id-${productId}/page-3/per-page-100`
+  );
+
+  const query = adminScopedProductQuery(
+    ownerScope,
+    scoped.filters,
+    scoped.pagination
+  );
+
+  assert.equal(query.ownerId, categoryId);
+  assert.equal(query.pharmacyId, pharmacyId);
+  assert.equal(query.productId, productId);
+  assert.equal(query.page, 3);
+  assert.equal(query.perPage, 100);
+
+  const resetPagination = { page: 1, perPage: scoped.pagination.perPage };
+
+  assert.equal(
+    buildAdminScopedProductsPath(
+      ownerScope,
+      DEFAULT_PRODUCT_FILTERS,
+      resetPagination
+    ),
+    `${ownerBase}/per-page-100`
+  );
+
+  const resetQuery = adminScopedProductQuery(
+    ownerScope,
+    DEFAULT_PRODUCT_FILTERS,
+    resetPagination
+  );
+
+  assert.equal(resetQuery.pharmacyId, undefined);
+  assert.equal(resetQuery.ownerId, categoryId);
+
+  // A fixed pharmacy route ignores attempts to select another pharmacy.
+  const fixedScope = { pharmacyId };
+
+  const fixed = parseAdminScopedProductsPath(fixedScope, [
+    `pharmacy-id-${productId}`,
+    `owner-id-${categoryId}`,
+  ]);
+
+  assert.equal(fixed.filters.pharmacyId, '');
+
+  assert.equal(
+    adminScopedProductQuery(fixedScope, fixed.filters, fixed.pagination)
+      .pharmacyId,
+    pharmacyId
+  );
 });
 
 //===================================================================
@@ -1886,14 +1957,36 @@ test('scoped Products reuses catalog filter drawer and keeps all reads scoped', 
   const read = (path: string) =>
     readFile(new URL(path, import.meta.url), 'utf8');
 
-  const [scoped, drawer, ownerRoute, pharmacyRoute] = await Promise.all([
-    read('../../components/products/AdminScopedProductsTable.tsx'),
-    read('../../components/products/AdminProductsFiltersDrawer.tsx'),
-    read('../../app/admin/pharmacy-owners/[ownerId]/[...filters]/page.tsx'),
-    read('../../app/admin/pharmacies/[...filters]/page.tsx'),
-  ]);
+  const [scoped, drawer, ownerRoute, pharmacyRoute, search] = await Promise.all(
+    [
+      read('../../components/products/AdminScopedProductsTable.tsx'),
+      read('../../components/products/AdminProductsFiltersDrawer.tsx'),
+      read('../../app/admin/pharmacy-owners/[ownerId]/[...filters]/page.tsx'),
+      read('../../app/admin/pharmacies/[...filters]/page.tsx'),
+      read('../../components/products/AdminProductSearch.tsx'),
+    ]
+  );
 
-  assert.match(scoped, /<AdminProductSearch[\s\S]*fixedScope=\{scope\}/);
+  assert.match(
+    scoped,
+    /<PharmacySearch[\s\S]*?ownerId=\{ownerId\}[\s\S]*?ownerScoped[\s\S]*?<AdminProductSearch/
+  );
+
+  assert.match(scoped, /<AdminProductSearch[\s\S]*fixedScope=\{fixedScope\}/);
+
+  assert.match(
+    scoped,
+    /onMissingSelection=\{ownerId \? clearMissingProduct : undefined\}/
+  );
+
+  assert.match(scoped, /if \(forbiddenScope\) return;/);
+
+  assert.match(
+    search,
+    /!selected\.failed && !selected\.row\)\s*onMissingSelection\?\.\(value\)/
+  );
+
+  assert.match(search, /if \(selectionFailed\) setSelected\(null\)/);
   assert.match(scoped, /getAdminProductCategoryOptions\(categoryScope,/);
   assert.match(scoped, /<AdminProductsFiltersDrawer\s+scoped/);
   assert.match(drawer, /scoped\s*\? \(\['active', 'blocked'\]/);

@@ -3,6 +3,7 @@ import { Types } from 'mongoose';
 import { USER_ROLES } from '../../constants/auth/auth';
 import { HTTP_STATUS } from '../../constants/http/httpStatus';
 import { API_MESSAGES } from '../../constants/shared/messages';
+import { resolveProductCategoryIcon } from '../../constants/catalog/product-category';
 
 import { httpError } from '../../utils/http/httpError';
 import { getEndOfDay, getStartOfDay } from '../../utils/dates/date-range';
@@ -311,6 +312,7 @@ export async function getOrderSalesStatisticsForPharmaciesService(
                     },
                   },
                 },
+
                 in: {
                   $arrayElemAt: [
                     {
@@ -335,6 +337,7 @@ export async function getOrderSalesStatisticsForPharmaciesService(
     {
       $project: {
         _salesSuccessfulAt: 1,
+
         ...(productId
           ? { items: matchingItems(productId) }
           : {
@@ -402,34 +405,40 @@ export async function getOrderSalesStatisticsForPharmaciesService(
     left.name.localeCompare(right.name, 'en', { sensitivity: 'base' })
   );
 
-  // Historical order snapshots preserve their category names; current color
-  // is loaded from the reference dictionary so Admin Settings changes apply.
-  const currentColors = categories.length
+  // Keep historical names and slugs from the order snapshots. Load current
+  // visual metadata together so dictionary changes apply without extra reads.
+  const currentCategories = categories.length
     ? await ProductCategory.find({
         _id: {
           $in: categories.map((category) => new Types.ObjectId(category.id)),
         },
       })
-        .select('_id color')
-        .lean<Array<{ _id: Types.ObjectId; color?: string }>>()
+        .select('_id color icon')
+        .lean<Array<{ _id: Types.ObjectId; color?: string; icon?: string }>>()
     : [];
 
-  const colorsById = new Map(
-    currentColors.map((item) => [String(item._id), item.color] as const)
+  const metadataById = new Map(
+    currentCategories.map((item) => [String(item._id), item] as const)
   );
 
-  const coloredCategories = categories.map((category) => ({
-    ...category,
+  const enrichedCategories = categories.map((category) => {
+    const metadata = metadataById.get(category.id);
 
-    ...(colorsById.get(category.id)
-      ? { color: colorsById.get(category.id) }
-      : {}),
-  }));
+    return {
+      ...category,
+      ...(metadata?.color ? { color: metadata.color } : {}),
+
+      icon: resolveProductCategoryIcon({
+        slug: category.slug,
+        icon: metadata?.icon,
+      }),
+    };
+  });
 
   return {
     currency: '₴',
     groupBy,
-    categories: coloredCategories,
+    categories: enrichedCategories,
     points: createSalesPoints({ rows, dateFrom, dateTo, groupBy, categories }),
   };
 }

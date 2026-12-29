@@ -4,7 +4,7 @@ import { StatusBadge } from '@e-pharmacy/ui/statistics';
 import { PRODUCT_REQUEST_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
 import { ADMIN_PRODUCT_REQUEST_REJECTION_REASONS } from '@e-pharmacy/config/reasons';
 
-import overviewCss from './AdminProductRequestOverview.module.css';
+import activityCss from '@/components/activity/StatusActivityCard.module.css';
 
 //===================================================================
 
@@ -57,9 +57,10 @@ export function AdminProductRequestModerationModal({
     onConfirm,
 
     headerDetails: (
-      <div className={overviewCss.activityTransition}>
+      <div className={activityCss.activityTransition}>
         <StatusBadge {...PRODUCT_REQUEST_STATUS_PRESENTATION.on_moderation} />
         <span aria-hidden="true">→</span>
+
         <StatusBadge
           {...PRODUCT_REQUEST_STATUS_PRESENTATION[
             action === 'changes_requested' ? 'on_moderation' : action
@@ -68,11 +69,12 @@ export function AdminProductRequestModerationModal({
         {action === 'changes_requested' ? (
           <StatusBadge label="Needs changes" tone="neutral" />
         ) : null}
+
         {action === 'rejected' ? (
           <StatusBadge
             label="Cancelled by Admin"
             tone="neutral"
-            className={overviewCss.activityCancellationBadge}
+            className={activityCss.activityCancellationBadge}
           />
         ) : null}
       </div>

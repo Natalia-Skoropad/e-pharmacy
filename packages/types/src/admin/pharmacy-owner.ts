@@ -3,6 +3,8 @@ import type { PharmacyOwnerAccountStatus } from '../auth';
 import type { PharmacyLocationDraft, PharmacyStatus } from '../pharmacies';
 import type { EntityId, ISODateTimeString } from '../primitives';
 
+import type { AdminPharmacyStatistics } from './pharmacy-registry';
+
 //===================================================================
 
 export type AdminPharmacyOwnerStatistics = Readonly<{
@@ -52,6 +54,17 @@ export type AdminPharmacyOwnerOptionsResponse = Readonly<{
 
 //===================================================================
 
+// A missing metric means the administrator is not permitted to read it.
+export type AdminPharmacyOwnerOverviewStatistics = Readonly<{
+  pharmacies?: number;
+  clients?: number;
+  orders?: Readonly<{ count: number; amount: number }>;
+  products?: number;
+  productRequests?: number;
+}>;
+
+//===================================================================
+
 export type AdminPharmacyOwnerDetail = Readonly<{
   id: EntityId;
   name: string;
@@ -61,21 +74,21 @@ export type AdminPharmacyOwnerDetail = Readonly<{
   pictureUrl?: string;
   status: PharmacyOwnerAccountStatus;
   statusReason?: string;
+
+  statusActivity: Readonly<{
+    before: PharmacyOwnerAccountStatus | null;
+    after: Exclude<PharmacyOwnerAccountStatus, 'new'>;
+    actorName: string | null;
+    reason: string | null;
+    createdAt: ISODateTimeString;
+  }> | null;
+
   registeredAt: ISODateTimeString;
   lastPersonalDataUpdateAt: ISODateTimeString;
-
-  pharmacyStatistics: Readonly<{
-    all: number;
-    new: number;
-    onVerification: number;
-    onModeration: number;
-    onReactivation: number;
-    active: number;
-    blocked: number;
-  }>;
+  overviewStatistics: AdminPharmacyOwnerOverviewStatistics;
 
   tabCounts: Readonly<{
-    pharmacies: number;
+    pharmacies?: number;
     documents: number;
     comments: number;
   }>;
@@ -105,7 +118,9 @@ export type AdminPharmacyOwnerPharmacySummary = Readonly<{
 //===================================================================
 
 export type AdminPharmacyOwnerPharmaciesResponse = Readonly<
-  ApiPaginationResponse<AdminPharmacyOwnerPharmacySummary>
+  ApiPaginationResponse<AdminPharmacyOwnerPharmacySummary> & {
+    statistics: AdminPharmacyStatistics;
+  }
 >;
 
 //===================================================================

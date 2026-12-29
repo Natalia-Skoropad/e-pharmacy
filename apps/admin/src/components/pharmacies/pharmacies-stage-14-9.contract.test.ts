@@ -34,20 +34,26 @@ test('Stage 14.9 retains six shared clickable status cards without an All card',
     './PharmaciesPageContent/PharmaciesPageContent.tsx'
   );
 
+  const cards = await read('./PharmacyStatusCards/PharmacyStatusCards.tsx');
+
   assert.match(content, /<PageHeader/);
   assert.match(content, /<InfoTooltip/);
   assert.match(content, /<Building2/);
-  assert.match(content, /<StatsGrid/);
-  assert.match(content, /<StatsCard/);
+  assert.match(content, /<PharmacyStatusCards/);
+  assert.match(cards, /<StatsGrid/);
+  assert.match(cards, /<StatsCard/);
   assert.match(content, /<StatsLoadingSkeleton/);
   assert.match(content, /count=\{6\}/);
-  assert.match(content, /columns=\{3\}/);
-  assert.match(content, /tabletColumns=\{3\}/);
-  assert.match(content, /status: target/);
-  assert.match(content, /const target = active \? 'all' : card\.key/);
-  assert.match(content, /buildAdminPharmaciesListUrl/);
+  assert.match(cards, /columns=\{3\}/);
+  assert.match(cards, /tabletColumns=\{3\}/);
+  assert.match(cards, /const target = active \? 'all' : card\.key/);
 
-  const cardKeys = [...content.matchAll(/key: '([^']+)' as StatusKey/g)].map(
+  assert.match(
+    content,
+    /buildHref=\{\(status\) =>\s*buildAdminPharmaciesListUrl\(\{ \.\.\.state, status, page: 1 \}\)/
+  );
+
+  const cardKeys = [...cards.matchAll(/key: '([^']+)'/g)].map(
     (match) => match[1]
   );
 
@@ -60,8 +66,8 @@ test('Stage 14.9 retains six shared clickable status cards without an All card',
     'blocked',
   ]);
 
-  assert.doesNotMatch(content, /key: 'all' as StatusKey/);
-  assert.match(content, /tone: 'mustard' as const/);
+  assert.doesNotMatch(cards, /key: 'all'/);
+  assert.match(cards, /key: 'on_reactivation',[\s\S]*?tone: 'mustard'/);
   assert.match(content, /shellCss\.card/);
 
   assert.match(
@@ -99,7 +105,11 @@ test('Stage 14.9 registry fetch and global statistics are independent', async ()
     './PharmaciesPageContent/PharmaciesPageContent.module.css'
   );
 
-  assert.match(css, /\.activeCard/);
+  const cardsCss = await read(
+    './PharmacyStatusCards/PharmacyStatusCards.module.css'
+  );
+
+  assert.match(cardsCss, /\.activeCard/);
   assert.match(content, /shellCss\.statisticsBlock/);
 
   assert.match(

@@ -51,7 +51,26 @@ test('registration commits User and role profile before creating a browser sessi
   assert.doesNotMatch(registration, /Pharmacy\.create\(/);
   assert.match(registration, /claimRegistrationOwnerDocuments\(/);
   assert.match(registration, /PHARMACY_OWNER_ACCOUNT_CREATED/);
-  assert.match(registration, /PHARMACY_OWNER_REGISTRATION_DOCUMENTS_ATTACHED/);
+
+  const ownerRegistration = registration.slice(
+    registration.indexOf('else if (createdUser.role === USER_ROLES.PHARMACY)'),
+    registration.indexOf('return createdUser;')
+  );
+
+  assert.equal(
+    [...ownerRegistration.matchAll(/appendAdminAuditLog\(/g)].length,
+    1
+  );
+
+  assert.doesNotMatch(
+    ownerRegistration,
+    /PHARMACY_OWNER_REGISTRATION_DOCUMENTS_ATTACHED/
+  );
+
+  assert.match(
+    ownerRegistration,
+    /PHARMACY_OWNER_ACCOUNT_CREATED[\s\S]*?after:\s*\{[\s\S]*?registrationDocuments:[\s\S]*?documentCount:[\s\S]*?documentMimeTypes:[\s\S]*?documentSizesBytes:[\s\S]*?totalDocumentSizeBytes:/
+  );
 
   assert.match(
     registration,
@@ -63,15 +82,11 @@ test('registration commits User and role profile before creating a browser sessi
   );
 
   const accountAudit = registration.indexOf('PHARMACY_OWNER_ACCOUNT_CREATED');
-
-  const documentsAudit = registration.indexOf(
-    'PHARMACY_OWNER_REGISTRATION_DOCUMENTS_ATTACHED'
-  );
-
+  const documentsAudit = registration.indexOf('registrationDocuments:');
   const authSessionBuild = registration.lastIndexOf('buildAuthSessionResult');
 
   assert.ok(accountAudit >= 0 && accountAudit < transactionEnd);
-  assert.ok(documentsAudit >= 0 && documentsAudit < transactionEnd);
+  assert.ok(documentsAudit > accountAudit && documentsAudit < transactionEnd);
   assert.ok(transactionEnd >= 0 && authSessionBuild > transactionEnd);
   assert.match(registration, /AUTH_ERROR_CODES\.REGISTRATION_SESSION_FAILED/);
 });

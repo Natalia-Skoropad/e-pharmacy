@@ -108,7 +108,7 @@ test('owner detail implements account lifecycle actions with a required reason a
 
   assert.match(
     detail,
-    /if \(!canEditOwner \|\| !detail \|\| !actionState \|\| isMutating \|\| operations.isPending\(\)\) return/
+    /if\s*\(\s*!canEditOwner\s*\|\|\s*!detail\s*\|\|\s*!actionState\s*\|\|\s*isMutating\s*\|\|\s*operations\.isPending\(\)\s*\)\s*return\b/
   );
 
   // Permission loss/restoration clears the dialog and pending UI state;
@@ -138,21 +138,14 @@ test('owner detail implements account lifecycle actions with a required reason a
 
 //===================================================================
 
-test('owner detail presents pharmacy moderation statistics without duplicating owner account UI', () => {
-  const detail = [
-    read('./PharmacyOwnerDetailsPageContent/OwnerDetailsHeader.tsx'),
-    read('./PharmacyOwnerDetailsPageContent/OwnerPersonalInformationTab.tsx'),
-  ].join('\n');
+test('owner detail keeps account status separate from linked pharmacy statistics', () => {
+  const header = read('./PharmacyOwnerDetailsPageContent/OwnerDetailsHeader.tsx');
+  const personal = read('./PharmacyOwnerDetailsPageContent/OwnerPersonalInformationTab.tsx');
 
-  // Account status and pharmacy moderation status represent different entities.
-  assert.match(detail, /Owner account status/);
-  assert.match(detail, /Linked pharmacy overview/);
-  assert.match(detail, /PHARMACY_STATUS_PRESENTATION\.on_verification/);
-  assert.match(detail, /PHARMACY_STATUS_PRESENTATION\.on_moderation/);
-  assert.match(detail, /PHARMACY_STATUS_PRESENTATION\.on_reactivation/);
-  assert.match(detail, /USER_STATUS_PRESENTATION\[detail\.status\]/);
-  assert.match(detail, /These are pharmacy-level values/);
-  assert.match(detail, /StatsLoadingSkeleton/);
+  assert.match(header, /Owner account status/);
+  assert.match(personal, /USER_STATUS_PRESENTATION\[detail\.status\]/);
+  assert.doesNotMatch(header, /detail\?\.pharmacyStatistics/);
+  assert.match(header, /<OwnerOverviewStatistics[\s\S]*?statistics=\{detail\?\.overviewStatistics \?\? null\}/);
 });
 
 //===================================================================

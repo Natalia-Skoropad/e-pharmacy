@@ -50,7 +50,7 @@ test('forwards query parameters for every supported HTTP method and disables red
 
     for (const method of ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'] as const) {
       const request = new NextRequest(
-        'https://client.example/api/example?tag=one&tag=two&name=%D0%90%D0%BF%D1%82%D0%B5%D0%BA%D0%B0',
+        'https://client.example/api/example?tag=one&tag=two&name=%D0%90%D0%BF%D1%82%D0%B5%D0%BA%D0%B0&ownerId=owner&pharmacyId=pharmacy',
         {
           method,
 
@@ -79,7 +79,7 @@ test('forwards query parameters for every supported HTTP method and disables red
     for (const call of calls) {
       assert.equal(
         call.url,
-        'http://backend.example/resource?existing=yes&tag=one&tag=two&name=%D0%90%D0%BF%D1%82%D0%B5%D0%BA%D0%B0'
+        'http://backend.example/resource?existing=yes&tag=one&tag=two&name=%D0%90%D0%BF%D1%82%D0%B5%D0%BA%D0%B0&ownerId=owner&pharmacyId=pharmacy'
       );
 
       assert.equal(call.init?.redirect, 'manual');

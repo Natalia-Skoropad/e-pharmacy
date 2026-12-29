@@ -64,6 +64,7 @@ export function LinkedPharmaciesTable({
       {
         key: 'id',
         title: <TableHeaderTitle parts={['Pharmacy', 'ID']} />,
+        width: '20%',
 
         render: (pharmacy) =>
           canViewPharmacies ? (
@@ -79,7 +80,7 @@ export function LinkedPharmaciesTable({
       },
       {
         key: 'name',
-        width: '20%',
+        width: '120%',
         title: <TableHeaderTitle parts={['Pharmacy', 'name']} />,
         skeleton: <EntityTableCellSkeleton photoSize={30} />,
 

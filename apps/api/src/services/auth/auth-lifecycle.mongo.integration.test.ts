@@ -22,13 +22,13 @@ import { User } from '../../models/accounts/user.model';
 import type { PharmacyVerificationDocumentMetadata } from '../../types/pharmacies/pharmacy';
 import { comparePassword, hashPassword } from '../../utils/auth/password';
 
-import { moderationReadyPharmacyFields } from '../__tests__/fixtures/pharmacy-moderation-ready.helper';
-
 import {
   getPharmacyOwnerDocumentContentService,
   listPharmacyOwnerDocumentsService,
 } from '../owners/pharmacy-owner-document.service';
 
+import { getAdminAuditLogService } from '../admin/audit/admin-audit-read.service';
+import { getAdminPharmacyOwnerActivityDetailsService } from '../admin/owners/admin-pharmacy-owner-activity.service';
 import { updatePharmacyStatusByAdminService } from '../admin/pharmacies/admin.service';
 
 import {
@@ -47,6 +47,8 @@ import {
   sendMyPharmacyForVerificationService,
   submitMyPharmacyModerationService,
 } from '../pharmacies/pharmacy-moderation.service';
+
+import { moderationReadyPharmacyFields } from '../__tests__/fixtures/pharmacy-moderation-ready.helper';
 
 import { loginUserService } from './auth-login.service';
 
@@ -930,10 +932,15 @@ test(
     const content = Buffer.from('%PDF-1.4 owner evidence');
 
     let uploadedDocumentId: string | null = null;
+    let registrationUploadSessionId: string | undefined;
+
+    const originalCreate = AdminAuditLog.create;
 
     try {
       const uploadSession =
         await createRegistrationPharmacyDocumentUploadSessionService();
+
+      registrationUploadSessionId = uploadSession.uploadSessionId;
 
       const uploaded = await createRegistrationPharmacyDocumentUploadService({
         name: 'owner-evidence.pdf',
@@ -946,17 +953,56 @@ test(
 
       uploadedDocumentId = uploaded.document.id;
 
-      const registration = await registerUserService({
+      const registrationInput = {
         name: 'Document Storage',
         email: identity.email,
         phone: identity.phone,
         password: 'SecurePassword123!',
-        role: 'pharmacy',
+        role: 'pharmacy' as const,
 
         pharmacyDocuments: [
           { documentId: uploaded.document.id, claimToken: uploaded.claimToken },
         ],
-      });
+      };
+
+      // If the consolidated audit cannot be saved, registration must roll
+      // back both the account and the transfer of its private documents.
+      const failedRequestId = `owner-registration-failed-${new Types.ObjectId().toHexString()}`;
+
+      AdminAuditLog.create = (async () => {
+        throw new Error('forced owner registration audit failure');
+      }) as typeof AdminAuditLog.create;
+
+      await assert.rejects(
+        () =>
+          registerUserService(registrationInput, undefined, failedRequestId),
+        /forced owner registration audit failure/
+      );
+
+      AdminAuditLog.create = originalCreate;
+      assert.equal(await User.exists({ email: identity.email }), null);
+
+      assert.equal(
+        await PharmacyOwnerDocument.exists({ _id: uploaded.document.id }),
+        null
+      );
+
+      assert.ok(
+        await PharmacyDocumentFile.exists({ _id: uploaded.document.id })
+      );
+
+      assert.ok(
+        await PharmacyRegistrationUploadSession.exists({
+          _id: uploadSession.uploadSessionId,
+        })
+      );
+
+      assert.equal(
+        await AdminAuditLog.exists({ requestId: failedRequestId }),
+        null
+      );
+
+      const registration = await registerUserService(registrationInput);
 
       assert.equal(registration.user.role, 'pharmacy');
       assert.equal(registration.user.status, 'new');
@@ -1000,15 +1046,60 @@ test(
         scopeEntityId: registration.user.id,
       }).lean();
 
-      assert.deepEqual(
-        audits.map((entry) => entry.action).sort(),
-        [
-          ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_ACCOUNT_CREATED,
-          ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_REGISTRATION_DOCUMENTS_ATTACHED,
-        ].sort()
+      assert.equal(audits.length, 1);
+
+      const audit = audits[0];
+
+      assert.ok(audit);
+
+      assert.equal(
+        audit.action,
+        ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_ACCOUNT_CREATED
       );
 
-      assert.ok(audits.every((entry) => entry.entityType === 'pharmacyOwner'));
+      assert.equal(audit.entityType, 'pharmacyOwner');
+      assert.equal(audit.entityId, registration.user.id);
+      assert.equal(String(audit.actorUserId), registration.user.id);
+
+      assert.equal(
+        audit.requestId,
+        `service-registration:${registration.user.id}`
+      );
+
+      const expectedAfter = {
+        status: 'new',
+        name: 'Document Storage',
+        email: identity.email,
+        phone: identity.phone,
+        registrationDocuments: ['owner-evidence.pdf'],
+        documentCount: 1,
+        documentMimeTypes: ['application/pdf'],
+        documentSizesBytes: [String(content.byteLength)],
+        totalDocumentSizeBytes: content.byteLength,
+      };
+
+      assert.deepEqual(audit.before, { documentCount: 0 });
+      assert.deepEqual(audit.after, expectedAfter);
+      assert.deepEqual(audit.changedFields, Object.keys(expectedAfter).sort());
+
+      // Both read paths expose document metadata in the same account-created
+      // event, using the existing Changes snapshot contract.
+      const globalDetails = await getAdminAuditLogService(String(audit._id));
+
+      const ownerDetails = await getAdminPharmacyOwnerActivityDetailsService(
+        registration.user.id,
+        String(audit._id)
+      );
+
+      assert.deepEqual(globalDetails.after, expectedAfter);
+      assert.deepEqual(globalDetails.before, audit.before);
+      assert.deepEqual(globalDetails.changedFields, audit.changedFields);
+      assert.deepEqual(ownerDetails, globalDetails);
+
+      assert.doesNotMatch(
+        JSON.stringify(globalDetails),
+        /sha256|base64|dataUrl|content|binary/i
+      );
 
       assert.doesNotMatch(
         JSON.stringify(audits),
@@ -1032,10 +1123,17 @@ test(
         })
       );
     } finally {
+      AdminAuditLog.create = originalCreate;
       await cleanup(identity.email);
 
       if (uploadedDocumentId) {
         await PharmacyDocumentFile.deleteOne({ _id: uploadedDocumentId });
+      }
+
+      if (registrationUploadSessionId) {
+        await PharmacyRegistrationUploadSession.deleteOne({
+          _id: registrationUploadSessionId,
+        });
       }
 
       await mongoose.disconnect();

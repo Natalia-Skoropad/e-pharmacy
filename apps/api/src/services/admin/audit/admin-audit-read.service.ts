@@ -2,6 +2,8 @@ import { Types } from 'mongoose';
 
 import {
   getAdminAuditFilterActionValues,
+  getAdminPharmacyOwnerActionGroup,
+  getAdminPharmacyOwnerFilterActions,
   ADMIN_AUDIT_ACTION_VALUES,
   isAdminAuditSection,
   normalizeStoredAdminAuditAction,
@@ -56,6 +58,12 @@ import {
   type LeanAuditLog,
 } from './admin-audit-projection';
 
+import {
+  canIncludeOwnerAuditPairs,
+  listAdminAuditWithOwnerPairs,
+  resolveAdminOwnerAuditDetails,
+} from './admin-owner-audit-read-model';
+
 //===============================================================
 
 type AuditListScope = ExactAuditScope;
@@ -85,13 +93,31 @@ export async function listAdminAuditLogsService(
     ? await buildAdminAuditOwnerFilter(query.ownerUserId)
     : null;
 
-  if (query.action) {
-    filter.action = { $in: getAdminAuditFilterActionValues(query.action) };
-  }
+  const filterActions = query.action
+    ? (getAdminPharmacyOwnerFilterActions(query.action) ??
+      getAdminAuditFilterActionValues(query.action))
+    : undefined;
+
+  if (filterActions) filter.action = { $in: filterActions };
 
   // One user-facing status category encompasses all lifecycle audit actions.
   // Keep the filtering on MongoDB to preserve accurate pagination and totals.
-  if (query.changeType) {
+  const ownerChangeType =
+    query.changeType &&
+    (query.section === 'pharmacyOwners' ||
+      (exactScope && 'ownerId' in exactScope));
+
+  const ownerChangeActions = ownerChangeType
+    ? getAdminPharmacyOwnerFilterActions(
+        query.changeType === 'status'
+          ? 'pharmacyOwner.status.changed'
+          : 'pharmacyOwner.profile.updated'
+      )
+    : undefined;
+
+  if (ownerChangeActions) {
+    filter.action = { $in: ownerChangeActions };
+  } else if (query.changeType) {
     const statusActions = ADMIN_AUDIT_ACTION_VALUES.filter(
       (action) =>
         action === 'client.account.created' ||
@@ -114,7 +140,7 @@ export async function listAdminAuditLogsService(
   }
 
   if (query.section) applyAuditSectionFilter(filter, query.section);
-  else if (query.changeType && !exactScope) {
+  else if (query.changeType && !exactScope && !ownerChangeType) {
     applyAuditSectionFilter(filter, 'pharmacies');
   }
 
@@ -179,15 +205,31 @@ export async function listAdminAuditLogsService(
     applyAuditSectionFilter(scopeFilter, 'pharmacyOwners');
   }
 
-  const [total, items, earliestLog, storedActions, storedSections] =
-    await Promise.all([
-      AdminAuditLog.countDocuments(filter),
+  const useOwnerReadModel =
+    canIncludeOwnerAuditPairs(
+      query.section,
+      exactScope ? 'ownerId' in exactScope : undefined,
+      ownerChangeActions ?? filterActions,
+      query.entityType,
+      query.scopeEntityType
+    ) &&
+    (!query.changeType || Boolean(ownerChangeType));
 
-      AdminAuditLog.find(filter)
-        .sort({ createdAt: -1, _id: -1 })
-        .skip(skip)
-        .limit(query.perPage)
-        .lean<LeanAuditLog[]>(),
+  // Keep the established indexed query for unrelated audit scopes.
+  const resultPromise = useOwnerReadModel
+    ? listAdminAuditWithOwnerPairs(filter, skip, query.perPage)
+    : Promise.all([
+        AdminAuditLog.countDocuments(filter),
+        AdminAuditLog.find(filter)
+          .sort({ createdAt: -1, _id: -1 })
+          .skip(skip)
+          .limit(query.perPage)
+          .lean<LeanAuditLog[]>(),
+      ]).then(([total, items]) => ({ total, items }));
+
+  const [{ total, items }, earliestLog, storedActions, storedSections] =
+    await Promise.all([
+      resultPromise,
 
       AdminAuditLog.findOne(scopeFilter)
         .sort({ createdAt: 1, _id: 1 })
@@ -216,6 +258,7 @@ export async function listAdminAuditLogsService(
     availableActions: storedActions
       .map((action) => normalizeStoredAdminAuditAction(String(action)))
       .filter((action): action is AdminAuditAction => action !== null)
+      .map((action) => getAdminPharmacyOwnerActionGroup(action) ?? action)
       .filter((action, index, actions) => actions.indexOf(action) === index),
   };
 }
@@ -234,20 +277,25 @@ export async function getAdminAuditLogService(
     throw httpError(HTTP_STATUS.NOT_FOUND, 'Audit record was not found.');
   }
 
-  const auditLog = await AdminAuditLog.findOne({
-    _id: new Types.ObjectId(auditLogId),
-
+  const authorizationFilter = {
     ...buildAdminAuditVisibilityFilter(
       exactScope ? 'clientId' in exactScope : includeClients,
       includeOrders
     ),
 
     ...(exactScope ? { $and: [buildExactAuditScopeFilter(exactScope)] } : {}),
+  };
+
+  let auditLog = await AdminAuditLog.findOne({
+    _id: new Types.ObjectId(auditLogId),
+    ...authorizationFilter,
   }).lean<LeanAuditLog | null>();
 
   if (!auditLog) {
     throw httpError(HTTP_STATUS.NOT_FOUND, 'Audit record was not found.');
   }
+
+  auditLog = await resolveAdminOwnerAuditDetails(auditLog, authorizationFilter);
 
   let details = serializeAuditDetails(auditLog);
 

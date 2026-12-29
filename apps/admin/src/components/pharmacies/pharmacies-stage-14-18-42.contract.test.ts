@@ -25,16 +25,22 @@ test('pharmacy blocked state has one canonical visible label and unchanged domai
 //===================================================================
 
 test('registry cards and help text use Blocked in both pharmacy cabinets', async () => {
-  for (const path of [
-    './PharmaciesPageContent/PharmaciesPageContent.tsx',
-    '../../../../../apps/pharmacy/src/components/pharmacies/OwnedPharmaciesPageContent/OwnedPharmaciesPageContent.tsx',
-  ]) {
-    const source = await read(path);
+  const admin = await read('./PharmaciesPageContent/PharmaciesPageContent.tsx');
+  const cards = await read('./PharmacyStatusCards/PharmacyStatusCards.tsx');
 
-    assert.match(source, /key: 'blocked'/);
-    assert.match(source, /title: 'Blocked'/);
-    assert.doesNotMatch(source, /title: 'Inactive'|An inactive pharmacy/);
-  }
+  assert.match(admin, /<PharmacyStatusCards/);
+  assert.match(admin, /title: 'Blocked'/);
+  assert.match(cards, /key: 'blocked'/);
+  assert.match(cards, /PHARMACY_STATUS_PRESENTATION\[card\.key\]\.label/);
+  assert.doesNotMatch(admin + cards, /title: 'Inactive'|An inactive pharmacy/);
+
+  const pharmacy = await read(
+    '../../../../../apps/pharmacy/src/components/pharmacies/OwnedPharmaciesPageContent/OwnedPharmaciesPageContent.tsx'
+  );
+
+  assert.match(pharmacy, /key: 'blocked'/);
+  assert.match(pharmacy, /title: 'Blocked'/);
+  assert.doesNotMatch(pharmacy, /title: 'Inactive'|An inactive pharmacy/);
 });
 
 //===================================================================

@@ -902,7 +902,7 @@ test('request moderation uses the approved responsive header and reason modal pr
 
   assert.match(modal, /<ReasonModal/);
   assert.doesNotMatch(modal, /<textarea|<ConfirmationModal/);
-  assert.match(modal, /overviewCss\.activityTransition/);
+  assert.match(modal, /activityCss\.activityTransition/);
   assert.match(modal, /<span aria-hidden="true">→<\/span>/);
   assert.match(modal, /cancelLabel: 'Cancel'/);
   assert.match(modal, /tone: 'moderation'/);

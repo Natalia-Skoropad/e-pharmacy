@@ -95,7 +95,7 @@ test('Stage 14.7 exact scope covers legacy owner-scoped moderation and pharmacy-
 
   assert.match(
     auditRead,
-    /findOne\(\{[\s\S]*?\$and: \[buildExactAuditScopeFilter\(exactScope\)\]/
+    /const authorizationFilter\s*=\s*\{\s*\.\.\.buildAdminAuditVisibilityFilter\(\s*exactScope\s*\?\s*'clientId' in exactScope\s*:\s*includeClients,\s*includeOrders\s*,?\s*\),\s*\.\.\.\(exactScope\s*\?\s*\{\s*\$and:\s*\[buildExactAuditScopeFilter\(exactScope\)\]\s*\}\s*:\s*\{\s*\}\s*\),?\s*\};\s*let auditLog\s*=\s*await AdminAuditLog\.findOne\(\{\s*_id:\s*new Types\.ObjectId\(auditLogId\),\s*\.\.\.authorizationFilter,?\s*\}\)/
   );
 
   assert.match(

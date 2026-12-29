@@ -49,6 +49,7 @@ import css from './ActivityHistory.module.css';
 //===================================================================
 
 type AuditDetailsModalProps = Readonly<{
+  cabinetLabel: 'Admin' | 'Pharmacy';
   isOpen: boolean;
   navigation: AuditNavigation;
 
@@ -68,6 +69,8 @@ type AuditDetailsModalProps = Readonly<{
   onClose: () => void;
   onRetry: () => void;
 }>;
+
+//===================================================================
 
 type AuditChangeRow = Readonly<{
   field: string;
@@ -118,6 +121,7 @@ const CHANGE_COLUMNS: readonly DataTableColumn<AuditChangeRow>[] = [
             isStatus
             blockSource={item.beforeBlockSource}
           />
+
           {item.before === 'changes_requested' ? (
             <StatusBadge label="Needs changes" tone="neutral" />
           ) : null}
@@ -150,6 +154,7 @@ const CHANGE_COLUMNS: readonly DataTableColumn<AuditChangeRow>[] = [
             isStatus
             blockSource={item.afterBlockSource}
           />
+
           {item.after === 'changes_requested' ? (
             <StatusBadge label="Needs changes" tone="neutral" />
           ) : null}
@@ -173,6 +178,7 @@ const CHANGE_COLUMNS: readonly DataTableColumn<AuditChangeRow>[] = [
 //===================================================================
 
 export function AuditDetailsModal({
+  cabinetLabel,
   isOpen,
   navigation,
   loadLegacyComment,
@@ -234,7 +240,10 @@ export function AuditDetailsModal({
       ? getProductRequestAuditReason(details)
       : details?.reason;
 
-  const tone = details ? getAdminAuditChangeTone(details) : 'info';
+  const tone = details
+    ? getAdminAuditChangeTone(details, cabinetLabel)
+    : 'info';
+
   const toneClassName = getChangeToneClassName(tone);
 
   // Older records can contain both the technical status and reviewState
@@ -504,6 +513,7 @@ export function AuditDetailsModal({
                   <CalendarClock size={16} aria-hidden="true" />
                   Date and time
                 </dt>
+
                 <dd>
                   <time dateTime={details.createdAt}>
                     {new Intl.DateTimeFormat('en-GB', {
@@ -519,6 +529,7 @@ export function AuditDetailsModal({
                   <UserRound size={16} aria-hidden="true" />
                   Changed by
                 </dt>
+
                 <dd>
                   <ActivityActorIdentity
                     actor={actor}
@@ -537,11 +548,12 @@ export function AuditDetailsModal({
                   <RefreshCw size={16} aria-hidden="true" />
                   Change type
                 </dt>
+
                 <dd className={css.detailsActionCopy}>
                   <strong
                     className={`${css.detailsActionPill} ${toneClassName}`}
                   >
-                    {getAdminAuditDisplayType(details.action)}
+                    {getAdminAuditDisplayType(details.action, cabinetLabel)}
                   </strong>
                 </dd>
               </div>
@@ -559,15 +571,18 @@ export function AuditDetailsModal({
                   <FilePenLine size={16} aria-hidden="true" />
                   Link to section
                 </dt>
+
                 <dd>
                   <ActivitySectionLink item={details} navigation={navigation} />
                 </dd>
               </div>
+
               <div className={css.detailsMetaItem}>
                 <dt>
                   <FilePenLine size={16} aria-hidden="true" />
                   Link to page
                 </dt>
+
                 <dd>
                   <ActivityPageLink
                     item={details}
@@ -577,18 +592,22 @@ export function AuditDetailsModal({
                   />
                 </dd>
               </div>
+
               <div className={css.detailsMetaItem}>
                 <dt>
                   <Fingerprint size={16} aria-hidden="true" />
                   Entity ID
                 </dt>
+
                 <dd className={css.codeValue}>{details.entityId}</dd>
               </div>
+
               <div className={css.detailsMetaItem}>
                 <dt>
                   <Fingerprint size={16} aria-hidden="true" />
                   Request ID
                 </dt>
+
                 <dd className={css.codeValue}>
                   {details.requestId || 'Not recorded'}
                 </dd>
@@ -600,6 +619,7 @@ export function AuditDetailsModal({
                 <span className={css.detailsReasonIcon} aria-hidden="true">
                   <MessageSquareText size={18} />
                 </span>
+
                 <span className={css.detailsReasonCopy}>
                   <strong>Reason / description</strong>
                   <AuditLongText value={reason} />

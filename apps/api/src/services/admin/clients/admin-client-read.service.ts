@@ -236,7 +236,7 @@ const orderMetricFields = {
 // One row per User; no order-first union or duplicate account. Restrict the
 // order lookup BEFORE grouping. Options need only an existence check and do
 // not load order history when the registry is unscoped.
-function accountStages(
+function accountMembershipStages(
   scope: Scope,
   mode: 'metrics' | 'options',
   clientId?: string,
@@ -304,6 +304,49 @@ function accountStages(
       },
     });
   }
+
+  return stages;
+}
+
+//===================================================================
+
+export async function countAdminOwnerClientsService(ownerId: string) {
+  const scope = await resolveScope({ ownerId });
+
+  const [result] = await User.aggregate<{ total: number; valid: number }>([
+    ...accountMembershipStages(scope, 'options'),
+
+    {
+      $group: {
+        _id: null,
+        total: { $sum: 1 },
+
+        valid: {
+          $sum: { $cond: [{ $in: ['$status', ['active', 'blocked']] }, 1, 0] },
+        },
+      },
+    },
+  ]);
+
+  if (result && result.total !== result.valid) {
+    throw httpError(
+      HTTP_STATUS.INTERNAL_SERVER_ERROR,
+      'Invalid persisted client status.'
+    );
+  }
+
+  return result?.total ?? 0;
+}
+
+//===================================================================
+
+function accountStages(
+  scope: Scope,
+  mode: 'metrics' | 'options',
+  clientId?: string,
+  productId?: Types.ObjectId
+): PipelineStage[] {
+  const stages = accountMembershipStages(scope, mode, clientId, productId);
 
   stages.push(
     // Only the bound Walk-in pharmacy contributes identity/picture data.

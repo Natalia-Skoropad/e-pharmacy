@@ -17,6 +17,7 @@ const CANONICAL = [
   'admin-audit-filters.ts',
   'admin-audit-actors.service.ts',
   'admin-audit-read.service.ts',
+  'admin-owner-audit-read-model.ts',
   'admin-audit-product-request-category.ts',
 ] as const;
 
@@ -197,7 +198,19 @@ test('S10.9 exact pharmacy audit scope cannot match another pharmacy or an owner
 
   assert.match(
     history,
-    /_id: new Types.ObjectId\(auditLogId\),\s*\.\.\.buildAdminAuditVisibilityFilter\(\s*exactScope \? 'clientId' in exactScope : includeClients,\s*includeOrders\s*\)/
+    /const authorizationFilter = \{\s*\.\.\.buildAdminAuditVisibilityFilter\(\s*exactScope \? 'clientId' in exactScope : includeClients,\s*includeOrders\s*\)[\s\S]*?\$and: \[buildExactAuditScopeFilter\(exactScope\)\][\s\S]*?_id: new Types.ObjectId\(auditLogId\),\s*\.\.\.authorizationFilter/
+  );
+
+  const ownerRead = read('admin-owner-audit-read-model.ts');
+
+  assert.match(
+    history,
+    /resolveAdminOwnerAuditDetails\(auditLog, authorizationFilter\)/
+  );
+
+  assert.match(
+    ownerRead,
+    /\$match: \{\s*\$and: \[\s*authorizationFilter,\s*candidateFilter,/
   );
 
   assert.match(actors, /\$match: \{\s*\.\.\.visibility/);

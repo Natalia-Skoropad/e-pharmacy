@@ -19,7 +19,9 @@ import type {
   OrderSalesStatisticsPoint,
 } from '@e-pharmacy/types/orders';
 
-import { formatMoney } from '@e-pharmacy/utils/money';
+import { formatAmount, formatMoney } from '@e-pharmacy/utils/money';
+
+import { ProductRequestCategoryLabel } from '../../cabinet/ActivityHistory/ProductRequestCategoryLabel';
 import { ProfileResourceState } from '../../profile/ProfileResourceState';
 
 import css from './SalesValueChart.module.css';
@@ -31,12 +33,16 @@ const CHART_HEIGHT = 300;
 const GRID_LINES_COUNT = 4;
 const SERIES_DASH_PATTERNS = ['', '10 6', '3 5', '14 5 3 5', '7 4', '2 4'];
 
+//===================================================================
+
 const CHART_PADDING = {
   top: 24,
   right: 22,
   bottom: 44,
   left: 58,
 } as const;
+
+//===================================================================
 
 const CHART_INNER_WIDTH =
   CHART_WIDTH - CHART_PADDING.left - CHART_PADDING.right;
@@ -54,9 +60,12 @@ export type SalesValueChartProps = Readonly<{
   description?: string;
   categoryControlsLabel?: string;
   headerContent?: ReactNode;
-  /** Replaces only the graph body while data is loading or unavailable. */
+
+  /** Replaces the chart and data table while data is loading or unavailable. */
   contentState?: ReactNode;
 }>;
+
+//===================================================================
 
 type ChartSeries = Readonly<{
   category: ProductCategoryReference;
@@ -97,6 +106,7 @@ function getNiceMaxValue(value: number): number {
   if (value <= 0) return 100;
 
   const magnitude = 10 ** Math.floor(Math.log10(value));
+
   return Math.ceil(value / magnitude) * magnitude;
 }
 
@@ -143,6 +153,7 @@ function getY(value: number, maxValue: number): number {
 
 function getVisibleTickIndexes(pointsLength: number): Set<number> {
   const tickIndexes = new Set<number>();
+
   if (!pointsLength) return tickIndexes;
 
   const step = Math.max(1, Math.ceil(pointsLength / 6));
@@ -166,6 +177,7 @@ function getPointAriaLabel(
     .map((category) => {
       const value =
         formatMoney(getPointValue(point, category)) ?? 'not available';
+
       return `${category.name}: ${value}`;
     })
     .join(', ');
@@ -258,6 +270,7 @@ function SalesValueChart({
       }
 
       if (visibleCategories.length === 1) return current;
+
       return [...current, category.slug];
     });
   };
@@ -300,6 +313,7 @@ function SalesValueChart({
       <div className={css.header}>
         <div className={css.titleGroup}>
           <p className={css.kicker}>{kicker}</p>
+
           <h3 className={css.title} id={titleId}>
             {title}
           </h3>
@@ -385,6 +399,7 @@ function SalesValueChart({
                         y1={y}
                         y2={y}
                       />
+
                       <text x={CHART_PADDING.left - 12} y={y + 4}>
                         {Math.round(value)}
                       </text>
@@ -496,9 +511,11 @@ function SalesValueChart({
             {activePoint ? (
               <div className={css.tooltip} role="status" aria-live="polite">
                 <p className={css.tooltipTitle}>{activePoint.label}</p>
+
                 <ul className={css.tooltipList}>
                   {visibleCategories.map((category) => {
                     const value = activePoint.values[category.slug];
+
                     const colorIndex = data.categories.findIndex(
                       (item) => item.slug === category.slug
                     );
@@ -516,6 +533,7 @@ function SalesValueChart({
                           aria-hidden="true"
                         />
                         <span>{category.name}</span>
+
                         <strong>
                           {formatMoney(value?.amount ?? 0) ?? '—'}
                         </strong>
@@ -529,26 +547,42 @@ function SalesValueChart({
 
           <details className={css.dataDetails}>
             <summary>View sales data table</summary>
-            <div className={css.tableWrap}>
+
+            <div
+              className={css.tableWrap}
+              role="region"
+              aria-label="Sales data table"
+              tabIndex={0}
+            >
               <table className={css.dataTable} id={tableId}>
                 <caption>{title}</caption>
+
                 <thead>
                   <tr>
-                    <th scope="col">Period</th>
-                    {visibleCategories.map((category) => (
-                      <th scope="col" key={category.id}>
-                        {category.name}
+                    <th scope="col">Category / period</th>
+                    {data.points.map((point) => (
+                      <th scope="col" key={point.key}>
+                        {point.label}
                       </th>
                     ))}
                   </tr>
                 </thead>
+
                 <tbody>
-                  {data.points.map((point) => (
-                    <tr key={point.key}>
-                      <th scope="row">{point.label}</th>
-                      {visibleCategories.map((category) => (
-                        <td key={category.id}>
-                          {formatMoney(getPointValue(point, category)) ?? '—'}
+                  {visibleCategories.map((category) => (
+                    <tr key={category.id}>
+                      <th scope="row">
+                        <span className={css.categoryLabel}>
+                          <ProductRequestCategoryLabel
+                            name={`${category.name} (${data.currency})`}
+                            icon={category.icon || 'package'}
+                          />
+                        </span>
+                      </th>
+
+                      {data.points.map((point) => (
+                        <td key={point.key}>
+                          {formatAmount(getPointValue(point, category)) ?? '—'}
                         </td>
                       ))}
                     </tr>

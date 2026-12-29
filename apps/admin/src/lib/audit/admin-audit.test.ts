@@ -25,6 +25,7 @@ import {
 
 import {
   getAdminAuditActionLabel,
+  getAdminAuditDisplayType,
   getAdminAuditChangeTone,
   getAdminAuditStatusTransitionLabel,
 } from './admin-audit-presentation';
@@ -312,6 +313,46 @@ test('audit parser accepts reserved owner document and comment actions', () => {
 
   assert.equal(parsed.items[0]?.entityType, 'pharmacyOwnerDocument');
   assert.equal(parsed.items[1]?.entityType, 'pharmacyOwnerComment');
+
+  assert.equal(
+    getAdminAuditDisplayType('pharmacyOwner.registrationDocuments.attached'),
+    'Pharmacy owner account created'
+  );
+
+  assert.equal(
+    getAdminAuditDisplayType('pharmacyOwner.status.changed'),
+    'Status changed'
+  );
+
+  assert.equal(
+    getAdminAuditDisplayType('pharmacyOwner.document.uploaded'),
+    'Data changed'
+  );
+
+  assert.equal(
+    getAdminAuditDisplayType('pharmacyOwner.photo.updated'),
+    'Data changed'
+  );
+
+  assert.equal(
+    getAdminAuditDisplayType('pharmacyOwner.comment.created'),
+    'Comment created'
+  );
+
+  assert.equal(
+    getAdminAuditDisplayType('pharmacyOwner.comment.deleted'),
+    'Comment deleted'
+  );
+
+  assert.equal(
+    getAdminAuditDisplayType('pharmacyOwner.document.uploaded', 'Pharmacy'),
+    getAdminAuditActionLabel('pharmacyOwner.document.uploaded')
+  );
+
+  assert.equal(
+    getAdminAuditChangeTone({ action: 'pharmacyOwner.document.uploaded' }),
+    getAdminAuditChangeTone({ action: 'pharmacyOwner.profile.updated' })
+  );
 });
 
 //===================================================================

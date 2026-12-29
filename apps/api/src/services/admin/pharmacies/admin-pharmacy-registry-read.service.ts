@@ -323,7 +323,7 @@ export async function listAdminPharmaciesService(
 
 //===============================================================
 
-export async function getAdminPharmacyStatisticsService() {
+export function buildAdminPharmacyStatisticsStages(): PipelineStage.FacetPipelineStage[] {
   const group = Object.fromEntries(
     STATUS_FIELDS.map(([key, status]) => [
       key,
@@ -333,7 +333,7 @@ export async function getAdminPharmacyStatisticsService() {
     ])
   );
 
-  const [result] = await Pharmacy.aggregate<Record<string, number>>([
+  return [
     { $group: { _id: null, all: { $sum: 1 }, ...group } },
     {
       $project: {
@@ -342,19 +342,29 @@ export async function getAdminPharmacyStatisticsService() {
         ...Object.fromEntries(STATUS_FIELDS.map(([k]) => [k, 1])),
       },
     },
-  ]);
+  ];
+}
 
-  return (
-    result ?? {
-      all: 0,
-      new: 0,
-      onVerification: 0,
-      active: 0,
-      onModeration: 0,
-      onReactivation: 0,
-      blocked: 0,
-    }
-  );
+//===============================================================
+
+export const EMPTY_ADMIN_PHARMACY_STATISTICS = {
+  all: 0,
+  new: 0,
+  onVerification: 0,
+  active: 0,
+  onModeration: 0,
+  onReactivation: 0,
+  blocked: 0,
+} as const;
+
+//===============================================================
+
+export async function getAdminPharmacyStatisticsService() {
+  const [result] = await Pharmacy.aggregate<
+    Record<keyof typeof EMPTY_ADMIN_PHARMACY_STATISTICS, number>
+  >(buildAdminPharmacyStatisticsStages());
+
+  return result ?? EMPTY_ADMIN_PHARMACY_STATISTICS;
 }
 
 //===============================================================

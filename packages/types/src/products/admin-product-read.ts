@@ -22,6 +22,9 @@ export type AdminProductQuery = Readonly<{
   ownerId?: EntityId;
   rating?: '0-0.9' | '1-1.9' | '2-2.9' | '3-3.9' | '4-5';
   status?: ProductStatus;
+
+  /** Pharmacy inherits its owner's catalog. With ownerId, a pharmacy belonging
+   * to a different owner matches no products or scoped suggestions. */
   pharmacyId?: EntityId;
   addedToPharmacies?: 'added' | 'not-added';
   withoutStock?: 'true' | 'false';

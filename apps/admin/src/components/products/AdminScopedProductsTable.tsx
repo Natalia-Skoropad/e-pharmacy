@@ -15,6 +15,9 @@ import type { AdminProductListResponse } from '@e-pharmacy/types/products';
 import { isValidObjectId } from '@e-pharmacy/validation/url';
 
 import { ADMIN_PERMISSIONS } from '@/lib/permissions/admin-permissions';
+import { canAdmin } from '@/lib/permissions/can-admin';
+
+import { useAdminAuthorization } from '@/providers/AdminAuthorizationProvider';
 
 import {
   getAdminProducts,
@@ -34,6 +37,7 @@ import {
 } from '@/lib/products/admin-products-paths';
 
 import { AdminPermissionGate } from '@/components/auth/AdminPermissionGate';
+import { PharmacySearch } from '@/components/pharmacies/PharmacySearch/PharmacySearch';
 
 import { AdminProductsTable } from './AdminProductsTable';
 import { AdminProductsFiltersDrawer } from './AdminProductsFiltersDrawer';
@@ -54,6 +58,9 @@ type Resource = Readonly<{
 
 function ScopedProductsContent({ ownerId, pharmacyId }: Scope) {
   const pathname = usePathname();
+  const { access } = useAdminAuthorization();
+  const mayViewPharmacies = canAdmin(access, ADMIN_PERMISSIONS.pharmacies.view);
+  const showPharmacySearch = Boolean(ownerId && mayViewPharmacies);
 
   const scope = useMemo<Scope>(
     () => (ownerId !== undefined ? { ownerId } : { pharmacyId }),
@@ -65,12 +72,24 @@ function ScopedProductsContent({ ownerId, pharmacyId }: Scope) {
   const { filters, pagination } = useMemo(
     () =>
       parseAdminScopedProductsPath(
+        scope,
         pathname.slice(base.length).split('/').filter(Boolean)
       ),
-    [pathname, base]
+    [pathname, base, scope]
   );
 
   const { page, perPage } = pagination;
+  const selectedPharmacyId = pharmacyId ?? (filters.pharmacyId || undefined);
+
+  const forbiddenScope = Boolean(
+    ownerId && filters.pharmacyId && !mayViewPharmacies
+  );
+
+  // This exact scope is also used to restore/validate a selected product.
+  const fixedScope = useMemo(
+    () => ({ ownerId, pharmacyId: selectedPharmacyId }),
+    [ownerId, selectedPharmacyId]
+  );
 
   const params = useMemo(
     () => adminScopedProductQuery(scope, filters, pagination),
@@ -93,6 +112,7 @@ function ScopedProductsContent({ ownerId, pharmacyId }: Scope) {
         scope,
 
         parseAdminScopedProductsPath(
+          scope,
           searchKey.slice(base.length).split('/').filter(Boolean)
         ).filters,
 
@@ -107,6 +127,7 @@ function ScopedProductsContent({ ownerId, pharmacyId }: Scope) {
         scope,
 
         parseAdminScopedProductsPath(
+          scope,
           categoryScopeKey.slice(base.length).split('/').filter(Boolean)
         ).filters,
 
@@ -144,9 +165,19 @@ function ScopedProductsContent({ ownerId, pharmacyId }: Scope) {
   const changeFilters = (next: ProductFilters) =>
     navigate(next, { page: 1, perPage });
 
+  const clearMissingProduct = useCallback(
+    (productId: string) => {
+      if (filters.productId === productId)
+        navigate({ ...filters, productId: '' }, { page: 1, perPage }, true);
+    },
+    [filters, navigate, perPage]
+  );
+
   const activeCount = countProductFilters(filters);
 
   useEffect(() => {
+    if (forbiddenScope) return;
+
     const controller = new AbortController();
 
     void getAdminProducts(params, { signal: controller.signal })
@@ -162,14 +193,14 @@ function ScopedProductsContent({ ownerId, pharmacyId }: Scope) {
         setResource({ key, data, error: false });
       })
       .catch(() => {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted && window.location.pathname === pathname)
           setResource({ key, data: null, error: true });
       });
     return () => controller.abort();
-  }, [key, params, pathname, page, perPage, filters, navigate]);
+  }, [key, params, pathname, page, perPage, filters, navigate, forbiddenScope]);
 
   useEffect(() => {
-    if (!drawerOpen) return;
+    if (!drawerOpen || forbiddenScope) return;
 
     const controller = new AbortController();
 
@@ -186,22 +217,53 @@ function ScopedProductsContent({ ownerId, pharmacyId }: Scope) {
       });
 
     return () => controller.abort();
-  }, [drawerOpen, categoryKey, categoryScope]);
+  }, [drawerOpen, categoryKey, categoryScope, forbiddenScope]);
 
   const directory = categories?.key === categoryKey ? categories.value : null;
-
   const current = resource?.key === key ? resource : null;
   const data = current?.data;
+
+  // A manually supplied pharmacy filter must not bypass view permission.
+  if (forbiddenScope)
+    return (
+      <section className={css.scopedSectionCard} aria-label="Product filters">
+        <ProfileResourceState
+          variant="error"
+          title="Pharmacy filter is unavailable"
+          description="You do not have permission to filter by the selected pharmacy."
+          retryLabel="Clear pharmacy filter"
+          sideActionOnDesktop
+          onRetry={() => changeFilters({ ...filters, pharmacyId: '' })}
+        />
+      </section>
+    );
 
   return (
     <div className={css.scopedProducts}>
       <section className={css.scopedSectionCard} aria-label="Product filters">
-        <div className={`${registry.searchGrid} ${registry.scopedSearchGrid}`}>
+        <div
+          className={`${registry.searchGrid} ${showPharmacySearch ? '' : registry.scopedSearchGrid}`}
+        >
+          {showPharmacySearch && (
+            <PharmacySearch
+              key={ownerId}
+              ownerId={ownerId}
+              id="owner-products-pharmacy-search"
+              ownerScoped
+              value={filters.pharmacyId}
+              onChange={(nextPharmacyId) => {
+                if (nextPharmacyId !== filters.pharmacyId)
+                  changeFilters({ ...filters, pharmacyId: nextPharmacyId });
+              }}
+            />
+          )}
+
           <AdminProductSearch
             key={searchKey}
             value={filters.productId}
             relatedFilters={searchScope}
-            fixedScope={scope}
+            fixedScope={fixedScope}
+            onMissingSelection={ownerId ? clearMissingProduct : undefined}
             onChange={(productId) => changeFilters({ ...filters, productId })}
           />
 
@@ -250,7 +312,7 @@ function ScopedProductsContent({ ownerId, pharmacyId }: Scope) {
           <AdminProductsTable
             items={data?.items ?? []}
             loading={!current}
-            singlePharmacy={Boolean(pharmacyId)}
+            singlePharmacy={Boolean(selectedPharmacyId)}
             emptyMessage={
               activeCount
                 ? 'No products found for the selected filters.'

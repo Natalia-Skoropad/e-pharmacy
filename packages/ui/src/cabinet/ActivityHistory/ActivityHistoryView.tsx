@@ -328,13 +328,13 @@ export function ActivityHistoryView({
         ),
 
         render: (item) => {
-          const tone = getAdminAuditChangeTone(item);
+          const tone = getAdminAuditChangeTone(item, cabinetLabel);
           const toneClassName = getChangeToneClassName(tone);
 
           return (
             <span className={css.changeCell}>
               <strong className={`${css.changeAction} ${toneClassName}`}>
-                {getAdminAuditDisplayType(item.action)}
+                {getAdminAuditDisplayType(item.action, cabinetLabel)}
               </strong>
             </span>
           );
@@ -399,7 +399,7 @@ export function ActivityHistoryView({
         ),
       },
     ],
-    [actorById, openDetails, navigation, historicalActorPhotos]
+    [actorById, openDetails, navigation, historicalActorPhotos, cabinetLabel]
   );
 
   const Container = isScoped ? 'section' : 'main';
@@ -612,6 +612,7 @@ export function ActivityHistoryView({
         onRetry={retryDetails}
       >
         <AuditDetailsModal
+          cabinetLabel={cabinetLabel}
           navigation={navigation}
           loadLegacyComment={loadLegacyComment}
           isOpen={selectedAuditId !== null}

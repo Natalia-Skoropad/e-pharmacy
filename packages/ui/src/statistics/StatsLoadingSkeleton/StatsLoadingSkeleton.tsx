@@ -19,6 +19,7 @@ export type StatsLoadingSkeletonProps = Readonly<{
   label?: string;
   className?: string;
   metaCount?: number;
+  metaIndices?: readonly number[];
 }>;
 
 //===================================================================
@@ -30,6 +31,7 @@ export function StatsLoadingSkeleton({
   label = 'Loading statistics',
   className,
   metaCount = 0,
+  metaIndices,
 }: StatsLoadingSkeletonProps) {
   const safeCount = Math.max(1, Math.min(12, Math.trunc(count)));
 
@@ -56,7 +58,8 @@ export function StatsLoadingSkeleton({
             </div>
 
             <span className={clsx(css.block, css.value)} />
-            {index < metaCount ? (
+
+            {(metaIndices ? metaIndices.includes(index) : index < metaCount) ? (
               <span className={clsx(css.block, css.meta)} />
             ) : null}
           </article>

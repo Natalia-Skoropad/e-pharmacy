@@ -5,6 +5,7 @@ import {
   ADMIN_AUDIT_ACTIONS,
   ADMIN_AUDIT_ACTOR_TYPES,
   ADMIN_AUDIT_SECTIONS,
+  getAdminPharmacyOwnerActivityAction,
   type AdminAuditAction,
   type AdminAuditActorType,
   type AdminAuditSection,
@@ -62,6 +63,7 @@ export type ActivityUrlContext = Readonly<{
   productScoped?: boolean;
   clientScoped?: boolean;
   pharmacyScoped?: boolean;
+  pharmacyOwnerScoped?: boolean;
   orderScoped?: boolean;
   commentScoped?: 'clients' | 'ownProducts';
 }>;
@@ -156,6 +158,16 @@ const pharmacyActionSlugs: Partial<Record<AdminAuditAction, string>> = {
 
 //===================================================================
 
+const pharmacyOwnerActionSlugs: Partial<Record<AdminAuditAction, string>> = {
+  'pharmacyOwner.account.created': 'pharmacy-owner-account-created',
+  'pharmacyOwner.status.changed': 'pharmacy-owner-status-changed',
+  'pharmacyOwner.profile.updated': 'pharmacy-owner-data-changed',
+  'pharmacyOwner.comment.created': 'pharmacy-owner-comment-created',
+  'pharmacyOwner.comment.deleted': 'pharmacy-owner-comment-deleted',
+};
+
+//===================================================================
+
 export const PRODUCT_ACTIVITY_ACTIONS = [
   'product.created',
   'product.updated',
@@ -230,9 +242,65 @@ function normalizeActivityFilters(
   state: ActivityUrlState,
   context: ActivityUrlContext
 ): ActivityUrlState {
+  const ownerAction = getAdminPharmacyOwnerActivityAction(state.action);
+
+  if (
+    context.cabinet === 'Admin' &&
+    !context.clientScoped &&
+    !context.productScoped &&
+    !context.pharmacyScoped &&
+    !context.productRequestScoped &&
+    !context.orderScoped &&
+    (context.pharmacyOwnerScoped ||
+      state.section === 'pharmacyOwners' ||
+      (!state.section && ownerAction))
+  ) {
+    const section =
+      state.section === 'pharmacyOwners' ||
+      (!state.section &&
+        (ownerAction || (context.pharmacyOwnerScoped && state.changeType)))
+        ? 'pharmacyOwners'
+        : '';
+
+    const action = section
+      ? ownerAction ||
+        (state.changeType === 'status'
+          ? 'pharmacyOwner.status.changed'
+          : state.changeType === 'data'
+            ? 'pharmacyOwner.profile.updated'
+            : '')
+      : '';
+
+    return {
+      ...state,
+
+      section,
+      action,
+      changeType: '',
+
+      actorType:
+        state.actorType === 'pharmacyOwner'
+          ? 'pharmacyEmployee'
+          : context.pharmacyOwnerScoped && state.actorType === 'client'
+            ? ''
+            : state.actorType,
+
+      ownerUserId: context.pharmacyOwnerScoped ? '' : state.ownerUserId,
+
+      page:
+        context.pharmacyOwnerScoped &&
+        (!Number.isSafeInteger(state.page) ||
+          state.page < 1 ||
+          state.page > 10000)
+          ? 1
+          : state.page,
+    };
+  }
+
   if (context.clientScoped) {
     return {
       ...state,
+
       section: state.section === 'clients' ? 'clients' : '',
 
       action:
@@ -397,6 +465,8 @@ function normalizeActivityFilters(
       state.action.startsWith('productRequest.') ||
       state.action.startsWith('pharmacy.') ||
       state.action.startsWith('order.') ||
+      (context.cabinet === 'Admin' &&
+        state.action.startsWith('pharmacyOwner.')) ||
       (context.cabinet === 'Pharmacy' &&
         (state.action.startsWith('ownProduct.') ||
           state.action.startsWith('client.comment.') ||
@@ -544,9 +614,17 @@ export function parseActivityUrl(
             (action) => pharmacyActionSlugs[action] === selectedActionSlug
           )
         : undefined;
+    const pharmacyOwnerAction =
+      context.cabinet === 'Admin'
+        ? (Object.keys(pharmacyOwnerActionSlugs) as AdminAuditAction[]).find(
+            (action) => pharmacyOwnerActionSlugs[action] === selectedActionSlug
+          )
+        : undefined;
+
     next.action =
       requestAction ??
       pharmacyAction ??
+      pharmacyOwnerAction ??
       actionSlugs.get(selectedActionSlug) ??
       '';
 
@@ -598,6 +676,7 @@ export function buildActivityUrl(
     (context.productScoped && state.section === 'products') ||
     state.section === 'productRequests' ||
     state.section === 'pharmacies' ||
+    (context.cabinet === 'Admin' && state.section === 'pharmacyOwners') ||
     state.section === 'orders' ||
     state.section === 'ownProducts' ||
     (context.cabinet === 'Pharmacy' &&
@@ -609,7 +688,7 @@ export function buildActivityUrl(
 
   if (state.action && ADMIN_AUDIT_ACTIONS.includes(state.action))
     segments.push(
-      `change-type-${requestActionSlugs[state.action] ?? pharmacyActionSlugs[state.action] ?? actionSlug(state.action)}`
+      `change-type-${requestActionSlugs[state.action] ?? pharmacyActionSlugs[state.action] ?? (context.cabinet === 'Admin' ? pharmacyOwnerActionSlugs[state.action] : undefined) ?? actionSlug(state.action)}`
     );
 
   if (state.changeType) segments.push(`change-group-${state.changeType}`);
@@ -625,6 +704,7 @@ export function buildActivityUrl(
     !(context.productScoped && state.section === 'products') &&
     state.section !== 'productRequests' &&
     state.section !== 'pharmacies' &&
+    !(context.cabinet === 'Admin' && state.section === 'pharmacyOwners') &&
     state.section !== 'orders' &&
     state.section !== 'ownProducts' &&
     !(

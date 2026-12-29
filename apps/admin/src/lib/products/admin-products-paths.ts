@@ -279,12 +279,21 @@ export function adminScopedProductsBase(scope: AdminProductScope) {
 
 //===============================================================
 
-// Scope belongs to the parent route, not to mutable filter segments.
-function scopedProductFilters(filters: ProductFilters): ProductFilters {
+// Owner and fixed pharmacy identities belong to the parent route. Only
+// an owner registry can have an additional, mutable pharmacy selection.
+function scopedProductFilters(
+  scope: AdminProductScope,
+  filters: ProductFilters
+): ProductFilters {
   return {
     ...filters,
     ownerId: '',
-    pharmacyId: '',
+
+    pharmacyId:
+      scope.ownerId && isValidObjectId(filters.pharmacyId)
+        ? filters.pharmacyId.toLowerCase()
+        : '',
+
     status: filters.status === 'new' ? 'all' : filters.status,
   };
 }
@@ -292,6 +301,7 @@ function scopedProductFilters(filters: ProductFilters): ProductFilters {
 //===============================================================
 
 export function parseAdminScopedProductsPath(
+  scope: AdminProductScope,
   segments: readonly string[],
   legacyQuery: Readonly<Record<string, string | string[] | undefined>> = {}
 ) {
@@ -304,14 +314,16 @@ export function parseAdminScopedProductsPath(
 
   const { filters, pagination } = parseAdminProductsPath([
     ...(segments.length ? [] : legacySegments),
+    ...(scope.ownerId ? [`owner-id-${scope.ownerId}`] : []),
 
     ...segments.filter(
       (segment) =>
-        !segment.startsWith('owner-id-') && !segment.startsWith('pharmacy-id-')
+        !segment.startsWith('owner-id-') &&
+        (Boolean(scope.ownerId) || !segment.startsWith('pharmacy-id-'))
     ),
   ]);
 
-  return { filters: scopedProductFilters(filters), pagination };
+  return { filters: scopedProductFilters(scope, filters), pagination };
 }
 
 //===============================================================
@@ -321,9 +333,16 @@ export function buildAdminScopedProductsPath(
   filters: ProductFilters,
   pagination = DEFAULT_PRODUCT_PAGINATION
 ) {
+  const normalized = scopedProductFilters(scope, filters);
+
+  const pharmacySegment = normalized.pharmacyId
+    ? `/pharmacy-id-${normalized.pharmacyId}`
+    : '';
+
   return (
     adminScopedProductsBase(scope) +
-    buildAdminProductsPath(scopedProductFilters(filters), pagination).slice(
+    pharmacySegment +
+    buildAdminProductsPath({ ...normalized, pharmacyId: '' }, pagination).slice(
       ADMIN_ROUTES.PRODUCTS.length
     )
   );
@@ -336,10 +355,12 @@ export function adminScopedProductQuery(
   filters: ProductFilters,
   pagination: ProductPagination
 ): AdminProductQuery {
+  const normalized = scopedProductFilters(scope, filters);
+
   return {
-    ...adminProductQuery(scopedProductFilters(filters), pagination),
+    ...adminProductQuery(normalized, pagination),
     ownerId: scope.ownerId,
-    pharmacyId: scope.pharmacyId,
+    pharmacyId: scope.pharmacyId ?? (normalized.pharmacyId || undefined),
   };
 }
 

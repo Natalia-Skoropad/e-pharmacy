@@ -208,9 +208,12 @@ async function updateAccountProfileWithAudit(
 
       await user.save({ session });
 
+      // Record all changes from this transaction together. Preserve the
+      // existing photo-only action for independent owner photo edits.
+      const hasProfileChanges = changedProfileFields.length > 0;
+
       // Store only an explicit change marker, never raw picture data or URLs.
-      // Client profile edits, including a photo-only edit, are one event.
-      if (isClient && pictureChanged) {
+      if (pictureChanged) {
         beforeProfile.profilePhotoChanged = false;
         afterProfile.profilePhotoChanged = true;
         changedProfileFields.push('profilePhotoChanged');
@@ -218,44 +221,25 @@ async function updateAccountProfileWithAudit(
 
       const accountId = String(user._id);
 
-      if (changedProfileFields.length > 0) {
-        await appendAdminAuditLog({
-          actorUserId: accountId,
+      const action = isClient
+        ? ADMIN_AUDIT_ACTIONS.CLIENT_PROFILE_UPDATED
+        : hasProfileChanges
+          ? ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_PROFILE_UPDATED
+          : ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_PHOTO_UPDATED;
 
-          action: isClient
-            ? ADMIN_AUDIT_ACTIONS.CLIENT_PROFILE_UPDATED
-            : ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_PROFILE_UPDATED,
-
-          ...auditScope,
-
-          entityId: accountId,
-          entityLabel: user.name,
-          scopeEntityId: accountId,
-          before: beforeProfile,
-          after: afterProfile,
-          changedFields: changedProfileFields,
-          requestId: auditRequestId,
-          session,
-        });
-      }
-
-      if (pictureChanged && !isClient) {
-        await appendAdminAuditLog({
-          actorUserId: userId,
-          action: ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_PHOTO_UPDATED,
-          section: ADMIN_AUDIT_SECTIONS.PHARMACY_OWNERS,
-          entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER,
-          entityId: userId,
-          entityLabel: user.name,
-          scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER,
-          scopeEntityId: userId,
-          before: { profilePhotoChanged: false },
-          after: { profilePhotoChanged: true },
-          changedFields: ['profilePhotoChanged'],
-          requestId: auditRequestId,
-          session,
-        });
-      }
+      await appendAdminAuditLog({
+        actorUserId: accountId,
+        action,
+        ...auditScope,
+        entityId: accountId,
+        entityLabel: user.name,
+        scopeEntityId: accountId,
+        before: beforeProfile,
+        after: afterProfile,
+        changedFields: changedProfileFields,
+        requestId: auditRequestId,
+        session,
+      });
 
       return toAuthUserResponse(user);
     });

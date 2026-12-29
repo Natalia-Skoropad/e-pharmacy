@@ -1224,8 +1224,8 @@ test(
     assert.equal(statistics.points.length, 1);
 
     const currentCategory = await ProductCategory.findById(fixture.categoryId)
-      .select('color')
-      .lean<{ color: string } | null>();
+      .select('color icon')
+      .lean<{ color: string; icon?: string } | null>();
 
     assert.ok(currentCategory);
 
@@ -1234,6 +1234,7 @@ test(
       name: 'Medicine',
       slug: 'medicine',
       color: currentCategory.color,
+      icon: currentCategory.icon?.trim() || 'pill',
     };
 
     assert.deepEqual(statistics.categories, [expectedCategory]);

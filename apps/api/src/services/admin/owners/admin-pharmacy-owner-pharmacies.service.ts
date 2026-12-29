@@ -18,6 +18,8 @@ import { resolveMissingPharmacyBlockSources } from '../../pharmacies/pharmacy-bl
 import { buildPagedPharmacyItemsPipeline } from '../../pharmacies/registry/pharmacy-registry-query';
 
 import {
+  buildAdminPharmacyStatisticsStages,
+  EMPTY_ADMIN_PHARMACY_STATISTICS,
   listAdminPharmacyLocationsService,
   listAdminPharmacyOptionsService,
 } from '../pharmacies/admin-pharmacy-registry-read.service';
@@ -58,6 +60,10 @@ type OwnerPharmacyAggregateRow = Readonly<{
 type OwnerPharmaciesAggregateResult = Readonly<{
   items: OwnerPharmacyAggregateRow[];
   total: Array<{ count: number }>;
+
+  statistics: Array<
+    Record<keyof typeof EMPTY_ADMIN_PHARMACY_STATISTICS, number>
+  >;
 }>;
 
 //===============================================================
@@ -110,18 +116,31 @@ export async function listAdminPharmacyOwnerPharmaciesService(
   const ownerObjectId = await requirePharmacyOwner(ownerId);
   const skip = (query.page - 1) * query.perPage;
 
+  // Like Owner Clients, cards describe the fixed owner/selected-pharmacy
+  // scope, independently of table filters and pagination.
+  const scope = {
+    ownerId: ownerObjectId,
+    ...(query.pharmacyId ? { _id: new Types.ObjectId(query.pharmacyId) } : {}),
+  };
+
+  const match = buildPharmacyMatch(ownerObjectId, query);
+
   const [result] = await Pharmacy.aggregate<OwnerPharmaciesAggregateResult>([
-    { $match: buildPharmacyMatch(ownerObjectId, query) },
+    { $match: scope },
     {
       $facet: {
-        items: buildPagedPharmacyItemsPipeline(skip, query.perPage),
-        total: [{ $count: 'count' }],
+        items: [
+          { $match: match },
+          ...buildPagedPharmacyItemsPipeline(skip, query.perPage),
+        ],
+
+        total: [{ $match: match }, { $count: 'count' }],
+        statistics: buildAdminPharmacyStatisticsStages(),
       },
     },
   ]);
 
   const total = result?.total[0]?.count ?? 0;
-
   const items = result?.items ?? [];
 
   const legacyBlockSources = await resolveMissingPharmacyBlockSources(
@@ -167,5 +186,6 @@ export async function listAdminPharmacyOwnerPharmaciesService(
     perPage: query.perPage,
     total,
     totalPages: Math.ceil(total / query.perPage),
+    statistics: result?.statistics[0] ?? EMPTY_ADMIN_PHARMACY_STATISTICS,
   };
 }

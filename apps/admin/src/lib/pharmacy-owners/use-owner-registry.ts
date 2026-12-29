@@ -77,11 +77,20 @@ export function useOwnerRegistry<
 
   const [result, setResult] = useState<Readonly<{
     requestKey: typeof requestKey;
+    state: State;
     data: Response | null;
     error: string | null;
   }> | null>(null);
 
   const data = result?.requestKey.scope === scope ? result.data : null;
+  // The state that produced the retained response is needed for scope
+  // statistics. Explicit refreshes invalidate that snapshot immediately.
+  const dataState =
+    result?.requestKey.scope === scope &&
+    result.requestKey.reloadVersion === reloadVersion &&
+    result.data
+      ? result.state
+      : null;
   const isLoading = result?.requestKey !== requestKey;
   const listError = result?.requestKey === requestKey ? result.error : null;
 
@@ -125,7 +134,7 @@ export function useOwnerRegistry<
         }
       }
 
-      setResult({ requestKey: key, data: response, error });
+      setResult({ requestKey: key, state, data: response, error });
     }
   );
 
@@ -154,6 +163,7 @@ export function useOwnerRegistry<
   return {
     state,
     data,
+    dataState,
     isLoading,
     listError,
     navigate,

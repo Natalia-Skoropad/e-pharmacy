@@ -65,6 +65,19 @@ test('linked pharmacies tab is URL-driven and includes search, modal filters, ro
   assert.match(tab, /CountLabel/);
   assert.match(tab, /PaginationView/);
   assert.match(tab, /page: 1/);
+  // Statistics belong to the same list resource. The selected pharmacy
+  // scopes them independently of the status, page and other row filters.
+  assert.match(tab, /dataState\?\.search === state\.search \? data\?\.statistics/);
+  assert.match(
+    tab,
+    /<PharmacyStatusCards[\s\S]*?status=\{state\.status\}[\s\S]*?navigate\(\{ \.\.\.state, status, page: 1 \}\)/
+  );
+  assert.match(tab, /<StatsLoadingSkeleton/);
+
+  const registry = read('../../lib/pharmacy-owners/use-owner-registry.ts');
+  assert.match(registry, /result\.requestKey\.reloadVersion === reloadVersion/);
+  assert.match(registry, /setResult\(\{ requestKey: key, state, data: response, error \}\)/);
+
 });
 
 //===================================================================
@@ -145,7 +158,7 @@ test('linked pharmacy search reuses the registry SearchableSelect and limits sug
 
   assert.match(
     linked,
-    /readOwnerResource\(\s*request,\s*\(signal\) => getAdminPharmacyOwnerLinkedPharmacyLocations\(ownerId, \{ signal \}\)/
+    /readOwnerResource\(\s*request,\s*\(signal\)\s*=>\s*getAdminPharmacyOwnerLinkedPharmacyLocations\(ownerId, \{ signal \}\)/
   );
 
   assert.match(

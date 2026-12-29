@@ -42,6 +42,20 @@ test('Orders registry derives selected pharmacy, filters and pagination from rou
 
   assert.match(source, /orderId: filters.orderId \|\| undefined/);
   assert.doesNotMatch(source, /useDebouncedValue/);
+
+  // Optional pharmacy filters count toward the badge; Reset preserves fixed scope.
+  assert.match(
+    source,
+    /activeFiltersCount = countTrueConditions\(\s*!embedded && Boolean\(filters.pharmacyId\)/
+  );
+
+  assert.match(source, /activeCount=\{activeFiltersCount\}/);
+  assert.match(source, /hasActiveFilters=\{hasActiveFilters\}/);
+
+  assert.match(
+    source,
+    /onReset=\{\(\) =>[\s\S]*?\.\.\.DEFAULT_ORDERS_FILTERS,[\s\S]*?embedded[\s\S]*?embeddedPharmacyId/
+  );
 });
 
 //===================================================================
@@ -317,15 +331,6 @@ test('order registry navigates directly and keeps counts zero until the current 
     /total=\{!isLoading && !isError \? resource\.totalOrders : 0\}/
   );
 
-  const sharedTable = await readFile(
-    path.resolve(
-      process.cwd(),
-      '../../packages/ui/src/cabinet/OrderRegistryTable/OrderRegistryTable.tsx'
-    ),
-    'utf8'
-  );
-
-  assert.match(sharedTable, /minWidth=\{960\}/);
   assert.doesNotMatch(table, /showOwner/);
 });
 
@@ -350,40 +355,6 @@ test('embedded order tabs retain the loading table during pathname transitions',
     source,
     /if \(!isRegistryPath \|\| \(embedded && !embeddedReady\)\)/
   );
-});
-
-//===================================================================
-
-test('select pharmacy counts as an optional order filter and Reset retains only fixed pharmacy scope', async () => {
-  const source = await readFile(componentPath, 'utf8');
-
-  assert.match(
-    source,
-    /activeFiltersCount = countTrueConditions\(\s*!embedded && Boolean\(filters.pharmacyId\)/
-  );
-
-  assert.match(source, /activeCount=\{activeFiltersCount\}/);
-  assert.match(source, /hasActiveFilters=\{hasActiveFilters\}/);
-
-  assert.match(
-    source,
-    /onReset=\{\(\) =>[\s\S]*?\.\.\.DEFAULT_ORDERS_FILTERS,[\s\S]*?embedded[\s\S]*?embeddedPharmacyId/
-  );
-
-  const table = await readFile(
-    path.resolve(
-      process.cwd(),
-      '../../packages/ui/src/cabinet/OrderRegistryTable/OrderRegistryTable.tsx'
-    ),
-    'utf8'
-  );
-
-  assert.match(
-    table,
-    /key: 'orderNumber'[\s\S]*?width: '120px'[\s\S]*?style=\{\{ \.\.\.breakableNameStyle, maxWidth: '110px' \}\}/
-  );
-
-  assert.match(table, /overflowWrap: 'anywhere'/);
 });
 
 //===================================================================

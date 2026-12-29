@@ -699,7 +699,13 @@ assert.match(
   /scopeEntityType:\s*ADMIN_AUDIT_ENTITY_TYPES\.PHARMACY_OWNER/
 );
 
-assert.match(ownerProfileAudit, /scopeEntityId:\s*userId/);
+assert.match(ownerProfileAudit, /scopeEntityId:\s*accountId/);
+
+assert.equal(
+  [...ownerProfileAudit.matchAll(/appendAdminAuditLog\(/g)].length,
+  1
+);
+
 assert.match(ownerProfileAudit, /profilePhotoChanged/);
 
 assert.doesNotMatch(
@@ -717,9 +723,26 @@ const registrationAudit = registerAuthService;
 assert.ok(registrationAudit);
 assert.match(registrationAudit, /PHARMACY_OWNER_ACCOUNT_CREATED/);
 
-assert.match(
+assert.doesNotMatch(
   registrationAudit,
   /PHARMACY_OWNER_REGISTRATION_DOCUMENTS_ATTACHED/
+);
+
+const ownerRegistrationAudit = registrationAudit.slice(
+  registrationAudit.indexOf(
+    'else if (createdUser.role === USER_ROLES.PHARMACY)'
+  ),
+  registrationAudit.indexOf('return createdUser;')
+);
+
+assert.equal(
+  [...ownerRegistrationAudit.matchAll(/appendAdminAuditLog\(/g)].length,
+  1
+);
+
+assert.match(
+  ownerRegistrationAudit,
+  /PHARMACY_OWNER_ACCOUNT_CREATED[\s\S]*?after:\s*\{[\s\S]*?registrationDocuments:[\s\S]*?documentCount:[\s\S]*?documentMimeTypes:[\s\S]*?documentSizesBytes:[\s\S]*?totalDocumentSizeBytes:/
 );
 
 assert.doesNotMatch(registrationAudit, /PHARMACY_CREATED/);

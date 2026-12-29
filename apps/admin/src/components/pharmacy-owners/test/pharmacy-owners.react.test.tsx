@@ -10,6 +10,7 @@ import {
 } from '@e-pharmacy/ui/cabinet';
 
 import { parseAdminAuditListResponse } from '@e-pharmacy/validation/audit';
+import { isISODateTimeString } from '@e-pharmacy/validation/dates';
 
 import {
   ADMIN_PERMISSIONS,
@@ -39,6 +40,8 @@ import { PharmacyOwnersTable } from '../PharmacyOwnersTable/PharmacyOwnersTable'
 import { LinkedPharmaciesTable } from '../PharmacyOwnerDetailsPageContent/LinkedPharmaciesTable';
 import { PharmacyOwnerDetailTabs } from '../PharmacyOwnerDetailsPageContent/PharmacyOwnerDetailTabs';
 import { OwnerStatusActions } from '../PharmacyOwnerDetailsPageContent/OwnerStatusActions';
+import { OwnerStatusActivity } from '../PharmacyOwnerDetailsPageContent/OwnerStatusActivity';
+import { OwnerOverviewStatistics } from '../PharmacyOwnerDetailsPageContent/OwnerOverviewStatistics';
 import { OwnerCommentsTab } from '../PharmacyOwnerDetailsPageContent/OwnerCommentsTab';
 import { OwnerDocumentsTab } from '../PharmacyOwnerDetailsPageContent/OwnerDocumentsTab';
 
@@ -96,6 +99,11 @@ const { items: pharmacies } = parseAdminPharmacyOwnerPharmaciesResponse({
   ...pagination,
 
   total: 3,
+
+  statistics: {
+    all: 3, new: 0, onVerification: 1, onModeration: 0,
+    onReactivation: 0, active: 0, blocked: 2,
+  },
 
   items: [
     pharmacy,
@@ -318,6 +326,62 @@ test('owner documents and internal comments render loading and respect read-only
 
 //===================================================================
 
+test('owner status activity displays only the recorded transition and does not invent missing history', () => {
+  assert.ok(isISODateTimeString(date));
+
+  const html = renderToStaticMarkup(
+    <OwnerStatusActivity
+      detail={{
+        status: 'blocked',
+        statusActivity: {
+          before: 'active',
+          after: 'blocked',
+          actorName: 'Historical administrator',
+          reason: 'Compliance review.',
+          createdAt: date,
+        },
+      }}
+    />
+  );
+  assert.match(html, /Pharmacy owner status activity/);
+  assert.match(html, />Active<[\s\S]*>Blocked</);
+  assert.match(html, /Historical administrator/);
+  assert.match(html, /Compliance review\./);
+  assert.ok(html.toLowerCase().includes(`datetime="${date.toLowerCase()}"`));
+
+  const fresh = renderToStaticMarkup(
+    <OwnerStatusActivity detail={{ status: 'new', statusActivity: null }} />
+  );
+  assert.match(fresh, /No pharmacy owner status changes to display yet/);
+  assert.doesNotMatch(fresh, /<time|Historical administrator/);
+
+  const legacy = renderToStaticMarkup(
+    <OwnerStatusActivity detail={{ status: 'active', statusActivity: null }} />
+  );
+  assert.match(legacy, /No recorded pharmacy owner status change is available/);
+  assert.doesNotMatch(legacy, /<time|Historical administrator/);
+
+  const partial = renderToStaticMarkup(
+    <OwnerStatusActivity
+      detail={{
+        status: 'blocked',
+        statusActivity: {
+          before: null,
+          after: 'blocked',
+          actorName: null,
+          reason: null,
+          createdAt: date,
+        },
+      }}
+    />
+  );
+  assert.match(partial, /Actor not recorded/);
+  assert.match(partial, />Blocked</);
+  assert.doesNotMatch(partial, />Active<|Historical administrator|Compliance review/);
+});
+
+//===================================================================
+
 test('shared owner activity view displays the recorded author, entity, section, changed fields and Details action', () => {
   const data = parseAdminAuditListResponse({
     ...pagination,
@@ -392,7 +456,7 @@ test('shared owner activity view displays the recorded author, entity, section, 
   for (const value of [
     'Historical administrator',
     'Example owner',
-    'Status',
+    'Status changed',
     'Details',
   ]) {
     assert.ok(row.includes(value), value);
@@ -462,6 +526,58 @@ test('owner tabs and pharmacy links respect permission combinations, including c
     assert.ok(renderTabs(granted).includes(`>${label}<`), label);
     assert.equal(canViewPharmacyOwnerTab(access(permission), tab), false);
   }
+
+  // A previously loaded metric must disappear when the matching permission
+  // is lost, and a missing server field must never be displayed as zero.
+  const overviewStatistics = {
+    pharmacies: 3,
+    clients: 5,
+    orders: { count: 4, amount: 123.45 },
+    products: 0,
+    productRequests: 6,
+  };
+
+  const renderOverview = (current: ReturnType<typeof access>) =>
+    renderToStaticMarkup(
+      <OwnerOverviewStatistics access={current} statistics={overviewStatistics} />
+    );
+
+  const allOverview = renderOverview(
+    access(
+      ownerView,
+      ADMIN_PERMISSIONS.pharmacies.view,
+      ...extraTabs.map(([, , permission]) => permission)
+    )
+  );
+  for (const title of [
+    'Pharmacies',
+    'Clients',
+    'Successful orders',
+    'Products',
+    'Product requests',
+  ]) {
+    assert.ok(allOverview.includes(`>${title}<`), title);
+  }
+  assert.match(allOverview, />123\.45 ₴</);
+  assert.match(allOverview, />0<\/p>/);
+  assert.equal(renderOverview(readOnly), '');
+
+  const ordersOnly = renderOverview(
+    access(ownerView, ADMIN_PERMISSIONS.orders.view)
+  );
+  assert.match(ordersOnly, />Successful orders</);
+  assert.doesNotMatch(
+    ordersOnly,
+    />Pharmacies<|>Clients<|>Products<|>Product requests</
+  );
+
+  const missing = renderToStaticMarkup(
+    <OwnerOverviewStatistics
+      access={access(ownerView, ADMIN_PERMISSIONS.orders.view)}
+      statistics={{}}
+    />
+  );
+  assert.equal(missing, '');
 
   const withoutPharmacyLinks = renderToStaticMarkup(
     <LinkedPharmaciesTable

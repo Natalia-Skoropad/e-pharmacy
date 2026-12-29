@@ -151,6 +151,61 @@ export function getStoredAdminAuditActionValues(
 
 //===============================================================
 
+// Admin read groups use existing canonical action IDs, not new persisted
+// actions. Legacy action URLs/queries resolve to the same five groups.
+export const ADMIN_PHARMACY_OWNER_ACTION_GROUPS = {
+  [ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_ACCOUNT_CREATED]: [
+    ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_ACCOUNT_CREATED,
+    ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_REGISTRATION_DOCUMENTS_ATTACHED,
+  ],
+  [ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_STATUS_CHANGED]: [
+    ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_STATUS_CHANGED,
+  ],
+  [ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_PROFILE_UPDATED]: [
+    ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_PROFILE_UPDATED,
+    ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_PHOTO_UPDATED,
+    ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_DOCUMENT_UPLOADED,
+    ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_DOCUMENT_REPLACED,
+    ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_DOCUMENT_DELETED,
+  ],
+  [ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_COMMENT_CREATED]: [
+    ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_COMMENT_CREATED,
+  ],
+  [ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_COMMENT_DELETED]: [
+    ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_COMMENT_DELETED,
+  ],
+} as const satisfies Partial<
+  Record<AdminAuditAction, readonly AdminAuditAction[]>
+>;
+
+//===============================================================
+
+export function getAdminPharmacyOwnerActionGroup(
+  action: AdminAuditAction
+): keyof typeof ADMIN_PHARMACY_OWNER_ACTION_GROUPS | undefined {
+  return (
+    Object.keys(ADMIN_PHARMACY_OWNER_ACTION_GROUPS) as Array<
+      keyof typeof ADMIN_PHARMACY_OWNER_ACTION_GROUPS
+    >
+  ).find((group) =>
+    (
+      ADMIN_PHARMACY_OWNER_ACTION_GROUPS[group] as readonly AdminAuditAction[]
+    ).includes(action)
+  );
+}
+
+//===============================================================
+
+export function getAdminPharmacyOwnerFilterActions(
+  action: AdminAuditAction
+): readonly AdminAuditAction[] | undefined {
+  const group = getAdminPharmacyOwnerActionGroup(action);
+
+  return group ? ADMIN_PHARMACY_OWNER_ACTION_GROUPS[group] : undefined;
+}
+
+//===============================================================
+
 /** User-facing pharmacy filters group related events; exact stored action
  * normalization and the audit detail presentation remain unchanged. */
 export function getAdminAuditFilterActionValues(

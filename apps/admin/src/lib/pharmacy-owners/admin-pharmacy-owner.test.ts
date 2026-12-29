@@ -12,6 +12,7 @@ import {
 import {
   assertAdminPharmacyOwnerEntityId,
   parseAdminPharmacyOwnerDetail,
+  parseAdminPharmacyOwnerPharmaciesResponse,
   parseAdminPharmacyOwnerListResponse,
   parseAdminPharmacyOwnerStatusMutationResponse,
 } from './admin-pharmacy-owner';
@@ -51,17 +52,24 @@ test('parses owner list/detail/status network contracts fail-closed', () => {
     email: 'owner@example.com',
     phone: '+380000000000',
     status: 'active',
+
+    statusActivity: {
+      before: 'blocked',
+      after: 'active',
+      actorName: 'Recorded admin',
+      reason: 'issue_resolved: Review completed.',
+      createdAt: '2026-10-03T10:00:00.000Z',
+    },
+
     registeredAt: '2026-10-01T10:00:00.000Z',
     lastPersonalDataUpdateAt: '2026-10-02T10:00:00.000Z',
 
-    pharmacyStatistics: {
-      all: 3,
-      new: 0,
-      onVerification: 1,
-      onModeration: 0,
-      onReactivation: 0,
-      active: 2,
-      blocked: 0,
+    overviewStatistics: {
+      pharmacies: 3,
+      clients: 5,
+      orders: { count: 4, amount: 123.45 },
+      products: 7,
+      productRequests: 6,
     },
 
     tabCounts: {
@@ -71,7 +79,89 @@ test('parses owner list/detail/status network contracts fail-closed', () => {
     },
   });
 
-  assert.equal(detail.pharmacyStatistics.all, 3);
+  assert.deepEqual(detail.statusActivity, {
+    before: 'blocked',
+    after: 'active',
+    actorName: 'Recorded admin',
+    reason: 'issue_resolved: Review completed.',
+    createdAt: '2026-10-03T10:00:00.000Z',
+  });
+
+  assert.equal(
+    parseAdminPharmacyOwnerDetail({
+      ...detail,
+      status: 'new',
+      statusActivity: null,
+    }).statusActivity,
+    null
+  );
+
+  const incomplete = parseAdminPharmacyOwnerDetail({
+    ...detail,
+
+    statusActivity: {
+      ...detail.statusActivity,
+      before: null,
+      actorName: null,
+      reason: null,
+    },
+  });
+
+  assert.equal(incomplete.statusActivity?.before, null);
+  assert.equal(incomplete.statusActivity?.actorName, null);
+  assert.equal(incomplete.statusActivity?.reason, null);
+
+  for (const statusActivity of [
+    undefined,
+    { ...detail.statusActivity, after: 'blocked' },
+    { ...detail.statusActivity, before: 'active' },
+    { ...detail.statusActivity, createdAt: 'not-a-date' },
+    { ...detail.statusActivity, actorName: 123 },
+    { ...detail.statusActivity, reason: {} },
+  ]) {
+    assert.throws(() =>
+      parseAdminPharmacyOwnerDetail({ ...detail, statusActivity })
+    );
+  }
+
+  assert.deepEqual(detail.overviewStatistics, {
+    pharmacies: 3,
+    clients: 5,
+    orders: { count: 4, amount: 123.45 },
+    products: 7,
+    productRequests: 6,
+  });
+
+  const limited = parseAdminPharmacyOwnerDetail({
+    ...detail,
+    overviewStatistics: { products: 0 },
+    tabCounts: { documents: 4, comments: 7 },
+  });
+
+  assert.deepEqual(limited.overviewStatistics, { products: 0 });
+  assert.ok(!('pharmacies' in limited.tabCounts));
+
+  assert.throws(() =>
+    parseAdminPharmacyOwnerDetail({ ...detail, overviewStatistics: undefined })
+  );
+
+  assert.throws(() =>
+    parseAdminPharmacyOwnerDetail({
+      ...detail,
+
+      overviewStatistics: {
+        ...detail.overviewStatistics,
+        orders: { count: 1, amount: -1 },
+      },
+    })
+  );
+
+  assert.throws(() =>
+    parseAdminPharmacyOwnerDetail({
+      ...detail,
+      overviewStatistics: { ...detail.overviewStatistics, clients: null },
+    })
+  );
 
   assert.deepEqual(detail.tabCounts, {
     pharmacies: 3,
@@ -86,20 +176,41 @@ test('parses owner list/detail/status network contracts fail-closed', () => {
       email: 'owner@example.com',
       phone: '+380000000000',
       status: 'active',
+      statusActivity: null,
       registeredAt: '2026-10-01T10:00:00.000Z',
       lastPersonalDataUpdateAt: '2026-10-02T10:00:00.000Z',
-
-      pharmacyStatistics: {
-        all: 3,
-        new: 0,
-        onVerification: 1,
-        onModeration: 0,
-        onReactivation: 0,
-        active: 2,
-        blocked: 0,
-      },
-
+      overviewStatistics: { pharmacies: 3 },
       tabCounts: { pharmacies: 2, documents: 4, comments: 7 },
+    })
+  );
+
+  const linked = {
+    items: [],
+    page: 1,
+    perPage: 20,
+    total: 0,
+    totalPages: 0,
+
+    statistics: {
+      all: 3,
+      new: 0,
+      onVerification: 1,
+      onModeration: 0,
+      onReactivation: 0,
+      active: 2,
+      blocked: 0,
+    },
+  };
+
+  assert.deepEqual(
+    parseAdminPharmacyOwnerPharmaciesResponse(linked).statistics,
+    linked.statistics
+  );
+
+  assert.throws(() =>
+    parseAdminPharmacyOwnerPharmaciesResponse({
+      ...linked,
+      statistics: { ...linked.statistics, all: 2 },
     })
   );
 

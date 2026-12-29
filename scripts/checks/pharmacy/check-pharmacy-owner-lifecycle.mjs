@@ -244,7 +244,17 @@ assert.doesNotMatch(documentSnapshot, /content|dataUrl|base64|sha256|binary/i);
 
 assert.match(
   authProfileService,
-  /PHARMACY_OWNER_PHOTO_UPDATED[\s\S]*?before:\s*\{ profilePhotoChanged: false \}[\s\S]*?after:\s*\{ profilePhotoChanged: true \}/
+  /if \(pictureChanged\) \{\s*beforeProfile\.profilePhotoChanged = false;\s*afterProfile\.profilePhotoChanged = true;\s*changedProfileFields\.push\('profilePhotoChanged'\);\s*\}/
+);
+
+assert.match(
+  authProfileService,
+  /hasProfileChanges\s*\?\s*ADMIN_AUDIT_ACTIONS\.PHARMACY_OWNER_PROFILE_UPDATED\s*:\s*ADMIN_AUDIT_ACTIONS\.PHARMACY_OWNER_PHOTO_UPDATED/
+);
+
+assert.match(
+  authProfileService,
+  /appendAdminAuditLog\(\{[\s\S]*?before:\s*beforeProfile,\s*after:\s*afterProfile,\s*changedFields:\s*changedProfileFields/
 );
 
 //===================================================================

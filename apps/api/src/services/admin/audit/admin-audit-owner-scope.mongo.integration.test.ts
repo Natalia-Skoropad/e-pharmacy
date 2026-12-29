@@ -10,6 +10,7 @@ import { env } from '../../../config/env';
 
 import { signToken } from '../../../utils/auth/jwt';
 import { hashPassword } from '../../../utils/auth/password';
+import { getBusinessCalendarDate } from '../../../utils/dates/date-range';
 
 import type {
   AdminAuditListResponseDto,
@@ -50,7 +51,11 @@ import { updateUserProfileService } from '../../auth/auth-profile.service';
 
 import { appendAdminAuditLog } from './admin-audit-write.service';
 import { listAdminAuditActorsService } from './admin-audit-actors.service';
-import { listAdminAuditLogsService } from './admin-audit-read.service';
+
+import {
+  getAdminAuditLogService,
+  listAdminAuditLogsService,
+} from './admin-audit-read.service';
 
 //===============================================================
 
@@ -161,7 +166,9 @@ test(
         status: 'new',
       });
 
-      await updateUserProfileService(
+      const profileRequestId = `owner-profile-${new Types.ObjectId().toHexString()}`;
+
+      const updated = await updateUserProfileService(
         String(owner._id),
         {
           name: 'Owner After',
@@ -170,7 +177,78 @@ test(
           pictureUrl: 'https://example.com/owner-profile.png',
           expectedRevision: owner.updatedAt.toISOString(),
         },
-        `owner-profile-${new Types.ObjectId().toHexString()}`
+
+        profileRequestId
+      );
+
+      const firstActivity = await listAdminAuditLogsService({
+        page: 1,
+        perPage: 20,
+        actorUserId: String(ownerId),
+      });
+
+      assert.equal(firstActivity.total, 1);
+      assert.equal(firstActivity.items.length, 1);
+
+      const combined = firstActivity.items[0];
+
+      assert.ok(combined);
+
+      assert.equal(
+        combined.action,
+        ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_PROFILE_UPDATED
+      );
+
+      assert.equal(combined.requestId, profileRequestId);
+
+      assert.deepEqual(combined.changedFields, [
+        'address',
+        'name',
+        'phone',
+        'profilePhotoChanged',
+      ]);
+
+      const details = await getAdminAuditLogService(combined.id);
+
+      assert.deepEqual(details.before, {
+        address: null,
+        name: 'Owner Before',
+        phone: ownerIdentity.phone,
+        profilePhotoChanged: false,
+      });
+
+      assert.deepEqual(details.after, {
+        address: '12 Owner Street, Odesa',
+        name: 'Owner After',
+        phone: nextOwnerIdentity.phone,
+        profilePhotoChanged: true,
+      });
+
+      assert.doesNotMatch(
+        JSON.stringify(details),
+        /owner-profile\.png|pictureUrl/i
+      );
+
+      // A later independent photo operation still has its own audit entry.
+      const photoRequestId = `owner-photo-${new Types.ObjectId().toHexString()}`;
+
+      const updatedPhoto = await updateUserProfileService(
+        String(ownerId),
+        {
+          pictureUrl: 'https://example.com/owner-profile-next.png',
+          expectedRevision: updated.revision,
+        },
+        photoRequestId
+      );
+
+      // A no-op creates no additional event.
+      await updateUserProfileService(
+        String(ownerId),
+        {
+          pictureUrl: 'https://example.com/owner-profile-next.png',
+          expectedRevision: updatedPhoto.revision,
+        },
+        `owner-noop-${new Types.ObjectId().toHexString()}`
       );
 
       const globalActivity = await listAdminAuditLogsService({
@@ -247,13 +325,14 @@ test(
       const storedOwnerLogs = await AdminAuditLog.find({
         actorUserId: owner._id,
       })
-        .select('action before after changedFields')
+        .select('action before after changedFields requestId')
         .lean<
           Array<{
             action: string;
             before: Record<string, unknown>;
             after: Record<string, unknown>;
             changedFields: string[];
+            requestId: string;
           }>
         >();
 
@@ -261,7 +340,9 @@ test(
         (log) => log.action === ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_PHOTO_UPDATED
       );
 
+      assert.equal(storedOwnerLogs.length, 2);
       assert.ok(photoLog);
+      assert.equal(photoLog.requestId, photoRequestId);
       assert.deepEqual(photoLog.before, { profilePhotoChanged: false });
       assert.deepEqual(photoLog.after, { profilePhotoChanged: true });
       assert.deepEqual(photoLog.changedFields, ['profilePhotoChanged']);
@@ -471,6 +552,81 @@ test(
               : {}),
           });
 
+        const ownerPath = `/admin/pharmacy-owners/${ownerId}`;
+        const ownerResponse = await request(ownerPath);
+
+        assert.equal(ownerResponse.status, 200);
+
+        const { data: ownerData } = (await ownerResponse.json()) as {
+          data: {
+            overviewStatistics: unknown;
+            tabCounts: Record<string, unknown>;
+            statusActivity: unknown;
+          };
+        };
+
+        assert.deepEqual(ownerData.overviewStatistics, {});
+        assert.equal(ownerData.statusActivity, null);
+
+        const foreignDetailResponse = await request(
+          `/admin/pharmacy-owners/${foreignOwnerId}`
+        );
+
+        assert.equal(foreignDetailResponse.status, 200);
+
+        const { data: foreignDetail } =
+          (await foreignDetailResponse.json()) as {
+            data: {
+              statusActivity: {
+                before: string;
+                after: string;
+                actorName: string;
+              };
+            };
+          };
+
+        assert.equal(foreignDetail.statusActivity.before, 'new');
+        assert.equal(foreignDetail.statusActivity.after, 'active');
+        assert.equal(foreignDetail.statusActivity.actorName, admin.name);
+        assert.ok(!('pharmacyStatistics' in ownerData));
+        assert.ok(!('pharmacies' in ownerData.tabCounts));
+
+        await AdminAccess.updateOne(
+          { userId: adminId },
+          {
+            $set: {
+              permissions: [
+                ADMIN_PERMISSIONS.pharmacyOwners.view,
+                ADMIN_PERMISSIONS.pharmacies.view,
+                ADMIN_PERMISSIONS.orders.view,
+              ],
+            },
+          }
+        );
+
+        const permittedResponse = await request(ownerPath);
+
+        assert.equal(permittedResponse.status, 200);
+
+        const { data: permittedData } = (await permittedResponse.json()) as {
+          data: {
+            overviewStatistics: unknown;
+            tabCounts: Record<string, unknown>;
+          };
+        };
+
+        assert.deepEqual(permittedData.overviewStatistics, {
+          pharmacies: 1,
+          orders: { count: 0, amount: 0 },
+        });
+
+        assert.equal(permittedData.tabCounts.pharmacies, 1);
+
+        await AdminAccess.updateOne(
+          { userId: adminId },
+          { $set: { permissions: [ADMIN_PERMISSIONS.pharmacyOwners.view] } }
+        );
+
         const path = `/admin/pharmacy-owners/${ownerId}/activity`;
         const listResponse = await request(path);
 
@@ -487,10 +643,9 @@ test(
           new Set(ownerActivity.items.map((row) => row.id))
         );
 
-        assert.deepEqual(
-          new Set(list.availableActions),
-          new Set(ownerActivity.items.map((row) => row.action))
-        );
+        assert.deepEqual(list.availableActions, [
+          ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_PROFILE_UPDATED,
+        ]);
 
         const filtered = await request(
           `${path}?action=pharmacyOwner.photo.updated&actorUserId=${ownerId}`
@@ -501,7 +656,7 @@ test(
         assert.equal(
           ((await filtered.json()) as { data: AdminAuditListResponseDto }).data
             .total,
-          1
+          2
         );
 
         const nextPage = await request(`${path}?page=2&perPage=20`);
@@ -577,6 +732,259 @@ test(
         assert.equal((await request('/admin/audit/actors')).status, 403);
         assert.equal((await request(`/admin/audit/${ownLog.id}`)).status, 403);
 
+        // Historical writer pairs must be read as one logical change before
+        // counting, filtering, or paging. The immutable originals remain intact.
+        const historicalBase = {
+          actorUserId: ownerId,
+          actorNameSnapshot: 'Owner After',
+          section: 'pharmacyOwners',
+          entityType: 'pharmacyOwner',
+          entityId: String(ownerId),
+          entityLabelSnapshot: 'Owner After',
+          scopeEntityType: 'pharmacyOwner',
+          scopeEntityId: String(ownerId),
+        } as const;
+
+        const registrationRequest = `legacy-registration-${new Types.ObjectId()}`;
+        const legacyProfileRequest = `legacy-profile-${new Types.ObjectId()}`;
+        const separateRequest = `independent-${new Types.ObjectId()}`;
+        const registrationId = new Types.ObjectId();
+        const registrationDocsId = new Types.ObjectId();
+        const foreignDocsId = new Types.ObjectId();
+        const early = new Date(Date.now() - 2 * 86_400_000);
+        const late = new Date(Date.now() - 86_400_000);
+
+        const account = {
+          ...historicalBase,
+          action: ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_ACCOUNT_CREATED,
+          before: {},
+          after: { status: 'new', name: 'Owner Before' },
+          changedFields: ['status', 'name'],
+          requestId: registrationRequest,
+          createdAt: early,
+        };
+
+        const documents = {
+          ...historicalBase,
+
+          action:
+            ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_REGISTRATION_DOCUMENTS_ATTACHED,
+
+          before: { documentCount: 0 },
+          after: { registrationDocuments: ['license.pdf'], documentCount: 1 },
+          changedFields: ['registrationDocuments', 'documentCount'],
+          requestId: registrationRequest,
+          createdAt: late,
+        };
+
+        const profile = {
+          ...historicalBase,
+
+          action: ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_PROFILE_UPDATED,
+          before: { name: 'Old' },
+          after: { name: 'New' },
+          changedFields: ['name'],
+          requestId: legacyProfileRequest,
+          createdAt: early,
+        };
+
+        const photo = {
+          ...historicalBase,
+
+          action: ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_PHOTO_UPDATED,
+          before: { profilePhotoChanged: false },
+          after: { profilePhotoChanged: true },
+          changedFields: ['profilePhotoChanged'],
+          requestId: legacyProfileRequest,
+          createdAt: late,
+        };
+
+        await AdminAuditLog.create([
+          { ...account, _id: registrationId },
+          { ...documents, _id: registrationDocsId },
+
+          {
+            ...documents,
+            _id: foreignDocsId,
+            entityId: String(foreignOwnerId),
+            scopeEntityId: String(foreignOwnerId),
+          },
+
+          profile,
+          photo,
+
+          { ...profile, requestId: separateRequest },
+          { ...photo, actorUserId: adminId, requestId: separateRequest },
+
+          ...Array.from({ length: 20 }, () => ({
+            ...historicalBase,
+            entityType: 'pharmacyOwnerDocument',
+            entityId: String(new Types.ObjectId()),
+            action: ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_DOCUMENT_UPLOADED,
+            before: {},
+            after: { name: 'later.pdf' },
+            changedFields: ['name'],
+            requestId: registrationRequest,
+            createdAt: late,
+          })),
+        ]);
+
+        const registrationQuery = {
+          page: 1,
+          perPage: 20,
+          requestId: registrationRequest,
+        } as const;
+
+        const ownerScope = { ownerId: String(ownerId) };
+
+        const firstPage = await listAdminAuditLogsService(
+          registrationQuery,
+          ownerScope,
+          false,
+          false
+        );
+
+        const secondPage = await listAdminAuditLogsService(
+          { ...registrationQuery, page: 2 },
+          ownerScope,
+          false,
+          false
+        );
+
+        assert.equal(firstPage.total, 21);
+        assert.equal(secondPage.total, 21);
+        assert.equal(firstPage.totalPages, 2);
+        assert.equal(firstPage.items.length, 20);
+
+        assert.deepEqual(
+          secondPage.items.map((item) => item.id),
+          [String(registrationId)]
+        );
+
+        assert.equal(
+          new Set(
+            [...firstPage.items, ...secondPage.items].map((item) => item.id)
+          ).size,
+          21
+        );
+
+        assert.equal(
+          (await listAdminAuditLogsService(registrationQuery)).total,
+          22
+        );
+
+        assert.equal(
+          await AdminAuditLog.countDocuments({
+            requestId: registrationRequest,
+          }),
+          23
+        );
+
+        for (const action of [account.action, documents.action]) {
+          const response = await request(`${path}?action=${action}`);
+
+          assert.equal(response.status, 200);
+
+          const { data } = (await response.json()) as {
+            data: AdminAuditListResponseDto;
+          };
+
+          assert.equal(data.total, 1);
+          assert.equal(data.items[0]?.id, String(registrationId));
+
+          assert.deepEqual(data.items[0]?.changedFields, [
+            'documentCount',
+            'name',
+            'registrationDocuments',
+            'status',
+          ]);
+        }
+
+        const earlyDay = getBusinessCalendarDate(early);
+
+        assert.ok(earlyDay);
+
+        const dateFiltered = await listAdminAuditLogsService(
+          {
+            ...registrationQuery,
+            dateFrom: earlyDay,
+            dateTo: earlyDay,
+          },
+          ownerScope,
+          false,
+          false
+        );
+
+        assert.equal(dateFiltered.total, 1);
+        assert.equal(dateFiltered.items[0]?.id, String(registrationId));
+
+        const mergedDetails = await getAdminAuditLogService(
+          String(registrationId),
+          ownerScope,
+          false,
+          false
+        );
+
+        assert.deepEqual(mergedDetails.after.registrationDocuments, [
+          'license.pdf',
+        ]);
+
+        assert.equal(mergedDetails.after.documentCount, 1);
+        assert.equal(mergedDetails.after.status, 'new');
+
+        const legacyDetails = await getAdminAuditLogService(
+          String(registrationDocsId),
+          ownerScope,
+          false,
+          false
+        );
+
+        assert.deepEqual(legacyDetails, {
+          ...mergedDetails,
+          id: String(registrationDocsId),
+        });
+
+        assert.deepEqual(
+          await getAdminAuditLogService(String(registrationDocsId)),
+          legacyDetails
+        );
+
+        assert.equal((await request(`${path}/${foreignDocsId}`)).status, 404);
+
+        const profileList = await listAdminAuditLogsService(
+          {
+            ...registrationQuery,
+            requestId: legacyProfileRequest,
+          },
+
+          ownerScope,
+          false,
+          false
+        );
+
+        assert.equal(profileList.total, 1);
+
+        assert.deepEqual(profileList.items[0]?.changedFields, [
+          'name',
+          'profilePhotoChanged',
+        ]);
+
+        assert.equal(
+          (
+            await listAdminAuditLogsService(
+              {
+                ...registrationQuery,
+                requestId: separateRequest,
+              },
+
+              ownerScope,
+              false,
+              false
+            )
+          ).total,
+          2
+        );
+
         // Removing edit rights must block a submission with the same session.
         const statusPath = `/admin/pharmacy-owners/${ownerId}/status`;
 
@@ -610,7 +1018,12 @@ test(
           { $set: { permissions: [] } }
         );
 
-        for (const endpoint of [path, `${path}/actors`, detailPath]) {
+        for (const endpoint of [
+          ownerPath,
+          path,
+          `${path}/actors`,
+          detailPath,
+        ]) {
           assert.equal((await request(endpoint)).status, 403);
         }
       } finally {

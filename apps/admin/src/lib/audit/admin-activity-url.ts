@@ -18,13 +18,21 @@ export function buildAdminActivityUrl(
   unifiedActorSearch = true,
   productRequestScoped = false,
   pharmacyScoped = false,
-  orderScoped = false
+  orderScoped = false,
+  pharmacyOwnerScoped = false
 ): string {
   return buildActivityUrl(
     state,
     ADMIN_ROUTES.SETTINGS_ACTIVITY,
     unifiedActorSearch,
-    { cabinet: 'Admin', productRequestScoped, pharmacyScoped, orderScoped }
+
+    {
+      cabinet: 'Admin',
+      productRequestScoped,
+      pharmacyScoped,
+      orderScoped,
+      pharmacyOwnerScoped,
+    }
   );
 }
 
@@ -34,12 +42,14 @@ export function parseAdminActivityUrl(
   segments: readonly string[] = [],
   productRequestScoped = false,
   pharmacyScoped = false,
-  orderScoped = false
+  orderScoped = false,
+  pharmacyOwnerScoped = false
 ): ActivityUrlState {
   return parseActivityUrl(segments, {
     cabinet: 'Admin',
     productRequestScoped,
     pharmacyScoped,
     orderScoped,
+    pharmacyOwnerScoped,
   });
 }

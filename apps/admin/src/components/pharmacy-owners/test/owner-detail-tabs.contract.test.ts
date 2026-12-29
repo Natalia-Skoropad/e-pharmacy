@@ -11,7 +11,7 @@ test('Owner detail connects documents, comments and shared activity history', ()
   );
 
   assert.match(detail, /<OwnerDocumentsTab key=\{ownerId\}/);
-  assert.match(detail, /<OwnerCommentsTab key=\{ownerId\}/);
+  assert.match(detail, /<OwnerCommentsTab\s+key=\{ownerId\}/);
 
   assert.match(
     detail,

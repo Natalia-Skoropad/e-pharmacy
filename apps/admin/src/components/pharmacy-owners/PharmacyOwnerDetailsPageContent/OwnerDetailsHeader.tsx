@@ -1,26 +1,13 @@
-import {
-  BadgeCheck,
-  Ban,
-  Building2,
-  CircleCheckBig,
-  CirclePlus,
-  Clock3,
-  ShieldCheck,
-  UserCog,
-} from 'lucide-react';
+import { ShieldCheck, UserCog } from 'lucide-react';
 
 import type { AdminPharmacyOwnerDetail } from '@e-pharmacy/types/admin';
-import { PHARMACY_STATUS_PRESENTATION } from '@e-pharmacy/config/presentation';
 
 import { PageHeader } from '@e-pharmacy/ui/layout';
 import { InfoTooltip } from '@e-pharmacy/ui/overlays';
 
-import {
-  StatsCard,
-  StatsGrid,
-  StatsLoadingSkeleton,
-} from '@e-pharmacy/ui/statistics';
+import type { AdminAccess } from '@/lib/permissions/admin-access';
 
+import { OwnerOverviewStatistics } from './OwnerOverviewStatistics';
 import { OwnerStatusActions } from './OwnerStatusActions';
 
 import css from './PharmacyOwnerDetailsPageContent.module.css';
@@ -29,6 +16,7 @@ import css from './PharmacyOwnerDetailsPageContent.module.css';
 
 type Props = Readonly<{
   detail: AdminPharmacyOwnerDetail | null;
+  access: AdminAccess;
   canEditOwner: boolean;
   isMutating: boolean;
   openStatusAction: () => void;
@@ -38,11 +26,11 @@ type Props = Readonly<{
 
 export function OwnerDetailsHeader({
   detail,
+  access,
   canEditOwner,
   isMutating,
   openStatusAction,
 }: Props) {
-  const statistics = detail?.pharmacyStatistics;
   const isDeactivateAction = detail ? detail.status !== 'blocked' : true;
 
   return (
@@ -66,12 +54,6 @@ export function OwnerDetailsHeader({
                       'The account status controls whether the owner can access the cabinet. Activate or Deactivate changes this owner-level access state.',
                     icon: <ShieldCheck size={17} aria-hidden="true" />,
                   },
-                  {
-                    title: 'Linked pharmacy overview',
-                    description:
-                      'The colored cards summarize linked pharmacies by their current moderation status. These are pharmacy-level values, not a second owner account status.',
-                    icon: <Building2 size={17} aria-hidden="true" />,
-                  },
                 ]}
               />
             </span>
@@ -90,65 +72,10 @@ export function OwnerDetailsHeader({
           }
         />
 
-        <div className={css.statisticsSection}>
-          {statistics ? (
-            <StatsGrid
-              className={css.statistics}
-              ariaLabel="Linked pharmacy status statistics"
-              columns={3}
-              tabletColumns={3}
-            >
-              <StatsCard
-                title={PHARMACY_STATUS_PRESENTATION.new.label}
-                value={statistics.new}
-                tone="blue"
-                icon={<CirclePlus size={26} aria-hidden="true" />}
-              />
-
-              <StatsCard
-                title={PHARMACY_STATUS_PRESENTATION.on_verification.label}
-                value={statistics.onVerification}
-                tone="purple"
-                icon={<BadgeCheck size={26} aria-hidden="true" />}
-              />
-
-              <StatsCard
-                title={PHARMACY_STATUS_PRESENTATION.active.label}
-                value={statistics.active}
-                tone="green"
-                icon={<ShieldCheck size={26} aria-hidden="true" />}
-              />
-
-              <StatsCard
-                title={PHARMACY_STATUS_PRESENTATION.on_moderation.label}
-                value={statistics.onModeration}
-                tone="orange"
-                icon={<Clock3 size={26} aria-hidden="true" />}
-              />
-
-              <StatsCard
-                title={PHARMACY_STATUS_PRESENTATION.on_reactivation.label}
-                value={statistics.onReactivation}
-                tone="mustard"
-                icon={<CircleCheckBig size={26} aria-hidden="true" />}
-              />
-
-              <StatsCard
-                title={PHARMACY_STATUS_PRESENTATION.blocked.label}
-                value={statistics.blocked}
-                tone="red"
-                icon={<Ban size={26} aria-hidden="true" />}
-              />
-            </StatsGrid>
-          ) : (
-            <StatsLoadingSkeleton
-              count={6}
-              columns={3}
-              tabletColumns={3}
-              label="Loading pharmacy statistics"
-            />
-          )}
-        </div>
+        <OwnerOverviewStatistics
+          access={access}
+          statistics={detail?.overviewStatistics ?? null}
+        />
       </div>
     </section>
   );

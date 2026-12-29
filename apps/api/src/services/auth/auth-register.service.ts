@@ -122,7 +122,7 @@ export async function registerUserService(
         } else if (createdUser.role === USER_ROLES.PHARMACY) {
           // Owner identity must exist without any Pharmacy. The temporary
           // registration upload claims are consumed into Owner documents here,
-          // atomically with User creation and audit events.
+          // atomically with User creation and its single audit event.
           const documents = await claimRegistrationOwnerDocuments(
             input.pharmacyDocuments ?? [],
             createdUser._id,
@@ -142,35 +142,15 @@ export async function registerUserService(
             entityLabel: createdUser.name,
             scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER,
             scopeEntityId: String(createdUser._id),
-            before: {},
+            before: { documentCount: 0 },
 
+            // Registration is one operation. Preserve the same safe document
+            // metadata alongside account data, never the upload payload.
             after: {
               status: createdUser.status,
               name: createdUser.name,
               email: createdUser.email,
               phone: createdUser.phone,
-            },
-
-            changedFields: ['status', 'name', 'email', 'phone'],
-            requestId: registrationAuditRequestId,
-            session: mongoSession,
-          });
-
-          await appendAdminAuditLog({
-            actorUserId: String(createdUser._id),
-
-            action:
-              ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_REGISTRATION_DOCUMENTS_ATTACHED,
-
-            section: ADMIN_AUDIT_SECTIONS.PHARMACY_OWNERS,
-            entityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER,
-            entityId: String(createdUser._id),
-            entityLabel: createdUser.name,
-            scopeEntityType: ADMIN_AUDIT_ENTITY_TYPES.PHARMACY_OWNER,
-            scopeEntityId: String(createdUser._id),
-            before: { documentCount: 0 },
-
-            after: {
               registrationDocuments: documents.map((document) => document.name),
               documentCount: documents.length,
               documentMimeTypes: documents.map((document) => document.type),
@@ -186,6 +166,10 @@ export async function registerUserService(
             },
 
             changedFields: [
+              'status',
+              'name',
+              'email',
+              'phone',
               'registrationDocuments',
               'documentCount',
               'documentMimeTypes',

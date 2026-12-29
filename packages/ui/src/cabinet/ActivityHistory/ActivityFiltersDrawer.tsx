@@ -27,6 +27,8 @@ import {
 
 import {
   getAdminAuditActionLabel,
+  getAdminAuditDisplayType,
+  ADMIN_PHARMACY_OWNER_ACTIVITY_ACTIONS,
   getAdminAuditActorTypeLabel,
   getAdminAuditSectionLabel,
   getProductRequestActivityActions,
@@ -182,6 +184,7 @@ const ACTOR_TYPE_OPTIONS: Array<
             <UserRoundCog size={16} />
           )}
         </span>
+
         {getAdminAuditActorTypeLabel(actorType)}
       </span>
     ),
@@ -270,82 +273,100 @@ export function ActivityFiltersDrawer({
       : undefined;
 
   const actionOptions: Array<SelectOption<ActivityHistoryFilters['action']>> =
-    cabinetLabel === 'Admin' && filters.section === 'clients'
-      ? ACTION_OPTIONS.filter(
-          (option) =>
-            !option.value ||
-            ADMIN_CLIENT_ACTIVITY_ACTIONS.some(
-              (action) => action === option.value
-            )
-        )
-      : ownerActions
-        ? [
-            { value: '', label: 'All actions' },
-            ...ownerActions.map((action) => ({
-              value: action,
-              label: getAdminAuditActionLabel(action),
+    cabinetLabel === 'Admin' && filters.section === 'pharmacyOwners'
+      ? [
+          { value: '', label: 'All actions' },
 
-              content: withIcon(
-                filters.section as AdminAuditSection,
-                getAdminAuditActionLabel(action)
-              ),
-            })),
-          ]
-        : filters.section === 'products'
+          ...ADMIN_PHARMACY_OWNER_ACTIVITY_ACTIONS.map((action) => ({
+            value: action,
+            label: getAdminAuditDisplayType(action),
+
+            content: withIcon(
+              'pharmacyOwners',
+              getAdminAuditDisplayType(action)
+            ),
+          })),
+        ]
+      : cabinetLabel === 'Admin' && filters.section === 'clients'
+        ? ACTION_OPTIONS.filter(
+            (option) =>
+              !option.value ||
+              ADMIN_CLIENT_ACTIVITY_ACTIONS.some(
+                (action) => action === option.value
+              )
+          )
+        : ownerActions
           ? [
               { value: '', label: 'All actions' },
-
-              ...PRODUCT_ACTIVITY_ACTIONS.map((action) => ({
+              ...ownerActions.map((action) => ({
                 value: action,
                 label: getAdminAuditActionLabel(action),
-                content: withIcon('products', getAdminAuditActionLabel(action)),
+
+                content: withIcon(
+                  filters.section as AdminAuditSection,
+                  getAdminAuditActionLabel(action)
+                ),
               })),
             ]
-          : filters.section === 'productRequests'
+          : filters.section === 'products'
             ? [
                 { value: '', label: 'All actions' },
 
-                ...requestActions.map((action) => ({
+                ...PRODUCT_ACTIVITY_ACTIONS.map((action) => ({
                   value: action,
                   label: getAdminAuditActionLabel(action),
 
                   content: withIcon(
-                    'productRequests',
+                    'products',
                     getAdminAuditActionLabel(action)
                   ),
                 })),
               ]
-            : filters.section === 'pharmacies'
+            : filters.section === 'productRequests'
               ? [
                   { value: '', label: 'All actions' },
 
-                  ...pharmacyActions.map((action) => ({
+                  ...requestActions.map((action) => ({
                     value: action,
                     label: getAdminAuditActionLabel(action),
 
                     content: withIcon(
-                      'pharmacies',
+                      'productRequests',
                       getAdminAuditActionLabel(action)
                     ),
                   })),
                 ]
-              : filters.section === 'orders'
-                ? ACTION_OPTIONS.filter(
-                    (option) =>
-                      !option.value ||
-                      orderActions.some((action) => action === option.value)
-                  )
-                : ACTION_OPTIONS.filter(
-                    (option) =>
-                      !option.value ||
-                      (filters.section &&
-                        getActionSection(option.value) === filters.section &&
-                        !option.value.startsWith('pharmacyEmployee.') &&
-                        !option.value.startsWith('client.comment.') &&
-                        !option.value.startsWith('ownProduct.comment.') &&
-                        (!availableActions ||
-                          availableActions.includes(option.value)))
-                  );
+              : filters.section === 'pharmacies'
+                ? [
+                    { value: '', label: 'All actions' },
+
+                    ...pharmacyActions.map((action) => ({
+                      value: action,
+                      label: getAdminAuditActionLabel(action),
+
+                      content: withIcon(
+                        'pharmacies',
+                        getAdminAuditActionLabel(action)
+                      ),
+                    })),
+                  ]
+                : filters.section === 'orders'
+                  ? ACTION_OPTIONS.filter(
+                      (option) =>
+                        !option.value ||
+                        orderActions.some((action) => action === option.value)
+                    )
+                  : ACTION_OPTIONS.filter(
+                      (option) =>
+                        !option.value ||
+                        (filters.section &&
+                          getActionSection(option.value) === filters.section &&
+                          !option.value.startsWith('pharmacyEmployee.') &&
+                          !option.value.startsWith('client.comment.') &&
+                          !option.value.startsWith('ownProduct.comment.') &&
+                          (!availableActions ||
+                            availableActions.includes(option.value)))
+                    );
 
   return (
     <FilterDrawer

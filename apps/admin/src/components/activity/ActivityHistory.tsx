@@ -440,7 +440,8 @@ export function ActivityHistory({
 
       Boolean(scopeRequestId),
       Boolean(scopePharmacyId),
-      Boolean(scopeOrderId)
+      Boolean(scopeOrderId),
+      Boolean(scopeOwnerId)
     );
 
     const filterSuffix = globalUrl.slice(ADMIN_ROUTES.SETTINGS_ACTIVITY.length);
@@ -1022,15 +1023,17 @@ export function ActivityHistory({
             ? ['products']
             : scopeOrderId
               ? ['orders']
-              : isScoped
-                ? data?.availableSections
-                : ADMIN_AUDIT_SECTIONS.filter(
-                    (section) =>
-                      section !== 'profile' &&
-                      section !== 'ownProducts' &&
-                      (canViewOrders || section !== 'orders') &&
-                      (canViewClients || section !== 'clients')
-                  )
+              : scopeOwnerId
+                ? ['pharmacyOwners']
+                : isScoped
+                  ? data?.availableSections
+                  : ADMIN_AUDIT_SECTIONS.filter(
+                      (section) =>
+                        section !== 'profile' &&
+                        section !== 'ownProducts' &&
+                        (canViewOrders || section !== 'orders') &&
+                        (canViewClients || section !== 'clients')
+                    )
       }
       selectedAuditId={selectedAuditId}
       details={details}

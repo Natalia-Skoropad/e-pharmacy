@@ -13,6 +13,8 @@ import {
   isAdminAuditEntityType,
   getStoredAdminAuditActionValues,
   getAdminAuditFilterActionValues,
+  getAdminPharmacyOwnerActionGroup,
+  getAdminPharmacyOwnerFilterActions,
   isAdminAuditActorType,
   normalizeStoredAdminAuditAction,
 } from './admin-audit';
@@ -91,15 +93,45 @@ test('Stage 13.4 reserves owner audit entities, actions, and actor types', () =>
     'pharmacyOwner.comment.created'
   );
 
+  const groups = [
+    [
+      'pharmacyOwner.account.created',
+      'pharmacyOwner.registrationDocuments.attached',
+    ],
+    ['pharmacyOwner.status.changed'],
+    [
+      'pharmacyOwner.profile.updated',
+      'pharmacyOwner.photo.updated',
+      'pharmacyOwner.document.uploaded',
+      'pharmacyOwner.document.replaced',
+      'pharmacyOwner.document.deleted',
+    ],
+    ['pharmacyOwner.comment.created'],
+    ['pharmacyOwner.comment.deleted'],
+  ] as const;
+
+  for (const [group, ...aliases] of groups) {
+    for (const action of [group, ...aliases]) {
+      assert.equal(getAdminPharmacyOwnerActionGroup(action), group);
+      assert.deepEqual(getAdminPharmacyOwnerFilterActions(action), [
+        group,
+        ...aliases,
+      ]);
+    }
+  }
+
+  assert.equal(
+    getAdminPharmacyOwnerActionGroup('pharmacy.profile.updated'),
+    undefined
+  );
+
   assert.equal(ADMIN_AUDIT_ACTOR_TYPES.EMPLOYEE, 'employee');
   assert.equal(ADMIN_AUDIT_ACTOR_TYPES.PHARMACY_OWNER, 'pharmacyOwner');
   assert.equal(ADMIN_AUDIT_ACTOR_TYPES.PHARMACY_EMPLOYEE, 'pharmacyEmployee');
-
   assert.equal(isAdminAuditActorType('employee'), true);
   assert.equal(isAdminAuditActorType('pharmacyOwner'), true);
   assert.equal(isAdminAuditActorType('pharmacyEmployee'), true);
   assert.equal(isAdminAuditActorType('pharmacyManager'), false);
-
   assert.equal(ADMIN_AUDIT_RETENTION_SECONDS, 94_608_000);
 });
 

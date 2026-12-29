@@ -140,10 +140,11 @@ export default async function AdminPharmacyOwnersFilteredPage({
 
     if (!isAdminProductsFilterRoute(segments)) notFound();
 
-    const parsed = parseAdminScopedProductsPath(segments, query);
+    const scope = { ownerId: ownerId.toLowerCase() };
+    const parsed = parseAdminScopedProductsPath(scope, segments, query);
 
     const canonical = buildAdminScopedProductsPath(
-      { ownerId: ownerId.toLowerCase() },
+      scope,
       parsed.filters,
       parsed.pagination
     );
@@ -223,7 +224,13 @@ export default async function AdminPharmacyOwnersFilteredPage({
   }
 
   if (validOwnerId && filters[0] === 'activity') {
-    const parsed = parseAdminActivityUrl(filters.slice(1));
+    const parsed = parseAdminActivityUrl(
+      filters.slice(1),
+      false,
+      false,
+      false,
+      true
+    );
 
     const activityState = {
       ...parsed,
@@ -232,9 +239,14 @@ export default async function AdminPharmacyOwnersFilteredPage({
         parsed.actorType === 'client' ? ('' as const) : parsed.actorType,
     };
 
-    const suffix = buildAdminActivityUrl(activityState).slice(
-      ADMIN_ROUTES.SETTINGS_ACTIVITY.length
-    );
+    const suffix = buildAdminActivityUrl(
+      activityState,
+      true,
+      false,
+      false,
+      false,
+      true
+    ).slice(ADMIN_ROUTES.SETTINGS_ACTIVITY.length);
 
     const canonical = `${base}/activity${suffix}`;
 

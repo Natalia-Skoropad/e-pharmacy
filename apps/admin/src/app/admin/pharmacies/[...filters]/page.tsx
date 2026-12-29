@@ -60,7 +60,11 @@ export default async function FilteredPharmaciesPage({
 
     const scoped =
       route.tab === 'products'
-        ? parseAdminScopedProductsPath(route.productSegments ?? [], query)
+        ? parseAdminScopedProductsPath(
+            { pharmacyId: route.pharmacyId },
+            route.productSegments ?? [],
+            query
+          )
         : null;
 
     const clients =

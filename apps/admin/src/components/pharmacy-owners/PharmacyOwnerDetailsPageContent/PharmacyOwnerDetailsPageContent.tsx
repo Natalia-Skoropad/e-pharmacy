@@ -142,6 +142,7 @@ function OwnerDetailsScope({
     <main className={css.page} aria-labelledby="pharmacy-owner-details-title">
       <OwnerDetailsHeader
         detail={detail}
+        access={access}
         canEditOwner={canEditOwner}
         isMutating={action.isMutating || isLoading}
         openStatusAction={action.openStatusAction}

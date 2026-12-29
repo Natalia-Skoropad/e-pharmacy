@@ -60,6 +60,13 @@ test(
     const blockedOwnerSettlement = `Registry Hidden Owner ${locationSuffix}`;
     const ownerEmail = `registry-${unique}@example.com`;
 
+    const authorization = {
+      userId: String(new Types.ObjectId()),
+      status: 'active' as const,
+      isPlatformOwner: true,
+      permissions: [],
+    };
+
     try {
       await User.create([
         {
@@ -118,6 +125,23 @@ test(
           limit: 20,
         }),
         /Pharmacy owner was not found/
+      );
+
+      assert.deepEqual(
+        (
+          await getAdminPharmacyOwnerDetailService(
+            String(ownerId),
+            authorization
+          )
+        ).overviewStatistics,
+
+        {
+          pharmacies: 0,
+          clients: 0,
+          orders: { count: 0, amount: 0 },
+          products: 0,
+          productRequests: 0,
+        }
       );
 
       await Pharmacy.create({
@@ -479,11 +503,46 @@ test(
       );
 
       const ownerDetail = await getAdminPharmacyOwnerDetailService(
-        String(ownerId)
+        String(ownerId),
+        authorization
       );
 
-      assert.equal(ownerDetail.pharmacyStatistics.onReactivation, 1);
-      assert.equal(ownerDetail.pharmacyStatistics.all, 6);
+      assert.deepEqual(ownerDetail.overviewStatistics, {
+        pharmacies: 6,
+        clients: 1,
+        orders: { count: 1, amount: 123 },
+        products: 0,
+        productRequests: 0,
+      });
+
+      assert.equal(ownerDetail.tabCounts.pharmacies, 6);
+
+      assert.deepEqual(locationMatch.statistics, {
+        all: 6,
+        new: 1,
+        onVerification: 1,
+        onModeration: 1,
+        onReactivation: 1,
+        active: 1,
+        blocked: 1,
+      });
+
+      const selectedStatistics = await listAdminPharmacyOwnerPharmaciesService(
+        String(ownerId),
+        { ...paging, pharmacyId: String(pharmacyId), status: 'blocked' }
+      );
+
+      assert.equal(selectedStatistics.total, 0);
+      assert.equal(selectedStatistics.statistics.all, 1);
+      assert.equal(selectedStatistics.statistics.active, 1);
+
+      const foreignStatistics = await listAdminPharmacyOwnerPharmaciesService(
+        String(ownerId),
+        { ...paging, pharmacyId: String(foreignPharmacyId) }
+      );
+
+      assert.equal(foreignStatistics.total, 0);
+      assert.equal(foreignStatistics.statistics.all, 0);
 
       const earliestOwner = await User.findOne({ role: 'pharmacy' })
         .sort({ createdAt: 1, _id: 1 })
