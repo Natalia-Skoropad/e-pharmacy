@@ -54,6 +54,7 @@ test('parses owner list/detail/status network contracts fail-closed', () => {
     status: 'active',
 
     statusActivity: {
+      created: false,
       before: 'blocked',
       after: 'active',
       actorName: 'Recorded admin',
@@ -80,6 +81,7 @@ test('parses owner list/detail/status network contracts fail-closed', () => {
   });
 
   assert.deepEqual(detail.statusActivity, {
+    created: false,
     before: 'blocked',
     after: 'active',
     actorName: 'Recorded admin',
@@ -94,6 +96,46 @@ test('parses owner list/detail/status network contracts fail-closed', () => {
       statusActivity: null,
     }).statusActivity,
     null
+  );
+
+  const creationActivity = {
+    created: true,
+    before: null,
+    after: 'new',
+    actorName: 'Recorded owner',
+    reason: null,
+    createdAt: '2026-10-01T10:00:03.000Z',
+  };
+
+  assert.deepEqual(
+    parseAdminPharmacyOwnerDetail({
+      ...detail,
+      status: 'new',
+      statusActivity: creationActivity,
+    }).statusActivity,
+
+    creationActivity
+  );
+
+  for (const statusActivity of [
+    { ...creationActivity, created: false },
+    { ...creationActivity, before: 'blocked' },
+    { ...creationActivity, after: 'active' },
+  ]) {
+    assert.throws(() =>
+      parseAdminPharmacyOwnerDetail({
+        ...detail,
+        status: 'new',
+        statusActivity,
+      })
+    );
+  }
+
+  assert.throws(() =>
+    parseAdminPharmacyOwnerDetail({
+      ...detail,
+      statusActivity: creationActivity,
+    })
   );
 
   const incomplete = parseAdminPharmacyOwnerDetail({
@@ -113,6 +155,8 @@ test('parses owner list/detail/status network contracts fail-closed', () => {
 
   for (const statusActivity of [
     undefined,
+    { ...detail.statusActivity, created: undefined },
+    { ...detail.statusActivity, created: true },
     { ...detail.statusActivity, after: 'blocked' },
     { ...detail.statusActivity, before: 'active' },
     { ...detail.statusActivity, createdAt: 'not-a-date' },

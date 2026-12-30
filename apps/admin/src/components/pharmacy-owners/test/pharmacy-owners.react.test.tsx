@@ -326,7 +326,7 @@ test('owner documents and internal comments render loading and respect read-only
 
 //===================================================================
 
-test('owner status activity displays only the recorded transition and does not invent missing history', () => {
+test('owner status activity displays recorded creation and transitions without inventing missing history', () => {
   assert.ok(isISODateTimeString(date));
 
   const html = renderToStaticMarkup(
@@ -334,6 +334,7 @@ test('owner status activity displays only the recorded transition and does not i
       detail={{
         status: 'blocked',
         statusActivity: {
+          created: false,
           before: 'active',
           after: 'blocked',
           actorName: 'Historical administrator',
@@ -348,6 +349,29 @@ test('owner status activity displays only the recorded transition and does not i
   assert.match(html, /Historical administrator/);
   assert.match(html, /Compliance review\./);
   assert.ok(html.toLowerCase().includes(`datetime="${date.toLowerCase()}"`));
+
+  const registered = renderToStaticMarkup(
+    <OwnerStatusActivity
+      detail={{
+        status: 'new',
+        statusActivity: {
+          created: true,
+          before: null,
+          after: 'new',
+          actorName: 'Recorded registering owner',
+          reason: null,
+          createdAt: date,
+        },
+      }}
+    />
+  );
+  assert.match(registered, /Pharmacy owner account created/);
+  assert.match(registered, />Created<[\s\S]*>New</);
+  assert.match(registered, /Recorded registering owner/);
+  assert.ok(
+    registered.toLowerCase().includes(`datetime="${date.toLowerCase()}"`)
+  );
+  assert.doesNotMatch(registered, /Pharmacy owner status changed|Compliance review/);
 
   const fresh = renderToStaticMarkup(
     <OwnerStatusActivity detail={{ status: 'new', statusActivity: null }} />
@@ -366,6 +390,7 @@ test('owner status activity displays only the recorded transition and does not i
       detail={{
         status: 'blocked',
         statusActivity: {
+          created: false,
           before: null,
           after: 'blocked',
           actorName: null,

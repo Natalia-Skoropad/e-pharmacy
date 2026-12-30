@@ -431,21 +431,13 @@ function parseOwnerStatusActivity(
   if (value === null) return null;
 
   const activity = requireRecord(value, 'pharmacy owner status activity');
-  const { before, after, actorName, reason } = activity;
+  const { created, before, after, actorName, reason } = activity;
 
-  if (
-    (before !== null && !isOwnerStatus(before)) ||
-    (after !== 'active' && after !== 'blocked') ||
-    after !== currentStatus ||
-    before === after
-  ) {
+  if ((created !== true && created !== false) || after !== currentStatus) {
     throw new TypeError('Invalid pharmacy owner status transition.');
   }
 
-  return {
-    before,
-    after,
-
+  const metadata = {
     actorName:
       actorName === null
         ? null
@@ -458,6 +450,24 @@ function parseOwnerStatusActivity(
 
     createdAt: requireIsoDateTime(activity.createdAt, 'status activity date'),
   };
+
+  if (created) {
+    if (before !== null || after !== 'new') {
+      throw new TypeError('Invalid pharmacy owner account creation activity.');
+    }
+
+    return { created: true, before: null, after, ...metadata };
+  }
+
+  if (
+    (before !== null && !isOwnerStatus(before)) ||
+    (after !== 'active' && after !== 'blocked') ||
+    before === after
+  ) {
+    throw new TypeError('Invalid pharmacy owner status transition.');
+  }
+
+  return { created: false, before, after, ...metadata };
 }
 
 //===================================================================

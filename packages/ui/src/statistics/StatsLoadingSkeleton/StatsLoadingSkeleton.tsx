@@ -1,14 +1,7 @@
 import clsx from 'clsx';
-import type { CSSProperties } from 'react';
+import { StatsGrid } from '../StatsGrid/StatsGrid';
 
 import css from './StatsLoadingSkeleton.module.css';
-
-//===================================================================
-
-type StatsLoadingSkeletonStyle = CSSProperties & {
-  '--stats-grid-columns'?: number;
-  '--stats-grid-tablet-columns'?: number;
-};
 
 //===================================================================
 
@@ -16,6 +9,7 @@ export type StatsLoadingSkeletonProps = Readonly<{
   count?: number;
   columns?: number;
   tabletColumns?: number;
+  compact?: boolean;
   label?: string;
   className?: string;
   metaCount?: number;
@@ -28,6 +22,7 @@ export function StatsLoadingSkeleton({
   count = 4,
   columns = 4,
   tabletColumns = 2,
+  compact = false,
   label = 'Loading statistics',
   className,
   metaCount = 0,
@@ -35,21 +30,16 @@ export function StatsLoadingSkeleton({
 }: StatsLoadingSkeletonProps) {
   const safeCount = Math.max(1, Math.min(12, Math.trunc(count)));
 
-  const style: StatsLoadingSkeletonStyle = {
-    '--stats-grid-columns': columns,
-    '--stats-grid-tablet-columns': tabletColumns,
-  };
-
   return (
-    <div
-      className={clsx(css.root, className)}
-      role="status"
-      aria-label={label}
-      style={style}
-    >
+    <div className={clsx(css.root, className)} role="status" aria-label={label}>
       <span className={css.visuallyHidden}>{label}</span>
 
-      <div className={css.grid} aria-hidden="true">
+      <StatsGrid
+        columns={columns}
+        tabletColumns={tabletColumns}
+        compact={compact}
+        ariaHidden
+      >
         {Array.from({ length: safeCount }, (_, index) => (
           <article className={css.card} key={index}>
             <div className={css.header}>
@@ -64,7 +54,7 @@ export function StatsLoadingSkeleton({
             ) : null}
           </article>
         ))}
-      </div>
+      </StatsGrid>
     </div>
   );
 }

@@ -15,9 +15,18 @@
 
 @media only screen and (min-width: 1440px) {
   .grid {
-    grid-template-columns: repeat(
-      var(--stats-grid-columns, 4),
-      minmax(0, 1fr)
-    );
+    grid-template-columns: repeat(var(--stats-grid-columns, 4), minmax(0, 1fr));
   }
+}
+
+/* Opt-in density for groups whose column count depends on available space. */
+.grid.compact {
+  --stats-card-padding-inline: 12px;
+  --stats-card-header-gap: 8px;
+  --stats-card-icon-size: 32px;
+  --stats-card-meta-wrap: anywhere;
+
+  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
+  overflow-wrap: normal;
 }

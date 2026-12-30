@@ -26,18 +26,6 @@
   width: fit-content;
 }
 
-.uploadWarning {
-  display: grid;
-  gap: 10px;
-  justify-items: start;
-  color: var(--color-error);
-}
-
-.uploadWarning p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
 .statusMenu {
   width: 100%;
   min-width: 0;

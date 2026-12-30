@@ -15,6 +15,7 @@ import {
 import clsx from 'clsx';
 
 import ConfirmationModal from '../../overlays/ConfirmationModal/ConfirmationModal';
+import Button from '../../primitives/Button/Button';
 
 import type { BrowserUploadFile } from '../types';
 
@@ -66,6 +67,9 @@ export type DocumentUploadProps = {
   onChange: (files: BrowserUploadFile[]) => void;
   validateSelection?: (files: readonly BrowserUploadFile[]) => string;
   onSelectionError?: (message: string) => void;
+
+  /** Acknowledge a rejected upload while keeping the current accepted value. */
+  onKeepAcceptedFiles?: () => void;
   onDownloadFile?: (file: BrowserUploadFile) => Promise<DocumentDownloadSource>;
   onPreviewFile?: (file: BrowserUploadFile) => Promise<void> | void;
 };
@@ -124,6 +128,7 @@ function DocumentUpload({
   onChange,
   validateSelection,
   onSelectionError,
+  onKeepAcceptedFiles,
   onDownloadFile,
   onPreviewFile,
 }: DocumentUploadProps) {
@@ -237,6 +242,7 @@ function DocumentUpload({
     <div className={clsx(css.field, className)}>
       <label className={css.label} htmlFor={id}>
         {label}
+
         {required ? (
           <span className={css.requiredMark} aria-hidden="true">
             *
@@ -300,6 +306,20 @@ function DocumentUpload({
 
       {hasError ? (
         <DocumentUploadErrorNotice id={errorId} message={visibleError} />
+      ) : null}
+
+      {hasError && onKeepAcceptedFiles && !disabled && !readOnly ? (
+        <Button
+          type="button"
+          variant="secondary"
+          className={css.keepAcceptedFiles}
+          onClick={() => {
+            clearSelectionError();
+            onKeepAcceptedFiles();
+          }}
+        >
+          Keep accepted files only
+        </Button>
       ) : null}
 
       {value.length > 0 ? (

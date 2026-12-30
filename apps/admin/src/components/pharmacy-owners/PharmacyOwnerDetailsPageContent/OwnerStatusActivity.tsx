@@ -25,11 +25,18 @@ export function OwnerStatusActivity({
       entry={
         activity
           ? {
-              title: 'Pharmacy owner status changed',
+              title: activity.created
+                ? 'Pharmacy owner account created'
+                : 'Pharmacy owner status changed',
 
               transition: (
                 <>
-                  {activity.before ? (
+                  {activity.created ? (
+                    <>
+                      <span>Created</span>
+                      <span aria-hidden="true">→</span>
+                    </>
+                  ) : activity.before ? (
                     <>
                       <StatusBadge
                         {...USER_STATUS_PRESENTATION[activity.before]}

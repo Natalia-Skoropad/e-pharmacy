@@ -22,6 +22,8 @@ import { getAdminPublicProductUrl } from '@/lib/products/public-product-link';
 import { getAdminProductDisplayImage } from '@/lib/products/admin-product-image';
 import { ADMIN_ROUTES } from '@/lib/routes';
 
+import { StatusActivityCard } from '@/components/activity/StatusActivityCard';
+
 import css from '../product-requests/AdminProductRequestOverview.module.css';
 
 //===============================================================
@@ -143,69 +145,64 @@ export function AdminProductOverview({
         </div>
       </div>
 
-      <section
-        className={css.activityCard}
-        aria-label="Product status activity"
-      >
-        <h3 className={css.activityHeading}>Product status activity</h3>
-        {detail.statusActivity ? (
-          <ol className={css.activityList}>
-            <li className={css.activityItem}>
-              <div className={css.activityTitle}>
-                {detail.statusActivity.created
+      <StatusActivityCard
+        heading="Product status activity"
+        emptyMessage="No accessible recorded product status activity."
+        entry={
+          detail.statusActivity
+            ? {
+                title: detail.statusActivity.created
                   ? 'Product created'
-                  : 'Product status changed'}
-              </div>
+                  : 'Product status changed',
 
-              <div className={css.activityTransition}>
-                {detail.statusActivity.created ? (
+                transition: (
                   <>
-                    <span>Created</span>
-                    <span aria-hidden="true">→</span>
-                  </>
-                ) : detail.statusActivity.before ? (
-                  <>
+                    {detail.statusActivity.created ? (
+                      <>
+                        <span>Created</span>
+                        <span aria-hidden="true">→</span>
+                      </>
+                    ) : detail.statusActivity.before ? (
+                      <>
+                        <StatusBadge
+                          {...PRODUCT_STATUS_PRESENTATION[
+                            detail.statusActivity.before
+                          ]}
+                        />
+                        <span aria-hidden="true">→</span>
+                      </>
+                    ) : null}
+
                     <StatusBadge
                       {...PRODUCT_STATUS_PRESENTATION[
-                        detail.statusActivity.before
+                        detail.statusActivity.after
                       ]}
                     />
-                    <span aria-hidden="true">→</span>
                   </>
-                ) : null}
+                ),
 
-                <StatusBadge
-                  {...PRODUCT_STATUS_PRESENTATION[detail.statusActivity.after]}
-                />
-              </div>
+                meta: (
+                  <>
+                    <span>{detail.statusActivity.actorName}</span>
 
-              <div className={css.activityMeta}>
-                <span>{detail.statusActivity.actorName}</span>
-                <time dateTime={detail.statusActivity.createdAt}>
-                  {new Date(detail.statusActivity.createdAt).toLocaleString(
-                    'en-GB'
-                  )}
-                </time>
-              </div>
+                    <time dateTime={detail.statusActivity.createdAt}>
+                      {new Date(detail.statusActivity.createdAt).toLocaleString(
+                        'en-GB'
+                      )}
+                    </time>
+                  </>
+                ),
 
-              {detail.statusActivity.reason ? (
-                <p className={css.activityReason}>
-                  {detail.statusActivity.reason}
-                </p>
-              ) : detail.statusActivity.created &&
-                detail.statusActivity.after === 'new' ? (
-                <p className={css.activityReason}>
-                  The product was saved as a draft.
-                </p>
-              ) : null}
-            </li>
-          </ol>
-        ) : (
-          <p className={css.activityEmpty}>
-            No accessible recorded product status activity.
-          </p>
-        )}
-      </section>
+                reason:
+                  detail.statusActivity.reason ||
+                  (detail.statusActivity.created &&
+                  detail.statusActivity.after === 'new'
+                    ? 'The product was saved as a draft.'
+                    : null),
+              }
+            : null
+        }
+      />
     </section>
   );
 }

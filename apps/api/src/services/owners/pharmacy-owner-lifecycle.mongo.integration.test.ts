@@ -280,6 +280,7 @@ test(
       assert.ok(autoActivation);
 
       const expectedStatusActivity = {
+        created: false,
         before: 'new',
         after: 'active',
         actorName: admin.name,
@@ -297,6 +298,23 @@ test(
 
         expectedStatusActivity
       );
+
+      // A registration snapshot imported after activation must not replace
+      // the recorded transition, even when its audit timestamp is newer.
+      await appendAdminAuditLog({
+        actorUserId: String(owner._id),
+        action: ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_ACCOUNT_CREATED,
+        section: 'pharmacyOwners',
+        entityType: 'pharmacyOwner',
+        entityId: String(owner._id),
+        entityLabel: owner.name,
+        scopeEntityType: 'pharmacyOwner',
+        scopeEntityId: String(owner._id),
+        before: {},
+        after: { status: 'new' },
+        changedFields: ['status'],
+        requestId: `owner-late-registration-${new Types.ObjectId().toHexString()}`,
+      });
 
       // Later account-name and pharmacy changes cannot rewrite the owner event.
       await User.updateOne(
@@ -658,6 +676,7 @@ test(
       assert.ok(ownerBlockAudit);
 
       assert.deepEqual(refreshedDetail.statusActivity, {
+        created: false,
         before: 'active',
         after: 'blocked',
         actorName: admin.name,
@@ -833,6 +852,7 @@ test(
       assert.equal(reactivatedDetail.status, 'active');
 
       assert.deepEqual(reactivatedDetail.statusActivity, {
+        created: false,
         before: 'blocked',
         after: 'active',
         actorName: admin.name,

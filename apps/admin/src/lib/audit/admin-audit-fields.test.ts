@@ -8,7 +8,9 @@ import {
   getProductRequestAuditReason,
   getAdminAuditFieldLabel,
   getAdminAuditChangedFieldLabel,
+  getAdminAuditDetailFields,
   getAdminAuditFieldsSummary,
+  formatAdminAuditValue,
   getAuditColorSwatch,
 } from '@e-pharmacy/validation/audit';
 
@@ -107,6 +109,106 @@ function requestAudit(
     ...overrides,
   };
 }
+
+//===================================================================
+
+test('owner registration details show account fields and recorded document names without technical metadata', () => {
+  const details = requestAudit({
+    entityType: 'pharmacyOwner',
+    section: 'pharmacyOwners',
+    action: 'pharmacyOwner.account.created',
+
+    changedFields: [
+      'documentCount',
+      'documentMimeTypes',
+      'documentSizesBytes',
+      'email',
+      'name',
+      'phone',
+      'registrationDocuments',
+      'status',
+      'totalDocumentSizeBytes',
+    ],
+
+    before: { documentCount: 0 },
+
+    after: {
+      email: 'owner@example.com',
+      name: 'Test Owner',
+      phone: '+380501234567',
+      status: 'new',
+      registrationDocuments: ['Registration.pdf', 'License.pdf'],
+      documentCount: 2,
+      documentMimeTypes: ['application/pdf', 'application/pdf'],
+      documentSizesBytes: ['100', '200'],
+      totalDocumentSizeBytes: 300,
+    },
+  });
+
+  const originalFields = [...details.changedFields];
+  const fields = getAdminAuditDetailFields(details);
+
+  assert.deepEqual(fields, [
+    'email',
+    'name',
+    'phone',
+    'status',
+    'registrationDocuments',
+  ]);
+
+  assert.deepEqual(
+    fields.map((field) =>
+      getAdminAuditChangedFieldLabel(field, details.entityType)
+    ),
+    [
+      'Email address',
+      'Name',
+      'Phone number',
+      'Status',
+      'Registration documents',
+    ]
+  );
+
+  assert.equal(
+    formatAdminAuditValue(details.after.registrationDocuments),
+    'Registration.pdf, License.pdf'
+  );
+
+  assert.deepEqual(details.changedFields, originalFields);
+  assert.equal(details.after.totalDocumentSizeBytes, 300);
+
+  const legacyCreation = requestAudit({
+    ...details,
+
+    changedFields: ['email', 'name', 'phone', 'status'],
+    before: {},
+
+    after: {
+      email: 'legacy@example.com',
+      name: 'Historical Owner',
+      phone: '+380501234568',
+      status: 'new',
+    },
+  });
+
+  assert.deepEqual(getAdminAuditDetailFields(legacyCreation), fields);
+
+  assert.equal(
+    formatAdminAuditValue(legacyCreation.after.registrationDocuments),
+    '—'
+  );
+
+  const standaloneDocuments = requestAudit({
+    ...details,
+    action: 'pharmacyOwner.registrationDocuments.attached',
+    changedFields: ['documentCount', 'registrationDocuments'],
+  });
+
+  assert.deepEqual(
+    getAdminAuditDetailFields(standaloneDocuments),
+    standaloneDocuments.changedFields
+  );
+});
 
 //===================================================================
 

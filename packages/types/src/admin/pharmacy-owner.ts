@@ -75,13 +75,20 @@ export type AdminPharmacyOwnerDetail = Readonly<{
   status: PharmacyOwnerAccountStatus;
   statusReason?: string;
 
-  statusActivity: Readonly<{
-    before: PharmacyOwnerAccountStatus | null;
-    after: Exclude<PharmacyOwnerAccountStatus, 'new'>;
-    actorName: string | null;
-    reason: string | null;
-    createdAt: ISODateTimeString;
-  }> | null;
+  statusActivity: Readonly<
+    {
+      actorName: string | null;
+      reason: string | null;
+      createdAt: ISODateTimeString;
+    } & (
+      | { created: true; before: null; after: 'new' }
+      | {
+          created: false;
+          before: PharmacyOwnerAccountStatus | null;
+          after: Exclude<PharmacyOwnerAccountStatus, 'new'>;
+        }
+    )
+  > | null;
 
   registeredAt: ISODateTimeString;
   lastPersonalDataUpdateAt: ISODateTimeString;

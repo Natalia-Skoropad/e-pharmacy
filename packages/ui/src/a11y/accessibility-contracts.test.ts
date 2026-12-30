@@ -170,7 +170,7 @@ test('sales chart provides keyboard navigation, values, summary, and a data tabl
   assert.match(source, /ArrowRight/);
   assert.match(source, /getPointAriaLabel/);
   assert.match(source, /<table/);
-  assert.match(source, /<caption>/);
+  assert.match(source, /<caption\b[^>]*>\{title\}<\/caption>/);
   assert.match(source, /View sales data table/);
 });
 

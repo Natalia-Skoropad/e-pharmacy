@@ -1,4 +1,4 @@
-import type { AdminAuditValue } from './admin-audit';
+import type { AdminAuditDetails, AdminAuditValue } from './admin-audit';
 
 //===================================================================
 
@@ -103,6 +103,24 @@ export function getAdminAuditFieldsSummary(fields: readonly string[]): string {
   const remaining = fields.length - 3;
 
   return remaining > 0 ? `${preview} … ${remaining} more changes` : preview;
+}
+
+//===================================================================
+
+/** Select and order fields for the detail table without modifying audit data. */
+export function getAdminAuditDetailFields(
+  details: AdminAuditDetails
+): readonly string[] {
+  if (
+    details.entityType === 'pharmacyOwner' &&
+    details.action === 'pharmacyOwner.account.created'
+  ) {
+    // A registration is presented as one account creation. Missing
+    // historical snapshot values remain unavailable, not reconstructed.
+    return ['email', 'name', 'phone', 'status', 'registrationDocuments'];
+  }
+
+  return details.changedFields;
 }
 
 //===================================================================

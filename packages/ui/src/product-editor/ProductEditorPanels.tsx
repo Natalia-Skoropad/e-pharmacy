@@ -108,6 +108,7 @@ export type ProductEditorPanelsProps = Readonly<{
   displayedImageSrc: string | null;
   productImage: BrowserUploadFile[];
   productImageError: string;
+  onKeepAcceptedImage?: () => void;
 
   /** Hosts enforce required-media rules before a removal is persisted. */
   allowPhotoRemoval?: boolean;
@@ -118,6 +119,7 @@ export type ProductEditorPanelsProps = Readonly<{
   selectedCategoryValue: string;
   additionalFiles: BrowserUploadFile[];
   additionalFilesError: string;
+  onKeepAcceptedDocuments?: () => void;
   onDownloadFile?: (file: BrowserUploadFile) => Promise<string>;
   updateValue: (...change: ProductEditorFieldChange) => void;
   handleProductImageChange: (files: BrowserUploadFile[]) => Promise<void>;
@@ -145,6 +147,7 @@ export function ProductEditorPanels({
   displayedImageSrc,
   productImage,
   productImageError,
+  onKeepAcceptedImage,
   allowPhotoRemoval = true,
   allowDocumentRemoval = true,
   articleCheckStatus,
@@ -153,6 +156,7 @@ export function ProductEditorPanels({
   selectedCategoryValue,
   additionalFiles,
   additionalFilesError,
+  onKeepAcceptedDocuments,
   onDownloadFile,
   updateValue,
   handleProductImageChange,
@@ -258,6 +262,9 @@ export function ProductEditorPanels({
                 label="Product image"
                 value={productImage}
                 error={productImageError || errors.productImage}
+                onKeepAcceptedFiles={
+                  productImageError ? onKeepAcceptedImage : undefined
+                }
                 isTouched={Boolean(
                   productImageError ||
                   (isRequest ? fullValidation : errors.productImage)
@@ -377,6 +384,7 @@ export function ProductEditorPanels({
               {isRequest ? (
                 <div className={`${css.fieldsGrid} ${css.categoryFieldsGrid}`}>
                   {categoryField}
+
                   <NameInput
                     className={css.categoryField}
                     id={`${fieldPrefix}-custom-category`}
@@ -659,6 +667,9 @@ export function ProductEditorPanels({
             required
             value={additionalFiles}
             error={additionalFilesError || errors.additionalFiles}
+            onKeepAcceptedFiles={
+              additionalFilesError ? onKeepAcceptedDocuments : undefined
+            }
             isTouched={Boolean(additionalFilesError || errors.additionalFiles)}
             disabled={!canEdit || isMutating || isFileProcessing}
             readOnly={!isRequest && !canEdit}

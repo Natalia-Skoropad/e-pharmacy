@@ -43,7 +43,8 @@ type OwnerDetailAggregateRow = Readonly<{
   status: 'new' | 'active' | 'blocked';
   statusReason: string | null;
 
-  latestStatusChange: Readonly<{
+  latestStatusActivity: Readonly<{
+    action?: unknown;
     before?: unknown;
     after?: unknown;
     actorNameSnapshot?: unknown;
@@ -62,23 +63,45 @@ type OwnerDetailAggregateRow = Readonly<{
 
 //===============================================================
 
-// Only report a recorded owner transition that still matches the account.
-function projectOwnerStatusActivity(owner: OwnerDetailAggregateRow): {
-  before: OwnerDetailAggregateRow['status'] | null;
-  after: Exclude<OwnerDetailAggregateRow['status'], 'new'>;
-  actorName: string | null;
-  reason: string | null;
-  createdAt: string;
-} | null {
-  const latest = owner.latestStatusChange;
+// Only report a recorded lifecycle event that still matches the account.
+function projectOwnerStatusActivity(owner: OwnerDetailAggregateRow) {
+  const latest = owner.latestStatusActivity;
 
   if (
     !latest ||
-    (latest.after !== 'active' && latest.after !== 'blocked') ||
     latest.after !== owner.status ||
-    latest.before === latest.after ||
     !(latest.createdAt instanceof Date) ||
     !Number.isFinite(latest.createdAt.getTime())
+  ) {
+    return null;
+  }
+
+  const recordedText = (value: unknown) =>
+    typeof value === 'string' && value.trim() ? value : null;
+
+  const metadata = {
+    actorName: recordedText(latest.actorNameSnapshot),
+    reason: recordedText(latest.reason),
+    createdAt: latest.createdAt.toISOString(),
+  };
+
+  if (latest.action === ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_ACCOUNT_CREATED) {
+    // A legacy backfill may contain an already active/blocked account.
+    // Never turn that snapshot into a fabricated initial New status.
+    if (
+      latest.after !== 'new' ||
+      (latest.before !== undefined && latest.before !== null)
+    ) {
+      return null;
+    }
+
+    return { created: true, before: null, after: 'new', ...metadata } as const;
+  }
+
+  if (
+    latest.action !== ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_STATUS_CHANGED ||
+    (latest.after !== 'active' && latest.after !== 'blocked') ||
+    latest.before === latest.after
   ) {
     return null;
   }
@@ -90,16 +113,7 @@ function projectOwnerStatusActivity(owner: OwnerDetailAggregateRow): {
       ? latest.before
       : null;
 
-  const recordedText = (value: unknown) =>
-    typeof value === 'string' && value.trim() ? value : null;
-
-  return {
-    before,
-    after: latest.after,
-    actorName: recordedText(latest.actorNameSnapshot),
-    reason: recordedText(latest.reason),
-    createdAt: latest.createdAt.toISOString(),
-  };
+  return { created: false, before, after: latest.after, ...metadata } as const;
 }
 
 //===============================================================
@@ -227,14 +241,35 @@ export async function getAdminPharmacyOwnerDetailService(
               ...buildExactAuditScopeFilter({
                 ownerId: ownerObjectId.toHexString(),
               }),
-              action: ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_STATUS_CHANGED,
+
+              action: {
+                $in: [
+                  ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_ACCOUNT_CREATED,
+                  ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_STATUS_CHANGED,
+                ],
+              },
             },
           },
-          { $sort: { createdAt: -1, _id: -1 } },
+
+          // A recorded transition always takes precedence over account
+          // creation, even if a historical registration event was backfilled
+          // with a later timestamp. Keep a single, bounded scoped result.
+          {
+            $set: {
+              statusChangePriority: {
+                $eq: [
+                  '$action',
+                  ADMIN_AUDIT_ACTIONS.PHARMACY_OWNER_STATUS_CHANGED,
+                ],
+              },
+            },
+          },
+          { $sort: { statusChangePriority: -1, createdAt: -1, _id: -1 } },
           { $limit: 1 },
           {
             $project: {
               _id: 0,
+              action: 1,
               before: '$before.status',
               after: '$after.status',
               actorNameSnapshot: 1,
@@ -244,7 +279,7 @@ export async function getAdminPharmacyOwnerDetailService(
           },
         ],
 
-        as: 'ownerStatusChanges',
+        as: 'ownerStatusActivity',
       },
     },
     {
@@ -306,8 +341,8 @@ export async function getAdminPharmacyOwnerDetailService(
         status: 1,
         statusReason: { $ifNull: ['$statusReason', null] },
 
-        latestStatusChange: {
-          $ifNull: [{ $arrayElemAt: ['$ownerStatusChanges', 0] }, null],
+        latestStatusActivity: {
+          $ifNull: [{ $arrayElemAt: ['$ownerStatusActivity', 0] }, null],
         },
 
         registeredAt: '$createdAt',

@@ -1420,6 +1420,12 @@ test('Status mutations use saved revision, prevent repeat operations and keep th
   assert.match(actions, /<ReasonModal[\s\S]*?maxLength=\{1000\}/);
   assert.match(actions, /<ConfirmationModal/);
   assert.match(overview, /Product status activity/);
+
+  assert.match(
+    overview,
+    /<StatusActivityCard\s+heading="Product status activity"/
+  );
+
   assert.match(overview, /detail.statusActivity.actorName/);
   assert.match(api, /result\.id !== id\s*\|\|\s*result\.status !==/);
 });

@@ -26,7 +26,11 @@ import {
   getAuditOrderRejectionSource,
 } from '@e-pharmacy/validation/audit';
 
-import { getAdminAuditChangedFieldLabel } from '@e-pharmacy/validation/audit';
+import {
+  getAdminAuditChangedFieldLabel,
+  getAdminAuditDetailFields,
+} from '@e-pharmacy/validation/audit';
+
 import type { AdminAuditValue } from '@e-pharmacy/validation/audit';
 import { getProductRequestAuditReason } from '@e-pharmacy/validation/audit';
 import type { AuditNavigation } from '@e-pharmacy/validation/audit';
@@ -249,7 +253,7 @@ export function AuditDetailsModal({
   // Older records can contain both the technical status and reviewState
   // fields, or the previous administrator feedback cleared by an owner.
   // Display one meaningful lifecycle transition without changing stored logs.
-  const reviewFields = details?.changedFields ?? [];
+  const reviewFields = details ? getAdminAuditDetailFields(details) : [];
 
   const visibleFields = reviewFields.filter((field) => {
     if (

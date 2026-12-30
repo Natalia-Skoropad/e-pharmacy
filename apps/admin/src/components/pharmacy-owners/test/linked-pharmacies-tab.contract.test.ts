@@ -67,7 +67,10 @@ test('linked pharmacies tab is URL-driven and includes search, modal filters, ro
   assert.match(tab, /page: 1/);
   // Statistics belong to the same list resource. The selected pharmacy
   // scopes them independently of the status, page and other row filters.
-  assert.match(tab, /dataState\?\.search === state\.search \? data\?\.statistics/);
+  assert.match(
+    tab,
+    /dataState\?\.search\s*===\s*state\.search\s*\?\s*\(\s*data\?\.statistics\s*\?\?\s*null\s*\)\s*:\s*null/
+  );
   assert.match(
     tab,
     /<PharmacyStatusCards[\s\S]*?status=\{state\.status\}[\s\S]*?navigate\(\{ \.\.\.state, status, page: 1 \}\)/

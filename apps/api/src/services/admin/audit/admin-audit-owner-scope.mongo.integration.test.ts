@@ -578,6 +578,7 @@ test(
           (await foreignDetailResponse.json()) as {
             data: {
               statusActivity: {
+                created: boolean;
                 before: string;
                 after: string;
                 actorName: string;
@@ -585,6 +586,7 @@ test(
             };
           };
 
+        assert.equal(foreignDetail.statusActivity.created, false);
         assert.equal(foreignDetail.statusActivity.before, 'new');
         assert.equal(foreignDetail.statusActivity.after, 'active');
         assert.equal(foreignDetail.statusActivity.actorName, admin.name);

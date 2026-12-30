@@ -793,7 +793,6 @@ export function AdminProductEditor({
 
   const [imageError, setImageError] = useState('');
   const [documentError, setDocumentError] = useState('');
-  const [uploadFeedbackVersion, setUploadFeedbackVersion] = useState(0);
 
   const [conflictingArticle, setConflictingArticle] = useState<string | null>(
     null
@@ -1044,14 +1043,21 @@ export function AdminProductEditor({
       const error = validateProductRequestImageFile(next);
 
       if (controller.signal.aborted) return;
-      if (error) setImageError(error);
-      else {
+
+      if (error) {
+        setImageError(error);
+        toast.error(error);
+      } else {
         setImage([next]);
         setPhotoRemoved(false);
       }
     } catch {
-      if (!controller.signal.aborted)
-        setImageError('The selected image could not be read.');
+      if (!controller.signal.aborted) {
+        const message = 'The selected image could not be read.';
+
+        setImageError(message);
+        toast.error(message);
+      }
     } finally {
       if (fileOperation.current === controller) {
         fileOperation.current = null;
@@ -1128,10 +1134,13 @@ export function AdminProductEditor({
         setDocuments([...completed]);
       }
     } catch {
-      if (!controller.signal.aborted)
-        setDocumentError(
-          'Some selected files could not be uploaded. Select the missing files again or keep only the accepted files.'
-        );
+      if (!controller.signal.aborted) {
+        const message =
+          'Some selected files could not be uploaded. Select the missing files again or keep only the accepted files.';
+
+        setDocumentError(message);
+        toast.error(message);
+      }
     } finally {
       if (fileOperation.current === controller) {
         fileOperation.current = null;
@@ -1550,28 +1559,6 @@ export function AdminProductEditor({
         {detail && !canEdit && !reloadState ? (
           <p>Read-only: you do not have permission to edit this product.</p>
         ) : null}
-
-        {!processing &&
-        !saving &&
-        !saved &&
-        !unknownOutcome &&
-        (imageError || documentError) ? (
-          <div className={css.uploadWarning}>
-            <p role="alert">
-              {[imageError, documentError].filter(Boolean).join(' ')}
-            </p>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setImageError('');
-                setDocumentError('');
-                setUploadFeedbackVersion((version) => version + 1);
-              }}
-            >
-              Keep accepted files only
-            </Button>
-          </div>
-        ) : null}
       </section>
 
       <section
@@ -1729,7 +1716,6 @@ export function AdminProductEditor({
                       : 'edit-draft'
                     : 'create'
                 }
-                key={uploadFeedbackVersion}
                 activeEditorTab={
                   tab === 'details' ||
                   tab === 'activity' ||
@@ -1766,6 +1752,7 @@ export function AdminProductEditor({
                 allowPhotoRemoval={allowPhotoRemoval}
                 productImage={image}
                 productImageError={imageError}
+                onKeepAcceptedImage={() => setImageError('')}
                 articleCheckStatus={articleConflict ? 'conflict' : 'idle'}
                 articleFormatError={errors.article ?? ''}
                 categoryOptions={categoryOptions}
@@ -1773,6 +1760,7 @@ export function AdminProductEditor({
                 additionalFiles={documents}
                 allowDocumentRemoval
                 additionalFilesError={documentError}
+                onKeepAcceptedDocuments={() => setDocumentError('')}
                 onDownloadFile={
                   detail
                     ? async (file) =>

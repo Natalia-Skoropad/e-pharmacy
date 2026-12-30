@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-
 import { act, createElement, isValidElement, useEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -498,4 +497,78 @@ test('global product photo can be replaced at its one-file limit without permitt
 
   assert.ok(busyInput);
   assert.match(busyInput, /\bdisabled(?:="")?/);
+});
+
+//===================================================================
+
+test('accepted files can be kept only for the affected editable upload with an unresolved upload error', () => {
+  const props: ProductEditorPanelsProps = {
+    ...adminEditorProps,
+
+    productImageError: 'Image could not be read.',
+    additionalFilesError: 'Some documents could not be uploaded.',
+    onKeepAcceptedImage: () => undefined,
+    onKeepAcceptedDocuments: () => undefined,
+
+    additionalFiles: [
+      {
+        id: 'accepted',
+        documentId: 'accepted',
+        name: 'accepted.pdf',
+        type: 'application/pdf',
+        size: 100,
+      },
+    ],
+  };
+
+  const image = renderToStaticMarkup(<ProductEditorPanels {...props} />);
+
+  assert.match(image, /Image could not be read\./);
+  assert.doesNotMatch(image, /Some documents could not be uploaded\./);
+  assert.match(image, /Keep accepted files only/);
+
+  const documents = renderToStaticMarkup(
+    <ProductEditorPanels {...props} activeEditorTab="documents" />
+  );
+
+  assert.match(documents, /Some documents could not be uploaded\./);
+  assert.doesNotMatch(documents, /Image could not be read\./);
+  assert.match(documents, /Keep accepted files only/);
+  assert.match(documents, /accepted\.pdf/);
+
+  const required = renderToStaticMarkup(
+    <ProductEditorPanels
+      {...props}
+      activeEditorTab="documents"
+      additionalFilesError=""
+      errors={{ additionalFiles: 'Document is required.' }}
+    />
+  );
+
+  assert.match(required, /Document is required\./);
+  assert.doesNotMatch(required, /Keep accepted files only/);
+
+  for (const unavailable of [{ canEdit: false }, { isFileProcessing: true }]) {
+    const markup = renderToStaticMarkup(
+      <ProductEditorPanels
+        {...props}
+        {...unavailable}
+        activeEditorTab="documents"
+      />
+    );
+
+    assert.match(markup, /Some documents could not be uploaded\./);
+    assert.doesNotMatch(markup, /Keep accepted files only/);
+  }
+
+  const pharmacy = renderToStaticMarkup(
+    <ProductRequestEditorPanels
+      {...editorProps}
+      activeEditorTab="documents"
+      additionalFilesError="Some documents could not be uploaded."
+    />
+  );
+
+  assert.match(pharmacy, /Some documents could not be uploaded\./);
+  assert.doesNotMatch(pharmacy, /Keep accepted files only/);
 });

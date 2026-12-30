@@ -96,26 +96,20 @@ export function OwnerOverviewStatistics({ access, statistics }: Props) {
   if (!cards.length) return null;
 
   const columns = cards.length;
-  const tabletColumns = Math.min(columns, 2);
 
   return (
-    <div className={css.overviewStatistics}>
+    <div className={css.statisticsSection}>
       {statistics === null ? (
         <StatsLoadingSkeleton
           count={columns}
-          columns={columns}
-          tabletColumns={tabletColumns}
+          compact
           metaIndices={cards.flatMap((card, index) =>
             card.key === 'orders' ? [index] : []
           )}
           label="Loading pharmacy owner overview statistics"
         />
       ) : (
-        <StatsGrid
-          columns={columns}
-          tabletColumns={tabletColumns}
-          ariaLabel="Pharmacy owner overview statistics"
-        >
+        <StatsGrid compact ariaLabel="Pharmacy owner overview statistics">
           {cards.map((card) => {
             const value = statistics[card.key];
             if (value === undefined) return null;
@@ -134,7 +128,6 @@ export function OwnerOverviewStatistics({ access, statistics }: Props) {
                 }
                 tone={card.tone}
                 icon={<Icon size={26} aria-hidden="true" />}
-                className={css.overviewCard}
               />
             );
           })}

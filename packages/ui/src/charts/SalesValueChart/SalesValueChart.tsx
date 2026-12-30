@@ -555,7 +555,7 @@ function SalesValueChart({
               tabIndex={0}
             >
               <table className={css.dataTable} id={tableId}>
-                <caption>{title}</caption>
+                <caption className={css.visuallyHidden}>{title}</caption>
 
                 <thead>
                   <tr>

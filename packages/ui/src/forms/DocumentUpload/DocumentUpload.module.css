@@ -232,6 +232,11 @@
   flex: 0 0 auto;
 }
 
+.keepAcceptedFiles {
+  justify-self: start;
+  max-width: 100%;
+}
+
 .limit {
   margin: 0;
 }

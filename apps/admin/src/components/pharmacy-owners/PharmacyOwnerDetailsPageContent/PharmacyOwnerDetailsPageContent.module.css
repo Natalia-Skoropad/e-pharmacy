@@ -61,15 +61,6 @@
   min-width: 0;
 }
 
-.overviewStatistics,
-.overviewCard {
-  min-width: 0;
-}
-
-.overviewCard {
-  overflow-wrap: anywhere;
-}
-
 .detailsGrid {
   display: grid;
   gap: 20px;
@@ -411,10 +402,6 @@
 }
 
 @media only screen and (min-width: 1440px) {
-  .overviewCard {
-    padding-inline: 14px;
-  }
-
   .detailsGrid {
     grid-template-columns: minmax(280px, 0.44fr) minmax(0, 0.56fr);
     align-items: stretch;

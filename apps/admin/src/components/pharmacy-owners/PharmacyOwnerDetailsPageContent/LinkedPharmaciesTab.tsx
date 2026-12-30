@@ -252,30 +252,6 @@ export function LinkedPharmaciesTab({
           icon={<Building2 size={22} />}
         />
 
-        <div className={css.linkedPharmaciesSearchGrid}>
-          <PharmacySearch
-            key={ownerId}
-            ownerId={ownerId}
-            id="owner-linked-pharmacy-search"
-            value={state.search}
-            disabled={isLoading && !data}
-            ownerScoped
-            onChange={(pharmacyId) =>
-              navigate({ ...state, search: pharmacyId, page: 1 })
-            }
-          />
-
-          <div className={css.linkedPharmaciesSearchAction}>
-            <FiltersButton
-              activeCount={activeFiltersCount}
-              controlsId="owner-linked-pharmacies-filters-panel"
-              isExpanded={isFiltersOpen}
-              className={css.linkedPharmaciesFilterButton}
-              onClick={() => setIsFiltersOpen(true)}
-            />
-          </div>
-        </div>
-
         {listError ? (
           <ProfileResourceState
             variant="error"
@@ -303,6 +279,35 @@ export function LinkedPharmaciesTab({
             )}
           </div>
         )}
+      </section>
+
+      <section
+        className={css.tabSectionCard}
+        aria-label="Search and filter linked pharmacies"
+      >
+        <div className={css.linkedPharmaciesSearchGrid}>
+          <PharmacySearch
+            key={ownerId}
+            ownerId={ownerId}
+            id="owner-linked-pharmacy-search"
+            value={state.search}
+            disabled={isLoading && !data}
+            ownerScoped
+            onChange={(pharmacyId) =>
+              navigate({ ...state, search: pharmacyId, page: 1 })
+            }
+          />
+
+          <div className={css.linkedPharmaciesSearchAction}>
+            <FiltersButton
+              activeCount={activeFiltersCount}
+              controlsId="owner-linked-pharmacies-filters-panel"
+              isExpanded={isFiltersOpen}
+              className={css.linkedPharmaciesFilterButton}
+              onClick={() => setIsFiltersOpen(true)}
+            />
+          </div>
+        </div>
       </section>
 
       {!listError ? (

@@ -4,6 +4,8 @@ import test from 'node:test';
 import mongoose, { Types } from 'mongoose';
 
 import { ADMIN_AUDIT_ACTIONS } from '../../constants/admin/audit/admin-audit';
+import { ADMIN_PERMISSIONS } from '../../constants/admin/access/admin-permissions';
+
 import { PHARMACY_DOCUMENT_RULES } from '../../constants/pharmacies/pharmacy-document-validation';
 
 import { AdminAuditLog } from '../../models/audit/adminAuditLog.model';
@@ -28,8 +30,10 @@ import {
 } from '../owners/pharmacy-owner-document.service';
 
 import { getAdminAuditLogService } from '../admin/audit/admin-audit-read.service';
-import { getAdminPharmacyOwnerActivityDetailsService } from '../admin/owners/admin-pharmacy-owner-activity.service';
 import { updatePharmacyStatusByAdminService } from '../admin/pharmacies/admin.service';
+
+import { getAdminPharmacyOwnerActivityDetailsService } from '../admin/owners/admin-pharmacy-owner-activity.service';
+import { getAdminPharmacyOwnerDetailService } from '../admin/owners/admin-pharmacy-owner-detail.service';
 
 import {
   createPrivatePharmacyDocumentUploadService,
@@ -1081,6 +1085,38 @@ test(
       assert.deepEqual(audit.before, { documentCount: 0 });
       assert.deepEqual(audit.after, expectedAfter);
       assert.deepEqual(audit.changedFields, Object.keys(expectedAfter).sort());
+
+      // The owner detail reuses the consolidated registration event without
+      // creating an artificial status-change audit or exposing document data.
+      const ownerDetail = await getAdminPharmacyOwnerDetailService(
+        registration.user.id,
+
+        {
+          userId: new Types.ObjectId().toHexString(),
+          status: 'active',
+          isPlatformOwner: false,
+          permissions: [ADMIN_PERMISSIONS.pharmacyOwners.view],
+        }
+      );
+
+      assert.equal(audit.actorNameSnapshot, registrationInput.name);
+
+      assert.deepEqual(ownerDetail.statusActivity, {
+        created: true,
+        before: null,
+        after: 'new',
+        actorName: audit.actorNameSnapshot,
+        reason: null,
+        createdAt: audit.createdAt.toISOString(),
+      });
+
+      assert.equal(
+        await AdminAuditLog.countDocuments({
+          scopeEntityType: 'pharmacyOwner',
+          scopeEntityId: registration.user.id,
+        }),
+        1
+      );
 
       // Both read paths expose document metadata in the same account-created
       // event, using the existing Changes snapshot contract.

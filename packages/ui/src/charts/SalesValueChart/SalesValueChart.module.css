@@ -333,13 +333,6 @@
   font-size: var(--fz-14);
 }
 
-.dataTable caption {
-  padding: 12px;
-  font-weight: var(--fw-bold);
-  color: var(--color-text-primary);
-  text-align: left;
-}
-
 .dataTable th,
 .dataTable td {
   padding: 10px 12px;

@@ -3,7 +3,7 @@
   display: grid;
   gap: 14px;
   min-height: 126px;
-  padding: 18px 20px;
+  padding: 18px var(--stats-card-padding-inline, 20px);
   overflow: hidden;
   font: inherit;
   text-align: left;
@@ -35,7 +35,7 @@
 
 .header {
   display: flex;
-  gap: 12px;
+  gap: var(--stats-card-header-gap, 12px);
   align-items: flex-start;
   justify-content: space-between;
 }
@@ -54,8 +54,8 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  width: 48px;
-  height: 48px;
+  width: var(--stats-card-icon-size, 48px);
+  height: var(--stats-card-icon-size, 48px);
   border-radius: 50%;
 }
 
@@ -75,6 +75,7 @@
 }
 
 .meta {
+  overflow-wrap: var(--stats-card-meta-wrap, inherit);
   font-size: var(--fz-14);
   font-weight: var(--fw-bold);
   color: var(--color-text-secondary);
